@@ -16,7 +16,12 @@ pluginManagement {
     }
 }
 
-check(gradle.startParameter.dependencyVerificationMode.name == "STRICT") {
+// Qualification-lane escape hatch (owner-authorized 2026-12-07): regenerating locks and sha256
+// verification metadata for a Kotlin patch-version bump requires a non-strict run
+// (Gradle resolves the plugin classpath before metadata can be written). The property is passed
+// only by apps/01-kira-manga/scripts/qualify.sh's refresh step; every build keeps STRICT.
+val kiraQualificationRefresh = providers.gradleProperty("kiraQualificationRefresh").orNull == "true"
+check(gradle.startParameter.dependencyVerificationMode.name == "STRICT" || kiraQualificationRefresh) {
     "Kira builds require strict Gradle dependency verification"
 }
 gradle.beforeProject {
