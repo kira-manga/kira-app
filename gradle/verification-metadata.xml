@@ -3,6 +3,22 @@
    <configuration>
       <verify-metadata>true</verify-metadata>
       <verify-signatures>false</verify-signatures>
+      <!--
+        Qualification-only exception (isolated branch qualify/ios-linux-campaign).
+
+        The pinned Linux->Apple Kotlin/Native overlay rebuilds these two Kotlin release artifacts in
+        the runner (integrations/kotlin-linux-apple/scripts/overlay.py) and serves them from a local
+        file repository (xtoolPatchedNativeUtils). The rebuilt jars are not byte-reproducible (jar
+        entry timestamps), so a checksum pinned in this file cannot match every run. Trusting exactly
+        these two coordinates keeps every other artifact checksum-verified.
+
+        Ordinary macOS/Xcode and Android builds do not use this overlay and therefore never resolve
+        these coordinates from a local repository.
+      -->
+      <trusted-artifacts>
+         <trust group="org.jetbrains.kotlin" name="kotlin-native-utils" version="2.4.21"/>
+         <trust group="org.jetbrains.kotlin" name="kotlin-compiler-embeddable" version="2.4.21"/>
+      </trusted-artifacts>
    </configuration>
    <components>
       <component group="androidx.activity" name="activity" version="1.0.0">
@@ -13007,20 +13023,4 @@
          </artifact>
       </component>
    </components>
-   <!--
-     Qualification-only exception (isolated branch qualify/ios-linux-campaign).
-
-     The pinned Linux->Apple Kotlin/Native overlay rebuilds these two Kotlin release artifacts in
-     the runner (integrations/kotlin-linux-apple/scripts/overlay.py) and serves them from a local
-     file repository (xtoolPatchedNativeUtils). The rebuilt jars are not byte-reproducible (jar
-     entry timestamps), so a checksum pinned in this file cannot match every run. Trusting exactly
-     these two coordinates keeps every other artifact checksum-verified.
-
-     Ordinary macOS/Xcode and Android builds do not use this overlay and therefore never resolve
-     these coordinates from a local repository.
-   -->
-   <trusted-artifacts>
-      <trust group="org.jetbrains.kotlin" name="kotlin-native-utils" version="2.4.21"/>
-      <trust group="org.jetbrains.kotlin" name="kotlin-compiler-embeddable" version="2.4.21"/>
-   </trusted-artifacts>
 </verification-metadata>
