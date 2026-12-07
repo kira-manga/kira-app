@@ -232,7 +232,16 @@ jobs:
           GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
           XTOOL_IMAGE: ${{ env.XTOOL_IMAGE }}
           X86SIM_IMAGE: ${{ env.X86SIM_IMAGE }}
-        run: bash .qualification/shared/provision-baseline.sh
+        run: |
+          # The shared provisioner resolves its helper scripts under $GITHUB_WORKSPACE/shared;
+          # in this lane the campaign checkout lives under .qualification, so expose it for the
+          # duration of provisioning only (the link is removed immediately afterwards).
+          set -euo pipefail
+          ln -sfn "$GITHUB_WORKSPACE/.qualification/shared" "$GITHUB_WORKSPACE/shared"
+          status=0
+          bash shared/provision-baseline.sh || status=$?
+          rm -f "$GITHUB_WORKSPACE/shared"
+          exit "$status"
 
       - name: Build with the external manifest (fails closed)
         env:
@@ -342,7 +351,16 @@ jobs:
           GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
           XTOOL_IMAGE: ${{ env.XTOOL_IMAGE }}
           X86SIM_IMAGE: ${{ env.X86SIM_IMAGE }}
-        run: bash .qualification/shared/provision-baseline.sh
+        run: |
+          # The shared provisioner resolves its helper scripts under $GITHUB_WORKSPACE/shared;
+          # in this lane the campaign checkout lives under .qualification, so expose it for the
+          # duration of provisioning only (the link is removed immediately afterwards).
+          set -euo pipefail
+          ln -sfn "$GITHUB_WORKSPACE/.qualification/shared" "$GITHUB_WORKSPACE/shared"
+          status=0
+          bash shared/provision-baseline.sh || status=$?
+          rm -f "$GITHUB_WORKSPACE/shared"
+          exit "$status"
 
       - name: Fetch the pinned iOS simulator runtime (24B8117)
         run: bash .qualification/shared/setup/x86sim-fetch-runtime.sh "$RUNNER_TEMP/x86sim-runtime" 24B8117
