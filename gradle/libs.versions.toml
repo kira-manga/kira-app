@@ -1,6 +1,9 @@
 [versions]
 # Toolchain
-kotlin = "2.4.0"
+# 2.4.21 — extended from 2.4.0 by the iOS/Linux qualification campaign (2026-12-07) so the
+# pinned Linux->Apple Kotlin/Native overlay (which covers 2.4.10/2.4.20/2.4.21) applies.
+# Patch-level only: Compose MP 1.11.1 / KSP 2.3.9 / Room 2.8.4 klibs are 2.4.x ABI.
+kotlin = "2.4.21"
 agp = "9.2.1"
 ksp = "2.3.9"
 

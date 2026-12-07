@@ -1,10 +1,22 @@
 import UIKit
 import UserNotifications
 import BackgroundTasks
-import FirebaseCore
-import FirebaseCrashlytics
-import FirebaseMessaging
 import ComposeApp
+
+// Firebase is resolved through SwiftPM (project.yml: firebase-ios-sdk 12.15.0). A host build
+// without that package (e.g. the Linux/xtool qualification lane, which cannot resolve SwiftPM)
+// compiles and runs this delegate without Firebase: Debug behaviour already disables every
+// Firebase code path, so only the imports and the Messaging delegate conformance must be
+// conditional. When the modules ARE present (Xcode host builds) nothing changes.
+#if canImport(FirebaseCore)
+import FirebaseCore
+#endif
+#if canImport(FirebaseCrashlytics)
+import FirebaseCrashlytics
+#endif
+#if canImport(FirebaseMessaging)
+import FirebaseMessaging
+#endif
 
 /// Single greppable prefix for the whole background-download system. Search Xcode console / device
 /// logs (Console.app) for `KiraBgDownload` to see Swift + Kotlin lines together. NSLog shows in both.
@@ -23,7 +35,7 @@ private func bgLog(_ message: String) {
 ///
 /// Dormant unless `DownloadEngineFlags.IOS_BACKGROUND_ENGINE_ENABLED` is on — the Kotlin bridge no-ops
 /// otherwise. All meaningful steps are logged under the `KiraBgDownload` prefix for the test build.
-final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate, MessagingDelegate {
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
 
     private let processingTaskId = "\(Bundle.main.bundleIdentifier ?? "me.manga.kira.debug").download.processing"
     private let continuedTaskId = "\(Bundle.main.bundleIdentifier ?? "me.manga.kira.debug").download.continued"
@@ -53,7 +65,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     ) -> Bool {
         // Debug has no Firebase configuration or production registration. Do not even construct
         // Crashlytics to disable it: Firebase API access requires a configured default app.
-        #if !DEBUG
+        #if !DEBUG && canImport(FirebaseCore)
         FirebaseApp.configure()
         // Release / TestFlight: collect crashes, and install the Kotlin/Native unhandled-exception hook
         // (CrashKiOS) so uncaught Kotlin fatals reach Crashlytics WITH the symbolicated Kotlin stack
@@ -78,7 +90,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         UNUserNotificationCenter.current().delegate = self
 
         // ---- Firebase Cloud Messaging (push) + In-App Messaging ----
-        #if !DEBUG
+        #if !DEBUG && canImport(FirebaseMessaging)
         // FCM: receive the registration token via MessagingDelegate below, and bridge it to Kotlin
         // (PushTokenProvider) through IosPushBridge.
         Messaging.messaging().delegate = self
@@ -515,7 +527,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         _ application: UIApplication,
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
     ) {
-        #if !DEBUG
+        #if !DEBUG && canImport(FirebaseMessaging)
         // Hand the APNs device token to FirebaseMessaging, which exchanges it for an FCM token
         // (delivered via messaging(_:didReceiveRegistrationToken:) below).
         bgLog("push.apns.registered tokenBytes=\(deviceToken.count)")
@@ -530,9 +542,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // Expected on the simulator / before the APNs key + App ID capability are wired — non-fatal.
         bgLog("push.apns.registerFailed error=\(error.localizedDescription)")
     }
+}
 
-    // MARK: - MessagingDelegate
+// MARK: - MessagingDelegate
 
+#if canImport(FirebaseMessaging)
+extension AppDelegate: MessagingDelegate {
     func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
         #if !DEBUG
         // Bridge the FCM registration token into Kotlin's PushTokenBroadcaster (feeds
@@ -542,3 +557,4 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         #endif
     }
 }
+#endif
