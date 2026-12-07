@@ -20,6 +20,14 @@ name: iOS Linux qualification campaign
 #   * artifacts contain only the unsigned Debug simulator app, sanitized logs and hashes.
 
 on:
+  # GitHub only indexes workflow_dispatch for the default branch, so this lane is also
+  # push-triggered on its own branch: every push to it starts a qualification run.
+  push:
+    branches: [qualify/ios-linux-campaign]
+    paths:
+      - '.github/workflows/qualify-ios-linux-campaign.yml'
+      - 'gradle/libs.versions.toml'
+      - 'iosApp/**'
   workflow_dispatch:
     inputs:
       activation_link:
