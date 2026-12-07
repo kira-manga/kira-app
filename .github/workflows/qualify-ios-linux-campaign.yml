@@ -79,6 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Verify the branch lineage and the authorized delta
@@ -156,7 +157,7 @@ jobs:
           fi
 
   build:
-    name: Build framework + harness host
+    name: Build the app (external manifest)
     needs: preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -166,6 +167,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
