@@ -21,6 +21,15 @@ cryptography {
 }
 
 val generatedSourceRemoteDir = layout.buildDirectory.dir("generated/sourceRemote/commonMain")
+
+// Qualification-lane switch (owner-authorized, 2026-12-07): the Linux/xtool host cannot resolve
+// SwiftPM, so the Firebase Crashlytics binary that CrashKiOS links against is absent. With
+// -PkiraQualificationNoCrashlytics=true the CrashKiOS dependency is dropped and CrashSetup.kt is
+// replaced by an inert no-op (the Swift host only calls setupCrashlytics() inside
+// `#if !DEBUG && canImport(FirebaseCore)`, so Debug behaviour is unchanged). Ordinary macOS/Xcode
+// builds never set this property.
+val qualificationNoCrashlytics =
+    providers.gradleProperty("kiraQualificationNoCrashlytics").orNull == "true"
 // Xcode and IDE-launched debug builds do not inherit variables from a developer's interactive
 // shell. Read only the public source authority and trust pins from the ignored local release file
 // as a final fallback; explicit environment variables and Gradle properties always win.
@@ -300,6 +309,13 @@ kotlin {
     }
 
     sourceSets {
+        // Exactly one implementation of me.manga.kira.crash.setupCrashlytics(): the real CrashKiOS
+        // wiring, or the qualification no-op (see qualificationNoCrashlytics above).
+        if (qualificationNoCrashlytics) {
+            iosMain { kotlin.srcDir("src/iosNoCrashlytics/kotlin") }
+        } else {
+            iosMain { kotlin.srcDir("src/iosCrashlytics/kotlin") }
+        }
         commonMain { kotlin.srcDir(generateSourceRemoteConfig) }
         commonMain.dependencies {
             // Rework modules (Phase 8). Pulled in as `implementation` because :composeApp is the
@@ -449,7 +465,9 @@ kotlin {
             // (CrashSetup.kt), called from the Swift host after FirebaseApp.configure(). The framework
             // is static, so its FIR* symbols resolve at the app link from the SPM FirebaseCrashlytics
             // (no linker plugin needed).
-            implementation(libs.crashkios.crashlytics)
+            if (!qualificationNoCrashlytics) {
+                implementation(libs.crashkios.crashlytics)
+            }
         }
 
         getByName("desktopMain") {
