@@ -70,7 +70,7 @@ install_pinned_oras() {
     curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
       --retry 3 --max-time 60 -o oras_checksums.txt \
       "https://github.com/oras-project/oras/releases/download/v${version}/oras_${version}_checksums.txt"
-    grep -F "  ${archive}" oras_checksums.txt | sha256sum --check -
+    grep -E "[[:space:]]${archive}\$" oras_checksums.txt | sha256sum --check -
     tar -xzf "$archive" oras
   )
   export PATH="$dir:$PATH"

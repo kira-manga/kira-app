@@ -52,3 +52,5 @@ fastlane/report.xml
 /.darwinkit/
 /.uita/
 /ui-test-evidence/
+__pycache__/
+*.pyc
