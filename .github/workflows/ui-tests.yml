@@ -10,7 +10,7 @@ name: UI Tests & Live Sessions (Linux)
 
 on:
   push:
-    branches: [ testing, release, feat/darwinkit-ui-tests ]
+    branches: [ testing, release ]
   workflow_dispatch:
     inputs:
       platform:

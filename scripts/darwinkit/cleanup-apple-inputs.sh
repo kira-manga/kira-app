@@ -22,6 +22,11 @@ for path in \
   fi
 done
 
+if [[ -n "${KIRA_LINUX_SWAPFILE:-}" && -f "${KIRA_LINUX_SWAPFILE}" ]]; then
+  sudo swapoff "${KIRA_LINUX_SWAPFILE}" >/dev/null 2>&1 || true
+  sudo rm -f -- "${KIRA_LINUX_SWAPFILE}" >/dev/null 2>&1 || true
+fi
+
 if [[ "${DARWINKIT_RESTORE_USERNS:-0}" == "1" ]]; then
   sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1 >/dev/null 2>&1 || true
 fi

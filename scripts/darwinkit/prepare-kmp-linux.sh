@@ -17,6 +17,31 @@ case "$TARGET" in
     ;;
   ios_arm64)
     TARGET_SDK="${IPHONEOS_SDKROOT:?IPHONEOS_SDKROOT is required}"
+    # Release LLVM LTO for iosArm64 (Compose Multiplatform + Skiko + Ktor) can spike native
+    # off-heap memory on top of the 6 GiB JVM heap on 16 GiB Linux runners. Provision a
+    # temporary swapfile when available swap is below 10 GiB so the Linux OOM killer never
+    # terminates the Gradle daemon mid-link. cleanup-apple-inputs.sh removes it in always().
+    if command -v free >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+      swap_mb="$(free -m | awk '/^Swap:/ {print $2}')"
+      if [[ "${swap_mb:-0}" -lt 10240 ]]; then
+        swap_dir="/mnt"
+        if [[ ! -d "$swap_dir" ]] || [[ "$(df -BG --output=avail "$swap_dir" | tail -n1 | tr -dc '0-9')" -lt 14 ]]; then
+          swap_dir="${RUNNER_TEMP}"
+        fi
+        avail_gb="$(df -BG --output=avail "$swap_dir" | tail -n1 | tr -dc '0-9')"
+        if [[ "${avail_gb:-0}" -ge 14 ]]; then
+          swap_file="${swap_dir}/kira-release-swap"
+          if [[ ! -f "$swap_file" ]]; then
+            sudo fallocate -l 12G "$swap_file"
+            sudo chmod 600 "$swap_file"
+            sudo mkswap "$swap_file" >/dev/null
+            sudo swapon "$swap_file"
+            echo "KIRA_LINUX_SWAPFILE=$swap_file" >> "$GITHUB_ENV"
+            echo "Enabled 12 GiB temporary swapfile at $swap_file for ios_arm64 Release linking"
+          fi
+        fi
+      fi
+    fi
     ;;
   *)
     echo "::error::Unsupported Konan target '$TARGET' (expected ios_simulator_arm64 or ios_arm64)" >&2
