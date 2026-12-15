@@ -227,7 +227,7 @@ jobs:
 
   ios:
     if: ${{ github.ref == 'refs/heads/remediation/app-priority-sources-20261017' && (inputs.scope == 'ios' || inputs.scope == 'coil-and-ios') }}
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 65
     defaults:
       run:
@@ -247,10 +247,35 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Prepare authenticated libffi source and private compiler
-        id: bootstrap
-        timeout-minutes: 15
-        run: python3 -B scripts/release/prepare-libffi-source.py prepare
+      - name: Check out pinned darwinkit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ios-linux/darwinkit
+          ref: ddd57a5d9bfc2f9b426ef509304a3dc921039da7
+          path: .darwinkit
+          persist-credentials: false
+      - name: Set up darwinkit toolchain
+        uses: ios-linux/darwinkit/actions/setup-toolchain@ddd57a5d9bfc2f9b426ef509304a3dc921039da7 # v1.1.1
+        with:
+          install_xtool: 'true'
+          install_x86sim: 'false'
+          install_rcodesign: 'false'
+      - name: Stage private Apple SDK inputs
+        env:
+          XCODE_SDK_TAR_ZST_URL: ${{ secrets.XCODE_SDK_TAR_ZST_URL }}
+          PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+          PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: bash scripts/darwinkit/stage-apple-inputs.sh --mode sdk
+      - name: Set up Apple SDK cross-compilation environment
+        uses: ios-linux/darwinkit/actions/setup-apple-sdk@ddd57a5d9bfc2f9b426ef509304a3dc921039da7 # v1.1.1
+        with:
+          platform: ios-simulator
+          sdk_mode: xcode-archive
+          xcode_app: ${{ env.DARWINKIT_XCODE_APP }}
+          ios_deployment_target: '15.0'
+      - name: Prepare Kotlin/Native Linux->Apple overlay (ios_simulator_arm64)
+        run: bash scripts/darwinkit/prepare-kmp-linux.sh ios_simulator_arm64
       - name: Select isolated Gradle location
         run: printf 'GRADLE_USER_HOME=%s/source-runtime-native/gradle\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Verify Native repository regressions and compile reader log redaction
@@ -258,78 +283,12 @@ jobs:
         timeout-minutes: 43
         env:
           KIRA_PACKAGES_READ_TOKEN: ${{ secrets.KIRA_PACKAGES_READ_TOKEN }}
-        run: python3 -B scripts/release/check-source-runtime-ios.py
-      - name: Verify the private compiler after Native use
-        if: ${{ always() && steps.bootstrap.outcome == 'success' }}
-        run: python3 -B scripts/release/prepare-libffi-source.py verify
-      - name: Remove private compiler and source bootstrap outputs
-        if: ${{ always() && steps.verify.outputs.workers_stopped != 'false' }}
-        run: python3 -B scripts/release/prepare-libffi-source.py cleanup
-      - name: Clean owned build outputs and Native scratch
-        if: ${{ always() && steps.verify.outputs.workers_stopped != 'false' }}
         run: |
-          python3 -B scripts/release/clean-mobile-build.py
-          python3 -B - <<'PY'
-          import json, os, pathlib, shutil
-          root = pathlib.Path(os.environ['RUNNER_TEMP']) / 'source-runtime-native'
-          assert not root.is_symlink()
-          if root.exists():
-              owner = {k: os.environ[k] for k in ('GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT', 'GITHUB_SHA')}
-              assert json.loads((root / 'owner.json').read_text()) == owner
-              shutil.rmtree(root)
-          PY
-      - name: Admit only this run's small evidence for upload
-        id: admit_evidence
+          trap './gradlew --stop' EXIT
+          ./gradlew --init-script "$DARWINKIT_KMP_INIT_SCRIPT" :composeApp:compileKotlinIosSimulatorArm64 --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process -PkiraQualificationNoCrashlytics=true "-Pkotlin.native.home=$XTOOL_WORK/kn" --stacktrace
+      - name: Scrub temporary Apple SDK inputs
         if: ${{ always() }}
-        run: |
-          python3 -B - <<'PY'
-          import json, os, pathlib
-          temp = pathlib.Path(os.environ['RUNNER_TEMP'])
-          evidence = temp / 'source-runtime-ios-evidence'
-          assert not evidence.is_symlink()
-          if evidence.exists():
-              source = evidence / 'source.json'
-              assert not source.is_symlink() and source.stat().st_size <= 131072
-              owner = {k: os.environ[k] for k in ('GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT', 'GITHUB_SHA')}
-              assert json.loads(source.read_text()) == owner
-          provenance = temp / 'kira-libffi-provenance.json'
-          assert not provenance.is_symlink()
-          if provenance.exists():
-              assert provenance.stat().st_size <= 131072
-              owner = json.loads(provenance.read_text())['owner']
-              assert owner['repository'] == os.environ['GITHUB_REPOSITORY']
-              assert owner['run_id'] == os.environ['GITHUB_RUN_ID'] and owner['run_attempt'] == os.environ['GITHUB_RUN_ATTEMPT']
-              assert owner['root'] == str(temp / 'kira-libffi-source')
-          PY
-      - name: Preserve focused Native evidence and bootstrap receipt
-        id: evidence
-        if: ${{ always() && steps.admit_evidence.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: source-runtime-ios-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/source-runtime-ios-evidence
-            ${{ runner.temp }}/kira-libffi-provenance.json
-          retention-days: 3
-          if-no-files-found: warn
-      - name: Remove the uploaded local evidence copy
-        if: ${{ always() && steps.evidence.outcome == 'success' }}
-        run: |
-          python3 -B - <<'PY'
-          import json, os, pathlib, shutil
-          temp = pathlib.Path(os.environ['RUNNER_TEMP'])
-          evidence = temp / 'source-runtime-ios-evidence'
-          assert not evidence.is_symlink()
-          if evidence.exists():
-              owner = {k: os.environ[k] for k in ('GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT', 'GITHUB_SHA')}
-              assert json.loads((evidence / 'source.json').read_text()) == owner
-              shutil.rmtree(evidence)
-          provenance = temp / 'kira-libffi-provenance.json'
-          assert not provenance.is_symlink()
-          if provenance.exists():
-              owner = json.loads(provenance.read_text())['owner']
-              assert owner['repository'] == os.environ['GITHUB_REPOSITORY']
-              assert owner['run_id'] == os.environ['GITHUB_RUN_ID'] and owner['run_attempt'] == os.environ['GITHUB_RUN_ATTEMPT']
-              assert owner['root'] == str(temp / 'kira-libffi-source')
-              provenance.unlink()
-          PY
+        run: bash scripts/darwinkit/cleanup-apple-inputs.sh
+      - name: Clean owned build outputs and Native scratch
+        if: ${{ always() }}
+        run: python3 -B scripts/release/clean-mobile-build.py

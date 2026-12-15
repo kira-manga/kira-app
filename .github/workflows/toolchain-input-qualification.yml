@@ -22,7 +22,7 @@ jobs:
       max-parallel: 2
       matrix:
         platform: ${{ fromJSON(inputs.platform == 'both' && '["linux","apple"]' || inputs.platform == 'apple' && '["apple"]' || '["linux"]') }}
-    runs-on: ${{ matrix.platform == 'apple' && 'macos-26' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     concurrency:
       group: kira-app61-input-qualification-${{ matrix.platform }}
       cancel-in-progress: false
@@ -50,17 +50,6 @@ jobs:
 
       - name: Verify pinned bootstrap inputs
         run: /usr/bin/ruby scripts/release/verify-toolchain-inputs.rb
-
-      - name: Verify the selected Xcode identity
-        if: ${{ matrix.platform == 'apple' }}
-        env:
-          DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-        run: |
-          [[ "$(/usr/bin/xcodebuild -version)" == $'Xcode 26.6\nBuild version 17F113' ]] || {
-            echo 'Selected Xcode version/build does not match the reviewed runtime' >&2
-            exit 1
-          }
-          printf 'DEVELOPER_DIR=%s\n' "$DEVELOPER_DIR" >> "$GITHUB_ENV"
 
       - name: Reserve owned locations and preserve the accepted input identity
         run: |
@@ -335,7 +324,7 @@ jobs:
   # Independent Ruby/Bundler-only qualification, without Native or Gradle work.
   apple-runtime:
     if: ${{ inputs.platform == 'apple-runtime' }}
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     concurrency:

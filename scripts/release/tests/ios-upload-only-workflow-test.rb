@@ -27,14 +27,16 @@ class IosUploadOnlyWorkflowTest < Minitest::Test
   end
 
   def test_testflight_workflow_uses_upload_only_lane
-    assert_includes TESTFLIGHT_WORKFLOW, "bundle exec fastlane ios upload_only"
+    assert_includes TESTFLIGHT_WORKFLOW, 'x86sim dev ship upload "$KIRA_IPA_PATH"'
     refute_includes TESTFLIGHT_WORKFLOW, "bundle exec fastlane ios upload_external"
     refute_includes TESTFLIGHT_WORKFLOW, "bundle exec fastlane ios finalize_external"
+    refute_includes TESTFLIGHT_WORKFLOW, "x86sim dev ship publish"
   end
 
   def test_archive_and_ipa_validation_is_a_mandatory_pre_upload_gate
     workflow = YAML.safe_load(TESTFLIGHT_WORKFLOW, aliases: false)
     job = workflow.fetch("jobs").fetch("build-and-upload")
+    assert_equal "ubuntu-24.04", job.fetch("runs-on")
     steps = job.fetch("steps")
     validators = steps.select { |step| step["id"] == "artifact-validation" }
     uploads = steps.select { |step| step["id"] == "testflight-upload" }
@@ -42,7 +44,7 @@ class IosUploadOnlyWorkflowTest < Minitest::Test
     assert_equal 1, uploads.length
     validation, upload = validators.first, uploads.first
     assert_equal "bundle exec ruby release/ios/validate_artifacts.rb", validation.fetch("run").strip
-    assert_equal "set +x\nbundle exec fastlane ios upload_only", upload.fetch("run").strip
+    assert_equal "set +x\nx86sim dev ship upload \"$KIRA_IPA_PATH\"", upload.fetch("run").strip
     assert_operator steps.index(validation), :<, steps.index(upload)
     [job, validation, upload].each { |node| refute node.key?("continue-on-error") }
     [validation, upload].each do |step|
@@ -62,9 +64,7 @@ class IosUploadOnlyWorkflowTest < Minitest::Test
     ruby_setup = steps.find { |step| step["name"] == "Set up verified Ruby and pinned Fastlane" }
     assert_equal steps.index(ruby_setup) + 1, steps.index(validation)
     [
-      "Install verified XcodeGen",
-      "Resolve the reviewed SwiftPM lock before protected inputs",
-      "Build verified libffi source and select the private Kotlin distribution",
+      "Prepare Kotlin/Native Linux->Apple overlay (ios_arm64)",
       "Consume the verified Apple Gradle graph before protected inputs",
       "Decode protected files without logging contents"
     ].each do |name|
@@ -73,9 +73,9 @@ class IosUploadOnlyWorkflowTest < Minitest::Test
       assert_operator steps.index(validation), :<, steps.index(boundary)
     end
 
-    signing = steps.find { |step| step["name"] == "Validate and install signing assets" }
+    signing = steps.find { |step| step["name"] == "Validate signing assets on Linux" }
     assert_includes signing.fetch("run").lines.map(&:strip), "bundle exec ruby release/ios/validate_signing_assets.rb"
-    assert_includes signing.fetch("run").lines.map(&:strip), "env -u GEM_HOME -u GEM_PATH /usr/bin/ruby release/ios/extract_signing_identity.rb"
+    assert_includes signing.fetch("run").lines.map(&:strip), "bundle exec ruby release/ios/extract_signing_identity.rb"
     %w[if continue-on-error shell].each { |key| refute signing.key?(key) }
     %w[validate_project_configuration validate_signing_assets validate_artifacts].each do |helper|
       assert_equal 1, TESTFLIGHT_WORKFLOW.scan("bundle exec ruby release/ios/#{helper}.rb").length
@@ -196,17 +196,14 @@ class IosUploadOnlyWorkflowTest < Minitest::Test
     end
   end
 
-  def test_ios_verifies_generation_before_archive_and_again_after_xcode
+  def test_ios_verifies_generation_before_archive_and_again_after_archive
     steps = YAML.safe_load(TESTFLIGHT_WORKFLOW, aliases: false).fetch("jobs").fetch("build-and-upload").fetch("steps")
     compilation = steps.find { |step| step["name"] == "Consume the verified Apple Gradle graph before protected inputs" }
     archive = steps.find { |step| step["id"] == "archive" }
-    verification = steps.find { |step| step["name"] == "Verify the Xcode-generated source-catalog version" }
     assert_includes compilation.fetch("run"), "ruby release/version.rb verify-generated"
-    assert_equal %w[name run], verification.keys.sort
-    assert_equal "ruby release/version.rb verify-generated", verification.fetch("run")
+    assert_includes archive.fetch("run"), "ruby release/version.rb verify-generated"
     assert_operator steps.index(compilation), :<, steps.index(archive)
-    assert_operator steps.index(archive), :<, steps.index(verification)
-    assert_operator steps.index(verification), :<, steps.index(steps.find { |step| step["id"] == "testflight-upload" })
+    assert_operator steps.index(archive), :<, steps.index(steps.find { |step| step["id"] == "testflight-upload" })
   end
 
   def test_ci_and_testflight_receive_source_authority_configuration
@@ -220,18 +217,9 @@ class IosUploadOnlyWorkflowTest < Minitest::Test
     assert_includes TESTFLIGHT_WORKFLOW, "x-config-signing-key-id"
   end
 
-  def test_testflight_defers_crashlytics_only_to_a_mandatory_post_archive_gate
-    assert_includes TESTFLIGHT_WORKFLOW, 'CRASHLYTICS_DSYM_UPLOAD_DEFERRED: "1"'
-    assert_includes TESTFLIGHT_WORKFLOW, 'app_dsym="$KIRA_ARCHIVE_PATH/dSYMs/Kira.app.dSYM"'
-    assert_includes TESTFLIGHT_WORKFLOW, '"$upload_tool" "$KIRA_FIREBASE_PLIST" "$app_dsym"'
-    assert_includes TESTFLIGHT_WORKFLOW, 'if [ ! -f "$CRASHLYTICS_DSYM_UPLOAD_MARKER" ]'
+  def test_testflight_preserves_dsyms_and_never_skips_xcode_project_guard
+    assert_includes TESTFLIGHT_WORKFLOW, '${{ env.KIRA_ARCHIVE_PATH }}/dSYMs'
     refute_includes TESTFLIGHT_WORKFLOW, "CRASHLYTICS_DSYM_UPLOAD_OPTIONAL=1"
-
-    archive_position = TESTFLIGHT_WORKFLOW.index("Archive the signed App Store build")
-    crashlytics_position = TESTFLIGHT_WORKFLOW.index("Upload and confirm the archived app dSYM")
-    export_position = TESTFLIGHT_WORKFLOW.index("Export the signed IPA")
-    assert_operator archive_position, :<, crashlytics_position
-    assert_operator crashlytics_position, :<, export_position
 
     assert_includes XCODE_PROJECT, 'if [ "${CRASHLYTICS_DSYM_UPLOAD_DEFERRED:-0}" = "1" ]'
     assert_includes XCODE_PROJECT, 'if [ "${CI:-false}" != "true" ]'

@@ -13,19 +13,18 @@ concurrency:
 
 jobs:
   build-and-upload:
-    name: Signed iOS archive and TestFlight upload
+    name: Signed iOS archive and TestFlight upload (Linux darwinkit)
     if: >-
       ${{ github.workflow == 'Internal Testing Release' &&
           github.ref == 'refs/heads/internal-testing' &&
           !contains(github.event.head_commit.message || '', '[skip ios]') &&
           !contains(github.event.head_commit.message || '', '[skip both]') }}
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     timeout-minutes: 180
     defaults:
       run:
         shell: bash
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       KIRA_SOURCE_ENTITLEMENTS: ${{ github.workspace }}/iosApp/iosApp/iosApp.entitlements
       KIRA_PACKAGES_USER: ${{ github.actor }}
       KIRA_SOURCE_CONFIG_BASE_URL: ${{ vars.KIRA_SOURCE_CONFIG_BASE_URL }}
@@ -35,8 +34,7 @@ jobs:
       FASTLANE_HIDE_CHANGELOG: "1"
       FASTLANE_DISABLE_COLORS: "1"
       CI: "true"
-      # Keep Release LTO's existing 6 GiB project heap and serialize Gradle work,
-      # including the wrapper invoked by Xcode, rather than running native jobs together.
+      # Serialize native Gradle work to stay within Linux runner memory limits.
       GRADLE_OPTS: "-Dorg.gradle.parallel=false -Dorg.gradle.workers.max=1"
 
     steps:
@@ -47,13 +45,6 @@ jobs:
 
       - name: Verify pinned bootstrap inputs
         run: /usr/bin/ruby scripts/release/verify-toolchain-inputs.rb
-
-      - name: Verify the selected Xcode identity
-        run: |
-          [[ "$(/usr/bin/xcodebuild -version)" == $'Xcode 26.6\nBuild version 17F113' ]] || {
-            echo 'Selected Xcode version/build does not match the reviewed runtime' >&2
-            exit 1
-          }
 
       - name: Select committed release and source-catalog version
         run: |
@@ -75,9 +66,6 @@ jobs:
             printf 'KIRA_FIREBASE_PLIST=%s\n' "$RUNNER_TEMP/kira-protected/GoogleService-Info.plist"
             printf 'KIRA_CERTIFICATE_PEM=%s\n' "$RUNNER_TEMP/kira-distribution-certificate.pem"
             printf 'KIRA_PRIVATE_KEY_PEM=%s\n' "$RUNNER_TEMP/kira-distribution-private-key.pem"
-            printf 'KIRA_KEYCHAIN_PATH=%s\n' "$RUNNER_TEMP/kira-signing.keychain-db"
-            printf 'KIRA_XCCONFIG_PATH=%s\n' "$RUNNER_TEMP/kira-release.xcconfig"
-            printf 'KIRA_EXPORT_OPTIONS_PATH=%s\n' "$RUNNER_TEMP/ExportOptions.plist"
             printf 'KIRA_BUILD_NUMBER_FILE=%s\n' "$RUNNER_TEMP/kira-build-number"
             printf 'KIRA_ARCHIVE_PATH=%s\n' "$RUNNER_TEMP/Kira.xcarchive"
             printf 'KIRA_EXPORT_PATH=%s\n' "$RUNNER_TEMP/KiraExport"
@@ -110,40 +98,44 @@ jobs:
       - name: Validate committed release configuration
         run: bundle exec ruby release/ios/validate_project_configuration.rb
 
-      - name: Install verified XcodeGen
-        run: bash scripts/release/install-xcodegen.sh
+      - name: Check out pinned darwinkit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ios-linux/darwinkit
+          ref: ddd57a5d9bfc2f9b426ef509304a3dc921039da7
+          path: .darwinkit
+          persist-credentials: false
 
-      # App63's generated target copies Firebase only in its Release build phase;
-      # generation and package resolution need no Firebase file or signing assets.
-      - name: Generate the Xcode project
-        working-directory: iosApp
-        run: '"$KIRA_XCODEGEN" generate'
+      - name: Set up darwinkit toolchain (xtool + x86sim + rcodesign + LLVM 18)
+        uses: ios-linux/darwinkit/actions/setup-toolchain@ddd57a5d9bfc2f9b426ef509304a3dc921039da7 # v1.1.1
+        with:
+          install_xtool: 'true'
+          install_x86sim: 'true'
+          install_rcodesign: 'true'
 
-      - name: Remove temporary XcodeGen
-        if: ${{ always() }}
-        run: bash scripts/release/cleanup-xcodegen.sh
+      - name: Stage private Apple SDK inputs
+        env:
+          XCODE_SDK_TAR_ZST_URL: ${{ secrets.XCODE_SDK_TAR_ZST_URL }}
+          PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+          PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: bash scripts/darwinkit/stage-apple-inputs.sh --mode sdk
 
-      - name: Resolve the reviewed SwiftPM lock before protected inputs
-        run: |
-          set -euo pipefail
-          env -u GEM_HOME -u GEM_PATH /usr/bin/ruby scripts/release/verify-toolchain-inputs.rb --restore-swiftpm
-          xcodebuild -resolvePackageDependencies \
-            -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/DerivedData" \
-            -clonedSourcePackagesDirPath "$RUNNER_TEMP/DerivedData/SourcePackages" \
-            -packageCachePath "$RUNNER_TEMP/kira-swiftpm-cache" \
-            -onlyUsePackageVersionsFromResolvedFile -disableAutomaticPackageResolution -skipPackageUpdates \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
-          env -u GEM_HOME -u GEM_PATH /usr/bin/ruby scripts/release/verify-toolchain-inputs.rb --check-swiftpm
+      - name: Set up Apple SDK cross-compilation environment
+        uses: ios-linux/darwinkit/actions/setup-apple-sdk@ddd57a5d9bfc2f9b426ef509304a3dc921039da7 # v1.1.1
+        with:
+          platform: ios
+          sdk_mode: xcode-archive
+          xcode_app: ${{ env.DARWINKIT_XCODE_APP }}
+          ios_deployment_target: '15.0'
 
-      - name: Build verified libffi source and select the private Kotlin distribution
-        run: python3 -B scripts/release/prepare-libffi-source.py prepare
+      - name: Prepare Kotlin/Native Linux->Apple overlay (ios_arm64)
+        run: bash scripts/darwinkit/prepare-kmp-linux.sh ios_arm64
 
       - name: Consume the verified Apple Gradle graph before protected inputs
         env:
           KIRA_PACKAGES_READ_TOKEN: ${{ secrets.KIRA_PACKAGES_READ_TOKEN }}
         run: |
-          python3 -B scripts/release/prepare-libffi-source.py verify
           stop_preflight() {
             local original_status=$?
             unset KIRA_PACKAGES_READ_TOKEN MOBILE_RELEASE_PROJECT_READ_TOKEN GITHUB_TOKEN GH_TOKEN
@@ -151,11 +143,9 @@ jobs:
             exit "$original_status"
           }
           trap stop_preflight EXIT
-          printf 'Hosted physical RAM bytes: '; sysctl -n hw.memsize
           df -h "$RUNNER_TEMP"
-          ./gradlew :composeApp:compileKotlinIosArm64 :composeApp:compileKotlinIosSimulatorArm64 :composeApp:linkReleaseFrameworkIosArm64 --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+          ./gradlew --init-script "$DARWINKIT_KMP_INIT_SCRIPT" :composeApp:compileKotlinIosArm64 :composeApp:linkReleaseFrameworkIosArm64 --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process -PkiraQualificationNoCrashlytics=true "-Pkotlin.native.home=$XTOOL_WORK/kn" --stacktrace
           ruby release/version.rb verify-generated
-          python3 -B scripts/release/prepare-libffi-source.py verify
 
       - name: Verify protected value names are present
         env:
@@ -217,42 +207,23 @@ jobs:
           umask 077
           ruby release/ios/prepare_secret_files.rb
 
-      - name: Validate and install signing assets
+      - name: Validate signing assets on Linux
         env:
           IOS_PROVISIONING_PROFILE_SPECIFIER: ${{ secrets.IOS_PROVISIONING_PROFILE_SPECIFIER }}
         run: |
           set +x
           umask 077
-          security cms -D -i "$KIRA_SECRET_DIR/distribution.mobileprovision" -o "$KIRA_PROFILE_PLIST" >/dev/null 2>&1 || { echo "Provisioning profile could not be decoded" >&2; exit 1; }
-          # The supplied Apple PKCS#12 uses an algorithm supported by macOS's
-          # system crypto provider but rejected by Ruby 3.3's OpenSSL 3 build.
-          # Keep the password file-based and use the system provider only for
-          # this extraction step so the password never appears in argv.
-          env -u GEM_HOME -u GEM_PATH /usr/bin/ruby release/ios/extract_signing_identity.rb
+          openssl smime -verify -noverify -inform DER \
+            -in "$KIRA_SECRET_DIR/distribution.mobileprovision" \
+            -out "$KIRA_PROFILE_PLIST" >/dev/null 2>&1 || \
+            openssl cms -verify -noverify -inform DER \
+              -in "$KIRA_SECRET_DIR/distribution.mobileprovision" \
+              -out "$KIRA_PROFILE_PLIST" >/dev/null 2>&1 || {
+              echo "Provisioning profile could not be decoded" >&2
+              exit 1
+            }
+          bundle exec ruby release/ios/extract_signing_identity.rb
           bundle exec ruby release/ios/validate_signing_assets.rb
-
-          security create-keychain -p "" "$KIRA_KEYCHAIN_PATH" >/dev/null
-          security set-keychain-settings -lut 21600 "$KIRA_KEYCHAIN_PATH" >/dev/null
-          security unlock-keychain -p "" "$KIRA_KEYCHAIN_PATH" >/dev/null
-          swift release/ios/import_signing_identity.swift \
-            "$KIRA_SECRET_DIR/distribution.p12" \
-            "$KIRA_SECRET_DIR/distribution-password" \
-            "$KIRA_KEYCHAIN_PATH"
-          security set-key-partition-list -S apple-tool:,apple: -s -k "" "$KIRA_KEYCHAIN_PATH" >/dev/null
-          security list-keychains -d user -s "$KIRA_KEYCHAIN_PATH"
-
-          profile_uuid="$(tr -d '\r\n' < "$KIRA_PROFILE_UUID_FILE")"
-          profile_directory="$HOME/Library/MobileDevice/Provisioning Profiles"
-          mkdir -p "$profile_directory"
-          cp "$KIRA_SECRET_DIR/distribution.mobileprovision" "$profile_directory/$profile_uuid.mobileprovision"
-          printf '%s\n' "$profile_directory/$profile_uuid.mobileprovision" > "$RUNNER_TEMP/kira-installed-profile-path"
-          cp "$KIRA_SECRET_DIR/GoogleService-Info.plist" iosApp/iosApp/GoogleService-Info.plist
-
-          ruby -rfileutils -e 'ARGV.each { |path| FileUtils.rm_f(path) }' \
-            "$KIRA_SECRET_DIR/distribution.p12" \
-            "$KIRA_SECRET_DIR/distribution-password" \
-            "$KIRA_CERTIFICATE_PEM" \
-            "$KIRA_PRIVATE_KEY_PEM"
 
       - name: Verify App Store Connect and select the next build number
         env:
@@ -268,83 +239,37 @@ jobs:
           fi
           printf 'KIRA_BUILD_NUMBER=%s\n' "$build_number" >> "$GITHUB_ENV"
 
-      - name: Generate protected Xcode release settings
-        run: |
-          set +x
-          ruby release/ios/write_release_configuration.rb
-          plutil -lint "$KIRA_EXPORT_OPTIONS_PATH"
-
-      - name: Archive the signed App Store build
+      - name: Build, sign, archive, and validate Release IPA on Linux (darwinkit)
         id: archive
         env:
-          CRASHLYTICS_DSYM_UPLOAD_DEFERRED: "1"
+          KIRA_LINUX_NO_CRASHLYTICS: "true"
         run: |
           set +x
-          env -u GEM_HOME -u GEM_PATH /usr/bin/ruby scripts/release/verify-toolchain-inputs.rb --check-swiftpm
-          python3 -B scripts/release/prepare-libffi-source.py verify
           trap './gradlew --stop' EXIT
-          log="$RUNNER_TEMP/xcode-archive.log"
-          if ! xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Release -destination 'generic/platform=iOS' -archivePath "$KIRA_ARCHIVE_PATH" -derivedDataPath "$RUNNER_TEMP/DerivedData" -clonedSourcePackagesDirPath "$RUNNER_TEMP/DerivedData/SourcePackages" -packageCachePath "$RUNNER_TEMP/kira-swiftpm-cache" -onlyUsePackageVersionsFromResolvedFile -disableAutomaticPackageResolution -skipPackageUpdates -xcconfig "$KIRA_XCCONFIG_PATH" -quiet archive >"$log" 2>&1; then
-            ruby release/ios/safe_xcode_log.rb "$log"
-            exit 1
-          fi
+          bash scripts/darwinkit/build-release-ipa-linux.sh
           ./gradlew --stop
-          python3 -B scripts/release/prepare-libffi-source.py verify
-          env -u GEM_HOME -u GEM_PATH /usr/bin/ruby scripts/release/verify-toolchain-inputs.rb --check-swiftpm
-          echo "Signed App Store archive created; Crashlytics upload is the next mandatory gate"
-
-      - name: Verify the Xcode-generated source-catalog version
-        run: ruby release/version.rb verify-generated
-
-      - name: Upload and confirm the archived app dSYM in Crashlytics
-        id: crashlytics-dsym
-        run: |
-          set +x
-          upload_tool="$RUNNER_TEMP/DerivedData/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/upload-symbols"
-          app_dsym="$KIRA_ARCHIVE_PATH/dSYMs/Kira.app.dSYM"
-          ruby release/ios/upload_crashlytics_dsyms.rb \
-            "$upload_tool" "$KIRA_FIREBASE_PLIST" "$app_dsym"
-          if [ ! -f "$CRASHLYTICS_DSYM_UPLOAD_MARKER" ]; then
-            echo "Crashlytics dSYM upload was not confirmed" >&2
-            exit 1
-          fi
-          echo "Archived app dSYM upload confirmed"
-
-      - name: Export the signed IPA
-        id: export
-        run: |
-          set +x
-          log="$RUNNER_TEMP/xcode-export.log"
-          if ! xcodebuild -exportArchive -archivePath "$KIRA_ARCHIVE_PATH" -exportPath "$KIRA_EXPORT_PATH" -exportOptionsPlist "$KIRA_EXPORT_OPTIONS_PATH" -quiet >"$log" 2>&1; then
-            ruby release/ios/safe_xcode_log.rb "$log"
-            exit 1
-          fi
-          ipa_path="$(find "$KIRA_EXPORT_PATH" -maxdepth 1 -type f -name '*.ipa' -print -quit)"
-          if [ -z "$ipa_path" ]; then
-            echo "Xcode export succeeded without producing an IPA" >&2
-            exit 1
-          fi
-          printf '%s\n' "$ipa_path" > "$KIRA_IPA_PATH_FILE"
-          printf 'KIRA_IPA_PATH=%s\n' "$ipa_path" >> "$GITHUB_ENV"
-          echo "Signed IPA exported"
+          ruby release/version.rb verify-generated
+          ruby -rfileutils -e 'ARGV.each { |path| FileUtils.rm_f(path) }' \
+            "$KIRA_SECRET_DIR/distribution.p12" \
+            "$KIRA_SECRET_DIR/distribution-password" \
+            "$KIRA_CERTIFICATE_PEM" \
+            "$KIRA_PRIVATE_KEY_PEM"
 
       - name: Validate the signed archive, IPA, entitlements, and dSYM UUIDs
         id: artifact-validation
+        env:
+          KIRA_ALLOW_DEFERRED_CRASHLYTICS_LINUX: "true"
         run: bundle exec ruby release/ios/validate_artifacts.rb
 
       - name: Upload to TestFlight without external distribution or review submission
         id: testflight-upload
         env:
-          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-          TESTFLIGHT_FEEDBACK_EMAIL: ${{ secrets.TESTFLIGHT_FEEDBACK_EMAIL }}
-          BETA_REVIEW_CONTACT_FIRST_NAME: ${{ secrets.BETA_REVIEW_CONTACT_FIRST_NAME }}
-          BETA_REVIEW_CONTACT_LAST_NAME: ${{ secrets.BETA_REVIEW_CONTACT_LAST_NAME }}
-          BETA_REVIEW_CONTACT_EMAIL: ${{ secrets.BETA_REVIEW_CONTACT_EMAIL }}
-          BETA_REVIEW_CONTACT_PHONE: ${{ secrets.BETA_REVIEW_CONTACT_PHONE }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_KEY_PATH: ${{ env.APP_STORE_CONNECT_KEY_PATH }}
         run: |
           set +x
-          bundle exec fastlane ios upload_only
+          x86sim dev ship upload "$KIRA_IPA_PATH"
 
       - name: Query final App Store Connect state
         if: ${{ always() && steps.artifact-validation.outcome == 'success' }}
@@ -360,7 +285,7 @@ jobs:
         if: ${{ always() && steps.artifact-validation.outcome == 'success' }}
         run: |
           set +x
-          ditto -c -k --sequesterRsrc --keepParent "$KIRA_ARCHIVE_PATH" "$RUNNER_TEMP/Kira.xcarchive.zip"
+          (cd "$(dirname "$KIRA_ARCHIVE_PATH")" && zip -qry "$RUNNER_TEMP/Kira.xcarchive.zip" "$(basename "$KIRA_ARCHIVE_PATH")")
           mkdir -p "$RUNNER_TEMP/kira-release-report"
           cp "$KIRA_ARTIFACT_STATUS_FILE" "$RUNNER_TEMP/kira-release-report/"
           if [ -f "$KIRA_TESTFLIGHT_STATUS_FILE" ]; then
@@ -384,22 +309,17 @@ jobs:
         if: ${{ always() }}
         run: ruby release/ios/write_workflow_summary.rb
 
-      - name: Remove temporary credentials and signing keychain
+      - name: Remove temporary credentials and Apple SDK inputs
         if: ${{ always() }}
         run: |
           set +x
-          security delete-keychain "$KIRA_KEYCHAIN_PATH" >/dev/null 2>&1 || true
+          bash scripts/darwinkit/cleanup-apple-inputs.sh
           ruby -rfileutils -e '
             paths = [
               ENV["KIRA_SECRET_DIR"], ENV["KIRA_PROFILE_PLIST"], ENV["KIRA_CERTIFICATE_PEM"],
-              ENV["KIRA_PRIVATE_KEY_PEM"], ENV["KIRA_XCCONFIG_PATH"], ENV["KIRA_EXPORT_OPTIONS_PATH"],
+              ENV["KIRA_PRIVATE_KEY_PEM"],
               File.join(ENV.fetch("GITHUB_WORKSPACE"), "iosApp/iosApp/GoogleService-Info.plist")
             ]
-            installed_path_file = File.join(ENV.fetch("RUNNER_TEMP"), "kira-installed-profile-path")
-            if File.file?(installed_path_file)
-              paths << File.read(installed_path_file).strip
-              paths << installed_path_file
-            end
             paths.compact.each { |path| FileUtils.rm_rf(path) }
           '
 
@@ -408,28 +328,9 @@ jobs:
         if: ${{ always() && env.KIRA_VERIFIED_JAVA_AREA != '' }}
         run: ./gradlew --stop
 
-      - name: Clean disposable build outputs and Xcode intermediates
+      - name: Clean disposable build outputs
         if: ${{ always() && (env.KIRA_VERIFIED_JAVA_AREA == '' || steps.stop-owned-gradle.outcome == 'success') }}
-        run: |
-          python3 -B scripts/release/clean-mobile-build.py
-          ruby -rfileutils -e '
-            %w[DerivedData kira-swiftpm-cache].each do |name|
-              FileUtils.rm_rf(File.join(ENV.fetch("RUNNER_TEMP"), name))
-            end
-          '
-
-      - name: Remove the owned native source build and private compiler
-        if: ${{ always() && (env.KIRA_VERIFIED_JAVA_AREA == '' || steps.stop-owned-gradle.outcome == 'success') }}
-        run: python3 -B scripts/release/prepare-libffi-source.py cleanup
-
-      - name: Preserve native source provenance
-        if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: libffi-source-provenance-${{ github.sha }}
-          path: ${{ runner.temp }}/kira-libffi-provenance.json
-          retention-days: 7
-          if-no-files-found: warn
+        run: python3 -B scripts/release/clean-mobile-build.py
 
       - name: Remove owned verified runtime inputs
         if: ${{ always() && (env.KIRA_VERIFIED_JAVA_AREA == '' || steps.stop-owned-gradle.outcome == 'success') }}

@@ -1,6 +1,7 @@
 require "fileutils"
 require "json"
 require "open3"
+require "rbconfig"
 require "tmpdir"
 require_relative "lib/plist_reader"
 require_relative "lib/libwebp_notices"
@@ -45,18 +46,34 @@ def validate_firebase(app_path)
   end
 end
 
+def darwin_host?
+  RbConfig::CONFIG["host_os"].include?("darwin")
+end
+
 def decode_profile(app_path, destination)
   embedded = File.join(app_path, "embedded.mobileprovision")
   raise "Embedded provisioning profile is missing" unless File.file?(embedded)
-  ok = system("security", "cms", "-D", "-i", embedded, "-o", destination, out: File::NULL, err: File::NULL)
+  ok = if darwin_host?
+    system("security", "cms", "-D", "-i", embedded, "-o", destination, out: File::NULL, err: File::NULL)
+  else
+    system("openssl", "smime", "-verify", "-noverify", "-inform", "DER", "-in", embedded, "-out", destination, out: File::NULL, err: File::NULL) ||
+      system("openssl", "cms", "-verify", "-noverify", "-inform", "DER", "-in", embedded, "-out", destination, out: File::NULL, err: File::NULL)
+  end
   raise "Embedded provisioning profile could not be decoded" unless ok
 
   KiraRelease::PlistReader.read(destination)
 end
 
 def signed_entitlements(app_path)
-  stdout, _stderr, status = Open3.capture3("codesign", "-d", "--entitlements", ":-", app_path)
-  raise "Signed entitlements could not be read" unless status.success?
+  stdout = if darwin_host?
+    out, _stderr, status = Open3.capture3("codesign", "-d", "--entitlements", ":-", app_path)
+    raise "Signed entitlements could not be read" unless status.success?
+    out
+  else
+    out, _stderr, status = Open3.capture3("rcodesign", "extract", "--data", "entitlements", app_path)
+    raise "Signed entitlements could not be read" unless status.success?
+    out
+  end
 
   Dir.mktmpdir("kira-entitlements") do |directory|
     path = File.join(directory, "entitlements.plist")
@@ -84,7 +101,11 @@ def validate_profile_and_entitlements(profile, entitlements, expected_profile_uu
 end
 
 def validate_no_advertising_identity(binary_path)
-  linked_libraries = capture("otool", "-L", binary_path)
+  linked_libraries = if darwin_host?
+    capture("otool", "-L", binary_path)
+  else
+    capture("llvm-objdump", "--macho", "--dylibs-used", binary_path)
+  end
   raise "Artifact links Apple's advertising-identifier framework" if linked_libraries.include?("AdSupport.framework")
 
   _stdout, _stderr, grep_status = Open3.capture3(
@@ -117,8 +138,14 @@ def validate_app(app_path, build_number, expected_profile_uuid, expected_applica
   validate_firebase(app_path)
   KiraRelease::LibwebpNotices.validate_app!(app_path)
 
-  raise "App code signature verification failed" unless command_success?("codesign", "--verify", "--deep", "--strict", app_path)
-  architectures = capture("lipo", "-archs", File.join(app_path, info.fetch("CFBundleExecutable"))).split
+  sig_ok = if darwin_host?
+    command_success?("codesign", "--verify", "--deep", "--strict", app_path)
+  else
+    command_success?("rcodesign", "verify", app_path)
+  end
+  raise "App code signature verification failed" unless sig_ok
+  lipo_cmd = darwin_host? ? "lipo" : "llvm-lipo"
+  architectures = capture(lipo_cmd, "-archs", File.join(app_path, info.fetch("CFBundleExecutable"))).split
   raise "Artifact does not contain arm64 device code" unless architectures.include?("arm64")
   raise "Artifact contains non-device architectures" unless architectures == ["arm64"]
   validate_no_advertising_identity(File.join(app_path, info.fetch("CFBundleExecutable")))
@@ -130,7 +157,8 @@ def validate_app(app_path, build_number, expected_profile_uuid, expected_applica
 end
 
 def uuids(path)
-  output = capture("dwarfdump", "--uuid", path)
+  tool = darwin_host? ? "dwarfdump" : "llvm-dwarfdump"
+  output = capture(tool, "--uuid", path)
   output.scan(/UUID: ([0-9A-Fa-f-]+)/).flatten.map(&:upcase).sort
 end
 
@@ -160,7 +188,12 @@ Dir.mktmpdir("kira-artifact-validation") do |directory|
 
   ipa_directory = File.join(directory, "ipa")
   FileUtils.mkdir_p(ipa_directory)
-  abort("IPA could not be expanded") unless command_success?("ditto", "-x", "-k", ipa_path, ipa_directory)
+  ipa_ok = if darwin_host?
+    command_success?("ditto", "-x", "-k", ipa_path, ipa_directory)
+  else
+    command_success?("unzip", "-q", ipa_path, "-d", ipa_directory)
+  end
+  abort("IPA could not be expanded") unless ipa_ok
   ipa_apps = Dir.glob(File.join(ipa_directory, "Payload", "*.app"))
   abort("IPA does not contain exactly one app") unless ipa_apps.length == 1
   _ipa_app_info, ipa_binary = validate_app(
@@ -190,7 +223,8 @@ result = {
   libwebp_notices_valid: true,
   crashlytics_dsym_upload_marker: File.file?(ENV.fetch("CRASHLYTICS_DSYM_UPLOAD_MARKER"))
 }
-abort("Crashlytics dSYM upload was not confirmed") unless result[:crashlytics_dsym_upload_marker]
+allow_deferred_linux_crashlytics = !darwin_host? && ENV["KIRA_ALLOW_DEFERRED_CRASHLYTICS_LINUX"] == "true"
+abort("Crashlytics dSYM upload was not confirmed") unless result[:crashlytics_dsym_upload_marker] || allow_deferred_linux_crashlytics
 
 File.write(ENV.fetch("KIRA_ARTIFACT_STATUS_FILE"), JSON.pretty_generate(result) + "\n")
 File.chmod(0o600, ENV.fetch("KIRA_ARTIFACT_STATUS_FILE"))

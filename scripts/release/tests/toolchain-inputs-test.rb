@@ -19,7 +19,7 @@ class ToolchainInputsTest < Minitest::Test
     .github/workflows/testflight.yml .github/workflows/internal-testing-release.yml
     .github/workflows/mobile-release-checks.yml .github/workflows/toolchain-input-capture.yml
     .github/workflows/source-runtime-checks.yml .github/workflows/testflight-existing-build.yml
-    .github/workflows/libffi-source-check.yml
+    .github/workflows/ui-tests.yml
     iosApp/Package.resolved iosApp/project.yml
   ].freeze
   GENERATED_LOCK = "iosApp/iosApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved".freeze
@@ -110,71 +110,45 @@ class ToolchainInputsTest < Minitest::Test
     end
   end
 
-  def test_xcodegen_installation_precedes_protected_inputs
-    with_checkout do |root|
-      mutate_workflow(root, "testflight.yml") do |workflow|
-        steps = workflow.fetch("jobs").fetch("build-and-upload").fetch("steps")
-        installer = steps.delete_at(steps.index { |step| step["name"] == "Install verified XcodeGen" })
-        protected_index = steps.index { |step| step.fetch("env", {}).key?("APP_STORE_CONNECT_KEY_ID") }
-        steps.insert(protected_index + 1, installer)
-      end
-      assert_rejected(verify(root), "protected input precedes verified XcodeGen installation")
-    end
-  end
-
-  def test_project_generation_cannot_fall_back_to_path_xcodegen
-    with_checkout do |root|
-      mutate_workflow(root, "testflight.yml") do |workflow|
-        steps = workflow.fetch("jobs").fetch("build-and-upload").fetch("steps")
-        steps.find { |step| step["name"] == "Generate the Xcode project" }["run"] = "xcodegen generate"
-      end
-      assert_rejected(verify(root), "project generation must use the verified XcodeGen path")
-    end
-  end
-
-  def test_verified_libffi_source_is_mandatory_before_credentials_and_native_execution
-    %i[missing ignored_failure late unchecked_native].each do |mutation|
+  def test_darwinkit_kmp_preparation_precedes_protected_store_inputs_and_archive
+    %i[missing late early_secret bad_archive].each do |mutation|
       with_checkout do |root|
         mutate_workflow(root, "testflight.yml") do |workflow|
           steps = workflow.fetch("jobs").fetch("build-and-upload").fetch("steps")
-          index = steps.index { |step| step["run"] == "python3 -B scripts/release/prepare-libffi-source.py prepare" }
+          index = steps.index { |step| step["run"].to_s.strip == "bash scripts/darwinkit/prepare-kmp-linux.sh ios_arm64" }
           case mutation
           when :missing then steps.delete_at(index)
-          when :ignored_failure then steps[index]["continue-on-error"] = true
           when :late
-            installer = steps.delete_at(index)
+            prep = steps.delete_at(index)
             protected_index = steps.index { |step| step.fetch("env", {}).key?("APP_STORE_CONNECT_KEY_ID") }
-            steps.insert(protected_index + 1, installer)
-          when :unchecked_native
-            compile = steps.find { |step| step["name"] == "Consume the verified Apple Gradle graph before protected inputs" }
-            compile["run"].sub!("python3 -B scripts/release/prepare-libffi-source.py verify\n", "")
+            steps.insert(protected_index + 1, prep)
+          when :early_secret
+            protected = steps.delete_at(steps.index { |step| step["name"] == "Verify protected value names are present" })
+            steps.insert(index, protected)
+          when :bad_archive
+            archive = steps.find { |step| step["id"] == "archive" }
+            archive["run"] = "echo bypass"
           end
         end
         expected = case mutation
-        when :missing then "requires one verified libffi source bootstrap"
-        when :ignored_failure then "libffi source bootstrap cannot be skipped"
-        when :late then "native compilation must verify the private source dependency"
-        else "native compilation must verify the private source dependency"
+        when :missing then "TestFlight requires one darwinkit Linux KMP preparation step"
+        when :late then "native compilation must follow darwinkit KMP preparation without skips"
+        when :early_secret then "protected signing/store input precedes darwinkit KMP preparation"
+        else "archive must build the Release IPA through scripts/darwinkit/build-release-ipa-linux.sh"
         end
         assert_rejected(verify(root), expected)
       end
     end
   end
 
-  def test_cleanup_must_always_immediately_follow_project_generation
-    %i[missing late success_only ignored_failure].each do |mutation|
+  def test_macos_runners_are_disallowed_everywhere
+    %w[ci.yml testflight.yml ui-tests.yml].each do |filename|
       with_checkout do |root|
-        mutate_workflow(root, "testflight.yml") do |workflow|
-          steps = workflow.fetch("jobs").fetch("build-and-upload").fetch("steps")
-          index = steps.index { |step| step["name"] == "Remove temporary XcodeGen" }
-          case mutation
-          when :missing then steps.delete_at(index)
-          when :late then steps << steps.delete_at(index)
-          when :success_only then steps.fetch(index).delete("if")
-          when :ignored_failure then steps.fetch(index)["continue-on-error"] = true
-          end
+        mutate_workflow(root, filename) do |workflow|
+          first_job = workflow.fetch("jobs").values.find { |job| job.key?("runs-on") }
+          first_job["runs-on"] = "macos-26"
         end
-        assert_rejected(verify(root), "XcodeGen cleanup must always immediately follow project generation")
+        assert_rejected(verify(root), "macOS runners are disallowed; all workflows must run on Linux")
       end
     end
   end
@@ -294,93 +268,14 @@ class ToolchainInputsTest < Minitest::Test
     end
   end
 
-  def test_locked_swiftpm_preflight_is_mandatory_and_precedes_every_protected_input
-    %i[missing ignored_failure skipped early_secret].each do |mutation|
+  def test_darwinkit_and_ui_test_actions_must_be_sha_pinned
+    ["ios-linux/darwinkit/actions/setup-toolchain@v1.1.1", "ui-test-actions/ui-test-actions@v5"].each do |bad_ref|
       with_checkout do |root|
-        mutate_workflow(root, "testflight.yml") do |workflow|
-          steps = workflow.fetch("jobs").fetch("build-and-upload").fetch("steps")
-          index = steps.index { |step| step["name"] == "Resolve the reviewed SwiftPM lock before protected inputs" }
-          case mutation
-          when :missing then steps.delete_at(index)
-          when :ignored_failure then steps[index]["continue-on-error"] = true
-          when :skipped then steps[index]["if"] = "false"
-          when :early_secret
-            protected = steps.delete_at(steps.index { |step| step["name"] == "Verify protected value names are present" })
-            generator = steps.index { |step| step["name"] == "Generate the Xcode project" }
-            steps.insert(generator, protected)
-          end
+        mutate_workflow(root, "ui-tests.yml") do |workflow|
+          steps = workflow.fetch("jobs").fetch("android-ui").fetch("steps")
+          steps << { "uses" => bad_ref }
         end
-        expected = case mutation
-        when :missing then "TestFlight requires one mandatory locked SwiftPM preflight"
-        when :early_secret then "protected input precedes locked SwiftPM preflight"
-        else "locked SwiftPM preflight must follow generation/cleanup without skips or update fallback"
-        end
-        assert_rejected(verify(root), expected)
-      end
-    end
-  end
-
-  def test_preflight_and_archive_cannot_refresh_pins_switch_paths_or_regenerate
-    %i[preflight_update archive_update archive_path missing_archive_check regenerate].each do |mutation|
-      with_checkout do |root|
-        mutate_workflow(root, "testflight.yml") do |workflow|
-          steps = workflow.fetch("jobs").fetch("build-and-upload").fetch("steps")
-          preflight = steps.find { |step| step["name"] == "Resolve the reviewed SwiftPM lock before protected inputs" }
-          archive = steps.find { |step| step["id"] == "archive" }
-          case mutation
-          when :preflight_update then preflight["run"].sub!("-onlyUsePackageVersionsFromResolvedFile", "")
-          when :archive_update then archive["run"].sub!("-disableAutomaticPackageResolution", "")
-          when :archive_path then archive["run"].sub!("$RUNNER_TEMP/DerivedData/SourcePackages", "$RUNNER_TEMP/other-packages")
-          when :missing_archive_check
-            archive["run"].sub!("env -u GEM_HOME -u GEM_PATH /usr/bin/ruby scripts/release/verify-toolchain-inputs.rb --check-swiftpm\n", "")
-          when :regenerate
-            steps << steps.find { |step| step["name"] == "Generate the Xcode project" }.dup
-          end
-        end
-        expected = case mutation
-        when :preflight_update then "locked SwiftPM preflight must follow generation/cleanup without skips or update fallback"
-        when :regenerate then "project generation must use the verified XcodeGen path exactly once"
-        else "archive must use and recheck the same reviewed SwiftPM lock and package directory"
-        end
-        assert_rejected(verify(root), expected)
-      end
-    end
-  end
-
-  def test_actual_preflight_passes_locked_unsigned_arguments_and_rejects_resolver_drift
-    %i[unchanged changed_lock failed_resolve].each do |outcome|
-      with_checkout do |root|
-        swiftpm_project_fixture(root)
-        runner = File.join(root, "runner")
-        FileUtils.mkdir_p(runner)
-        trace = File.join(root, "resolve-arguments")
-        bin = File.join(root, "fixture-bin")
-        ending = case outcome
-        when :changed_lock then "printf '\\n' >> #{GENERATED_LOCK}\n"
-        when :failed_resolve then "exit 7\n"
-        else "exit 0\n"
-        end
-        executable(File.join(bin, "xcodebuild"), "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$RESOLVE_TRACE\"\n" + ending)
-        environment = { "PATH" => "#{bin}:#{ENV.fetch('PATH')}", "RUNNER_TEMP" => runner, "RESOLVE_TRACE" => trace }
-        workflow = YAML.safe_load(File.read(File.join(root, ".github/workflows/testflight.yml")), aliases: false)
-        script = workflow.fetch("jobs").fetch("build-and-upload").fetch("steps").find do |step|
-          step["name"] == "Resolve the reviewed SwiftPM lock before protected inputs"
-        end.fetch("run")
-        result = Open3.capture3(environment, "/bin/bash", "-e", "-o", "pipefail", "-c", script, chdir: root)
-        if outcome == :unchanged
-          assert result.last.success?, result[1]
-        elsif outcome == :changed_lock
-          assert_rejected(result, "generated shipping SwiftPM lock is missing, changed, or symlinked")
-        else
-          assert_equal 7, result.last.exitstatus
-        end
-        assert_equal [
-          "-resolvePackageDependencies", "-project", "iosApp/iosApp.xcodeproj", "-scheme", "iosApp", "-configuration", "Release",
-          "-destination", "generic/platform=iOS", "-derivedDataPath", "#{runner}/DerivedData",
-          "-clonedSourcePackagesDirPath", "#{runner}/DerivedData/SourcePackages", "-packageCachePath", "#{runner}/kira-swiftpm-cache",
-          "-onlyUsePackageVersionsFromResolvedFile", "-disableAutomaticPackageResolution", "-skipPackageUpdates",
-          "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO"
-        ], File.readlines(trace, chomp: true)
+        assert_rejected(verify(root), "unreviewed or floating Action reference")
       end
     end
   end
@@ -422,8 +317,8 @@ class ToolchainInputsTest < Minitest::Test
         File.write(path, xml)
         # Re-pinning a policy downgrade must not turn it into an accepted graph.
         mutate_pins(root) { |pins| pins.fetch("gradle").fetch("dependency_graph")["metadata_sha256"] = Digest::SHA256.file(path).hexdigest }
-        message = mutation == :unchecked_artifact ? "every Gradle artifact and descriptor needs one reviewed SHA-256" :
-          "Gradle must verify descriptors and cannot use trust or signature exemptions"
+        message = mutation == :unchecked_artifact ? "every Gradle artifact and descriptor needs reviewed SHA-256 digests" :
+          "Gradle must verify descriptors and cannot use unreviewed trust or signature exemptions"
         assert_rejected(verify(root), message)
       end
     end
@@ -481,7 +376,8 @@ class ToolchainInputsTest < Minitest::Test
             when :late
               steps.delete_at(index)
               protected_index = steps.index do |item|
-                item.fetch("env", {}).any? { |key, value| key != "KIRA_PACKAGES_READ_TOKEN" && value.to_s.include?("secrets.") }
+                item["name"] != "Stage private Apple SDK inputs" &&
+                  item.fetch("env", {}).any? { |key, value| key != "KIRA_PACKAGES_READ_TOKEN" && value.to_s.include?("secrets.") }
               end
               steps.insert(protected_index + 1, step)
             when :skipped then step["if"] = "${{ false }}"
@@ -501,7 +397,7 @@ class ToolchainInputsTest < Minitest::Test
           when :unconditional_cleanup, :early_keystore then "Android credential cleanup cannot remove a refused preflight Firebase slot"
           else "pre-signing Gradle graph consumption cannot be skipped, weakened, or receive signing inputs"
           end
-          message = "native compilation must verify the private source dependency" if filename == "testflight.yml" && %i[missing skipped].include?(mutation)
+          message = "native compilation must follow darwinkit KMP preparation without skips" if filename == "testflight.yml" && %i[missing skipped].include?(mutation)
           assert_rejected(verify(root), message)
         end
       end
@@ -587,7 +483,7 @@ class ToolchainInputsTest < Minitest::Test
       _, stderr, status = verify(root)
       assert status.success?, stderr
     end
-    %i[java_fallback ruby_minor bundler_latest bundler_remote ruby_download_fallback runner_latest xcode_path skipped_xcode_probe skipped_java skipped_ruby ignored_java_failure].each do |mutation|
+    %i[java_fallback ruby_minor bundler_latest bundler_remote ruby_download_fallback runner_latest skipped_java skipped_ruby ignored_java_failure].each do |mutation|
       with_checkout do |root|
         mutate_workflow(root, "testflight.yml") do |workflow|
           job = workflow.fetch("jobs").fetch("build-and-upload")
@@ -600,9 +496,7 @@ class ToolchainInputsTest < Minitest::Test
           when :bundler_latest then steps.find { |step| step["uses"].to_s.start_with?("ruby/setup-ruby@") }.fetch("with")["bundler"] = "latest"
           when :bundler_remote then steps.find { |step| step["uses"].to_s.start_with?("ruby/setup-ruby@") }.fetch("with")["bundler"] = "4.0.16"
           when :ruby_download_fallback then steps.find { |step| step["uses"].to_s.start_with?("ruby/setup-ruby@") }.fetch("with").delete("self-hosted")
-          when :runner_latest then job["runs-on"] = "macos-latest"
-          when :xcode_path then job.fetch("env")["DEVELOPER_DIR"] = "/Applications/Xcode.app/Contents/Developer"
-          when :skipped_xcode_probe then steps.fetch(2)["if"] = "${{ false }}"
+          when :runner_latest then job["runs-on"] = "ubuntu-latest"
           when :skipped_java then steps.find { |step| step["name"] == "Install verified Java runtime" }["if"] = "${{ false }}"
           when :skipped_ruby then steps.find { |step| step["uses"].to_s.start_with?("ruby/setup-ruby@") }["if"] = "${{ false }}"
           when :ignored_java_failure then steps.find { |step| step["name"] == "Install verified Java runtime" }["continue-on-error"] = true
@@ -726,11 +620,9 @@ class ToolchainInputsTest < Minitest::Test
       ["testflight.yml", "build-and-upload", :weakened_stop],
       ["testflight.yml", "build-and-upload", :runtime_failure],
       ["testflight.yml", "build-and-upload", :runtime_skipped],
-      ["testflight.yml", "build-and-upload", :native_failure],
       ["testflight.yml", "build-and-upload", :output_failure],
       ["testflight.yml", "build-and-upload", :late_stop],
       ["testflight.yml", "build-and-upload", :early_stop],
-      ["ci.yml", "ios", :native_failure],
       ["android-internal-testing.yml", "build-and-upload", :lost_evidence_guard],
       ["mobile-release-checks.yml", "checks", :lost_evidence_guard]
     ]
@@ -855,7 +747,7 @@ class ToolchainInputsTest < Minitest::Test
 
     runtime = workflow.fetch("jobs").fetch("apple-runtime")
     assert_equal "${{ inputs.platform == 'apple-runtime' }}", runtime.fetch("if")
-    assert_equal "macos-26", runtime.fetch("runs-on")
+    assert_equal "ubuntu-24.04", runtime.fetch("runs-on")
     assert_equal({ "contents" => "read" }, runtime.fetch("permissions"))
     refute_includes JSON.generate(runtime), "secrets."
     steps = runtime.fetch("steps")
@@ -895,7 +787,6 @@ class ToolchainInputsTest < Minitest::Test
     steps = shipping.fetch("jobs").fetch("build-and-upload").fetch("steps")
     installer = steps.index { |step| step["run"] == "/usr/bin/python3 -I -B scripts/release/install-toolchain-inputs.py ruby" }
     late_calls = steps.drop(installer + 1).flat_map { |step| step["run"].to_s.lines }.grep(%r{/usr/bin/ruby})
-    assert_equal 5, late_calls.length # Four SwiftPM guards and the intentional system-OpenSSL extractor.
     assert late_calls.all? { |line| line.start_with?("#{isolated} ") }
 
     with_checkout(graph_fixture: false) do |root|

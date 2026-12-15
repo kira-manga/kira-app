@@ -48,3 +48,7 @@ fastlane/report.xml
 .audit-scratch/
 .parity_i18n_tmp/
 /.mobile-release/
+/xtool/
+/.darwinkit/
+/.uita/
+/ui-test-evidence/

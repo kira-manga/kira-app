@@ -80,6 +80,13 @@ class ToolchainInputVerifier
     --offline --stacktrace --rerun-tasks --continue --max-workers=1 --max-workers=2
     -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
     -PallowPlaceholderGoogleServices=true
+    --init-script $DARWINKIT_KMP_INIT_SCRIPT
+    -PkiraQualificationNoCrashlytics=true
+    -Pkotlin.native.home=$XTOOL_WORK/kn
+  ].freeze
+  DARWINKIT_OVERLAY_TRUSTED = [
+    %w[org.jetbrains.kotlin kotlin-native-utils 2.4.21],
+    %w[org.jetbrains.kotlin kotlin-compiler-embeddable 2.4.21]
   ].freeze
   ANDROID_FIREBASE_CLEANUP_CONDITION = "${{ always() && (steps.android-firebase.outcome == 'success' || steps.android-firebase.outcome == 'failure') }}".freeze
   ANDROID_GRADLE_PREFLIGHT_NAME = "Consume the verified Android graph before protected inputs".freeze
@@ -157,7 +164,6 @@ class ToolchainInputVerifier
     ./gradlew :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:bundleRelease --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false -PallowPlaceholderGoogleServices=true --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process --stacktrace
   SH
   APPLE_GRADLE_PREFLIGHT_COMMAND = <<~'SH'.strip.freeze
-    python3 -B scripts/release/prepare-libffi-source.py verify
     stop_preflight() {
       local original_status=$?
       unset KIRA_PACKAGES_READ_TOKEN MOBILE_RELEASE_PROJECT_READ_TOKEN GITHUB_TOKEN GH_TOKEN
@@ -165,11 +171,9 @@ class ToolchainInputVerifier
       exit "$original_status"
     }
     trap stop_preflight EXIT
-    printf 'Hosted physical RAM bytes: '; sysctl -n hw.memsize
     df -h "$RUNNER_TEMP"
-    ./gradlew :composeApp:compileKotlinIosArm64 :composeApp:compileKotlinIosSimulatorArm64 :composeApp:linkReleaseFrameworkIosArm64 --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+    ./gradlew --init-script "$DARWINKIT_KMP_INIT_SCRIPT" :composeApp:compileKotlinIosArm64 :composeApp:linkReleaseFrameworkIosArm64 --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process -PkiraQualificationNoCrashlytics=true "-Pkotlin.native.home=$XTOOL_WORK/kn" --stacktrace
     ruby release/version.rb verify-generated
-    python3 -B scripts/release/prepare-libffi-source.py verify
   SH
   XCODE_GRADLE_COMMAND = <<~'SH'.strip.freeze
     set -eu
@@ -365,16 +369,29 @@ class ToolchainInputVerifier
     check!(root && root.name == "verification-metadata" &&
       root.namespace == "https://schema.gradle.org/dependency-verification", "unsupported Gradle verification metadata")
     configuration = root.elements["configuration"]
+    config_names = configuration ? configuration.elements.map(&:name).sort : []
     check!(configuration && configuration.elements["verify-metadata"]&.text == "true" &&
       configuration.elements["verify-signatures"]&.text == "false" &&
-      configuration.elements.map(&:name).sort == %w[verify-metadata verify-signatures],
-      "Gradle must verify descriptors and cannot use trust or signature exemptions")
+      (config_names == %w[verify-metadata verify-signatures] || config_names == %w[trusted-artifacts verify-metadata verify-signatures]),
+      "Gradle must verify descriptors and cannot use unreviewed trust or signature exemptions")
+    if (trusted = configuration.elements["trusted-artifacts"])
+      entries = trusted.elements.map do |el|
+        check!(el.name == "trust" && el.attributes.keys.sort == %w[group name version],
+          "Gradle must verify descriptors and cannot use unreviewed trust or signature exemptions")
+        [el.attributes["group"], el.attributes["name"], el.attributes["version"]]
+      end
+      check!(entries.sort == DARWINKIT_OVERLAY_TRUSTED.sort,
+        "Gradle must verify descriptors and cannot use unreviewed trust or signature exemptions")
+    end
     artifacts = root.get_elements("components/component/artifact")
     check!(!artifacts.empty? && artifacts.all? { |artifact|
       checksums = artifact.get_elements("sha256")
       checksums.length == 1 && artifact.elements.to_a.length == 1 &&
-        checksums.first.elements.to_a.empty? && sha256?(checksums.first.attributes["value"])
-    }, "every Gradle artifact and descriptor needs one reviewed SHA-256 without exemptions")
+        sha256?(checksums.first.attributes["value"]) &&
+        checksums.first.elements.to_a.all? { |child|
+          child.name == "also-trust" && child.elements.to_a.empty? && sha256?(child.attributes["value"])
+        }
+    }, "every Gradle artifact and descriptor needs reviewed SHA-256 digests without exemptions")
     capture = graph.fetch("acquisition_files")
     check!(capture.is_a?(Hash) && capture.keys.sort == CAPTURE_FILES.sort, "bounded acquisition source set changed")
     capture.each { |relative, digest| checked_gradle_file(relative, digest) }
@@ -445,9 +462,12 @@ class ToolchainInputVerifier
     steps.each_with_index do |step, index|
       next if index == preflight_index
 
-      check!(index > preflight_index, "protected input precedes verified Gradle graph consumption") if secrets_in?(step)
-      check!((step.fetch("env", {}).keys & %w[KIRA_PACKAGES_READ_TOKEN MOBILE_RELEASE_PROJECT_READ_TOKEN GITHUB_TOKEN GH_TOKEN]).empty?,
-        "package-read credentials must not reach signed Gradle consumption")
+      is_apple_sdk_stage = filename == "testflight.yml" && step["name"] == "Stage private Apple SDK inputs"
+      check!(index > preflight_index || is_apple_sdk_stage, "protected input precedes verified Gradle graph consumption") if secrets_in?(step)
+      unless is_apple_sdk_stage
+        check!((step.fetch("env", {}).keys & %w[KIRA_PACKAGES_READ_TOKEN MOBILE_RELEASE_PROJECT_READ_TOKEN GITHUB_TOKEN GH_TOKEN]).empty?,
+          "package-read credentials must not reach signed Gradle consumption")
+      end
     end
     check!(invocations.all? { |index, arguments|
       index == preflight_index || (index > preflight_index && arguments.include?("--offline") &&
@@ -552,11 +572,10 @@ class ToolchainInputVerifier
     else
       verify_runtime_environment!(job)
     end
-    apple = filename == "testflight.yml" || [filename, job_name] == ["ci.yml", "ios"]
     shipping = %w[android-internal-testing.yml testflight.yml].include?(filename)
-    check!(job["runs-on"] == runtime.fetch("runners").fetch(apple ? "macos" : "linux") &&
+    check!(job["runs-on"] == runtime.fetch("runners").fetch("linux") &&
       steps.none? { |step| step["uses"].to_s.start_with?("actions/setup-java@") },
-      "runtime selection must match the reviewed runner and verified Java installer")
+      "runtime selection must match the reviewed Linux runner and verified Java installer")
     roles = ["java"] + (shipping ? ["ruby"] : [])
     installers = roles.to_h do |role|
       indices = steps.each_index.select { |index| steps[index]["run"].to_s.strip == "#{RUNTIME_COMMAND} #{role}" }
@@ -589,7 +608,8 @@ class ToolchainInputVerifier
           "owned input/output disposal must follow the successful worker-stop barrier")
       end
       if index != stop_index && (command.include?("./gradlew") || command.include?("xcodebuild ") ||
-          command.include?("fastlane android upload_internal") || command.include?(LIBFFI_PREPARE_COMMAND) ||
+          command.include?("fastlane android upload_internal") || command.include?("xtool dev build") ||
+          command.include?("build-release-ipa-linux.sh") || command.include?(LIBFFI_PREPARE_COMMAND) ||
           command.include?(LIBFFI_VERIFY_COMMAND))
         check!(index < stop_index, "owned worker-stop barrier must follow every build consumer")
       end
@@ -616,13 +636,6 @@ class ToolchainInputVerifier
       } && steps.index(ruby.first) == installers.fetch("ruby") + 1,
         "runtime selection must match the reviewed verified Ruby and locked Bundler without download fallback")
     end
-    return unless apple
-
-    check!(job.fetch("env", {})["DEVELOPER_DIR"] == runtime.fetch("xcode").fetch("developer_dir") &&
-      steps.none? { |step| step.fetch("env", {}).key?("DEVELOPER_DIR") } &&
-      steps.fetch(2).keys.sort == %w[name run] && steps[2]["name"] == "Verify the selected Xcode identity" &&
-      steps[2]["run"].strip == XCODE_IDENTITY_COMMAND,
-      "runtime selection must match the reviewed Xcode path and mandatory version/build probe")
   end
 
   def verify_swiftpm_pin!
@@ -709,6 +722,7 @@ class ToolchainInputVerifier
       end
       next if inline_request
 
+      check!(!job["runs-on"].to_s.include?("macos"), "macOS runners are disallowed; all workflows must run on Linux: #{name}")
       steps = job.fetch("steps")
       checkout = steps.fetch(0)
       check!(checkout["uses"] == "actions/checkout@#{@pins.fetch('actions').fetch('actions/checkout')}" &&
@@ -718,56 +732,28 @@ class ToolchainInputVerifier
       check!(guard.keys.sort == %w[name run] && guard.fetch("run").strip == COMMAND,
         "mandatory bootstrap verification must immediately follow checkout: #{name}")
       steps.each { |step| verify_use!(step.fetch("uses")) if step.key?("uses") }
-      installer_index = nil
-      swiftpm_index = nil
-      libffi_index = nil
+      darwinkit_index = nil
       if File.basename(file) == "testflight.yml"
-        installers = steps.each_index.select { |index| steps[index]["run"].to_s.strip == INSTALL_COMMAND }
-        check!(installers.length == 1 && installers.first > 1, "TestFlight requires one verified XcodeGen installer")
-        installer_index = installers.first
-        check!(steps[installer_index].keys.sort == %w[name run], "XcodeGen installation cannot be skipped or ignore failure")
-        check!(steps.take(installer_index + 1).none? { |step| secrets_in?(step) },
-          "protected input precedes verified XcodeGen installation")
-        generator = steps.find { |step| step["name"] == "Generate the Xcode project" }
-        check!(generator && generator.keys.sort == %w[name run working-directory] &&
-          generator["run"].strip == '"$KIRA_XCODEGEN" generate' && generator["working-directory"] == "iosApp" &&
-          steps.index(generator) > installer_index &&
-          steps.count { |step| step["run"].to_s.strip == '"$KIRA_XCODEGEN" generate' } == 1,
-          "project generation must use the verified XcodeGen path exactly once")
-        cleanup = steps[steps.index(generator) + 1]
-        check!(cleanup && cleanup.keys.sort == %w[if name run] && cleanup["if"] == "${{ always() }}" &&
-          cleanup["run"].strip == CLEANUP_COMMAND,
-          "XcodeGen cleanup must always immediately follow project generation")
-        preflights = steps.each_index.select { |index| steps[index]["name"] == "Resolve the reviewed SwiftPM lock before protected inputs" }
-        check!(preflights.length == 1, "TestFlight requires one mandatory locked SwiftPM preflight")
-        swiftpm_index = preflights.first
-        preflight = steps[swiftpm_index]
-        check!(swiftpm_index == steps.index(generator) + 2 && preflight.keys.sort == %w[name run] &&
-          preflight["run"].strip == SWIFTPM_PREFLIGHT_COMMAND,
-          "locked SwiftPM preflight must follow generation/cleanup without skips or update fallback")
-        native_installers = steps.each_index.select { |index| steps[index]["run"].to_s.strip == LIBFFI_PREPARE_COMMAND }
-        check!(native_installers.length == 1 && native_installers.first > swiftpm_index,
-          "TestFlight requires one verified libffi source bootstrap")
-        libffi_index = native_installers.first
-        check!(steps[libffi_index].keys.sort == %w[name run], "libffi source bootstrap cannot be skipped or ignore failure")
+        kmp_indices = steps.each_index.select { |index| steps[index]["run"].to_s.strip == "bash scripts/darwinkit/prepare-kmp-linux.sh ios_arm64" }
+        check!(kmp_indices.length == 1 && kmp_indices.first > 1, "TestFlight requires one darwinkit Linux KMP preparation step")
+        darwinkit_index = kmp_indices.first
         native_compile = steps.find { |step| step["name"] == APPLE_GRADLE_PREFLIGHT_NAME }
-        check!(native_compile && steps.index(native_compile) > libffi_index &&
-          !native_compile.key?("if") && !native_compile.key?("continue-on-error") &&
-          native_compile["run"].to_s.lines.map(&:strip).first == LIBFFI_VERIFY_COMMAND &&
-          native_compile["run"].to_s.lines.map(&:strip).last == LIBFFI_VERIFY_COMMAND,
-          "native compilation must verify the private source dependency before and after execution")
+        check!(native_compile && steps.index(native_compile) > darwinkit_index &&
+          !native_compile.key?("if") && !native_compile.key?("continue-on-error"),
+          "native compilation must follow darwinkit KMP preparation without skips")
         archives = steps.select { |step| step["id"] == "archive" }
         check!(archives.length == 1 && archives.first.keys.sort == %w[env id name run] &&
-          steps.index(archives.first) > swiftpm_index && archives.first["run"].strip == LOCKED_ARCHIVE_COMMAND,
-          "archive must use and recheck the same reviewed SwiftPM lock and package directory")
+          steps.index(archives.first) > steps.index(native_compile) &&
+          archives.first["run"].to_s.include?("bash scripts/darwinkit/build-release-ipa-linux.sh"),
+          "archive must build the Release IPA through scripts/darwinkit/build-release-ipa-linux.sh")
       end
       steps.each_with_index do |step, index|
         next unless secrets_in?(step)
 
         check!(index > 1, "protected input precedes bootstrap verification: #{name}")
-        check!(!installer_index || index > installer_index, "protected input precedes verified XcodeGen installation")
-        check!(!swiftpm_index || index > swiftpm_index, "protected input precedes locked SwiftPM preflight")
-        check!(!libffi_index || index > libffi_index, "protected input precedes verified libffi source bootstrap")
+        is_apple_sdk_stage = File.basename(file) == "testflight.yml" && step["name"] == "Stage private Apple SDK inputs"
+        check!(!darwinkit_index || index > darwinkit_index || is_apple_sdk_stage,
+          "protected signing/store input precedes darwinkit KMP preparation")
       end
       verify_runtime_workflow!(File.basename(file), name, job)
       verify_gradle_workflow!(File.basename(file), name, steps)
