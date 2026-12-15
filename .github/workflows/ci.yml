@@ -244,7 +244,8 @@ jobs:
           trap stop_arm64 EXIT
           KIRA_APP_VERSION="$(/usr/bin/ruby release/version.rb)"
           export KIRA_APP_VERSION
-          ./gradlew --init-script "$DARWINKIT_KMP_INIT_SCRIPT" :composeApp:compileKotlinIosArm64 :composeApp:linkReleaseFrameworkIosArm64 :composeApp:iosArm64AggregateResources --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx2g -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process -Pkotlin.native.disableCompilerDaemon=true -Pkotlin.native.jvmArgs=-Xmx8g -Pkotlin.native.cacheKind=none -Pkotlin.native.binary.enableDebugTransparentStepping=false "-Pkotlin.native.home=$XTOOL_WORK/kn" --stacktrace
+          rm -rf xtool composeApp/build/bin/iosSimulatorArm64
+          ./gradlew --init-script "$DARWINKIT_KMP_INIT_SCRIPT" :composeApp:compileKotlinIosArm64 :composeApp:linkReleaseFrameworkIosArm64 :composeApp:iosArm64AggregateResources --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx2g -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process -Pkotlin.native.disableCompilerDaemon=true -Pkotlin.native.jvmArgs=-Xmx5g -Pkotlin.native.cacheKind=none -Pkotlin.native.binary.enableDebugTransparentStepping=false "-Pkotlin.native.home=$XTOOL_WORK/kn" --stacktrace
           ruby release/version.rb verify-generated
 
       - name: Stage prebuilt Firebase 12.15.0 XCFrameworks (zero IDFA)

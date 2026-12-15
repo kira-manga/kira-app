@@ -36,6 +36,7 @@ case "$TARGET" in
             sudo chmod 600 "$swap_file"
             sudo mkswap "$swap_file" >/dev/null
             sudo swapon "$swap_file"
+            sudo sysctl -w vm.swappiness=10 >/dev/null 2>&1 || true
             echo "KIRA_LINUX_SWAPFILE=$swap_file" >> "$GITHUB_ENV"
             echo "Enabled 12 GiB temporary swapfile at $swap_file for ios_arm64 Release linking"
           fi
