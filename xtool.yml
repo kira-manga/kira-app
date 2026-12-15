@@ -73,6 +73,11 @@ host:
     - z
     - sqlite3
     - c++
+  # Debug builds intentionally omit Firebase (DebugServiceIsolationTest); allow CrashKiOS's
+  # weak reference to resolve dynamically as null in Debug while Release links real FirebaseCrashlytics.
+  extraLinkerFlags:
+    - "-U"
+    - "_FIRCLSExceptionRecordNSException"
 frameworks:
   - producer: gradle
     wrapper: scripts/darwinkit/gradle-bridge.sh

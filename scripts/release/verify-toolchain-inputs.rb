@@ -81,7 +81,6 @@ class ToolchainInputVerifier
     -Dorg.gradle.jvmargs=-Xmx2g -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
     -PallowPlaceholderGoogleServices=true
     --init-script $DARWINKIT_KMP_INIT_SCRIPT
-    -PkiraQualificationNoCrashlytics=true
     -Pkotlin.native.home=$XTOOL_WORK/kn
     -Pkotlin.native.disableCompilerDaemon=true
     -Pkotlin.native.jvmArgs=-Xmx8g
@@ -176,7 +175,7 @@ class ToolchainInputVerifier
     }
     trap stop_preflight EXIT
     df -h "$RUNNER_TEMP"
-    ./gradlew --init-script "$DARWINKIT_KMP_INIT_SCRIPT" :composeApp:compileKotlinIosArm64 :composeApp:linkReleaseFrameworkIosArm64 --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx2g -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process -Pkotlin.native.disableCompilerDaemon=true -Pkotlin.native.jvmArgs=-Xmx8g -Pkotlin.native.cacheKind=none -Pkotlin.native.binary.enableDebugTransparentStepping=false -PkiraQualificationNoCrashlytics=true "-Pkotlin.native.home=$XTOOL_WORK/kn" --stacktrace
+    ./gradlew --init-script "$DARWINKIT_KMP_INIT_SCRIPT" :composeApp:compileKotlinIosArm64 :composeApp:linkReleaseFrameworkIosArm64 --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx2g -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process -Pkotlin.native.disableCompilerDaemon=true -Pkotlin.native.jvmArgs=-Xmx8g -Pkotlin.native.cacheKind=none -Pkotlin.native.binary.enableDebugTransparentStepping=false "-Pkotlin.native.home=$XTOOL_WORK/kn" --stacktrace
     ruby release/version.rb verify-generated
   SH
   XCODE_GRADLE_COMMAND = <<~'SH'.strip.freeze
@@ -670,6 +669,17 @@ class ToolchainInputVerifier
     root_pin = pins.find { |item| item["identity"] == "firebase-ios-sdk" }
     check!(root_pin && root_pin["location"] == firebase.fetch("url") &&
       root_pin["state"]["version"] == firebase.fetch("version"), "shipping SwiftPM Firebase root differs from the pin")
+    check!(firebase.fetch("xcframeworks_zip_url") == "#{firebase.fetch("url")}/releases/download/#{firebase.fetch("version")}/Firebase.zip" &&
+      sha256?(firebase.fetch("xcframeworks_zip_sha256")),
+      "Firebase prebuilt XCFrameworks archive URL or SHA-256 pin is invalid")
+    crashlytics_tools = @pins.fetch("crashlytics_linux_tools")
+    %w[dump_syms buildtools].each do |tool_name|
+      entry = crashlytics_tools.fetch(tool_name)
+      check!(entry["version"].is_a?(String) && !entry["version"].empty? &&
+        entry["url"].is_a?(String) && entry["url"].start_with?("https://") &&
+        sha256?(entry["sha256"]),
+        "Crashlytics Linux tool pin '#{tool_name}' is invalid")
+    end
     project = YAML.safe_load(File.read(File.join(@root, "iosApp/project.yml")), aliases: false)
     check!(project.fetch("packages") == {
       "Firebase" => { "url" => firebase.fetch("url"), "exactVersion" => firebase.fetch("version") }
@@ -706,7 +716,8 @@ class ToolchainInputVerifier
   end
 
   def verify_workflow!(file)
-    workflow = YAML.safe_load(File.read(file), aliases: false)
+    raw_text = File.read(file)
+    workflow = YAML.safe_load(raw_text, aliases: false)
     check!(!secrets_in?(workflow.reject { |key, _| key == "jobs" }), "workflow-wide secrets precede bootstrap verification")
     check!(!workflow.dig("defaults", "run", "working-directory"), "bootstrap must run from the checkout root")
     verify_runtime_environment!(workflow) if WORKFLOWS.include?(File.basename(file))
@@ -746,10 +757,21 @@ class ToolchainInputVerifier
           !native_compile.key?("if") && !native_compile.key?("continue-on-error"),
           "native compilation must follow darwinkit KMP preparation without skips")
         archives = steps.select { |step| step["id"] == "archive" }
-        check!(archives.length == 1 && archives.first.keys.sort == %w[env id name run] &&
+        check!(archives.length == 1 && archives.first.keys.sort == %w[id name run] &&
           steps.index(archives.first) > steps.index(native_compile) &&
           archives.first["run"].to_s.include?("bash scripts/darwinkit/build-release-ipa-linux.sh"),
           "archive must build the Release IPA through scripts/darwinkit/build-release-ipa-linux.sh")
+        crashlytics_uploads = steps.select { |step| step["id"] == "crashlytics-dsym-upload" }
+        validations = steps.select { |step| step["id"] == "artifact-validation" }
+        check!(crashlytics_uploads.length == 1 && crashlytics_uploads.first.keys.sort == %w[id name run] &&
+          crashlytics_uploads.first["run"].to_s.include?("release/ios/upload_crashlytics_dsyms.rb") &&
+          crashlytics_uploads.first["run"].to_s.include?("scripts/darwinkit/upload-crashlytics-dsyms-linux.sh") &&
+          validations.length == 1 &&
+          steps.index(crashlytics_uploads.first) > steps.index(archives.first) &&
+          steps.index(crashlytics_uploads.first) < steps.index(validations.first),
+          "TestFlight requires mandatory Linux Crashlytics dSYM upload between archive and artifact validation")
+        check!(!raw_text.include?("KIRA_ALLOW_DEFERRED_CRASHLYTICS_LINUX") && !raw_text.include?("KIRA_LINUX_NO_CRASHLYTICS"),
+          "TestFlight must not defer Crashlytics upload or disable Crashlytics on Linux")
       end
       steps.each_with_index do |step, index|
         next unless secrets_in?(step)

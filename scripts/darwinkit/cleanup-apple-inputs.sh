@@ -14,6 +14,8 @@ for path in \
   "${RUNNER_TEMP:-}/darwinkit-kmp-ios_simulator_arm64" \
   "${RUNNER_TEMP:-}/darwinkit-kmp-ios_arm64" \
   "${RUNNER_TEMP:-}/darwinkit-kmp-patch-2.4.21" \
+  "${RUNNER_TEMP:-}/kira-firebase-xcframeworks" \
+  "${RUNNER_TEMP:-}/kira-crashlytics-tools" \
   "${X86SIM_APPLESIM:-/mnt/x86sim/data/applesim}" \
   "${XDG_CONFIG_HOME:-$HOME/.config}/swiftpm/swift-sdks/darwin.artifactbundle" \
   "$HOME/.swiftpm/swift-sdks/darwin.artifactbundle"; do

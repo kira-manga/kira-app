@@ -269,6 +269,129 @@ class IosUploadOnlyWorkflowTest < Minitest::Test
     end
   end
 
+  def test_crashlytics_uploader_works_with_llvm_dwarfdump_on_linux
+    Dir.mktmpdir("kira-crashlytics-linux-uploader") do |directory|
+      bin_directory = File.join(directory, "bin")
+      dsym_path = File.join(directory, "Kira.app.dSYM")
+      plist_path = File.join(directory, "GoogleService-Info.plist")
+      marker_path = File.join(directory, "uploaded")
+      upload_tool = File.join(directory, "upload-crashlytics-dsyms-linux.sh")
+      FileUtils.mkdir_p(bin_directory)
+      FileUtils.mkdir_p(dsym_path)
+      File.write(plist_path, "fixture\n")
+      File.write(
+        File.join(bin_directory, "llvm-dwarfdump"),
+        "#!/bin/sh\nprintf 'UUID: 00000000-0000-0000-0000-000000000002 (arm64) fixture\\n'\n"
+      )
+      File.write(
+        upload_tool,
+        "#!/bin/sh\nprintf 'Successfully uploaded Crashlytics symbols\\n'\n"
+      )
+      FileUtils.chmod(0o700, File.join(bin_directory, "llvm-dwarfdump"))
+      FileUtils.chmod(0o700, upload_tool)
+
+      environment = {
+        "PATH" => bin_directory,
+        "CRASHLYTICS_DSYM_UPLOAD_MARKER" => marker_path
+      }
+      _output, error, status = Open3.capture3(
+        environment,
+        RbConfig.ruby,
+        CRASHLYTICS_UPLOADER,
+        upload_tool,
+        plist_path,
+        dsym_path
+      )
+      assert status.success?, error
+      assert File.file?(marker_path)
+    end
+  end
+
+  def test_linux_firebase_crashlytics_wiring_has_zero_deferred_escape_hatches_and_forbids_idfa
+    refute_includes ARTIFACT_VALIDATOR, "KIRA_ALLOW_DEFERRED_CRASHLYTICS_LINUX"
+    assert_includes ARTIFACT_VALIDATOR, "validate_dsym_dwarf_completeness"
+    assert_includes ARTIFACT_VALIDATOR, "llvm-nm"
+    assert_includes ARTIFACT_VALIDATOR, "dSYM is missing Swift (iosApp/) DW_TAG_compile_unit entries"
+    assert_includes ARTIFACT_VALIDATOR, "dSYM is missing Kotlin (me/manga/kira/) DW_TAG_compile_unit entries"
+
+    stage_script = File.read(File.join(ROOT, "scripts/darwinkit/stage-firebase-xcframeworks.sh"))
+    assert_includes stage_script, "GoogleAppMeasurementIdentitySupport"
+    assert_includes stage_script, "GoogleAdsOnDeviceConversion"
+    assert_includes stage_script, "ASIdentifierManager|advertisingIdentifier"
+
+    refute_includes TESTFLIGHT_WORKFLOW, "KIRA_ALLOW_DEFERRED_CRASHLYTICS_LINUX"
+    refute_includes TESTFLIGHT_WORKFLOW, "kiraQualificationNoCrashlytics"
+    refute_includes CI_WORKFLOW, "kiraQualificationNoCrashlytics"
+    refute File.exist?(File.join(ROOT, "composeApp/src/iosNoCrashlytics"))
+
+    workflow = YAML.safe_load(TESTFLIGHT_WORKFLOW, aliases: false)
+    steps = workflow.fetch("jobs").fetch("build-and-upload").fetch("steps")
+    archive = steps.find { |s| s["id"] == "archive" }
+    upload = steps.find { |s| s["id"] == "crashlytics-dsym-upload" }
+    validation = steps.find { |s| s["id"] == "artifact-validation" }
+    refute_nil upload
+    assert_operator steps.index(archive), :<, steps.index(upload)
+    assert_operator steps.index(upload), :<, steps.index(validation)
+  end
+
+  def test_convert_dsym_to_crashlytics_breakpad_and_csym_formats
+    Dir.mktmpdir("kira-csym-converter") do |directory|
+      fake_dump_syms = File.join(directory, "dump_syms")
+      fake_dsym = File.join(directory, "Kira.app.dSYM/Contents/Resources/DWARF/Kira")
+      FileUtils.mkdir_p(File.dirname(fake_dsym))
+      File.write(fake_dsym, "stub-macho\n")
+      File.write(fake_dump_syms, <<~'SH')
+        #!/bin/sh
+        cat <<'EOF'
+        MODULE mac arm64 A1B2C3D4E5F60718293A4B5C6D7E8F900 Kira
+        INFO CODE_ID A1B2C3D4E5F60718293A4B5C6D7E8F90
+        FILE 0 /repo/iosApp/iosApp/AppDelegate.swift
+        FILE 1 /repo/composeApp/src/iosMain/kotlin/me/manga/kira/crash/CrashSetup.kt
+        FUNC 1000 40 0 AppDelegate.application
+        1000 20 68 0
+        1020 20 74 0
+        FUNC 2000 30 0 kfun:me.manga.kira.crash#setupCrashlytics(){}
+        2000 30 43 1
+        PUBLIC 3000 0 _FIRCLSExceptionRecordNSException
+        EOF
+      SH
+      FileUtils.chmod(0o700, fake_dump_syms)
+
+      converter = File.join(ROOT, "scripts/darwinkit/convert_dsym_to_crashlytics.py")
+      csym_dir = File.join(directory, "csym-out")
+      bp_dir = File.join(directory, "bp-out")
+
+      out_c, err_c, st_c = Open3.capture3(
+        "python3", "-B", converter,
+        "--dump-syms", fake_dump_syms,
+        "--dsym", File.join(directory, "Kira.app.dSYM"),
+        "--out-dir", csym_dir,
+        "--format", "csym"
+      )
+      assert st_c.success?, out_c + err_c
+      csym_files = Dir.glob(File.join(csym_dir, "*.cSYM"))
+      assert_equal 1, csym_files.length
+      csym_lines = File.readlines(csym_files.first, chomp: true)
+      assert_equal "code_mapping\t1\tdwarf\ta1b2c3d4e5f60718293a4b5c6d7e8f90\tarm64\t2\t3\t4", csym_lines.first
+      assert_includes csym_lines, "/repo/iosApp/iosApp/AppDelegate.swift"
+      assert_includes csym_lines, "/repo/composeApp/src/iosMain/kotlin/me/manga/kira/crash/CrashSetup.kt"
+
+      out_b, err_b, st_b = Open3.capture3(
+        "python3", "-B", converter,
+        "--dump-syms", fake_dump_syms,
+        "--dsym", File.join(directory, "Kira.app.dSYM"),
+        "--out-dir", bp_dir,
+        "--format", "breakpad"
+      )
+      assert st_b.success?, out_b + err_b
+      sym_files = Dir.glob(File.join(bp_dir, "*.sym"))
+      assert_equal 1, sym_files.length
+      sym_text = File.read(sym_files.first)
+      assert_includes sym_text, "MODULE mac arm64 A1B2C3D4E5F60718293A4B5C6D7E8F900 Kira"
+      assert_includes sym_text, "INFO CODE_ID A1B2C3D4E5F60718293A4B5C6D7E8F90"
+    end
+  end
+
   private
 
   def with_version_fixture

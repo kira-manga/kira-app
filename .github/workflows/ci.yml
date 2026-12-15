@@ -244,8 +244,53 @@ jobs:
           trap stop_arm64 EXIT
           KIRA_APP_VERSION="$(/usr/bin/ruby release/version.rb)"
           export KIRA_APP_VERSION
-          ./gradlew --init-script "$DARWINKIT_KMP_INIT_SCRIPT" :composeApp:compileKotlinIosArm64 :composeApp:linkReleaseFrameworkIosArm64 --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx2g -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process -Pkotlin.native.disableCompilerDaemon=true -Pkotlin.native.jvmArgs=-Xmx8g -Pkotlin.native.cacheKind=none -Pkotlin.native.binary.enableDebugTransparentStepping=false -PkiraQualificationNoCrashlytics=true "-Pkotlin.native.home=$XTOOL_WORK/kn" --stacktrace
+          ./gradlew --init-script "$DARWINKIT_KMP_INIT_SCRIPT" :composeApp:compileKotlinIosArm64 :composeApp:linkReleaseFrameworkIosArm64 :composeApp:iosArm64AggregateResources --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx2g -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process -Pkotlin.native.disableCompilerDaemon=true -Pkotlin.native.jvmArgs=-Xmx8g -Pkotlin.native.cacheKind=none -Pkotlin.native.binary.enableDebugTransparentStepping=false "-Pkotlin.native.home=$XTOOL_WORK/kn" --stacktrace
           ruby release/version.rb verify-generated
+
+      - name: Stage prebuilt Firebase 12.15.0 XCFrameworks (zero IDFA)
+        run: bash scripts/darwinkit/stage-firebase-xcframeworks.sh ios-arm64
+
+      - name: Link Release Kira.app with Firebase 12.15.0 and verify DWARF + zero IDFA (Linux, unsigned)
+        run: bash scripts/darwinkit/build-release-ipa-linux.sh --unsigned-verify
+
+      - name: Verify Linux Crashlytics symbol conversion and upload format
+        env:
+          GOOGLE_SERVICE_INFO_PLIST: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST }}
+        run: |
+          set +x
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && "${GITHUB_REF_NAME}" == "feat/linux-firebase-crashlytics" && -n "${GOOGLE_SERVICE_INFO_PLIST:-}" ]]; then
+            tmp_gsp="$(mktemp "${RUNNER_TEMP}/kira-spike-gsp.XXXXXX.plist")"
+            trap 'rm -f -- "$tmp_gsp"' EXIT
+            printf '%s' "$GOOGLE_SERVICE_INFO_PLIST" | base64 --decode > "$tmp_gsp" 2>/dev/null || printf '%s' "$GOOGLE_SERVICE_INFO_PLIST" > "$tmp_gsp"
+            chmod 0600 "$tmp_gsp"
+            echo "--- Live 1-shot spike: testing csym format ---"
+            if KIRA_CRASHLYTICS_SYMBOL_FORMAT=csym bash scripts/darwinkit/upload-crashlytics-dsyms-linux.sh -gsp "$tmp_gsp" -p ios xtool/Kira.app.dSYM; then
+              echo "SPIKE_RESULT: csym=CONFIRMED_OK"
+            else
+              echo "SPIKE_RESULT: csym=FAILED"
+            fi
+            echo "--- Live 1-shot spike: testing breakpad format ---"
+            if KIRA_CRASHLYTICS_SYMBOL_FORMAT=breakpad bash scripts/darwinkit/upload-crashlytics-dsyms-linux.sh -gsp "$tmp_gsp" -p ios xtool/Kira.app.dSYM; then
+              echo "SPIKE_RESULT: breakpad=CONFIRMED_OK"
+            else
+              echo "SPIKE_RESULT: breakpad=FAILED"
+            fi
+          else
+            # Offline dry-run verification (zero secrets required)
+            tmp_gsp="$(mktemp "${RUNNER_TEMP}/kira-dryrun-gsp.XXXXXX.plist")"
+            trap 'rm -f -- "$tmp_gsp"' EXIT
+            cp iosApp/iosApp/GoogleService-Info.plist.example "$tmp_gsp"
+            python3 - "$tmp_gsp" <<'PY'
+          import plistlib, sys
+          p = sys.argv[1]
+          data = plistlib.load(open(p, "rb"))
+          data["GOOGLE_APP_ID"] = "1:000000000000:ios:0000000000000000000000"
+          with open(p, "wb") as fh:
+              plistlib.dump(data, fh)
+          PY
+            KIRA_CRASHLYTICS_DRY_RUN=1 bash scripts/darwinkit/upload-crashlytics-dsyms-linux.sh -gsp "$tmp_gsp" -p ios xtool/Kira.app.dSYM
+          fi
 
       - name: Stop owned Gradle workers before runtime cleanup
         id: stop-owned-gradle

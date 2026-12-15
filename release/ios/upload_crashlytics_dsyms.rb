@@ -1,9 +1,22 @@
 require "fileutils"
 require "open3"
+require "rbconfig"
 require "timeout"
 
 SUCCESS_MARKER = "Successfully uploaded Crashlytics symbols"
 DEFAULT_TIMEOUT_SECONDS = 300
+
+def find_dwarfdump_tool
+  candidates = RbConfig::CONFIG["host_os"].include?("darwin") ? %w[dwarfdump] : %w[dwarfdump llvm-dwarfdump]
+  path_dirs = ENV.fetch("PATH", "").split(File::PATH_SEPARATOR)
+  candidates.each do |tool|
+    path_dirs.each do |dir|
+      full = File.join(dir, tool)
+      return full if File.file?(full) && File.executable?(full)
+    end
+  end
+  candidates.last
+end
 
 upload_tool = ARGV.fetch(0)
 firebase_plist = ARGV.fetch(1)
@@ -26,8 +39,9 @@ else
 end
 abort("No dSYM bundles were produced") if dsym_paths.empty?
 
+dwarfdump_tool = find_dwarfdump_tool
 dsym_paths.each do |path|
-  uuid_output, _uuid_error, uuid_status = Open3.capture3("dwarfdump", "--uuid", path)
+  uuid_output, _uuid_error, uuid_status = Open3.capture3(dwarfdump_tool, "--uuid", path)
   abort("A dSYM bundle has no inspectable UUID") unless uuid_status.success? && uuid_output.include?("UUID:")
 end
 

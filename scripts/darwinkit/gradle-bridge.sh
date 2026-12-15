@@ -22,8 +22,4 @@ extra_args=(
   "-Pkotlin.native.home=$XTOOL_WORK/kn"
 )
 
-if [[ "${KIRA_LINUX_NO_CRASHLYTICS:-true}" == "true" ]]; then
-  extra_args+=(-PkiraQualificationNoCrashlytics=true)
-fi
-
 exec ./gradlew "${extra_args[@]}" "$@"

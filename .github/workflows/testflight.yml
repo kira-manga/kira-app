@@ -144,7 +144,7 @@ jobs:
           }
           trap stop_preflight EXIT
           df -h "$RUNNER_TEMP"
-          ./gradlew --init-script "$DARWINKIT_KMP_INIT_SCRIPT" :composeApp:compileKotlinIosArm64 :composeApp:linkReleaseFrameworkIosArm64 --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx2g -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process -Pkotlin.native.disableCompilerDaemon=true -Pkotlin.native.jvmArgs=-Xmx8g -Pkotlin.native.cacheKind=none -Pkotlin.native.binary.enableDebugTransparentStepping=false -PkiraQualificationNoCrashlytics=true "-Pkotlin.native.home=$XTOOL_WORK/kn" --stacktrace
+          ./gradlew --init-script "$DARWINKIT_KMP_INIT_SCRIPT" :composeApp:compileKotlinIosArm64 :composeApp:linkReleaseFrameworkIosArm64 --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx2g -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process -Pkotlin.native.disableCompilerDaemon=true -Pkotlin.native.jvmArgs=-Xmx8g -Pkotlin.native.cacheKind=none -Pkotlin.native.binary.enableDebugTransparentStepping=false "-Pkotlin.native.home=$XTOOL_WORK/kn" --stacktrace
           ruby release/version.rb verify-generated
 
       - name: Verify protected value names are present
@@ -239,10 +239,11 @@ jobs:
           fi
           printf 'KIRA_BUILD_NUMBER=%s\n' "$build_number" >> "$GITHUB_ENV"
 
+      - name: Stage prebuilt Firebase 12.15.0 XCFrameworks (zero IDFA)
+        run: bash scripts/darwinkit/stage-firebase-xcframeworks.sh ios-arm64
+
       - name: Build, sign, archive, and validate Release IPA on Linux (darwinkit)
         id: archive
-        env:
-          KIRA_LINUX_NO_CRASHLYTICS: "true"
         run: |
           set +x
           trap './gradlew --stop' EXIT
@@ -255,10 +256,17 @@ jobs:
             "$KIRA_CERTIFICATE_PEM" \
             "$KIRA_PRIVATE_KEY_PEM"
 
+      - name: Upload Release dSYMs to Firebase Crashlytics (Linux native)
+        id: crashlytics-dsym-upload
+        run: |
+          set +x
+          env -u GEM_HOME -u GEM_PATH /usr/bin/ruby release/ios/upload_crashlytics_dsyms.rb \
+            scripts/darwinkit/upload-crashlytics-dsyms-linux.sh \
+            "$KIRA_FIREBASE_PLIST" \
+            "${KIRA_ARCHIVE_PATH}/dSYMs/Kira.app.dSYM"
+
       - name: Validate the signed archive, IPA, entitlements, and dSYM UUIDs
         id: artifact-validation
-        env:
-          KIRA_ALLOW_DEFERRED_CRASHLYTICS_LINUX: "true"
         run: bundle exec ruby release/ios/validate_artifacts.rb
 
       - name: Upload to TestFlight without external distribution or review submission

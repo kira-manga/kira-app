@@ -108,6 +108,12 @@ def validate_no_advertising_identity(binary_path)
   end
   raise "Artifact links Apple's advertising-identifier framework" if linked_libraries.include?("AdSupport.framework")
 
+  unless darwin_host?
+    nm_stdout, _nm_stderr, nm_status = Open3.capture3("llvm-nm", binary_path)
+    raise "Artifact symbol inspection failed" unless nm_status.success?
+    raise "Artifact references advertising-identifier symbols" if nm_stdout.match?(/ASIdentifierManager|advertisingIdentifier/)
+  end
+
   _stdout, _stderr, grep_status = Open3.capture3(
     "grep",
     "-a",
@@ -118,6 +124,22 @@ def validate_no_advertising_identity(binary_path)
   )
   raise "Artifact contains advertising-identifier API references" if grep_status.exitstatus == 0
   raise "Artifact advertising-identifier inspection failed" unless grep_status.exitstatus == 1
+end
+
+def validate_dsym_dwarf_completeness(dsym_path)
+  return true if darwin_host?
+
+  stats_output = capture("llvm-dwarfdump", "--statistics", dsym_path)
+  raise "dSYM statistics output is empty" if stats_output.strip.empty?
+
+  debug_info = capture("llvm-dwarfdump", "--debug-info", "--recurse-depth=0", dsym_path)
+  compile_units = debug_info.scan(/DW_AT_name\s+\("([^"]+)"\)/).flatten
+  has_swift = compile_units.any? { |name| name.include?("iosApp/") || name.end_with?(".swift") }
+  has_kotlin = compile_units.any? { |name| name.include?("me/manga/kira/") || name.end_with?(".kt") }
+  raise "dSYM is missing Swift (iosApp/) DW_TAG_compile_unit entries" unless has_swift
+  raise "dSYM is missing Kotlin (me/manga/kira/) DW_TAG_compile_unit entries" unless has_kotlin
+
+  true
 end
 
 def validate_app(app_path, build_number, expected_profile_uuid, expected_application_identifier, profile_output)
@@ -185,6 +207,7 @@ Dir.mktmpdir("kira-artifact-validation") do |directory|
   dsym_uuids = uuids(archive_dsym)
   abort("Archive executable or dSYM has no UUID") if binary_uuids.empty? || dsym_uuids.empty?
   abort("Archive executable UUIDs do not match its dSYM") unless binary_uuids == dsym_uuids
+  validate_dsym_dwarf_completeness(archive_dsym)
 
   ipa_directory = File.join(directory, "ipa")
   FileUtils.mkdir_p(ipa_directory)
@@ -220,11 +243,11 @@ result = {
   advertising_identifiers_absent: true,
   crash_diagnostics_disabled: true,
   dsym_uuid_match: true,
+  dsym_dwarf_complete: true,
   libwebp_notices_valid: true,
   crashlytics_dsym_upload_marker: File.file?(ENV.fetch("CRASHLYTICS_DSYM_UPLOAD_MARKER"))
 }
-allow_deferred_linux_crashlytics = !darwin_host? && ENV["KIRA_ALLOW_DEFERRED_CRASHLYTICS_LINUX"] == "true"
-abort("Crashlytics dSYM upload was not confirmed") unless result[:crashlytics_dsym_upload_marker] || allow_deferred_linux_crashlytics
+abort("Crashlytics dSYM upload was not confirmed") unless result[:crashlytics_dsym_upload_marker]
 
 File.write(ENV.fetch("KIRA_ARTIFACT_STATUS_FILE"), JSON.pretty_generate(result) + "\n")
 File.chmod(0o600, ENV.fetch("KIRA_ARTIFACT_STATUS_FILE"))

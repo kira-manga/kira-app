@@ -69,7 +69,7 @@
       "files": {
         "app/build.gradle.kts": "08e24dafeee58210da463cf0a9ce988c9a78085a6f26a09fe440033bfb8e637e",
         "build.gradle.kts": "b22544870c22bf616c4f072ad415513c7b346524e3b9a2b4001a6514424f24dd",
-        "composeApp/build.gradle.kts": "e94a862a8a16396dfceaf2c4e54c91839714ef64536b55090c9cfc601e40d3e5",
+        "composeApp/build.gradle.kts": "3d86d32a21bdd1637b1aca9a04524850959573cd7d97258b1d24f1b5d30fbba1",
         "core/build.gradle.kts": "0f6a9398471461c285e82d0e1a9147a13790fef382eb10b687766c57d0b9de54",
         "data/build.gradle.kts": "90d80c298f2827f0e7a667476ed90b32e4f93b1e9de06f42fcd9430a9a2663a5",
         "data/download/build.gradle.kts": "9dd1452cd3a1157aca503018cb7ce9846cc61ecb1de6de1f3e9d8f9c01581afb",
@@ -93,7 +93,7 @@
         "scripts/release/capture-gradle-inputs.init.gradle": "9b1cf87c93c2da4173bf9629589f1a30635189711d8278f5887cddcaca0c4564"
       },
       "consumer_files": {
-        ".github/workflows/source-runtime-checks.yml": "9b67b397fff1cbf1f1c94f59caf4264985566c3bb60c7f649fc408ddb4bf0889",
+        ".github/workflows/source-runtime-checks.yml": "a1b96d59a317ce896ebb0ee4ab1050e90de5c22debef65b0ad02958355d2066e",
         ".github/workflows/toolchain-input-qualification.yml": "3a5f0aa190c8cf0aaaae8cdacc5753fade76aa6884616468cf84ba69e7cb1bc3",
         "fastlane/Fastfile": "9a4cfbe735230404d55dbfe8b5a821a398e063fb719bd08ccc5f124016f9cab4",
         "iosApp/project.yml": "6332d5a1de3fad966d8e74ea04e081e1f0d1c4ae0475144b033d448d60e4ae95",
@@ -112,7 +112,9 @@
     "lock_sha256": "fa47d64d18b1010dc7415816f69762a4f50f50acabebdda5f55eb83b86db1dd5",
     "firebase": {
       "url": "https://github.com/firebase/firebase-ios-sdk",
-      "version": "12.15.0"
+      "version": "12.15.0",
+      "xcframeworks_zip_url": "https://github.com/firebase/firebase-ios-sdk/releases/download/12.15.0/Firebase.zip",
+      "xcframeworks_zip_sha256": "1d46cf17661894913938f21a017495ee1c7576b0db4a43c41a6acbd514a73b15"
     }
   },
   "runtime_selections": {
@@ -178,5 +180,17 @@
     "scripts/release/prepare-libffi-source.py": "9ed6852ff7543a85a9ec49129b3278c57e32260238ab583ec2919faab76e58aa",
     "scripts/release/libffi-cfi-startproc.patch": "327912eda89bf7820cc34f679cedc76894a4a01246cec6e0ab1382161287cbee",
     "scripts/release/libffi-source-smoke.c": "e57e6afa455ec5fc1b82424182d6ace58ca6a78418c9b32400d428cefe533e1a"
+  },
+  "crashlytics_linux_tools": {
+    "dump_syms": {
+      "version": "2.3.9",
+      "url": "https://github.com/mozilla/dump_syms/releases/download/v2.3.9/dump_syms-x86_64-unknown-linux-gnu.tar.xz",
+      "sha256": "0fc852a86b00337407d9d423cc388a24c3b489ccaaedcf92623cad57af5ca8ad"
+    },
+    "buildtools": {
+      "version": "3.0.3",
+      "url": "https://dl.google.com/android/maven2/com/google/firebase/firebase-crashlytics-buildtools/3.0.3/firebase-crashlytics-buildtools-3.0.3.jar",
+      "sha256": "953b6f3942283f8332cc17a59bca2649ea49d14e0072f2c1f01762ebaebdf357"
+    }
   }
 }

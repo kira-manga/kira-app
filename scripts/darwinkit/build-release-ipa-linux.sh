@@ -1,31 +1,94 @@
 #!/usr/bin/env bash
-# Build, sign, validate, and archive a Release arm64 iPhoneOS Kira.app + .ipa on ubuntu-24.04
+# Build, link (with prebuilt Firebase 12.15.0 XCFrameworks, zero IDFA), generate Kira.app.dSYM,
+# and optionally sign, archive, and package a Release arm64 iPhoneOS Kira.ipa on ubuntu-24.04
 # using darwinkit (xtool + rcodesign + x86sim dev ship).
+#
+# Modes:
+#   default (shipping Release IPA): requires signing secrets + KIRA_FIREBASE_PLIST + archive/export paths.
+#   --unsigned-verify (CI Release verification): builds real Release Kira.app + Kira.app.dSYM with
+#     Firebase 12.15.0 linked and verifies IDFA absence, Firebase symbol linkage, UUID parity, and
+#     Swift + Kotlin DWARF compile units without signing or TestFlight upload.
 set -euo pipefail
 umask 077
 
-: "${KIRA_VERSION_NAME:?KIRA_VERSION_NAME is required}"
-: "${KIRA_BUILD_NUMBER:?KIRA_BUILD_NUMBER is required}"
-: "${KIRA_SECRET_DIR:?KIRA_SECRET_DIR is required}"
-: "${KIRA_ARCHIVE_PATH:?KIRA_ARCHIVE_PATH is required}"
-: "${KIRA_EXPORT_PATH:?KIRA_EXPORT_PATH is required}"
-: "${KIRA_IPA_PATH_FILE:?KIRA_IPA_PATH_FILE is required}"
-: "${KIRA_FIREBASE_PLIST:?KIRA_FIREBASE_PLIST is required}"
-: "${KIRA_SOURCE_ENTITLEMENTS:?KIRA_SOURCE_ENTITLEMENTS is required}"
+UNSIGNED_VERIFY=0
+if [[ "${1:-}" == "--unsigned-verify" ]]; then
+  UNSIGNED_VERIFY=1
+  shift
+fi
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
+KIRA_VERSION_NAME="${KIRA_VERSION_NAME:-$(/usr/bin/ruby "$ROOT/release/version.rb")}"
+KIRA_BUILD_NUMBER="${KIRA_BUILD_NUMBER:-1}"
+KIRA_SOURCE_ENTITLEMENTS="${KIRA_SOURCE_ENTITLEMENTS:-$ROOT/iosApp/iosApp/iosApp.entitlements}"
+
+if [[ "$UNSIGNED_VERIFY" -eq 0 ]]; then
+  : "${KIRA_SECRET_DIR:?KIRA_SECRET_DIR is required}"
+  : "${KIRA_ARCHIVE_PATH:?KIRA_ARCHIVE_PATH is required}"
+  : "${KIRA_EXPORT_PATH:?KIRA_EXPORT_PATH is required}"
+  : "${KIRA_IPA_PATH_FILE:?KIRA_IPA_PATH_FILE is required}"
+  : "${KIRA_FIREBASE_PLIST:?KIRA_FIREBASE_PLIST is required}"
+fi
+
+FIREBASE_DIR="${KIRA_FIREBASE_XCFRAMEWORKS_DIR:-${RUNNER_TEMP:?RUNNER_TEMP is required}/kira-firebase-xcframeworks}"
+if [[ ! -f "$FIREBASE_DIR/manifest.json" ]]; then
+  bash "$ROOT/scripts/darwinkit/stage-firebase-xcframeworks.sh" ios-arm64 "$FIREBASE_DIR"
+fi
+
 work="$(mktemp -d "${RUNNER_TEMP:?}/kira-ios-release.XXXXXX")"
-trap 'rm -rf -- "$work"' EXIT
+lto_dir="$work/lto-objects"
+mkdir -p "$lto_dir"
 
-# Materialize a Release xtool manifest bound to the committed version and ASC build number.
-python3 - "$ROOT/xtool.yml" "$work/xtool-release.yml" \
-  "$KIRA_VERSION_NAME" "$KIRA_BUILD_NUMBER" "$KIRA_SOURCE_ENTITLEMENTS" <<'PY'
-import sys, yaml
+# Backup Debug xtool.yml and always restore on exit.
+cp "$ROOT/xtool.yml" "$work/xtool.debug.yml"
+restore_manifest() {
+  if [[ -f "$work/xtool.debug.yml" ]]; then
+    cp "$work/xtool.debug.yml" "$ROOT/xtool.yml"
+  fi
+  rm -rf -- "$work" "$ROOT/xtool.release.yml"
+}
+trap restore_manifest EXIT
 
-src, dst, version_name, build_number, entitlements = sys.argv[1:6]
-data = yaml.safe_load(open(src))
+# Materialize Release xtool.yml bound to canonical version, prebuilt Firebase 12.15.0 XCFrameworks
+# (zero IDFA), -ObjC, -object_path_lto (preserving LTO objects for llvm-dsymutil), and prebuilt
+# ComposeApp.framework if already linked by the preceding strict Gradle step.
+PREBUILT_COMPOSE_FW="$ROOT/composeApp/build/bin/iosArm64/releaseFramework/ComposeApp.framework"
+COMPOSE_RESOURCES_DIR="$ROOT/composeApp/build/kotlin-multiplatform-resources/aggregated-resources/iosArm64"
+
+if [[ -f "$PREBUILT_COMPOSE_FW/ComposeApp" && ! -d "$COMPOSE_RESOURCES_DIR" ]]; then
+  # Materialize aggregated Compose resources if the strict preflight only ran linkReleaseFrameworkIosArm64.
+  bash "$ROOT/scripts/darwinkit/gradle-bridge.sh" \
+    --max-workers=1 \
+    -Dorg.gradle.jvmargs=-Xmx2g \
+    :composeApp:iosArm64AggregateResources
+fi
+
+python3 - "$work/xtool.debug.yml" "$work/xtool-release.yml" \
+  "$KIRA_VERSION_NAME" "$KIRA_BUILD_NUMBER" "$KIRA_SOURCE_ENTITLEMENTS" \
+  "$FIREBASE_DIR/manifest.json" "$lto_dir/kira-lto.o" \
+  "$PREBUILT_COMPOSE_FW" "$COMPOSE_RESOURCES_DIR" <<'PY'
+import json
+import os
+import sys
+import yaml
+
+(
+    src,
+    dst,
+    version_name,
+    build_number,
+    entitlements,
+    fb_manifest_path,
+    lto_object_path,
+    prebuilt_compose_fw,
+    compose_res_dir,
+) = sys.argv[1:10]
+
+data = yaml.safe_load(open(src, encoding="utf-8"))
+fb_manifest = json.load(open(fb_manifest_path, encoding="utf-8"))
+
 data["bundleID"] = "me.manga.kira"
 host = data["host"]
 host["marketingVersion"] = version_name
@@ -33,10 +96,27 @@ host["buildVersion"] = build_number
 host["infoPath"] = "iosApp/iosApp/Info.plist"
 host["entitlementsPath"] = entitlements
 host["emitDSYM"] = True
+
+# Release links real FirebaseCrashlytics: NEVER allow undefined _FIRCLSExceptionRecordNSException.
+# Pass -ObjC for Firebase static ObjC categories and -object_path_lto so LTO objects stay on disk
+# while xtool runs dsymutil.
+host["extraLinkerFlags"] = [
+    "-ObjC",
+    "-object_path_lto",
+    lto_object_path,
+]
+
+linked_frameworks = list(host.get("linkedFrameworks") or [])
+for extra_fw in ("StoreKit", "CoreTelephony", "CFNetwork"):
+    if extra_fw not in linked_frameworks:
+        linked_frameworks.append(extra_fw)
+host["linkedFrameworks"] = linked_frameworks
+
 overrides = host.setdefault("infoOverrides", {})
 overrides["CFBundleIdentifier"] = "me.manga.kira"
 overrides["CFBundleShortVersionString"] = version_name
 overrides["CFBundleVersion"] = build_number
+# Internal crash-trigger diagnostics UI stays disabled in production/TestFlight (validate_artifacts.rb).
 overrides["KiraCrashDiagnosticsEnabled"] = "NO"
 overrides["KiraFirebaseServicesEnabled"] = True
 overrides["CFBundleDisplayName"] = "Kira Manga"
@@ -49,31 +129,132 @@ overrides["BGTaskSchedulerPermittedIdentifiers"] = [
     "me.manga.kira.download.continued",
     "me.manga.kira.library.refresh",
 ]
-for fw in data.get("frameworks", []):
-    fw["bundleID"] = "me.manga.kira.ComposeApp"
 
-with open(dst, "w") as handle:
+# Reuse already-linked Release ComposeApp.framework when present (avoids double 20-minute LTO link).
+frameworks = []
+for fw in data.get("frameworks", []):
+    fw = dict(fw)
+    fw["bundleID"] = "me.manga.kira.ComposeApp"
+    if fw.get("name") == "ComposeApp" and os.path.isfile(os.path.join(prebuilt_compose_fw, "ComposeApp")):
+        fw = {
+            "producer": "prebuilt",
+            "name": "ComposeApp",
+            "linkage": "static",
+            "bundleID": "me.manga.kira.ComposeApp",
+            "frameworkPath": prebuilt_compose_fw,
+        }
+        if os.path.isdir(compose_res_dir):
+            fw["composeResourcesPath"] = compose_res_dir
+    frameworks.append(fw)
+
+# Wire all 17 staged Firebase 12.15.0 static XCFrameworks (no IDFA / AdSupport).
+for fb_fw in fb_manifest["frameworks"]:
+    name = fb_fw["name"]
+    frameworks.append({
+        "producer": "prebuilt",
+        "name": name,
+        "linkage": "static",
+        "bundleID": f"me.manga.kira.firebase.{name}",
+        "xcframeworkPath": fb_fw["xcframeworkPath"],
+    })
+data["frameworks"] = frameworks
+
+# Copy Firebase nested resource bundles (privacy manifests + InAppMessagingDisplayResources.bundle).
+mappings = list(data.get("resourceMappings") or [])
+for bundle in fb_manifest.get("bundles", []):
+    mappings.append({
+        "source": bundle["source"],
+        "destination": bundle["destination"],
+    })
+if mappings:
+    data["resourceMappings"] = mappings
+
+with open(dst, "w", encoding="utf-8") as handle:
     yaml.safe_dump(data, handle, sort_keys=False)
 PY
-
-cp "$work/xtool-release.yml" "$ROOT/xtool.release.yml"
-trap 'rm -rf -- "$work" "$ROOT/xtool.release.yml"' EXIT
-
-# Build Release arm64 iPhoneOS bundle via xtool (using our prepared Kotlin/Native ios_arm64 overlay).
-mv "$ROOT/xtool.yml" "$work/xtool.debug.yml"
-restore_manifest() {
-  if [[ -f "$work/xtool.debug.yml" ]]; then
-    mv "$work/xtool.debug.yml" "$ROOT/xtool.yml"
-  fi
-  rm -rf -- "$work" "$ROOT/xtool.release.yml"
-}
-trap restore_manifest EXIT
 
 cp "$work/xtool-release.yml" "$ROOT/xtool.yml"
 TERM=dumb xtool dev build --configuration release --triple arm64-apple-ios </dev/null
 
 app_bundle="$ROOT/xtool/Kira.app"
-[[ -d "$app_bundle" ]] || { echo "::error::xtool release build produced no $app_bundle" >&2; exit 1; }
+app_binary="$app_bundle/Kira"
+dsym_bundle="$ROOT/xtool/Kira.app.dSYM"
+dsym_dwarf="$dsym_bundle/Contents/Resources/DWARF/Kira"
+
+[[ -d "$app_bundle" && -f "$app_binary" ]] || { echo "::error::xtool release build produced no $app_binary" >&2; exit 1; }
+[[ -d "$dsym_bundle" && -f "$dsym_dwarf" ]] || { echo "::error::xtool release build produced no $dsym_dwarf" >&2; exit 1; }
+
+# Verify Firebase Crashlytics + Core + Messaging linked into the Release executable and zero IDFA symbols exist.
+echo "--- Release binary linkage & DWARF verification ---"
+llvm-objdump --macho --dylibs-used "$app_binary" | grep -q "AdSupport.framework" && {
+  echo "::error::Release Kira binary unexpectedly links AdSupport.framework" >&2
+  exit 1
+} || true
+
+if llvm-nm "$app_binary" 2>/dev/null | grep -E -q "ASIdentifierManager|advertisingIdentifier"; then
+  echo "::error::Release Kira binary references forbidden ASIdentifierManager/advertisingIdentifier symbols" >&2
+  exit 1
+fi
+if grep -a -E -q "ASIdentifierManager|advertisingIdentifier" "$app_binary"; then
+  echo "::error::Release Kira binary contains forbidden advertising-identifier strings" >&2
+  exit 1
+fi
+
+for required_sym in FIRCLSExceptionRecordNSException OBJC_CLASS_\$_FIRCrashlytics OBJC_CLASS_\$_FIRApp OBJC_CLASS_\$_FIRMessaging; do
+  if ! llvm-nm "$app_binary" 2>/dev/null | grep -q "$required_sym"; then
+    echo "::error::Release Kira binary is missing required Firebase symbol: $required_sym" >&2
+    exit 1
+  fi
+done
+echo "Verified Firebase Crashlytics/Core/Messaging symbols linked and zero AdSupport/IDFA symbols present."
+
+# Verify UUID parity and non-empty Swift + Kotlin DWARF compile units in Kira.app.dSYM.
+app_uuid="$(llvm-dwarfdump --uuid "$app_binary" | grep -oE 'UUID: [0-9A-Fa-f-]+' | sort)"
+dsym_uuid="$(llvm-dwarfdump --uuid "$dsym_bundle" | grep -oE 'UUID: [0-9A-Fa-f-]+' | sort)"
+[[ -n "$app_uuid" && "$app_uuid" == "$dsym_uuid" ]] || {
+  echo "::error::UUID mismatch between Kira.app ($app_uuid) and Kira.app.dSYM ($dsym_uuid)" >&2
+  exit 1
+}
+echo "Verified UUID parity: $app_uuid"
+
+python3 - "$dsym_bundle" <<'PY'
+import json
+import re
+import subprocess
+import sys
+
+dsym = sys.argv[1]
+stats = subprocess.check_output(["llvm-dwarfdump", "--statistics", dsym], text=True)
+info = subprocess.check_output(["llvm-dwarfdump", "--debug-info", "--recurse-depth=0", dsym], text=True)
+
+cu_names = re.findall(r'DW_AT_name\s+\("([^"]+)"\)', info)
+swift_cus = [n for n in cu_names if "iosApp/" in n or n.endswith(".swift")]
+kotlin_cus = [n for n in cu_names if "me/manga/kira/" in n or n.endswith(".kt")]
+
+print(f"DWARF compile units total={len(cu_names)} swift={len(swift_cus)} kotlin={len(kotlin_cus)}")
+try:
+    parsed_stats = json.loads(stats)
+    print(json.dumps({
+        "file": parsed_stats.get("file"),
+        "version": parsed_stats.get("version"),
+        "#functions": parsed_stats.get("#functions"),
+        "#inlined functions": parsed_stats.get("#inlined functions"),
+        "#bytes in .debug_info": parsed_stats.get("#bytes in .debug_info"),
+        "#bytes in .debug_line": parsed_stats.get("#bytes in .debug_line"),
+    }, indent=2))
+except Exception:
+    print(stats[:1000])
+
+if not swift_cus:
+    raise SystemExit("ERROR: Kira.app.dSYM has no Swift (iosApp/) DW_TAG_compile_unit entries")
+if not kotlin_cus:
+    raise SystemExit("ERROR: Kira.app.dSYM has no Kotlin (me/manga/kira/) DW_TAG_compile_unit entries")
+PY
+
+if [[ "$UNSIGNED_VERIFY" -eq 1 ]]; then
+  echo "Unsigned Release Firebase + DWARF verification passed on Linux."
+  exit 0
+fi
 
 # Bundle the real Store Firebase plist (Release only).
 cp "$KIRA_FIREBASE_PLIST" "$app_bundle/GoogleService-Info.plist"
