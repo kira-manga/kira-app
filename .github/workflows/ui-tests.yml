@@ -181,7 +181,7 @@ jobs:
           live-view: 'true'
           app-ids: me.manga.kira.debug
           app-installs: '{"me.manga.kira.debug":"app/build/outputs/apk/debug/app-debug.apk"}'
-          app-environment: '{"me.manga.kira.debug":["android.permission.POST_NOTIFICATIONS"]}'
+          app-environment: '{"me.manga.kira.debug":["notifications"]}'
           deeplink-schemes: kiramanga,https
           launch: |
             adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk

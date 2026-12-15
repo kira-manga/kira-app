@@ -57,7 +57,8 @@ def main() -> int:
             tree_text = tree.get("text") or json.dumps(tree)
             (seat_dir / "tree.txt").write_text(tree_text, encoding="utf-8")
 
-            shot = ui.screenshot(wait_stable_ms=300)
+            raw_shot = ui.screenshot(wait_stable_ms=300)
+            shot = raw_shot["png"] if isinstance(raw_shot, dict) else raw_shot
             (seat_dir / "screen.png").write_bytes(shot)
 
             if not tree_text.strip() or len(shot) == 0:

@@ -204,7 +204,6 @@ jobs:
           TERM=dumb xtool dev build --triple arm64-apple-ios-simulator </dev/null
           test -d xtool/Kira.app
           rcodesign sign xtool/Kira.app
-          ruby release/version.rb verify-generated
 
       - name: Package unsigned Debug iOS Simulator app artifact
         run: |

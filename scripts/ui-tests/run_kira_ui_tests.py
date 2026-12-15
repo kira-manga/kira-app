@@ -78,9 +78,10 @@ def capture_shot(ui: LiveUI, path: Path, log: list[dict[str, Any]]) -> bool:
     started = time.monotonic()
     try:
         raw = ui.screenshot(wait_stable_ms=300)
-        path.write_bytes(raw)
-        log.append({"command": "screenshot", "path": path.name, "bytes": len(raw), "ms": round((time.monotonic() - started) * 1000)})
-        return len(raw) > 0
+        png = raw["png"] if isinstance(raw, dict) else raw
+        path.write_bytes(png)
+        log.append({"command": "screenshot", "path": path.name, "bytes": len(png), "ms": round((time.monotonic() - started) * 1000)})
+        return len(png) > 0
     except Exception as exc:
         log.append({"command": "screenshot", "path": path.name, "error": str(exc), "ms": round((time.monotonic() - started) * 1000)})
         return False
@@ -288,9 +289,9 @@ def main() -> int:
         # 8. Background + foreground lifecycle resilience (mobile targets)
         if "app.background" in commands and "app.foreground" in commands:
             try:
-                safe_action(ui, "app.background", {"app_id": args.app_id}, log)
+                safe_action(ui, "app.background", {"id": args.app_id}, log)
                 time.sleep(1.5)
-                fg_params: dict[str, Any] = {"app_id": args.app_id}
+                fg_params: dict[str, Any] = {"id": args.app_id}
                 if args.platform == "ios":
                     fg_params["wait_ready"] = True
                 safe_action(ui, "app.foreground", fg_params, log)
