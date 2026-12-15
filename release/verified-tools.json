@@ -31,7 +31,7 @@
         "buildscript-gradle.lockfile": "c84805abd697622fbc442ff184d2cdf996d5db80a8022fbe6cc31e68c6bc7c71",
         "composeApp/buildscript-gradle.lockfile": "107daa9ce65695caf0db7a98dcba721a7c6917bc086324cec7f7ae1578749f67",
         "composeApp/gradle-macos-arm64.lockfile": "411a40d20bb95381f0565096be92de4182ddb784e4bd5f32b72b2f8da4971e87",
-        "composeApp/gradle.lockfile": "14204892f7201fb72c4d005746f2a51342682c7ffb060e420c2e81dd674136d7",
+        "composeApp/gradle.lockfile": "56ebe0dd5c08bfea2a49fdbd1efecd690208bade6412c5d6353466ed37182a7e",
         "core/buildscript-gradle.lockfile": "8b30b614f19c3b6f43575c7fd28704ff2167606e52ea6940d88ea5fb9acd0110",
         "core/gradle.lockfile": "e806190d85ff97d311b194bb0d78fc5d8f04d76366a94aae644c9c37b0ac9e6c",
         "data/buildscript-gradle.lockfile": "8b30b614f19c3b6f43575c7fd28704ff2167606e52ea6940d88ea5fb9acd0110",
