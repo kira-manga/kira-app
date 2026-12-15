@@ -147,24 +147,7 @@ jobs:
         env:
           TEST_MODE: ${{ inputs.mode || 'ci' }}
           INPUT_DIGEST: ${{ inputs.token_sha256 || '' }}
-        run: |
-          set -euo pipefail
-          if [[ "$TEST_MODE" == "interactive" ]]; then
-            [[ "$INPUT_DIGEST" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::interactive mode requires a 64-hex token_sha256 input"; exit 1; }
-            echo "digest=$INPUT_DIGEST" >> "$GITHUB_OUTPUT"
-          else
-            mkdir -m 700 "$RUNNER_TEMP/agent"
-            python3 - <<'PY'
-            import hashlib, os, secrets
-            token = secrets.token_hex(32)
-            print(f"::add-mask::{token}", flush=True)
-            path = os.path.join(os.environ["RUNNER_TEMP"], "agent", "token")
-            with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
-                handle.write(token)
-            with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-                print(f"digest={hashlib.sha256(token.encode()).hexdigest()}", file=output)
-            PY
-          fi
+        run: bash scripts/ui-tests/prepare-session-token.sh
 
       - name: Start automated Android UI test suite (CI mode)
         if: ${{ (inputs.mode || 'ci') == 'ci' }}
@@ -437,24 +420,7 @@ jobs:
         env:
           TEST_MODE: ${{ inputs.mode || 'ci' }}
           INPUT_DIGEST: ${{ inputs.token_sha256 || '' }}
-        run: |
-          set -euo pipefail
-          if [[ "$TEST_MODE" == "interactive" ]]; then
-            [[ "$INPUT_DIGEST" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::interactive mode requires a 64-hex token_sha256 input"; exit 1; }
-            echo "digest=$INPUT_DIGEST" >> "$GITHUB_OUTPUT"
-          else
-            mkdir -m 700 "$RUNNER_TEMP/agent"
-            python3 - <<'PY'
-            import hashlib, os, secrets
-            token = secrets.token_hex(32)
-            print(f"::add-mask::{token}", flush=True)
-            path = os.path.join(os.environ["RUNNER_TEMP"], "agent", "token")
-            with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
-                handle.write(token)
-            with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-                print(f"digest={hashlib.sha256(token.encode()).hexdigest()}", file=output)
-            PY
-          fi
+        run: bash scripts/ui-tests/prepare-session-token.sh
 
       - name: Start automated iOS UI test suite (CI mode)
         if: ${{ (inputs.mode || 'ci') == 'ci' }}
@@ -580,24 +546,7 @@ jobs:
         env:
           TEST_MODE: ${{ inputs.mode || 'ci' }}
           INPUT_DIGEST: ${{ inputs.token_sha256 || '' }}
-        run: |
-          set -euo pipefail
-          if [[ "$TEST_MODE" == "interactive" ]]; then
-            [[ "$INPUT_DIGEST" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::interactive mode requires a 64-hex token_sha256 input"; exit 1; }
-            echo "digest=$INPUT_DIGEST" >> "$GITHUB_OUTPUT"
-          else
-            mkdir -m 700 "$RUNNER_TEMP/agent"
-            python3 - <<'PY'
-            import hashlib, os, secrets
-            token = secrets.token_hex(32)
-            print(f"::add-mask::{token}", flush=True)
-            path = os.path.join(os.environ["RUNNER_TEMP"], "agent", "token")
-            with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
-                handle.write(token)
-            with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-                print(f"digest={hashlib.sha256(token.encode()).hexdigest()}", file=output)
-            PY
-          fi
+        run: bash scripts/ui-tests/prepare-session-token.sh
 
       - name: Start automated Desktop UI test suite (CI mode)
         if: ${{ (inputs.mode || 'ci') == 'ci' }}
