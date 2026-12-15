@@ -78,11 +78,15 @@ class ToolchainInputVerifier
   ].freeze
   GRADLE_OPTIONAL_ARGUMENTS = %w[
     --offline --stacktrace --rerun-tasks --continue --max-workers=1 --max-workers=2
-    -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
+    -Dorg.gradle.jvmargs=-Xmx2g -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.compiler.execution.strategy=in-process
     -PallowPlaceholderGoogleServices=true
     --init-script $DARWINKIT_KMP_INIT_SCRIPT
     -PkiraQualificationNoCrashlytics=true
     -Pkotlin.native.home=$XTOOL_WORK/kn
+    -Pkotlin.native.disableCompilerDaemon=true
+    -Pkotlin.native.jvmArgs=-Xmx8g
+    -Pkotlin.native.cacheKind=none
+    -Pkotlin.native.binary.enableDebugTransparentStepping=false
   ].freeze
   DARWINKIT_OVERLAY_TRUSTED = [
     %w[org.jetbrains.kotlin kotlin-native-utils 2.4.21],
@@ -172,7 +176,7 @@ class ToolchainInputVerifier
     }
     trap stop_preflight EXIT
     df -h "$RUNNER_TEMP"
-    ./gradlew --init-script "$DARWINKIT_KMP_INIT_SCRIPT" :composeApp:compileKotlinIosArm64 :composeApp:linkReleaseFrameworkIosArm64 --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon --max-workers=1 -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process -PkiraQualificationNoCrashlytics=true "-Pkotlin.native.home=$XTOOL_WORK/kn" --stacktrace
+    ./gradlew --init-script "$DARWINKIT_KMP_INIT_SCRIPT" :composeApp:compileKotlinIosArm64 :composeApp:linkReleaseFrameworkIosArm64 --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx2g -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process -Pkotlin.native.disableCompilerDaemon=true -Pkotlin.native.jvmArgs=-Xmx8g -Pkotlin.native.cacheKind=none -Pkotlin.native.binary.enableDebugTransparentStepping=false -PkiraQualificationNoCrashlytics=true "-Pkotlin.native.home=$XTOOL_WORK/kn" --stacktrace
     ruby release/version.rb verify-generated
   SH
   XCODE_GRADLE_COMMAND = <<~'SH'.strip.freeze

@@ -106,5 +106,6 @@ bash "$KMP_ROOT/scripts/prepare.sh"
   echo "APPLE_TOOLCHAIN=$APPLE_TOOLCHAIN"
   echo "DARWINKIT_KMP_INIT_SCRIPT=$KMP_ROOT/scripts/repos.init.gradle"
 } >> "$GITHUB_ENV"
+echo "$APPLE_TOOLCHAIN/bin" >> "$GITHUB_PATH"
 
 echo "Prepared Kotlin/Native $KOTLIN_VERSION Linux->Apple overlay for $TARGET in $WORK_DIR"

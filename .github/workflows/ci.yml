@@ -227,12 +227,22 @@ jobs:
           set -euo pipefail
           stop_arm64() {
             local original_status=$?
+            if [[ "$original_status" -ne 0 ]]; then
+              free -h || true
+              sudo dmesg -T 2>/dev/null | grep -iE 'oom|killed|segfault' | tail -n 15 || true
+              for err in hs_err_pid*.log /tmp/hs_err_pid*.log; do
+                if [[ -f "$err" ]]; then
+                  echo "--- $err (head) ---"
+                  head -n 40 "$err" || true
+                fi
+              done
+            fi
             unset KIRA_PACKAGES_READ_TOKEN GITHUB_TOKEN GH_TOKEN
             ./gradlew --stop || original_status=1
             exit "$original_status"
           }
           trap stop_arm64 EXIT
-          ./gradlew --init-script "$DARWINKIT_KMP_INIT_SCRIPT" :composeApp:compileKotlinIosArm64 :composeApp:linkReleaseFrameworkIosArm64 --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon --max-workers=1 -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process -PkiraQualificationNoCrashlytics=true "-Pkotlin.native.home=$XTOOL_WORK/kn" --stacktrace
+          ./gradlew --init-script "$DARWINKIT_KMP_INIT_SCRIPT" :composeApp:compileKotlinIosArm64 :composeApp:linkReleaseFrameworkIosArm64 --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx2g -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false -Pkotlin.compiler.execution.strategy=in-process -Pkotlin.native.disableCompilerDaemon=true -Pkotlin.native.jvmArgs=-Xmx8g -Pkotlin.native.cacheKind=none -Pkotlin.native.binary.enableDebugTransparentStepping=false -PkiraQualificationNoCrashlytics=true "-Pkotlin.native.home=$XTOOL_WORK/kn" --stacktrace
           ruby release/version.rb verify-generated
 
       - name: Stop owned Gradle workers before runtime cleanup
