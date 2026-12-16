@@ -7,7 +7,7 @@ SUCCESS_MARKER = "Successfully uploaded Crashlytics symbols"
 DEFAULT_TIMEOUT_SECONDS = 300
 
 def find_dwarfdump_tool
-  candidates = RbConfig::CONFIG["host_os"].include?("darwin") ? %w[dwarfdump] : %w[dwarfdump llvm-dwarfdump]
+  candidates = RbConfig::CONFIG["host_os"].include?("darwin") ? %w[dwarfdump] : %w[dwarfdump llvm-dwarfdump llvm-dwarfdump-18 llvm-dwarfdump-20 llvm-dwarfdump-19]
   path_dirs = ENV.fetch("PATH", "").split(File::PATH_SEPARATOR)
   candidates.each do |tool|
     path_dirs.each do |dir|

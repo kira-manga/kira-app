@@ -186,12 +186,29 @@ dsym_dwarf="$dsym_bundle/Contents/Resources/DWARF/Kira"
 
 # Verify Firebase Crashlytics + Core + Messaging linked into the Release executable and zero IDFA symbols exist.
 echo "--- Release binary linkage & DWARF verification ---"
-llvm-objdump --macho --dylibs-used "$app_binary" | grep -q "AdSupport.framework" && {
+find_llvm_tool() {
+  local base="$1"
+  for cand in "$base" "${base}-18" "${base}-20" "${base}-19" "${base}-17"; do
+    if command -v "$cand" >/dev/null 2>&1; then
+      command -v "$cand"
+      return 0
+    fi
+  done
+  echo "::error::Required LLVM tool '$base' was not found on PATH" >&2
+  return 1
+}
+
+LLVM_OBJDUMP="$(find_llvm_tool llvm-objdump)"
+LLVM_NM="$(find_llvm_tool llvm-nm)"
+LLVM_DWARFDUMP="$(find_llvm_tool llvm-dwarfdump)"
+
+if "$LLVM_OBJDUMP" --macho --dylibs-used "$app_binary" | grep -q "AdSupport.framework"; then
   echo "::error::Release Kira binary unexpectedly links AdSupport.framework" >&2
   exit 1
-} || true
+fi
 
-if llvm-nm "$app_binary" 2>/dev/null | grep -E -q "ASIdentifierManager|advertisingIdentifier"; then
+nm_symbols="$("$LLVM_NM" "$app_binary")"
+if printf '%s\n' "$nm_symbols" | grep -E -q "ASIdentifierManager|advertisingIdentifier"; then
   echo "::error::Release Kira binary references forbidden ASIdentifierManager/advertisingIdentifier symbols" >&2
   exit 1
 fi
@@ -201,7 +218,7 @@ if grep -a -E -q "ASIdentifierManager|advertisingIdentifier" "$app_binary"; then
 fi
 
 for required_sym in FIRCLSExceptionRecordNSException OBJC_CLASS_\$_FIRCrashlytics OBJC_CLASS_\$_FIRApp OBJC_CLASS_\$_FIRMessaging; do
-  if ! llvm-nm "$app_binary" 2>/dev/null | grep -q "$required_sym"; then
+  if ! printf '%s\n' "$nm_symbols" | grep -q "$required_sym"; then
     echo "::error::Release Kira binary is missing required Firebase symbol: $required_sym" >&2
     exit 1
   fi
@@ -209,29 +226,38 @@ done
 echo "Verified Firebase Crashlytics/Core/Messaging symbols linked and zero AdSupport/IDFA symbols present."
 
 # Verify UUID parity and non-empty Swift + Kotlin DWARF compile units in Kira.app.dSYM.
-app_uuid="$(llvm-dwarfdump --uuid "$app_binary" | grep -oE 'UUID: [0-9A-Fa-f-]+' | sort)"
-dsym_uuid="$(llvm-dwarfdump --uuid "$dsym_bundle" | grep -oE 'UUID: [0-9A-Fa-f-]+' | sort)"
+app_uuid="$("$LLVM_DWARFDUMP" --uuid "$app_binary" | grep -oE 'UUID: [0-9A-Fa-f-]+' | sort)"
+dsym_uuid="$("$LLVM_DWARFDUMP" --uuid "$dsym_bundle" | grep -oE 'UUID: [0-9A-Fa-f-]+' | sort)"
 [[ -n "$app_uuid" && "$app_uuid" == "$dsym_uuid" ]] || {
   echo "::error::UUID mismatch between Kira.app ($app_uuid) and Kira.app.dSYM ($dsym_uuid)" >&2
   exit 1
 }
 echo "Verified UUID parity: $app_uuid"
 
-python3 - "$dsym_bundle" <<'PY'
+python3 - "$dsym_bundle" "$LLVM_DWARFDUMP" <<'PY'
 import json
 import re
 import subprocess
 import sys
 
-dsym = sys.argv[1]
-stats = subprocess.check_output(["llvm-dwarfdump", "--statistics", dsym], text=True)
-info = subprocess.check_output(["llvm-dwarfdump", "--debug-info", "--recurse-depth=0", dsym], text=True)
+dsym, dwarfdump = sys.argv[1], sys.argv[2]
+stats = subprocess.check_output([dwarfdump, "--statistics", dsym], text=True)
+info = subprocess.check_output([dwarfdump, "--debug-info", "--recurse-depth=0", dsym], text=True)
+line_tables = subprocess.check_output([dwarfdump, "--debug-line", dsym], text=True)
 
+cu_tags = re.findall(r"DW_TAG_compile_unit", info)
 cu_names = re.findall(r'DW_AT_name\s+\("([^"]+)"\)', info)
-swift_cus = [n for n in cu_names if "iosApp/" in n or n.endswith(".swift")]
-kotlin_cus = [n for n in cu_names if "me/manga/kira/" in n or n.endswith(".kt")]
+# Check both DW_TAG_compile_unit names and DWARF debug_line file tables (LTO/WMO may merge files into one CU).
+all_paths = cu_names + re.findall(r'"([^"]+\.(?:swift|kt))"', line_tables) + re.findall(r'name:\s+"([^"]+)"', line_tables)
+swift_hits = sorted({p for p in all_paths if "iosApp/" in p or p.endswith(".swift")})
+kotlin_hits = sorted({p for p in all_paths if "me/manga/kira/" in p or p.endswith(".kt")})
 
-print(f"DWARF compile units total={len(cu_names)} swift={len(swift_cus)} kotlin={len(kotlin_cus)}")
+print(f"DWARF compile_units={len(cu_tags)} cu_names={cu_names[:10]}")
+print(f"DWARF source references: swift={len(swift_hits)} kotlin={len(kotlin_hits)}")
+if swift_hits:
+    print(f"  sample swift:  {swift_hits[:3]}")
+if kotlin_hits:
+    print(f"  sample kotlin: {kotlin_hits[:3]}")
 try:
     parsed_stats = json.loads(stats)
     print(json.dumps({
@@ -245,10 +271,12 @@ try:
 except Exception:
     print(stats[:1000])
 
-if not swift_cus:
-    raise SystemExit("ERROR: Kira.app.dSYM has no Swift (iosApp/) DW_TAG_compile_unit entries")
-if not kotlin_cus:
-    raise SystemExit("ERROR: Kira.app.dSYM has no Kotlin (me/manga/kira/) DW_TAG_compile_unit entries")
+if not cu_tags:
+    raise SystemExit("ERROR: Kira.app.dSYM has zero DW_TAG_compile_unit entries")
+if not swift_hits:
+    raise SystemExit("ERROR: Kira.app.dSYM has no Swift (iosApp/) DWARF compile-unit/line entries")
+if not kotlin_hits:
+    raise SystemExit("ERROR: Kira.app.dSYM has no Kotlin (me/manga/kira/) DWARF compile-unit/line entries")
 PY
 
 if [[ "$UNSIGNED_VERIFY" -eq 1 ]]; then

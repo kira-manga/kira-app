@@ -50,6 +50,18 @@ def darwin_host?
   RbConfig::CONFIG["host_os"].include?("darwin")
 end
 
+def find_llvm_tool(base)
+  candidates = [base, "#{base}-18", "#{base}-20", "#{base}-19", "#{base}-17"]
+  path_dirs = ENV.fetch("PATH", "").split(File::PATH_SEPARATOR)
+  candidates.each do |tool|
+    path_dirs.each do |dir|
+      full = File.join(dir, tool)
+      return full if File.file?(full) && File.executable?(full)
+    end
+  end
+  base
+end
+
 def decode_profile(app_path, destination)
   embedded = File.join(app_path, "embedded.mobileprovision")
   raise "Embedded provisioning profile is missing" unless File.file?(embedded)
@@ -104,12 +116,12 @@ def validate_no_advertising_identity(binary_path)
   linked_libraries = if darwin_host?
     capture("otool", "-L", binary_path)
   else
-    capture("llvm-objdump", "--macho", "--dylibs-used", binary_path)
+    capture(find_llvm_tool("llvm-objdump"), "--macho", "--dylibs-used", binary_path)
   end
   raise "Artifact links Apple's advertising-identifier framework" if linked_libraries.include?("AdSupport.framework")
 
   unless darwin_host?
-    nm_stdout, _nm_stderr, nm_status = Open3.capture3("llvm-nm", binary_path)
+    nm_stdout, _nm_stderr, nm_status = Open3.capture3(find_llvm_tool("llvm-nm"), binary_path)
     raise "Artifact symbol inspection failed" unless nm_status.success?
     raise "Artifact references advertising-identifier symbols" if nm_stdout.match?(/ASIdentifierManager|advertisingIdentifier/)
   end
@@ -129,13 +141,19 @@ end
 def validate_dsym_dwarf_completeness(dsym_path)
   return true if darwin_host?
 
-  stats_output = capture("llvm-dwarfdump", "--statistics", dsym_path)
+  dwarfdump = find_llvm_tool("llvm-dwarfdump")
+  stats_output = capture(dwarfdump, "--statistics", dsym_path)
   raise "dSYM statistics output is empty" if stats_output.strip.empty?
 
-  debug_info = capture("llvm-dwarfdump", "--debug-info", "--recurse-depth=0", dsym_path)
-  compile_units = debug_info.scan(/DW_AT_name\s+\("([^"]+)"\)/).flatten
-  has_swift = compile_units.any? { |name| name.include?("iosApp/") || name.end_with?(".swift") }
-  has_kotlin = compile_units.any? { |name| name.include?("me/manga/kira/") || name.end_with?(".kt") }
+  debug_info = capture(dwarfdump, "--debug-info", "--recurse-depth=0", dsym_path)
+  raise "dSYM has no DW_TAG_compile_unit entries" unless debug_info.include?("DW_TAG_compile_unit")
+
+  debug_line = capture(dwarfdump, "--debug-line", dsym_path)
+  sources = debug_info.scan(/DW_AT_name\s+\("([^"]+)"\)/).flatten +
+    debug_line.scan(/"([^"]+\.(?:swift|kt))"/).flatten +
+    debug_line.scan(/name:\s+"([^"]+)"/).flatten
+  has_swift = sources.any? { |name| name.include?("iosApp/") || name.end_with?(".swift") }
+  has_kotlin = sources.any? { |name| name.include?("me/manga/kira/") || name.end_with?(".kt") }
   raise "dSYM is missing Swift (iosApp/) DW_TAG_compile_unit entries" unless has_swift
   raise "dSYM is missing Kotlin (me/manga/kira/) DW_TAG_compile_unit entries" unless has_kotlin
 
@@ -166,7 +184,7 @@ def validate_app(app_path, build_number, expected_profile_uuid, expected_applica
     command_success?("rcodesign", "verify", app_path)
   end
   raise "App code signature verification failed" unless sig_ok
-  lipo_cmd = darwin_host? ? "lipo" : "llvm-lipo"
+  lipo_cmd = darwin_host? ? "lipo" : find_llvm_tool("llvm-lipo")
   architectures = capture(lipo_cmd, "-archs", File.join(app_path, info.fetch("CFBundleExecutable"))).split
   raise "Artifact does not contain arm64 device code" unless architectures.include?("arm64")
   raise "Artifact contains non-device architectures" unless architectures == ["arm64"]
@@ -179,7 +197,7 @@ def validate_app(app_path, build_number, expected_profile_uuid, expected_applica
 end
 
 def uuids(path)
-  tool = darwin_host? ? "dwarfdump" : "llvm-dwarfdump"
+  tool = darwin_host? ? "dwarfdump" : find_llvm_tool("llvm-dwarfdump")
   output = capture(tool, "--uuid", path)
   output.scan(/UUID: ([0-9A-Fa-f-]+)/).flatten.map(&:upcase).sort
 end
