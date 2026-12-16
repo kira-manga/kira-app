@@ -254,35 +254,13 @@ jobs:
       - name: Link Release Kira.app with Firebase 12.15.0 and verify DWARF + zero IDFA (Linux, unsigned)
         run: bash scripts/darwinkit/build-release-ipa-linux.sh --unsigned-verify
 
-      - name: Verify Linux Crashlytics symbol conversion and upload format
-        env:
-          GOOGLE_SERVICE_INFO_PLIST: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST }}
+      - name: Verify Linux Crashlytics symbol conversion (cSYM, offline dry-run)
         run: |
-          set +x
           set -euo pipefail
-          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && "${GITHUB_REF_NAME}" == "feat/linux-firebase-crashlytics" && -n "${GOOGLE_SERVICE_INFO_PLIST:-}" ]]; then
-            tmp_gsp="$(mktemp "${RUNNER_TEMP}/kira-spike-gsp.XXXXXX.plist")"
-            trap 'rm -f -- "$tmp_gsp"' EXIT
-            printf '%s' "$GOOGLE_SERVICE_INFO_PLIST" | base64 --decode > "$tmp_gsp" 2>/dev/null || printf '%s' "$GOOGLE_SERVICE_INFO_PLIST" > "$tmp_gsp"
-            chmod 0600 "$tmp_gsp"
-            echo "--- Live 1-shot spike: testing csym format ---"
-            if KIRA_CRASHLYTICS_SYMBOL_FORMAT=csym bash scripts/darwinkit/upload-crashlytics-dsyms-linux.sh -gsp "$tmp_gsp" -p ios xtool/Kira.app.dSYM; then
-              echo "SPIKE_RESULT: csym=CONFIRMED_OK"
-            else
-              echo "SPIKE_RESULT: csym=FAILED"
-            fi
-            echo "--- Live 1-shot spike: testing breakpad format ---"
-            if KIRA_CRASHLYTICS_SYMBOL_FORMAT=breakpad bash scripts/darwinkit/upload-crashlytics-dsyms-linux.sh -gsp "$tmp_gsp" -p ios xtool/Kira.app.dSYM; then
-              echo "SPIKE_RESULT: breakpad=CONFIRMED_OK"
-            else
-              echo "SPIKE_RESULT: breakpad=FAILED"
-            fi
-          else
-            # Offline dry-run verification (zero secrets required)
-            tmp_gsp="$(mktemp "${RUNNER_TEMP}/kira-dryrun-gsp.XXXXXX.plist")"
-            trap 'rm -f -- "$tmp_gsp"' EXIT
-            cp iosApp/iosApp/GoogleService-Info.plist.example "$tmp_gsp"
-            python3 - "$tmp_gsp" <<'PY'
+          tmp_gsp="$(mktemp "${RUNNER_TEMP}/kira-dryrun-gsp.XXXXXX.plist")"
+          trap 'rm -f -- "$tmp_gsp"' EXIT
+          cp iosApp/iosApp/GoogleService-Info.plist.example "$tmp_gsp"
+          python3 - "$tmp_gsp" <<'PY'
           import plistlib, sys
           p = sys.argv[1]
           data = plistlib.load(open(p, "rb"))
@@ -290,8 +268,7 @@ jobs:
           with open(p, "wb") as fh:
               plistlib.dump(data, fh)
           PY
-            KIRA_CRASHLYTICS_DRY_RUN=1 bash scripts/darwinkit/upload-crashlytics-dsyms-linux.sh -gsp "$tmp_gsp" -p ios xtool/Kira.app.dSYM
-          fi
+          KIRA_CRASHLYTICS_DRY_RUN=1 bash scripts/darwinkit/upload-crashlytics-dsyms-linux.sh -gsp "$tmp_gsp" -p ios xtool/Kira.app.dSYM
 
       - name: Stop owned Gradle workers before runtime cleanup
         id: stop-owned-gradle
