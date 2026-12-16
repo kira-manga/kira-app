@@ -11,7 +11,8 @@
     "ios-linux/darwinkit/actions/setup-toolchain": "ddd57a5d9bfc2f9b426ef509304a3dc921039da7",
     "ios-linux/darwinkit/actions/setup-apple-sdk": "ddd57a5d9bfc2f9b426ef509304a3dc921039da7",
     "ui-test-actions/ui-test-actions": "dd95dbc3753afdef667c9d6ca12ef0b45ba66c88",
-    "ui-test-actions/ui-test-actions/group": "dd95dbc3753afdef667c9d6ca12ef0b45ba66c88"
+    "ui-test-actions/ui-test-actions/group": "dd95dbc3753afdef667c9d6ca12ef0b45ba66c88",
+    "tailscale/github-action": "064b10558093f38325e838ddea35486bdc6b1d5c"
   },
   "gradle": {
     "version": "9.6.1",
