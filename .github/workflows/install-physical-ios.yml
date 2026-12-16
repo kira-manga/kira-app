@@ -46,6 +46,7 @@ jobs:
           version_name="$(/usr/bin/ruby release/version.rb)"
           {
             printf 'KIRA_VERSION_NAME=%s\n' "$version_name"
+            printf 'KIRA_APP_VERSION=%s\n' "$version_name"
             printf 'KIRA_BUILD_NUMBER=%s\n' "${GITHUB_RUN_NUMBER:-1}"
             printf 'KIRA_SECRET_DIR=%s\n' "$RUNNER_TEMP/kira-dev-protected"
             printf 'KIRA_EXPORT_PATH=%s\n' "$RUNNER_TEMP/KiraDebugExport"
