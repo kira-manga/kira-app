@@ -202,13 +202,13 @@ LLVM_OBJDUMP="$(find_llvm_tool llvm-objdump)"
 LLVM_NM="$(find_llvm_tool llvm-nm)"
 LLVM_DWARFDUMP="$(find_llvm_tool llvm-dwarfdump)"
 
-if "$LLVM_OBJDUMP" --macho --dylibs-used "$app_binary" | grep -q "AdSupport.framework"; then
+if "$LLVM_OBJDUMP" --macho --dylibs-used "$app_binary" > "$work/dylibs.txt" && grep -q "AdSupport.framework" "$work/dylibs.txt"; then
   echo "::error::Release Kira binary unexpectedly links AdSupport.framework" >&2
   exit 1
 fi
 
-nm_symbols="$("$LLVM_NM" "$app_binary")"
-if printf '%s\n' "$nm_symbols" | grep -E -q "ASIdentifierManager|advertisingIdentifier"; then
+"$LLVM_NM" "$app_binary" > "$work/nm-symbols.txt"
+if grep -E -q "ASIdentifierManager|advertisingIdentifier" "$work/nm-symbols.txt"; then
   echo "::error::Release Kira binary references forbidden ASIdentifierManager/advertisingIdentifier symbols" >&2
   exit 1
 fi
@@ -218,7 +218,7 @@ if grep -a -E -q "ASIdentifierManager|advertisingIdentifier" "$app_binary"; then
 fi
 
 for required_sym in FIRCLSExceptionRecordNSException OBJC_CLASS_\$_FIRCrashlytics OBJC_CLASS_\$_FIRApp OBJC_CLASS_\$_FIRMessaging; do
-  if ! printf '%s\n' "$nm_symbols" | grep -q "$required_sym"; then
+  if ! grep -q "$required_sym" "$work/nm-symbols.txt"; then
     echo "::error::Release Kira binary is missing required Firebase symbol: $required_sym" >&2
     exit 1
   fi
