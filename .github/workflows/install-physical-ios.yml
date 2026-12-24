@@ -64,12 +64,12 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ios-linux/darwinkit
-          ref: ddd57a5d9bfc2f9b426ef509304a3dc921039da7
+          ref: 17d4155f1be9043c0e4f6b07ebeb45ac95ad543d
           path: .darwinkit
           persist-credentials: false
 
       - name: Set up darwinkit toolchain (xtool + x86sim + rcodesign + LLVM 18)
-        uses: ios-linux/darwinkit/actions/setup-toolchain@ddd57a5d9bfc2f9b426ef509304a3dc921039da7 # v1.1.1
+        uses: ios-linux/darwinkit/actions/setup-toolchain@17d4155f1be9043c0e4f6b07ebeb45ac95ad543d # v1.1.11
         with:
           install_xtool: 'true'
           install_x86sim: 'true'
@@ -84,7 +84,7 @@ jobs:
         run: bash scripts/darwinkit/stage-apple-inputs.sh --mode sdk
 
       - name: Set up Apple SDK cross-compilation environment
-        uses: ios-linux/darwinkit/actions/setup-apple-sdk@ddd57a5d9bfc2f9b426ef509304a3dc921039da7 # v1.1.1
+        uses: ios-linux/darwinkit/actions/setup-apple-sdk@17d4155f1be9043c0e4f6b07ebeb45ac95ad543d # v1.1.11
         with:
           platform: ios
           sdk_mode: xcode-archive
@@ -137,11 +137,11 @@ jobs:
           bash scripts/darwinkit/build-debug-device-ipa-linux.sh
           ./gradlew --stop
 
-      - name: Check out pinned ui-test-actions (v5.4.3)
+      - name: Check out pinned ui-test-actions (v5.7.3)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ui-test-actions/ui-test-actions
-          ref: dd95dbc3753afdef667c9d6ca12ef0b45ba66c88
+          ref: 96e02df01030533adb06d64368ab1a5dbdc2b405
           path: .uita
           persist-credentials: false
 
