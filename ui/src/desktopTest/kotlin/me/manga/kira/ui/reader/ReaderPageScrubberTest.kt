@@ -14,10 +14,12 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -30,6 +32,8 @@ import me.manga.kira.presentation.reader.ReaderIntent
 import me.manga.kira.presentation.reader.ReaderState
 import me.manga.kira.ui.generated.resources.Res
 import me.manga.kira.ui.generated.resources.reader_next_chapter
+import me.manga.kira.ui.generated.resources.reader_page_slider_label
+import me.manga.kira.ui.generated.resources.reader_page_slider_state
 import me.manga.kira.ui.generated.resources.reader_previous_chapter
 import me.manga.kira.ui.theme.KiraTheme
 import org.jetbrains.compose.resources.stringResource
@@ -107,12 +111,36 @@ class ReaderPageScrubberTest {
             assertSlider(current = 1f)
         }
 
+    @Test
+    fun sliderExposesAccessibleLabelAndStateWhileClearingFlankingNumbers() =
+        runComposeUiTest {
+            val multiPage =
+                feedState(
+                    listOf("a", "b", "c"),
+                    listOf("a", "a", "b", "b", "b"),
+                    index = INITIAL_MULTI_PAGE_INDEX,
+                )
+            val surface = render(multiPage)
+            val slider = onNode(sliderMatcher).assertIsDisplayed().fetchSemanticsNode()
+            assertEquals(listOf(surface.sliderLabel), slider.config[SemanticsProperties.ContentDescription])
+            assertEquals(surface.sliderState, slider.config[SemanticsProperties.StateDescription])
+            onAllNodesWithText("2", useUnmergedTree = true).assertCountEquals(0)
+            onAllNodesWithText("3", useUnmergedTree = true).assertCountEquals(0)
+        }
+
     private fun ComposeUiTest.render(initial: ReaderState): ScrubberSurface {
         val surface = ScrubberSurface(initial)
         setContent {
             KiraTheme(darkTheme = false) {
                 surface.previousLabel = stringResource(Res.string.reader_previous_chapter)
                 surface.nextLabel = stringResource(Res.string.reader_next_chapter)
+                surface.sliderLabel = stringResource(Res.string.reader_page_slider_label)
+                surface.sliderState =
+                    stringResource(
+                        Res.string.reader_page_slider_state,
+                        surface.state.activeChapterPageNumber,
+                        surface.state.activeChapterPageCount,
+                    )
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Box(Modifier.width(320.dp)) {
                         ReaderPageScrubber(state = surface.state, onIntent = surface.intents::add)
@@ -190,9 +218,12 @@ class ReaderPageScrubberTest {
         val intents = mutableListOf<ReaderIntent>()
         var previousLabel = ""
         var nextLabel = ""
+        var sliderLabel = ""
+        var sliderState = ""
     }
 
     private companion object {
+        const val INITIAL_MULTI_PAGE_INDEX = 3
         const val EXPECTED_ABSOLUTE_SEEK_INDEX = 4
         val sliderMatcher = SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
     }

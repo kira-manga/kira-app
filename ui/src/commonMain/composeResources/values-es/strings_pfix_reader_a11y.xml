@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_page_slider_label">Página</string>
+    <string name="reader_page_slider_state">Página %1$d de %2$d</string>
+    <string name="reader_bookmark_selected">Guardado en marcadores</string>
+    <string name="reader_bookmark_unselected">Sin marcador</string>
+</resources>

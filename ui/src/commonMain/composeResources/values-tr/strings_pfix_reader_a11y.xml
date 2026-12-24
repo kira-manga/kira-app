@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_page_slider_label">Sayfa</string>
+    <string name="reader_page_slider_state">%2$d sayfadan %1$d. sayfa</string>
+    <string name="reader_bookmark_selected">Yer imlerine eklendi</string>
+    <string name="reader_bookmark_unselected">Yer imlerinde değil</string>
+</resources>

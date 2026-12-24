@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.RemoveRedEye
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -73,6 +75,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -549,17 +552,34 @@ private fun LibraryTopBar(
     Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
         if (state.isInSelectionMode) {
             TopAppBar(
-                title = { Text(stringResource(Res.string.library_selected_count, state.selection.size)) },
+                navigationIcon = {
+                    KiraIconButton(
+                        icon = KiraIcons.Close,
+                        contentDescription = stringResource(Res.string.cancel),
+                        onClick = { onIntent(LibraryIntent.OnSelectionClear) },
+                    )
+                },
+                title = {
+                    Text(
+                        text = stringResource(Res.string.library_selected_count, state.selection.size),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 actions = {
                     // feature/backup — export the selected mangas to a backup file.
-                    TextButton(onClick = { onIntent(LibraryIntent.OnExportSelected) }) {
-                        Text(stringResource(Res.string.backup_export_action))
+                    IconButton(onClick = { onIntent(LibraryIntent.OnExportSelected) }) {
+                        Icon(
+                            imageVector = Icons.Outlined.FileUpload,
+                            contentDescription = stringResource(Res.string.backup_export_action),
+                        )
                     }
-                    TextButton(onClick = { onIntent(LibraryIntent.OnDeleteSelected) }) {
-                        Text(stringResource(Res.string.delete))
-                    }
-                    TextButton(onClick = { onIntent(LibraryIntent.OnSelectionClear) }) {
-                        Text(stringResource(Res.string.cancel))
+                    IconButton(onClick = { onIntent(LibraryIntent.OnDeleteSelected) }) {
+                        Icon(
+                            imageVector = KiraIcons.Delete,
+                            contentDescription = stringResource(Res.string.delete),
+                            tint = MaterialTheme.colorScheme.error,
+                        )
                     }
                 },
             )
@@ -1230,6 +1250,11 @@ private fun LibraryCard(
         border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = Modifier
             .fillMaxWidth()
+            .semantics {
+                if (isInSelectionMode) {
+                    selected = isSelected
+                }
+            }
             .combinedClickable(
                 onClick = { onIntent(LibraryIntent.OnItemClick(item)) },
                 onLongClick = { onIntent(LibraryIntent.OnItemLongClick(item.identity)) },
@@ -1258,7 +1283,7 @@ private fun LibraryCard(
             // write (see [LibraryRepositoryImpl.toggleLiked] / `.toggleWatchingNow` KDocs).
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val cardWidth: Dp = maxWidth
-                val buttonSize: Dp = (cardWidth * 0.22f).coerceIn(4.dp, 40.dp)
+                val useOverflowActions = cardWidth < NARROW_CARD_ACTION_THRESHOLD
                 LibraryCardCover(
                     coverUrl = item.manga.coverUrl,
                     title = item.manga.title,
@@ -1320,37 +1345,45 @@ private fun LibraryCard(
                     }
                 }
                 if (display.showButtons && !isInSelectionMode) {
-                    // P2 parity fix (audit p2/library, "Per-card action buttons placement &
-                    // styling"): native anchors the action Column to the TOP-END of the cover, just
-                    // under the source badge (native MangaCard.kt:160-282 — a single TopStart column
-                    // holding a badge Row then a Row aligned End with the button Column). The rework
-                    // had centered it (CenterEnd). When the source badge is shown we offset the
-                    // buttons down by roughly the badge band (`buttonSize`) so they sit below it,
-                    // matching native's stacked badge-then-buttons layout; with the badge hidden the
-                    // badge Row collapses in native, so the buttons sit flush at the top.
                     val badgeShown = display.showSource && item.manga.api.isNotBlank()
-                    LibraryCardActionRow(
-                        isLiked = item.isLiked,
-                        isWatchingNow = item.isWatchingNow,
-                        buttonSize = buttonSize,
-                        spacerSize = (cardWidth * 0.01f).coerceIn(1.dp, 3.dp),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(spacing.xs)
-                            .padding(top = if (badgeShown) buttonSize + spacing.xs else 0.dp),
-                        onToggleWatchingNow = {
-                            onIntent(LibraryIntent.OnToggleWatchingNow(item.identity))
-                        },
-                        onToggleLike = {
-                            onIntent(LibraryIntent.OnToggleLike(item.identity))
-                        },
-                        onSingleDelete = {
-                            // GAP-LIB-15: route through the per-card delete-CONFIRMATION step rather
-                            // than deleting directly. Mirrors the legacy route-level delete-confirm
-                            // AlertDialog; the actual removal is gated behind OnSingleDeleteConfirm.
-                            onIntent(LibraryIntent.OnSingleDeleteRequest(item.identity))
-                        },
-                    )
+                    val onToggleWatchingNow = {
+                        onIntent(LibraryIntent.OnToggleWatchingNow(item.identity))
+                    }
+                    val onToggleLike = {
+                        onIntent(LibraryIntent.OnToggleLike(item.identity))
+                    }
+                    val onSingleDelete = {
+                        onIntent(LibraryIntent.OnSingleDeleteRequest(item.identity))
+                    }
+                    if (useOverflowActions) {
+                        LibraryCardOverflowAction(
+                            isLiked = item.isLiked,
+                            isWatchingNow = item.isWatchingNow,
+                            modifier =
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(spacing.xs)
+                                    .padding(top = if (badgeShown) NARROW_BADGE_TOP_CLEARANCE else 0.dp),
+                            onToggleWatchingNow = onToggleWatchingNow,
+                            onToggleLike = onToggleLike,
+                            onSingleDelete = onSingleDelete,
+                        )
+                    } else {
+                        LibraryCardActionRow(
+                            isLiked = item.isLiked,
+                            isWatchingNow = item.isWatchingNow,
+                            buttonSize = MIN_CARD_ACTION_TOUCH_TARGET,
+                            spacerSize = spacing.xs,
+                            modifier =
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(spacing.xs)
+                                    .padding(top = if (badgeShown) WIDE_BADGE_TOP_CLEARANCE else 0.dp),
+                            onToggleWatchingNow = onToggleWatchingNow,
+                            onToggleLike = onToggleLike,
+                            onSingleDelete = onSingleDelete,
+                        )
+                    }
                 }
             }
             // UI tweak (user request): the redundant below-cover count Row (unread / downloaded /
@@ -1582,6 +1615,87 @@ private fun LibraryCardActionRow(
  * with the [icon] centered at [iconSize] and tinted [tint]. Mirrors the native MangaCard button
  * Box (`MangaCard.kt:211-279`) — a clickable circular chip rather than a bare icon button.
  */
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList", "ktlint:standard:function-naming")
+@Composable
+private fun LibraryCardOverflowAction(
+    isLiked: Boolean,
+    isWatchingNow: Boolean,
+    modifier: Modifier = Modifier,
+    onToggleWatchingNow: () -> Unit,
+    onToggleLike: () -> Unit,
+    onSingleDelete: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        CardActionButton(
+            icon = KiraIcons.Overflow,
+            contentDescription = stringResource(Res.string.library_more_options),
+            backgroundColor = MaterialTheme.colorScheme.surface.copy(alpha = CARD_ACTION_SURFACE_ALPHA),
+            tint = MaterialTheme.colorScheme.onSurface,
+            buttonSize = MIN_CARD_ACTION_TOUCH_TARGET,
+            iconSize = CARD_ACTION_ICON_SIZE,
+            onClick = { expanded = true },
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            if (isWatchingNow) Res.string.library_stop_watching else Res.string.library_watch_now,
+                        ),
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (isWatchingNow) KiraIcons.WatchingNowOn else KiraIcons.WatchingNowOff,
+                        contentDescription = null,
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onToggleWatchingNow()
+                },
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            if (isLiked) Res.string.library_unlike else Res.string.library_like,
+                        ),
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (isLiked) KiraIcons.FavoriteFilled else KiraIcons.FavoriteOutline,
+                        contentDescription = null,
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onToggleLike()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(Res.string.library_remove_from_library)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = KiraIcons.Delete,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onSingleDelete()
+                },
+            )
+        }
+    }
+}
+
 @Composable
 private fun CardActionButton(
     icon: ImageVector,
@@ -1592,12 +1706,15 @@ private fun CardActionButton(
     iconSize: Dp,
     onClick: () -> Unit,
 ) {
+    val effectiveSize = if (buttonSize < MIN_CARD_ACTION_TOUCH_TARGET) MIN_CARD_ACTION_TOUCH_TARGET else buttonSize
     Box(
-        modifier = Modifier
-            .size(buttonSize)
-            .clip(RoundedCornerShape(50))
-            .background(backgroundColor)
-            .clickable(onClick = onClick),
+        modifier =
+            Modifier
+                .defaultMinSize(minWidth = MIN_CARD_ACTION_TOUCH_TARGET, minHeight = MIN_CARD_ACTION_TOUCH_TARGET)
+                .size(effectiveSize)
+                .clip(RoundedCornerShape(50))
+                .background(backgroundColor)
+                .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -1608,6 +1725,13 @@ private fun CardActionButton(
         )
     }
 }
+
+private val NARROW_CARD_ACTION_THRESHOLD = 160.dp
+private val MIN_CARD_ACTION_TOUCH_TARGET = 48.dp
+private val CARD_ACTION_ICON_SIZE = 22.dp
+private val NARROW_BADGE_TOP_CLEARANCE = 24.dp
+private val WIDE_BADGE_TOP_CLEARANCE = 28.dp
+private const val CARD_ACTION_SURFACE_ALPHA = 0.85f
 
 
 /**
