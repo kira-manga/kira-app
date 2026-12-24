@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -91,13 +92,35 @@ import me.manga.kira.ui.util.BackHandler
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * "Done" status-chip green. The Downloads redesign mockup specifies a greenish "completed" chip
- * (`ds.css --good: #46D6A6`), but this app's [MaterialTheme.colorScheme] has no green semantic
- * slot — its `tertiary` is a coral/salmon, so it cannot stand in for "success green". This single
- * named constant mirrors the design system's `--good` token; `primary` (coral) and `error` still
- * come from `colorScheme.*` as required.
+ * "Done" status-chip green tokens. On dark and pure-black surfaces we keep the design system's
+ * `--good: #46D6A6`; on light surfaces we darken to `#0F6B4E` so the chip maintains >= 4.5:1
+ * WCAG AA contrast against its tinted container.
  */
-private val GoodGreen = Color(0xFF46D6A6)
+private const val GOOD_GREEN_LIGHT_SURFACE_HEX = 0xFF0F6B4EL
+private const val GOOD_GREEN_DARK_SURFACE_HEX = 0xFF46D6A6L
+private const val LIGHT_SURFACE_LUMINANCE_THRESHOLD = 0.5f
+private const val COMPLETED_CHIP_CONTAINER_ALPHA = 0.12f
+private const val COMPLETED_CHIP_BORDER_ALPHA = 0.25f
+
+internal data class DownloadChipColors(
+    val content: Color,
+    val container: Color,
+    val border: Color,
+)
+
+internal fun downloadCompletedChipColors(surface: Color): DownloadChipColors {
+    val accent =
+        if (surface.luminance() > LIGHT_SURFACE_LUMINANCE_THRESHOLD) {
+            Color(GOOD_GREEN_LIGHT_SURFACE_HEX)
+        } else {
+            Color(GOOD_GREEN_DARK_SURFACE_HEX)
+        }
+    return DownloadChipColors(
+        content = accent,
+        container = accent.copy(alpha = COMPLETED_CHIP_CONTAINER_ALPHA),
+        border = accent.copy(alpha = COMPLETED_CHIP_BORDER_ALPHA),
+    )
+}
 
 /**
  * Downloads screen — Compose entry point for the Downloads MVI slice.
@@ -524,16 +547,19 @@ private fun DownloadStatusChipFor(item: DownloadedChapter) {
             containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
             borderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
         )
-        DownloadState.SUCCESS, DownloadState.COMPRESSING, DownloadState.DOWNLOADED -> DownloadStatusChip(
-            // "Done" — greenish chip. There is no dedicated "Done" string key; reuse the existing
-            // localized "downloaded" label (also what statusLabel maps SUCCESS/COMPRESSING/DOWNLOADED
-            // to). DOWNLOADED (iOS background: pages on disk, finalization pending) shows the same
-            // reassuring green "Downloaded" chip while it finishes.
-            label = stringResource(Res.string.downloaded),
-            contentColor = GoodGreen,
-            containerColor = GoodGreen.copy(alpha = 0.12f),
-            borderColor = GoodGreen.copy(alpha = 0.25f),
-        )
+        DownloadState.SUCCESS, DownloadState.COMPRESSING, DownloadState.DOWNLOADED -> {
+            val completedColors = downloadCompletedChipColors(MaterialTheme.colorScheme.surface)
+            DownloadStatusChip(
+                // "Done" — greenish chip. There is no dedicated "Done" string key; reuse the existing
+                // localized "downloaded" label (also what statusLabel maps SUCCESS/COMPRESSING/DOWNLOADED
+                // to). DOWNLOADED (iOS background: pages on disk, finalization pending) shows the same
+                // reassuring green "Downloaded" chip while it finishes.
+                label = stringResource(Res.string.downloaded),
+                contentColor = completedColors.content,
+                containerColor = completedColors.container,
+                borderColor = completedColors.border,
+            )
+        }
         DownloadState.FAILED -> DownloadStatusChip(
             label = stringResource(Res.string.failed),
             contentColor = MaterialTheme.colorScheme.error,
