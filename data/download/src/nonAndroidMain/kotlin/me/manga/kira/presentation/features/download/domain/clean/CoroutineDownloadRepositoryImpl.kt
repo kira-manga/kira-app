@@ -365,7 +365,7 @@ class CoroutineDownloadRepositoryImpl(
             }
 
             try {
-                val path = downloadOnePage(url, savedChapter, index, page.headers, claim, entity.apiName)
+                val path = downloadOnePage(url, savedChapter, index, page.headers, claim, entity.api)
                 downloadedPaths += path
             } catch (ce: CancellationException) {
                 throw ce
