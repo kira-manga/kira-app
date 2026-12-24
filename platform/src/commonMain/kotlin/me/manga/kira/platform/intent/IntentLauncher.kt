@@ -87,6 +87,13 @@ interface IntentLauncher {
     fun openPlayStorePage(packageName: String)
 
     /**
+     * Opens the deterministic store review destination for user-initiated "Rate our app" actions.
+     * On Android opens the Play Store listing; on iOS opens the App Store write-review page when
+     * `KiraAppStoreID` is configured (falling back to the website); on Desktop opens the web page.
+     */
+    fun openStoreReviewPage(packageName: String)
+
+    /**
      * Presents the platform share sheet (Android `ACTION_SEND` chooser, iOS
      * `UIActivityViewController`-equivalent — currently a `mailto:` fallback, see Phase 14 TODO,
      * Desktop `mailto:`).

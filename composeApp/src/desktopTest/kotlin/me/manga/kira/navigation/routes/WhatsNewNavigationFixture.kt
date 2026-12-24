@@ -188,6 +188,8 @@ internal class WhatsNewNavigationFixture(
 
         override fun openPlayStorePage(packageName: String) = Unit
 
+        override fun openStoreReviewPage(packageName: String) = Unit
+
         override fun shareText(
             text: String,
             title: String,

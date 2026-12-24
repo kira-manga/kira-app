@@ -32,6 +32,8 @@ import me.manga.kira.navigation.sourceaccess.SourceActivationRequestRouter
 import me.manga.kira.platform.locale.AndroidLocaleResources
 import me.manga.kira.platform.locale.androidLocaleState
 import me.manga.kira.platform.review.InAppReviewClient
+import me.manga.kira.platform.review.InAppReviewEligibilityPolicy
+import me.manga.kira.platform.review.InAppReviewState
 import me.manga.kira.platform.storage.SecureStorage
 import me.manga.kira.platform.update.AppUpdateClient
 import org.koin.core.context.GlobalContext
@@ -221,24 +223,46 @@ class MainActivity : ComponentActivity() {
      * mis-named in native but evaluates to 20 days).
      */
     private fun startInAppReviewFlow() {
-        launchFlowScope.launch(Dispatchers.IO) {
+        launchFlowScope.launch {
             try {
                 val storage = GlobalContext.get().get<SecureStorage>()
-                val firstOpen = storage.get(KEY_FIRST_OPEN_TIME)?.toLongOrNull() ?: 0L
-                val now = System.currentTimeMillis()
-                val shouldShow =
-                    if (firstOpen == 0L) {
-                        storage.put(KEY_FIRST_OPEN_TIME, now.toString())
-                        false
-                    } else {
-                        now - firstOpen >= REVIEW_MIN_AGE_MILLIS
-                    }
-                if (shouldShow) {
+                val currentState =
+                    InAppReviewState(
+                        firstOpenTimeMillis = storage.get(KEY_FIRST_OPEN_TIME)?.toLongOrNull(),
+                        lastAttemptTimeMillis = storage.get(KEY_LAST_REVIEW_ATTEMPT_TIME)?.toLongOrNull(),
+                        lastAttemptVersion = storage.get(KEY_LAST_REVIEW_ATTEMPT_VERSION),
+                    )
+                val decision =
+                    InAppReviewEligibilityPolicy.evaluate(
+                        state = currentState,
+                        nowMillis = System.currentTimeMillis(),
+                        currentAppVersion = BuildConfig.VERSION_NAME,
+                    )
+                persistReviewStateChanges(storage, currentState, decision.updatedState)
+                if (decision.shouldPrompt) {
                     GlobalContext.get().get<InAppReviewClient>().requestReview()
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (t: Throwable) {
                 log.e(t) { "in-app review flow failed" }
             }
+        }
+    }
+
+    private suspend fun persistReviewStateChanges(
+        storage: SecureStorage,
+        previous: InAppReviewState,
+        updated: InAppReviewState,
+    ) {
+        if (updated.firstOpenTimeMillis != null && updated.firstOpenTimeMillis != previous.firstOpenTimeMillis) {
+            storage.put(KEY_FIRST_OPEN_TIME, updated.firstOpenTimeMillis.toString())
+        }
+        if (updated.lastAttemptTimeMillis != null && updated.lastAttemptTimeMillis != previous.lastAttemptTimeMillis) {
+            storage.put(KEY_LAST_REVIEW_ATTEMPT_TIME, updated.lastAttemptTimeMillis.toString())
+        }
+        if (updated.lastAttemptVersion != null && updated.lastAttemptVersion != previous.lastAttemptVersion) {
+            storage.put(KEY_LAST_REVIEW_ATTEMPT_VERSION, updated.lastAttemptVersion)
         }
     }
 
@@ -314,9 +338,8 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val KEY_FIRST_OPEN_TIME = "first_open_time"
-
-        // Matches native ReviewManagerHelper.SEVEN_DAYS_MILLIS = TimeUnit.DAYS.toMillis(20).
-        const val REVIEW_MIN_AGE_MILLIS = 20L * 24L * 60L * 60L * 1000L
+        const val KEY_LAST_REVIEW_ATTEMPT_TIME = "last_review_attempt_time"
+        const val KEY_LAST_REVIEW_ATTEMPT_VERSION = "last_review_attempt_version"
     }
 }
 
