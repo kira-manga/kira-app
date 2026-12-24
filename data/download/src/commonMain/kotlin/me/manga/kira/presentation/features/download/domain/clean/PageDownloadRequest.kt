@@ -152,11 +152,25 @@ internal fun resolveRedirectUrl(
                 trimmed.startsWith("https://", ignoreCase = true) -> trimmed
             trimmed.startsWith("//") ->
                 runCatching { Url(currentUrl).protocol.name }.getOrNull()?.let { "$it:$trimmed" }
+            hasExplicitUriScheme(trimmed) -> null
             else -> resolveRelativeRedirect(currentUrl, trimmed)
         }
     val parsed = candidate?.let { runCatching { Url(it) }.getOrNull() }
     val scheme = parsed?.protocol?.name?.lowercase()
     return candidate?.takeIf { parsed != null && (scheme == "http" || scheme == "https") && parsed.host.isNotBlank() }
+}
+
+private fun hasExplicitUriScheme(value: String): Boolean {
+    val colonIndex = value.indexOf(':')
+    if (colonIndex <= 0) return false
+    val first = value[0]
+    if (first !in 'A'..'Z' && first !in 'a'..'z') return false
+    for (index in 1 until colonIndex) {
+        val ch = value[index]
+        val valid = ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '+' || ch == '-' || ch == '.'
+        if (!valid) return false
+    }
+    return true
 }
 
 private fun resolveRelativeRedirect(
