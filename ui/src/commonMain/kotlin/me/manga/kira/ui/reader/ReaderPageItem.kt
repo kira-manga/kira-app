@@ -44,7 +44,7 @@ import me.manga.kira.ui.theme.LocalSpacing
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-@Suppress("FunctionNaming", "ktlint:standard:function-naming")
+@Suppress("FunctionNaming", "LongParameterList", "ktlint:standard:function-naming")
 internal fun ReaderPageItem(
     page: Page,
     screenHeightDb: Dp,
@@ -53,11 +53,12 @@ internal fun ReaderPageItem(
     progressHandle: PageProgressHandle?,
     modifier: Modifier = Modifier.fillMaxWidth(),
     contentScale: ContentScale = ContentScale.FillWidth,
+    sourceApi: String? = null,
 ) {
     // Coil's Compose model equality ignores request Extras. An ownership-only change must still
     // cancel the old painter and execute a fresh request, WITHOUT changing either cache key.
-    key(progressHandle) {
-        val request = rememberReaderPageRequest(page, progressHandle)
+    key(progressHandle, sourceApi) {
+        val request = rememberReaderPageRequest(page, progressHandle, sourceApi)
         SubcomposeAsyncImage(
             model = request,
             contentDescription = null,
@@ -76,10 +77,11 @@ internal fun ReaderPageItem(
 private fun rememberReaderPageRequest(
     page: Page,
     progressHandle: PageProgressHandle?,
+    sourceApi: String?,
 ): ImageRequest {
     val context = LocalPlatformContext.current
     val windowWidthPx = LocalWindowInfo.current.containerSize.width
-    return remember(page.url, page.headers, windowWidthPx, progressHandle) {
+    return remember(page.url, page.headers, windowWidthPx, progressHandle, sourceApi) {
         val headers =
             NetworkHeaders
                 .Builder()
@@ -92,6 +94,7 @@ private fun rememberReaderPageRequest(
             .Builder(context)
             .data(page.url)
             .httpHeaders(headers)
+            .sourceImageApi(sourceApi)
             .pageProgressHandle(progressHandle)
             .maxBitmapSize(
                 readerDecodeMaxWidthPx(windowWidthPx)

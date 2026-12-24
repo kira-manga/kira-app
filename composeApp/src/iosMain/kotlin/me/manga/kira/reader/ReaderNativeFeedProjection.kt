@@ -1,5 +1,6 @@
 package me.manga.kira.reader
 
+import me.manga.kira.core.network.SourceRequestHeaderSanitizer
 import me.manga.kira.domain.model.Chapter
 import me.manga.kira.domain.model.reader.Page
 import me.manga.kira.presentation.reader.ReaderFeedItem
@@ -13,11 +14,19 @@ internal class ReaderNativeFeedProjection {
     private var chapters: List<Chapter>? = null
     private var anchor: Chapter? = null
     private var skipped: Set<String>? = null
+    private var trustedHosts: Set<String>? = null
     private var value = NativeReaderFeed(emptyList(), emptyList(), 0)
 
-    fun project(state: ReaderState): NativeReaderFeed {
+    fun project(
+        state: ReaderState,
+        trustedHosts: Set<String> = emptySet(),
+    ): NativeReaderFeed {
         val sameLists = pages === state.pages && pageChapters === state.pageChapters && chapters === state.chapters
-        if (sameLists && anchor == state.chapter && skipped == state.skippedChapterUrls) {
+        val sameContext =
+            anchor == state.chapter &&
+                skipped == state.skippedChapterUrls &&
+                this.trustedHosts == trustedHosts
+        if (sameLists && sameContext) {
             return value
         }
         val feed =
@@ -28,11 +37,18 @@ internal class ReaderNativeFeedProjection {
                 state.chapter,
                 state.skippedChapterUrls,
             )
+        val samePages = pages === state.pages && this.trustedHosts == trustedHosts
         value =
             NativeReaderFeed(
                 pages =
-                    if (pages === state.pages) value.pages else state.pages.map { IosReaderPage(it.url, it.headers) },
-                rows = feed.items.map { it.toNativeRow() },
+                    if (samePages) {
+                        value.pages
+                    } else {
+                        state.pages.map { page ->
+                            IosReaderPage(page.url, sanitizeHeaders(page.url, page.headers, trustedHosts))
+                        }
+                    },
+                rows = feed.items.map { it.toNativeRow(trustedHosts) },
                 revision = value.revision + 1,
             )
         pages = state.pages
@@ -40,6 +56,7 @@ internal class ReaderNativeFeedProjection {
         chapters = state.chapters
         anchor = state.chapter
         skipped = state.skippedChapterUrls
+        this.trustedHosts = trustedHosts
         return value
     }
 }
@@ -50,13 +67,22 @@ internal data class NativeReaderFeed(
     val revision: Int,
 )
 
-private fun ReaderFeedItem.toNativeRow(): IosReaderFeedRow =
+private fun sanitizeHeaders(
+    url: String,
+    headers: Map<String, String>,
+    trustedHosts: Set<String>,
+): Map<String, String> =
+    SourceRequestHeaderSanitizer.sanitize(url, headers) { host ->
+        SourceRequestHeaderSanitizer.isHostOwned(host, trustedHosts)
+    }
+
+private fun ReaderFeedItem.toNativeRow(trustedHosts: Set<String>): IosReaderFeedRow =
     when (this) {
         is ReaderFeedItem.Image ->
             IosReaderFeedRow(
                 isBoundary = false,
                 url = page.url,
-                headers = page.headers,
+                headers = sanitizeHeaders(page.url, page.headers, trustedHosts),
                 pageIndex = pageIndex,
                 finishedLabel = "",
                 nextLabel = null,

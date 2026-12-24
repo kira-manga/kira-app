@@ -72,9 +72,15 @@ final class ReaderImageLoader: ReaderImageLoading {
     /// Completion is always main-thread. A main-thread memory-cache hit completes synchronously and
     /// returns ""; other loads return an independent subscriber token, including off-main cache hits.
     @discardableResult
-    func load(url: String, headers: [String: String], targetWidthPx: CGFloat,
+    func load(url: String, headers: [String: String], trustedHosts: Set<String> = [], targetWidthPx: CGFloat,
               onProgress: ((Double) -> Void)? = nil, completion: @escaping (UIImage?) -> Void) -> String {
-        let key = readerImageRequestKey(url: url, headers: headers, width: targetWidthPx)
+        let effectiveHeaders: [String: String]
+        if let remote = URL(string: url), remote.scheme == "https" || remote.scheme == "http" {
+            effectiveHeaders = readerSanitizedHeaders(headers, for: remote, trustedHosts: trustedHosts)
+        } else {
+            effectiveHeaders = headers
+        }
+        let key = readerImageRequestKey(url: url, headers: effectiveHeaders, width: targetWidthPx)
         if Thread.isMainThread, let cached = memoryCache.object(forKey: key as NSString) { completion(cached); return "" }
         let registration = requests.register(key: key, progress: onProgress, completion: completion)
         let owner = registration.token
@@ -85,20 +91,25 @@ final class ReaderImageLoader: ReaderImageLoading {
         if let file = localURL(url) {
             decodeLocal(file, key: key, owner: owner, width: targetWidthPx, finish: finish)
         } else {
-            download(url, headers: headers, key: key, owner: owner, width: targetWidthPx, finish: finish)
+            download(url, headers: effectiveHeaders, trustedHosts: trustedHosts, key: key, owner: owner,
+                     width: targetWidthPx, finish: finish)
         }
         return "\(owner)"
     }
 
     func cancel(token: String) { requests.cancel(token: token) }
 
-    private func download(_ url: String, headers: [String: String], key: String, owner: Int,
+    private func download(_ url: String, headers: [String: String], trustedHosts: Set<String>, key: String, owner: Int,
                           width: CGFloat, finish: @escaping (UIImage?) -> Void) {
         guard let remote = URL(string: url), remote.scheme == "https" || remote.scheme == "http" else { finish(nil); return }
         var request = URLRequest(url: remote)
-        for (name, value) in readerSortedHeaders(headers) { request.setValue(value, forHTTPHeaderField: name) }
+        let sanitizedHeaders = readerSanitizedHeaders(headers, for: remote, trustedHosts: trustedHosts)
+        if !readerIsHostTrusted(remote.host, trustedHosts: trustedHosts) {
+            request.httpShouldHandleCookies = false
+        }
+        for (name, value) in readerSortedHeaders(sanitizedHeaders) { request.setValue(value, forHTTPHeaderField: name) }
         let registry = requests
-        let task = transport.task(for: request, progress: { [weak registry] fraction in
+        let task = transport.task(for: request, trustedHosts: trustedHosts, progress: { [weak registry] fraction in
             registry?.reportProgress(fraction, key: key, owner: owner)
         }, completion: { [weak self] result in
             switch result {

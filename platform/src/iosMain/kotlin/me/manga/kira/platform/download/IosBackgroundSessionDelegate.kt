@@ -3,7 +3,9 @@ package me.manga.kira.platform.download
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCSignatureOverride
 import platform.Foundation.NSError
+import platform.Foundation.NSHTTPURLResponse
 import platform.Foundation.NSURL
+import platform.Foundation.NSURLRequest
 import platform.Foundation.NSURLSession
 import platform.Foundation.NSURLSessionDownloadDelegateProtocol
 import platform.Foundation.NSURLSessionDownloadTask
@@ -39,6 +41,17 @@ internal class IosBackgroundSessionDelegate(
         totalBytesExpectedToWrite: Long,
     ) {
         transport.handleWroteData(downloadTask, didWriteData, totalBytesWritten, totalBytesExpectedToWrite, lifetime)
+    }
+
+    @ObjCSignatureOverride
+    override fun URLSession(
+        session: NSURLSession,
+        task: NSURLSessionTask,
+        willPerformHTTPRedirection: NSHTTPURLResponse,
+        newRequest: NSURLRequest,
+        completionHandler: (NSURLRequest?) -> Unit,
+    ) {
+        transport.handleRedirect(task, newRequest, completionHandler)
     }
 
     @ObjCSignatureOverride

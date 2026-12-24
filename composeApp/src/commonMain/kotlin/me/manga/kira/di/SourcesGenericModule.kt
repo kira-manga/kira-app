@@ -2,6 +2,7 @@ package me.manga.kira.di
 
 import io.ktor.client.HttpClient
 import me.manga.kira.core.logging.KermitLoggerAdapter
+import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.data.local.dao.SourceCatalogDao
 import me.manga.kira.data.local.dao.SourcesDao
 import me.manga.kira.data.remote.ktor.createHttpClient
@@ -97,6 +98,7 @@ val sourcesGenericModule =
         // SourceRegistry retirement Phase 3 (R7): config-declared hosts (baseUrl/imageBase/
         // previousHosts/previousImageHosts/trustedHosts) join the push deep-link trust gate in App.kt.
         single { ConfigHostTrust(get()) }
+        single<SourceHostTrust> { get<ConfigHostTrust>() }
         single<CloudflareChallengeSignal> {
             val logger = KermitLoggerAdapter()
             CloudflareChallengeSignal { api, _ ->

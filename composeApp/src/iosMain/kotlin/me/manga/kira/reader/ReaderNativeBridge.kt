@@ -137,6 +137,9 @@ data class IosReaderSnapshot(
     /** Bumps only when [pages]/[feedRows] actually change (append / chapter jump), NOT on page-scroll.
      *  Lets the Swift host skip the O(n) page/feed re-mapping for the common scroll-only snapshot. */
     val feedSignature: Int,
+    /** Lowercase config-declared trusted hosts for [sourceApi], used by Swift to enforce host trust
+     *  on initial page requests and HTTP redirects. */
+    val trustedHosts: Set<String> = emptySet(),
 )
 
 /**
@@ -155,6 +158,7 @@ class ReaderNativeSession internal constructor(
     // property and recursively submitted OpenChapterInWebView forever on the main thread.
     private val onOpenInWebViewEffect: (url: String, api: String) -> Unit,
     private val onSolveCloudflare: (url: String, api: String) -> Unit,
+    private val trustedHostsForApi: (String) -> Set<String> = { emptySet() },
 ) {
     private val lifecycle =
         ReaderNativeLifecycle(
@@ -228,7 +232,9 @@ class ReaderNativeSession internal constructor(
     }
 
     private fun ReaderState.toSnapshot(): IosReaderSnapshot {
-        val feed = feedProjection.project(this)
+        val api = manga?.api.orEmpty()
+        val trustedHosts = trustedHostsForApi(api)
+        val feed = feedProjection.project(this, trustedHosts)
         return IosReaderSnapshot(
             isLoading = isLoading,
             isInitialLoading = isInitialLoading,
@@ -243,13 +249,14 @@ class ReaderNativeSession internal constructor(
             mangaTitle = manga?.title.orEmpty(),
             chapterLabel = (activeChapter ?: chapter)?.let { it.name.ifBlank { it.number } }.orEmpty(),
             activeChapterUrl = activeChapterUrl ?: chapter?.url.orEmpty(),
-            sourceApi = manga?.api.orEmpty(),
+            sourceApi = api,
             canGoNext = canGoNext,
             canGoPrev = canGoPrev,
             activeChapterPageNumber = activeChapterPageNumber,
             activeChapterPageCount = activeChapterPageCount,
             activeChapterStartIndex = activeChapterPageIndices.firstOrNull() ?: 0,
             feedSignature = feed.revision,
+            trustedHosts = trustedHosts,
         )
     }
 }

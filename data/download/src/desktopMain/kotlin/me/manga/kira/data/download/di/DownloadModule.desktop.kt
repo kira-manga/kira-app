@@ -1,5 +1,6 @@
 package me.manga.kira.data.download.di
 
+import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.presentation.features.download.domain.clean.ChapterCompletionRecords
 import me.manga.kira.presentation.features.download.domain.clean.ChapterDownloadStages
 import me.manga.kira.presentation.features.download.domain.clean.ChapterFinalizer
@@ -30,7 +31,13 @@ actual fun downloadModule(): Module =
             )
         }
         factory { ChapterDownloadStages(get(), get()) }
-        factory { PageDownloadTransfer(get(named("chapter-download-http")), get()) }
+        factory {
+            PageDownloadTransfer(
+                httpClient = get(named("chapter-download-http")),
+                mediaInspector = get(),
+                hostTrust = getOrNull<SourceHostTrust>() ?: SourceHostTrust { _, _ -> false },
+            )
+        }
         factory { CoroutineDownloadHost(get(), get(), get()) }
         single<DownloadRepository> {
             CoroutineDownloadRepositoryImpl(

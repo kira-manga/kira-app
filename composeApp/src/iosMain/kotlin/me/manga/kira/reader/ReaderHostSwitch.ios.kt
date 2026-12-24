@@ -39,8 +39,10 @@ import me.manga.kira.composeapp.generated.resources.retry
 import me.manga.kira.domain.model.Chapter
 import me.manga.kira.domain.model.Manga
 import me.manga.kira.presentation.reader.ReaderViewModel
+import me.manga.kira.sources.runtime.ConfigHostTrust
 import me.manga.kira.ui.reader.ReaderScreen
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 import platform.UIKit.UIViewController
 
 /**
@@ -97,9 +99,10 @@ private fun NativeReaderHost(
     onSolveCloudflareChallenge: (url: String, api: String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val configHostTrust: ConfigHostTrust = koinInject()
     val webViewTransition = rememberWebViewTransition(onOpenInWebView)
     val session =
-        remember(viewModel) {
+        remember(viewModel, configHostTrust) {
             ReaderNativeSession(
                 viewModel = viewModel,
                 scope = scope,
@@ -110,6 +113,7 @@ private fun NativeReaderHost(
                 // for a full frame before it asks Navigation to push the WebView.
                 onOpenInWebViewEffect = webViewTransition.requestOpen,
                 onSolveCloudflare = onSolveCloudflareChallenge,
+                trustedHostsForApi = configHostTrust::trustedHostsForApi,
             )
         }
     syncReaderNativeStrings()

@@ -6,14 +6,16 @@ import Foundation
 final class ReaderPageTransport: NSObject, ReaderPageDownloading, URLSessionDownloadDelegate {
     private final class Transfer {
         let task: URLSessionDownloadTask
+        let trustedHosts: Set<String>
         let progress: (Double) -> Void
         let completion: (Result<ReaderPageFile, Error>) -> Void
         var failure: Error?
         var file: ReaderPageFile?
 
-        init(task: URLSessionDownloadTask, progress: @escaping (Double) -> Void,
+        init(task: URLSessionDownloadTask, trustedHosts: Set<String>, progress: @escaping (Double) -> Void,
              completion: @escaping (Result<ReaderPageFile, Error>) -> Void) {
             self.task = task
+            self.trustedHosts = trustedHosts
             self.progress = progress
             self.completion = completion
         }
@@ -39,14 +41,24 @@ final class ReaderPageTransport: NSObject, ReaderPageDownloading, URLSessionDown
         session = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
     }
 
-    func task(for request: URLRequest, progress: @escaping (Double) -> Void,
+    func task(for request: URLRequest, trustedHosts: Set<String>, progress: @escaping (Double) -> Void,
               completion: @escaping (Result<ReaderPageFile, Error>) -> Void) -> ReaderPageTask? {
         lock.lock()
         defer { lock.unlock() }
         guard let session = session else { return nil }
         let task = session.downloadTask(with: request)
-        transfers[task.taskIdentifier] = Transfer(task: task, progress: progress, completion: completion)
+        transfers[task.taskIdentifier] = Transfer(task: task, trustedHosts: trustedHosts, progress: progress, completion: completion)
         return task
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        lock.lock()
+        let trustedHosts = transfers[task.taskIdentifier]?.trustedHosts ?? []
+        lock.unlock()
+        completionHandler(readerSanitizedRedirectRequest(request, trustedHosts: trustedHosts))
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,

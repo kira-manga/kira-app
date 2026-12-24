@@ -1,5 +1,6 @@
 package me.manga.kira.data.download.di
 
+import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.platform.download.BgDownloadLog
 import me.manga.kira.presentation.features.download.DownloadEngineFlags
 import me.manga.kira.presentation.features.download.domain.clean.BackgroundDownloadHost
@@ -40,7 +41,13 @@ actual fun downloadModule(): Module =
         }
         single { DownloadManifestStore(get()) }
         factory { ChapterDownloadStages(get(), get()) }
-        factory { PageDownloadTransfer(get(named("chapter-download-http")), get()) }
+        factory {
+            PageDownloadTransfer(
+                httpClient = get(named("chapter-download-http")),
+                mediaInspector = get(),
+                hostTrust = getOrNull<SourceHostTrust>() ?: SourceHostTrust { _, _ -> false },
+            )
+        }
         factory { CoroutineDownloadHost(get(), get(), get()) }
         factory { BackgroundDownloadStorage(get(), get(), get()) }
         factory { BackgroundPageTransfer(get(), get()) }

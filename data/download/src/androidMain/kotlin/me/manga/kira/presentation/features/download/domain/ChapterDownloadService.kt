@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import me.manga.kira.core.cbz.OptimizedCbzManager
+import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.data.download.artifacts.ChapterDownloadArtifacts
 import me.manga.kira.data.local.entity.ChapterArtifactClaim
 import me.manga.kira.data.local.entity.SavedChapterEntity
@@ -55,6 +56,7 @@ class ChapterDownloadService(
     private val httpClient: HttpClient = pageTransfer.httpClient
     private val mediaInspector: PageMediaInspector = pageTransfer.mediaInspector
     private val pageBytePolicy: PageBytePolicy = pageTransfer.pageBytePolicy
+    private val hostTrust: SourceHostTrust = pageTransfer.hostTrust
     private val optimizedCbzManager: OptimizedCbzManager = archive.manager
     private val dataStoreHelper: DataStoreHelper = archive.preferences
 
@@ -66,12 +68,14 @@ class ChapterDownloadService(
         chapter: SavedChapterEntity,
         pages: List<DownloadPage>,
         claim: ChapterArtifactClaim,
+        api: String? = null,
     ): Flow<DownloadState> = flow {
         artifacts.ownership.producing(claim) {
-            downloadChapterBatch(chapter, pages, claim).collect { emit(it) }
+            downloadChapterBatch(chapter, pages, claim, api).collect { emit(it) }
         }
     }.flowOn(downloadDispatcher)
 
+    @Suppress("LongParameterList")
     suspend fun downloadImage(
         imageUrl: String,
         mangaId: Long,
@@ -79,15 +83,17 @@ class ChapterDownloadService(
         imageIndex: Int,
         pageHeaders: Map<String, String>,
         claim: ChapterArtifactClaim,
+        api: String? = null,
     ): String =
         withContext(Dispatchers.IO) {
             val directory = File(context.filesDir, "manga/$mangaId/chapter_$chapterId").absolutePath.toPath()
             downloadValidatedPage(
                 httpClient,
-                PageDownloadRequest(imageUrl, pageHeaders, directory, imageIndex),
+                PageDownloadRequest(imageUrl, pageHeaders, directory, imageIndex, api = api),
                 FileSystem.SYSTEM,
                 mediaInspector,
                 pageBytePolicy,
+                hostTrust = hostTrust,
                 publish = { temporary, metadata ->
                     artifacts.ownership.files(claim) {
                         publishPageSnapshot(FileSystem.SYSTEM, temporary, imageIndex, metadata)
@@ -100,6 +106,7 @@ class ChapterDownloadService(
         chapter: SavedChapterEntity,
         pages: List<DownloadPage>,
         claim: ChapterArtifactClaim,
+        api: String?,
     ): Flow<DownloadState> =
         flow {
             require(pages.isNotEmpty()) { "No images to download" }
@@ -115,7 +122,7 @@ class ChapterDownloadService(
                 currentCoroutineContext().ensureActive()
                 emit(DownloadState.InProgress(total, index, url))
 
-                val path = downloadImage(url, chapter.mangaId, chapter.id, index, page.headers, claim)
+                val path = downloadImage(url, chapter.mangaId, chapter.id, index, page.headers, claim, api)
                 paths += path
             }
 

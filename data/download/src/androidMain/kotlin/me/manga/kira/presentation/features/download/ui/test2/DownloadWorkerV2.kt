@@ -250,6 +250,7 @@ class DownloadWorkerV2(
                 chapter = chapter,
                 pages = providerPages,
                 claim = claim,
+                api = api,
             )
         }
     }

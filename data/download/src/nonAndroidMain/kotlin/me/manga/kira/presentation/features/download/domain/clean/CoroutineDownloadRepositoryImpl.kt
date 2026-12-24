@@ -28,6 +28,7 @@ import me.manga.kira.platform.notification.DownloadNotifier
 import me.manga.kira.platform.background.BackgroundExecutionGuard
 import me.manga.kira.platform.media.PageBytePolicy
 import me.manga.kira.platform.media.PageMediaInspector
+import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.core.util.data_classes.HandelDataClasses.toChapterDownloadEntity
 import me.manga.kira.core.util.data_classes.HandelDataClasses.toChapterEntity
 import me.manga.kira.data.download.artifacts.ChapterDownloadArtifacts
@@ -106,6 +107,7 @@ class CoroutineDownloadRepositoryImpl(
     private val httpClient: HttpClient = pageTransfer.httpClient
     private val mediaInspector: PageMediaInspector = pageTransfer.mediaInspector
     private val pageBytePolicy: PageBytePolicy = pageTransfer.pageBytePolicy
+    private val hostTrust: SourceHostTrust = pageTransfer.hostTrust
     private val applicationScope: CoroutineScope = host.applicationScope
     private val downloadNotifier: DownloadNotifier = host.downloadNotifier
     private val backgroundGuard: BackgroundExecutionGuard = host.backgroundGuard
@@ -363,7 +365,7 @@ class CoroutineDownloadRepositoryImpl(
             }
 
             try {
-                val path = downloadOnePage(url, savedChapter, index, page.headers, claim)
+                val path = downloadOnePage(url, savedChapter, index, page.headers, claim, entity.apiName)
                 downloadedPaths += path
             } catch (ce: CancellationException) {
                 throw ce
@@ -395,21 +397,24 @@ class CoroutineDownloadRepositoryImpl(
         return "$base - Ch ${entity.number}"
     }
 
+    @Suppress("LongParameterList")
     private suspend fun downloadOnePage(
         imageUrl: String,
         chapter: SavedChapterEntity,
         imageIndex: Int,
         pageHeaders: Map<String, String>,
         claim: ChapterArtifactClaim,
+        api: String,
     ): String =
         withContext(Dispatchers.Default) {
             val dir = appFileSystem.chapterDir(chapter.mangaId, chapter.id)
             downloadValidatedPage(
                 httpClient,
-                PageDownloadRequest(imageUrl, pageHeaders, dir, imageIndex),
+                PageDownloadRequest(imageUrl, pageHeaders, dir, imageIndex, api = api),
                 appFileSystem.fileSystem(),
                 mediaInspector,
                 pageBytePolicy,
+                hostTrust = hostTrust,
                 publish = { temporary, metadata ->
                     artifacts.ownership.files(claim) {
                         publishPageSnapshot(appFileSystem.fileSystem(), temporary, imageIndex, metadata)

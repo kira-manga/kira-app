@@ -22,7 +22,7 @@ fun remoteModule(): Module =
         single { createHttpClient() }
         single<HttpCacheClearer> { get<HttpClient>().responseCacheClearer() }
         single<HttpClient>(named("chapter-download-http")) {
-            createHttpClient(cacheResponses = false)
+            createHttpClient(cacheResponses = false, followRedirects = false)
         } onClose { it?.close() }
         single { ApiClient(get()) }
     }

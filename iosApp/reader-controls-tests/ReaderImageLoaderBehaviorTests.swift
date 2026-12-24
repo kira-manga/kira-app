@@ -9,10 +9,10 @@ final class ReaderImageLoaderBehaviorTests: XCTestCase {
         let image = readerTestImage()
         let loader = ReaderImageLoader(transport: transport, fileDecoder: { _, _ in image })
         var abandonedCalls = 0
-        let owner = loader.load(url: "https://reader.test/page.jpg", headers: ["Cookie": "old"], targetWidthPx: 100) { _ in abandonedCalls += 1 }
+        let owner = loader.load(url: "https://reader.test/page.jpg", headers: ["Cookie": "old"], trustedHosts: ["reader.test"], targetWidthPx: 100) { _ in abandonedCalls += 1 }
         let completed = expectation(description: "surviving subscribers")
         completed.expectedFulfillmentCount = 2
-        let survivor = loader.load(url: "https://reader.test/page.jpg", headers: ["cookie": "old"], targetWidthPx: 100) { result in
+        let survivor = loader.load(url: "https://reader.test/page.jpg", headers: ["cookie": "old"], trustedHosts: ["reader.test"], targetWidthPx: 100) { result in
             XCTAssertTrue(result === image)
             completed.fulfill()
         }
@@ -20,7 +20,7 @@ final class ReaderImageLoaderBehaviorTests: XCTestCase {
         XCTAssertEqual(transport.taskCount, 1)
         XCTAssertEqual(transport.transfer(0).task.cancelCount, 0, "one cancelled subscriber cannot cancel its survivor")
         XCTAssertNotEqual(owner, survivor)
-        loader.load(url: "https://reader.test/page.jpg", headers: ["Cookie": "new", "Referer": "https://reader.test/"], targetWidthPx: 100) { result in
+        loader.load(url: "https://reader.test/page.jpg", headers: ["Cookie": "new", "Referer": "https://reader.test/"], trustedHosts: ["reader.test"], targetWidthPx: 100) { result in
             XCTAssertTrue(result === image)
             completed.fulfill()
         }
@@ -118,5 +118,32 @@ final class ReaderImageLoaderBehaviorTests: XCTestCase {
         XCTAssertEqual(configuration.urlCache?.diskCapacity, 256 * 1024 * 1024)
         XCTAssertEqual(configuration.timeoutIntervalForRequest, 30)
         // Actual URLSessionDownloadTask HTTP cache behavior requires a real native wire scenario.
+    }
+
+    @MainActor
+    func testUntrustedHostStripsSensitiveHeadersWhileKeepingSafeHeaders() {
+        let transport = ReaderFakePageTransport()
+        let loader = ReaderImageLoader(transport: transport)
+        let headers = [
+            "Cookie": "cf_clearance=secret",
+            "Authorization": "Bearer secret",
+            "Proxy-Authorization": "Basic secret",
+            "Referer": "https://trusted.test/",
+            "User-Agent": "KiraTest/1.0",
+        ]
+        loader.load(url: "https://evil.test/page.jpg", headers: headers, trustedHosts: ["trusted.test"], targetWidthPx: 100) { _ in }
+        let foreignRequest = transport.transfer(0).request
+        XCTAssertNil(foreignRequest.value(forHTTPHeaderField: "Cookie"))
+        XCTAssertNil(foreignRequest.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertNil(foreignRequest.value(forHTTPHeaderField: "Proxy-Authorization"))
+        XCTAssertFalse(foreignRequest.httpShouldHandleCookies)
+        XCTAssertEqual(foreignRequest.value(forHTTPHeaderField: "Referer"), "https://trusted.test/")
+        XCTAssertEqual(foreignRequest.value(forHTTPHeaderField: "User-Agent"), "KiraTest/1.0")
+
+        loader.load(url: "https://cdn.trusted.test/page.jpg", headers: headers, trustedHosts: ["trusted.test"], targetWidthPx: 100) { _ in }
+        let trustedRequest = transport.transfer(1).request
+        XCTAssertEqual(trustedRequest.value(forHTTPHeaderField: "Cookie"), "cf_clearance=secret")
+        XCTAssertEqual(trustedRequest.value(forHTTPHeaderField: "Authorization"), "Bearer secret")
+        XCTAssertEqual(trustedRequest.value(forHTTPHeaderField: "Proxy-Authorization"), "Basic secret")
     }
 }

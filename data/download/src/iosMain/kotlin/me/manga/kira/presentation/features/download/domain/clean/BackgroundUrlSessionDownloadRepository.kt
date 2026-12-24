@@ -1276,7 +1276,15 @@ class BackgroundUrlSessionDownloadRepository(
                     val headerPolicy = chapterPageResolver.headerPolicy(manifest.api)
                     val requests = pendingPages.map { mp ->
                         val headers = HeaderRefreshRules.headersForPolicy(headerPolicy, frozen = mp.headers, fresh = live)
-                        TransferRequest(entity.mangaId, entity.chapterId, mp.index, mp.url, headers, claim.token)
+                        TransferRequest(
+                            mangaId = entity.mangaId,
+                            chapterId = entity.chapterId,
+                            pageIndex = mp.index,
+                            url = mp.url,
+                            headers = headers,
+                            attemptToken = claim.token,
+                            api = manifest.api,
+                        )
                     }
                     transport.enqueue(requests)
                 }
@@ -1503,7 +1511,19 @@ class BackgroundUrlSessionDownloadRepository(
             artifacts.ownership.publish(claim) {
                 val headerPolicy = chapterPageResolver.headerPolicy(manifest.api)
                 val headers = HeaderRefreshRules.headersForPolicy(headerPolicy, frozen = mp.headers, fresh = live)
-                transport.enqueue(listOf(TransferRequest(mangaId, entity.chapterId, pageIndex, mp.url, headers, claim.token)))
+                transport.enqueue(
+                    listOf(
+                        TransferRequest(
+                            mangaId = mangaId,
+                            chapterId = entity.chapterId,
+                            pageIndex = pageIndex,
+                            url = mp.url,
+                            headers = headers,
+                            attemptToken = claim.token,
+                            api = manifest.api,
+                        ),
+                    ),
+                )
             }
         }
     }
