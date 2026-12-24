@@ -17,6 +17,8 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -149,7 +151,7 @@ class DetailsScreenActionsTest {
 
     private fun ComposeUiTest.assertInformationalSemantics(fixture: DetailsActionsFixture) {
         val title = fixture.title()
-        val date = onNodeWithText(formatLocalizedDate(detailsActionsDate))
+        val date = onAllNodesWithText(formatLocalizedDate(detailsActionsDate)).onFirst()
         listOf(title, date).forEach { node ->
             node
                 .assertIsDisplayed()
