@@ -58,8 +58,14 @@ final class ReaderChromeBars {
         }
 
         // Top bar
-        titleLabel.font = .systemFont(ofSize: 16, weight: .semibold); titleLabel.textColor = .label; titleLabel.numberOfLines = 1
-        chapterLabel.font = .systemFont(ofSize: 12); chapterLabel.textColor = .secondaryLabel; chapterLabel.numberOfLines = 1
+        titleLabel.font = UIFontMetrics(forTextStyle: .headline).scaledFont(for: .systemFont(ofSize: 16, weight: .semibold))
+        titleLabel.adjustsFontForContentSizeCategory = true
+        titleLabel.textColor = .label
+        titleLabel.numberOfLines = 1
+        chapterLabel.font = UIFont.preferredFont(forTextStyle: .caption1)
+        chapterLabel.adjustsFontForContentSizeCategory = true
+        chapterLabel.textColor = .secondaryLabel
+        chapterLabel.numberOfLines = 1
         let titleStack = UIStackView(arrangedSubviews: [titleLabel, chapterLabel])
         titleStack.axis = .vertical; titleStack.spacing = 1
         backButton.addTarget(self, action: #selector(tapBack), for: .touchUpInside)
@@ -71,7 +77,9 @@ final class ReaderChromeBars {
         topBar.contentView.addSubview(topStack)
 
         // Bottom bar
-        pageLabel.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium); pageLabel.textColor = .label
+        pageLabel.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .monospacedDigitSystemFont(ofSize: 13, weight: .medium))
+        pageLabel.adjustsFontForContentSizeCategory = true
+        pageLabel.textColor = .label
         prevButton.addTarget(self, action: #selector(tapPrev), for: .touchUpInside)
         nextButton.addTarget(self, action: #selector(tapNext), for: .touchUpInside)
         shareButton.addTarget(self, action: #selector(tapShare), for: .touchUpInside)
@@ -81,6 +89,7 @@ final class ReaderChromeBars {
         slider.addTarget(self, action: #selector(sliderUp), for: [.touchUpInside, .touchUpOutside, .touchCancel])
         // Tap anywhere on the track to jump there (parity with Android) — UISlider only handles thumb drag.
         slider.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(sliderTapped)))
+        applyAccessibilityLabels()
         // With no slider, the flexible middle keeps the fixed-width chapter buttons apart.
         singlePageSpacer.isHidden = true
         singlePageSpacer.isUserInteractionEnabled = false
@@ -103,7 +112,7 @@ final class ReaderChromeBars {
             topStack.topAnchor.constraint(equalTo: safe.topAnchor, constant: 6),
             topStack.leadingAnchor.constraint(equalTo: topBar.contentView.leadingAnchor, constant: 12),
             topStack.trailingAnchor.constraint(equalTo: topBar.contentView.trailingAnchor, constant: -12),
-            topStack.heightAnchor.constraint(equalToConstant: 44),
+            topStack.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
             topBar.bottomAnchor.constraint(equalTo: topStack.bottomAnchor, constant: 10),
 
             // Bottom bar floats: inset from both edges and lifted above the home indicator.
@@ -118,11 +127,20 @@ final class ReaderChromeBars {
     }
 
     func update(title: String, chapter: String, page: Int, count: Int, bookmarked: Bool, canPrev: Bool, canNext: Bool) {
+        applyAccessibilityLabels()
         titleLabel.text = title
         chapterLabel.text = chapter
         chapterLabel.isHidden = chapter.isEmpty
         pageLabel.text = "\(page) / \(count)"
+        let pageState = ReaderStrings.pageSliderValue(page: page, count: count)
+        pageLabel.accessibilityLabel = pageState
         bookmarkButton.setImage(UIImage(systemName: bookmarked ? "bookmark.fill" : "bookmark"), for: .normal)
+        if bookmarked {
+            bookmarkButton.accessibilityTraits.insert(.selected)
+        } else {
+            bookmarkButton.accessibilityTraits.remove(.selected)
+        }
+        bookmarkButton.accessibilityValue = bookmarked ? ReaderStrings.bookmarkSaved : ReaderStrings.bookmarkUnsaved
         prevButton.isEnabled = canPrev
         nextButton.isEnabled = canNext
         prevButton.alpha = canPrev ? 1 : 0.3
@@ -135,6 +153,7 @@ final class ReaderChromeBars {
         if scrubVisible {
             slider.maximumValue = Float(max(count - 1, 1))
             if !seeking { slider.value = Float(max(page - 1, 0)) }
+            slider.accessibilityValue = pageState
         }
     }
 
@@ -147,6 +166,18 @@ final class ReaderChromeBars {
         }
         topBar.isUserInteractionEnabled = v
         bottomBar.isUserInteractionEnabled = v
+        topBar.accessibilityElementsHidden = !v
+        bottomBar.accessibilityElementsHidden = !v
+    }
+
+    private func applyAccessibilityLabels() {
+        backButton.accessibilityLabel = ReaderStrings.back
+        modeButton.accessibilityLabel = ReaderStrings.readingMode
+        bookmarkButton.accessibilityLabel = ReaderStrings.bookmark
+        prevButton.accessibilityLabel = ReaderStrings.previousChapter
+        nextButton.accessibilityLabel = ReaderStrings.nextChapter
+        shareButton.accessibilityLabel = ReaderStrings.share
+        slider.accessibilityLabel = ReaderStrings.pageSlider
     }
 
     @objc private func tapBack() { onBack() }
@@ -156,15 +187,29 @@ final class ReaderChromeBars {
     @objc private func tapPrev() { onPrevChapter() }
     @objc private func tapNext() { onNextChapter() }
     @objc private func sliderDown() { seeking = true }
-    @objc private func sliderUp() { seeking = false; onSeek(Int(slider.value.rounded())) }
-    @objc private func sliderChanged() { onSeek(Int(slider.value.rounded())) }
+    @objc private func sliderUp() {
+        seeking = false
+        let targetIndex = Int(slider.value.rounded())
+        slider.accessibilityValue = ReaderStrings.pageSliderValue(page: targetIndex + 1, count: Int(slider.maximumValue.rounded()) + 1)
+        onSeek(targetIndex)
+    }
+    @objc private func sliderChanged() {
+        let targetIndex = Int(slider.value.rounded())
+        slider.accessibilityValue = ReaderStrings.pageSliderValue(page: targetIndex + 1, count: Int(slider.maximumValue.rounded()) + 1)
+        onSeek(targetIndex)
+    }
 
     @objc private func sliderTapped(_ g: UITapGestureRecognizer) {
         guard slider.maximumValue > slider.minimumValue else { return }
-        let pct = max(0, min(1, g.location(in: slider).x / max(slider.bounds.width, 1)))
+        var pct = max(0, min(1, g.location(in: slider).x / max(slider.bounds.width, 1)))
+        if slider.effectiveUserInterfaceLayoutDirection == .rightToLeft {
+            pct = 1 - pct
+        }
         let value = slider.minimumValue + Float(pct) * (slider.maximumValue - slider.minimumValue)
         slider.setValue(value, animated: true)
-        onSeek(Int(value.rounded()))
+        let targetIndex = Int(value.rounded())
+        slider.accessibilityValue = ReaderStrings.pageSliderValue(page: targetIndex + 1, count: Int(slider.maximumValue.rounded()) + 1)
+        onSeek(targetIndex)
     }
 
     /// Liquid Glass surface (iOS 26); adaptive system material as the pre-26 fallback (still native, never

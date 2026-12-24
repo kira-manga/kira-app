@@ -8,4 +8,13 @@
     <string name="reader_native_finished_prefix">انتهى:</string>
     <string name="reader_native_couldnt_load_chapter">تعذّر تحميل هذا الفصل</string>
     <string name="reader_native_add_to_library_first">أضِف هذه المانجا إلى مكتبتك أولاً</string>
+    <string name="reader_native_bookmark">إشارة مرجعية</string>
+    <string name="reader_native_bookmark_saved">مضاف إلى الإشارات المرجعية</string>
+    <string name="reader_native_bookmark_unsaved">غير مضاف إلى الإشارات المرجعية</string>
+    <string name="reader_native_previous_chapter">الفصل السابق</string>
+    <string name="reader_native_share">مشاركة</string>
+    <string name="reader_native_page_slider">الصفحة</string>
+    <string name="reader_native_page_slider_value">الصفحة %1$d من %2$d</string>
+    <string name="reader_native_show_controls">إظهار عناصر التحكم في القارئ</string>
+    <string name="reader_native_hide_controls">إخفاء عناصر التحكم في القارئ</string>
 </resources>

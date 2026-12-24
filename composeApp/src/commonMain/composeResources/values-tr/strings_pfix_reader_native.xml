@@ -8,4 +8,13 @@
     <string name="reader_native_finished_prefix">Bitti:</string>
     <string name="reader_native_couldnt_load_chapter">Bu bölüm yüklenemedi</string>
     <string name="reader_native_add_to_library_first">Önce bu mangayı kütüphanenize ekleyin</string>
+    <string name="reader_native_bookmark">Yer imi</string>
+    <string name="reader_native_bookmark_saved">Yer imlerine eklendi</string>
+    <string name="reader_native_bookmark_unsaved">Yer imlerinde değil</string>
+    <string name="reader_native_previous_chapter">Önceki bölüm</string>
+    <string name="reader_native_share">Paylaş</string>
+    <string name="reader_native_page_slider">Sayfa</string>
+    <string name="reader_native_page_slider_value">%2$d sayfadan %1$d. sayfa</string>
+    <string name="reader_native_show_controls">Okuyucu kontrollerini göster</string>
+    <string name="reader_native_hide_controls">Okuyucu kontrollerini gizle</string>
 </resources>

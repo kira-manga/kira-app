@@ -13,6 +13,7 @@ final class ReaderHostViewController: UIViewController {
     private var attachment: ReaderNativeAttachment?
     private weak var observedScene: UIWindowScene?
     private var sceneObservers: [NSObjectProtocol] = []
+    private var accessibilityObservers: [NSObjectProtocol] = []
     private let chrome = ReaderChromeBars()
     private let loadingSpinner = UIActivityIndicatorView(style: .large)
     private let errorLabel = UILabel()
@@ -52,6 +53,8 @@ final class ReaderHostViewController: UIViewController {
         chrome.install(in: view)
         installLoadingAndError()
         wireChrome()
+        observeAssistiveTechnology()
+        updateControlsAccessibilityAction(uiVisible: chrome.visible)
 
         attachment = session.start(
             onSnapshot: { [weak self] snapshot in self?.apply(snapshot) },
@@ -74,6 +77,7 @@ final class ReaderHostViewController: UIViewController {
 
     deinit {
         sceneObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        accessibilityObservers.forEach { NotificationCenter.default.removeObserver($0) }
         // The remembered session may already serve a replacement VC. Detach only this VC's lease.
         // Keep the Kotlin gate main-confined even if the last interop reference is released elsewhere.
         let oldAttachment = attachment
@@ -134,10 +138,13 @@ final class ReaderHostViewController: UIViewController {
         // reader string — these two were the last hardcoded-English user-facing literals here.
         errorLabel.text = ReaderStrings.couldntLoadChapter
         errorLabel.textColor = .lightGray
-        errorLabel.font = .systemFont(ofSize: 15)
+        errorLabel.font = UIFont.preferredFont(forTextStyle: .subheadline)
+        errorLabel.adjustsFontForContentSizeCategory = true
         errorLabel.textAlignment = .center
         errorLabel.numberOfLines = 0
         retryButton.setTitle(ReaderStrings.retry, for: .normal)
+        retryButton.titleLabel?.font = UIFont.preferredFont(forTextStyle: .body)
+        retryButton.titleLabel?.adjustsFontForContentSizeCategory = true
         retryButton.tintColor = .white
         retryButton.addTarget(self, action: #selector(retryTapped), for: .touchUpInside)
         errorStack.axis = .vertical
@@ -243,6 +250,7 @@ final class ReaderHostViewController: UIViewController {
             canNext: snapshot.canGoNext
         )
         chrome.setVisible(snapshot.isUiVisible)
+        updateControlsAccessibilityAction(uiVisible: snapshot.isUiVisible)
 
         // Full-screen loading / error state while the chapter has no pages yet (#4).
         let initialLoading = snapshot.isInitialLoading
@@ -313,12 +321,45 @@ final class ReaderHostViewController: UIViewController {
 
         child = newChild
         didResume = false
+        updateControlsAccessibilityAction(uiVisible: chrome.visible)
+    }
+
+    private var isAssistiveTechnologyActive: Bool {
+        UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+    }
+
+    private func observeAssistiveTechnology() {
+        let names: [Notification.Name] = [
+            UIAccessibility.voiceOverStatusDidChangeNotification,
+            UIAccessibility.switchControlStatusDidChangeNotification,
+        ]
+        accessibilityObservers = names.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self = self else { return }
+                if self.isAssistiveTechnologyActive {
+                    self.autoHide?.cancel()
+                } else if self.chrome.visible {
+                    self.scheduleAutoHide()
+                }
+            }
+        }
+    }
+
+    private func updateControlsAccessibilityAction(uiVisible: Bool) {
+        let actionName = uiVisible ? ReaderStrings.hideControls : ReaderStrings.showControls
+        let action = UIAccessibilityCustomAction(name: actionName) { [weak self] _ in
+            self?.session.onUiToggle()
+            return true
+        }
+        view.accessibilityCustomActions = [action]
+        child?.view.accessibilityCustomActions = [action]
     }
 
     private func scheduleAutoHide() {
         autoHide?.cancel()
+        guard !isAssistiveTechnologyActive else { return }
         let work = DispatchWorkItem { [weak self] in
-            guard let self = self, self.chrome.visible else { return }
+            guard let self = self, self.chrome.visible, !self.isAssistiveTechnologyActive else { return }
             self.session.onUiToggle()
         }
         autoHide = work

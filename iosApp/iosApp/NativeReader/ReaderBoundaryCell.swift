@@ -15,19 +15,23 @@ final class ReaderBoundaryCell: UICollectionViewCell {
         super.init(frame: frame)
         contentView.backgroundColor = UIColor(white: 0.08, alpha: 1)
 
-        finishedLabel.font = .systemFont(ofSize: 13)
+        finishedLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
+        finishedLabel.adjustsFontForContentSizeCategory = true
         finishedLabel.textColor = UIColor.white.withAlphaComponent(0.6)
         finishedLabel.textAlignment = .center
-        finishedLabel.numberOfLines = 2
+        finishedLabel.numberOfLines = 0
 
-        titleLabel.font = .systemFont(ofSize: 13)
+        titleLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
+        titleLabel.adjustsFontForContentSizeCategory = true
         titleLabel.textColor = UIColor.white.withAlphaComponent(0.6)
         titleLabel.textAlignment = .center
+        titleLabel.numberOfLines = 0
 
-        nextLabel.font = .boldSystemFont(ofSize: 18)
+        nextLabel.font = UIFontMetrics(forTextStyle: .headline).scaledFont(for: .boldSystemFont(ofSize: 18))
+        nextLabel.adjustsFontForContentSizeCategory = true
         nextLabel.textColor = .white
         nextLabel.textAlignment = .center
-        nextLabel.numberOfLines = 2
+        nextLabel.numberOfLines = 0
 
         icon.tintColor = UIColor.white.withAlphaComponent(0.6)
         icon.contentMode = .scaleAspectFit
