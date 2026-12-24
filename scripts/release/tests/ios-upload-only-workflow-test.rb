@@ -207,14 +207,19 @@ class IosUploadOnlyWorkflowTest < Minitest::Test
   end
 
   def test_ci_and_testflight_receive_source_authority_configuration
-    [CI_WORKFLOW, TESTFLIGHT_WORKFLOW].each do |workflow|
+    android_workflow = File.read(File.join(ROOT, ".github/workflows/android-internal-testing.yml"))
+    [CI_WORKFLOW, TESTFLIGHT_WORKFLOW, android_workflow].each do |workflow|
       assert_includes workflow, "KIRA_SOURCE_CONFIG_BASE_URL: ${{ vars.KIRA_SOURCE_CONFIG_BASE_URL }}"
       assert_includes workflow, "KIRA_SOURCE_CONFIG_PINNED_KEYS: ${{ vars.KIRA_SOURCE_CONFIG_PINNED_KEYS }}"
     end
 
-
-    assert_includes TESTFLIGHT_WORKFLOW, '"$base_url/api/v1/source-config/document"'
-    assert_includes TESTFLIGHT_WORKFLOW, "x-config-signing-key-id"
+    [android_workflow, TESTFLIGHT_WORKFLOW].each do |workflow|
+      assert_includes workflow, "python3 -B scripts/release/validate_source_catalog_authority.py"
+    end
+    authority_validator = File.read(File.join(ROOT, "scripts/release/validate_source_catalog_authority.py"))
+    assert_includes authority_validator, "/api/v1/source-config/document"
+    assert_includes authority_validator, "/api/v2/source-config/manifest"
+    assert_includes authority_validator, "x-config-signing-key-id"
   end
 
   def test_testflight_preserves_dsyms_and_never_skips_xcode_project_guard
