@@ -33,6 +33,7 @@ import me.manga.kira.ui.generated.resources.details_custom_download
 import me.manga.kira.ui.generated.resources.details_menu_share
 import me.manga.kira.ui.generated.resources.details_more_options
 import me.manga.kira.ui.generated.resources.details_resume_cd
+import me.manga.kira.ui.util.formatLocalizedDate
 import me.manga.kira.ui.generated.resources.details_resume_finished
 import me.manga.kira.ui.generated.resources.np_details_download_all
 import me.manga.kira.ui.generated.resources.np_details_title_copied
@@ -148,7 +149,7 @@ class DetailsScreenActionsTest {
 
     private fun ComposeUiTest.assertInformationalSemantics(fixture: DetailsActionsFixture) {
         val title = fixture.title()
-        val date = onNodeWithText(detailsActionsDate.toString())
+        val date = onNodeWithText(formatLocalizedDate(detailsActionsDate))
         listOf(title, date).forEach { node ->
             node
                 .assertIsDisplayed()

@@ -63,7 +63,7 @@ class LibrarySearchVisibilityTest {
         runOnIdle { fixture.enterSelection() }
         awaitIdle()
         onNode(hasSetTextAction()).assertDoesNotExist()
-        onNodeWithText(fixture.labels.cancelSelection).assertIsDisplayed().performClick()
+        onNodeWithContentDescription(fixture.labels.cancelSelection).assertIsDisplayed().performClick()
         awaitIdle()
         assertLibrarySearchEditor(fixture, RETAINED_QUERY)
         runOnIdle {

@@ -255,14 +255,17 @@ class MainActivity : ComponentActivity() {
         previous: InAppReviewState,
         updated: InAppReviewState,
     ) {
-        if (updated.firstOpenTimeMillis != null && updated.firstOpenTimeMillis != previous.firstOpenTimeMillis) {
-            storage.put(KEY_FIRST_OPEN_TIME, updated.firstOpenTimeMillis.toString())
+        val firstOpenTimeMillis = updated.firstOpenTimeMillis
+        if (firstOpenTimeMillis != null && firstOpenTimeMillis != previous.firstOpenTimeMillis) {
+            storage.put(KEY_FIRST_OPEN_TIME, firstOpenTimeMillis.toString())
         }
-        if (updated.lastAttemptTimeMillis != null && updated.lastAttemptTimeMillis != previous.lastAttemptTimeMillis) {
-            storage.put(KEY_LAST_REVIEW_ATTEMPT_TIME, updated.lastAttemptTimeMillis.toString())
+        val lastAttemptTimeMillis = updated.lastAttemptTimeMillis
+        if (lastAttemptTimeMillis != null && lastAttemptTimeMillis != previous.lastAttemptTimeMillis) {
+            storage.put(KEY_LAST_REVIEW_ATTEMPT_TIME, lastAttemptTimeMillis.toString())
         }
-        if (updated.lastAttemptVersion != null && updated.lastAttemptVersion != previous.lastAttemptVersion) {
-            storage.put(KEY_LAST_REVIEW_ATTEMPT_VERSION, updated.lastAttemptVersion)
+        val lastAttemptVersion = updated.lastAttemptVersion
+        if (lastAttemptVersion != null && lastAttemptVersion != previous.lastAttemptVersion) {
+            storage.put(KEY_LAST_REVIEW_ATTEMPT_VERSION, lastAttemptVersion)
         }
     }
 
