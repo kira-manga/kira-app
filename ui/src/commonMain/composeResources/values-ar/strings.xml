@@ -293,7 +293,7 @@
     <string name="setting_downloaded_only">تنزيل فقط</string>
     <string name="setting_incognito">وضع التصفح الخفي</string>
     <string name="language">اللغة</string>
-    <string name="cached_size">المستخدم: %1$s</string>
+    <string name="cached_size">المساحة المستخدمة: %1$s</string>
     <string name="select_a_category">اختر فئة</string>
     <string name="theme_screen_title">السمة</string>
     <string name="request_language_prompt">أخبرنا باللغة التي تريد منا دعمها.</string>

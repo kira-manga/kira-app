@@ -24,10 +24,14 @@ import platform.UserNotifications.UNUserNotificationCenter
  * granted the OS drops the request silently.
  */
 class IosDownloadNotifier internal constructor(
+    private val strings: DownloadNotificationStrings = DownloadNotificationStrings.English,
     private val deliver: (UNNotificationRequest) -> Unit,
 ) : DownloadNotifier {
 
-    constructor() : this(
+    constructor(
+        strings: DownloadNotificationStrings = IosDownloadNotificationStrings(),
+    ) : this(
+        strings = strings,
         deliver = { request ->
             UNUserNotificationCenter.currentNotificationCenter()
                 .addNotificationRequest(request) { _ -> /* errors swallowed; permission may be absent */ }
@@ -35,25 +39,55 @@ class IosDownloadNotifier internal constructor(
     )
 
     override suspend fun onProgress(key: Int, title: String, current: Int, total: Int) =
-        post(key, title, body = "$current/$total pages", category = CATEGORY_PROGRESS, alerting = false)
+        post(
+            key = key,
+            title = title,
+            body = strings.progressBody(current, total),
+            category = CATEGORY_PROGRESS,
+            alerting = false,
+        )
 
     // All pages downloaded, CBZ still building (or waiting for a CPU window). Silent — same quiet
     // CATEGORY_PROGRESS presentation as onProgress — so the user sees "being processed", not a premature
     // "complete". Reuses the "dl-$key" id, so it replaces the progress notification in place.
     override suspend fun onFinalizing(key: Int, title: String) =
-        post(key, title, body = "Finalizing chapter…", category = CATEGORY_PROGRESS, alerting = false)
+        post(
+            key = key,
+            title = title,
+            body = strings.finalizingBody(),
+            category = CATEGORY_PROGRESS,
+            alerting = false,
+        )
 
     // Pages downloaded + chapter readable, but the CBZ is deferred by Low Power Mode (user opt-out). Silent,
     // in-place (reuses "dl-$key") — the copy reads as a settled "paused", NOT "Finalizing…", so a finished
     // download never looks stuck. onComplete still fires only when the CBZ is actually built (LPM ends / opt-in).
     override suspend fun onFinalizeDeferred(key: Int, title: String) =
-        post(key, title, body = "Chapter ready — compression paused (Low Power Mode)", category = CATEGORY_PROGRESS, alerting = false)
+        post(
+            key = key,
+            title = title,
+            body = strings.finalizeDeferredBody(),
+            category = CATEGORY_PROGRESS,
+            alerting = false,
+        )
 
     override suspend fun onComplete(key: Int, title: String) =
-        post(key, title, body = "Download complete", category = CATEGORY_DONE, alerting = true)
+        post(
+            key = key,
+            title = title,
+            body = strings.completeBody(),
+            category = CATEGORY_DONE,
+            alerting = true,
+        )
 
     override suspend fun onFailed(key: Int, title: String) =
-        post(key, title, body = "Download failed", category = CATEGORY_DONE, alerting = true)
+        post(
+            key = key,
+            title = title,
+            body = strings.failedBody(),
+            category = CATEGORY_DONE,
+            alerting = true,
+        )
 
     override suspend fun clear(key: Int) {
         val center = UNUserNotificationCenter.currentNotificationCenter()

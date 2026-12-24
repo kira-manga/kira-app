@@ -4,5 +4,5 @@
   duplicated here so the locale-key-parity gate passes; the owner will translate later.
 -->
 <resources>
-    <string name="np_reader_bookmark_not_in_library">Add the manga to your Library to bookmark chapters</string>
+    <string name="np_reader_bookmark_not_in_library">Tambahkan manga ke Perpustakaan Anda untuk menandai bab</string>
 </resources>

@@ -188,6 +188,10 @@ import me.manga.kira.ui.generated.resources.setting_downloaded_only_desc
 import me.manga.kira.ui.generated.resources.setting_incognito
 import me.manga.kira.ui.generated.resources.setting_incognito_desc
 import me.manga.kira.ui.generated.resources.settings_screen_title
+import me.manga.kira.ui.generated.resources.settings_section_downloads
+import me.manga.kira.ui.generated.resources.settings_section_general
+import me.manga.kira.ui.generated.resources.settings_section_navigation
+import me.manga.kira.ui.generated.resources.settings_section_other
 import me.manga.kira.ui.generated.resources.sources_title
 import me.manga.kira.ui.generated.resources.source_catalog_settings_description
 import me.manga.kira.ui.generated.resources.source_catalog_title
@@ -589,10 +593,7 @@ private fun SettingsList(
         //      additions per GAP-THM-11 / GAP-SET-22 — retained, not removed).
         //   4. Other — clear-cache, request-feature/bug, about, help.
         item(key = "section-general") {
-            // Redesign 2026-06 — uppercase `.glabel` group label above the card (mockup). Literal
-            // text (no "Appearance"/"General" Res.string key exists and the task forbids adding one);
-            // consistent with the literal title above. Group ordering/contents are unchanged.
-            SectionCard(label = "General") {
+            SectionCard(label = stringResource(Res.string.settings_section_general)) {
                 ToggleRow(
                     label = settingsToggleLabel(SettingsToggle.DOWNLOADED_ONLY),
                     // GAP-SET-21 — legacy `downloaded_only_desc` (lifted to stringResource).
@@ -666,8 +667,7 @@ private fun SettingsList(
         }
 
         item(key = "section-cbz") {
-            // Redesign 2026-06 — `.glabel` group label (mockup). Literal (no key); group unchanged.
-            SectionCard(label = "Downloads") {
+            SectionCard(label = stringResource(Res.string.settings_section_downloads)) {
                 ToggleRow(
                     // GAP-SET-21 — Kira Compressor section labels lifted to stringResource (legacy
                     // `use_kira_compressor` / `use_kira_compressor_to_..._save_storage`).
@@ -713,8 +713,7 @@ private fun SettingsList(
         }
 
         item(key = "section-navigation") {
-            // Redesign 2026-06 — `.glabel` group label (mockup). Literal (no key); group unchanged.
-            SectionCard(label = "Navigation") {
+            SectionCard(label = stringResource(Res.string.settings_section_navigation)) {
                 NavRow(
                     label = if (sourceAccessActivated) {
                         stringResource(Res.string.sources_title)
@@ -799,9 +798,7 @@ private fun SettingsList(
         }
 
         item(key = "section-other") {
-            // GAP-SET-04 — native "Other" group: clear-cache → request-feature/bug → about → help.
-            // Redesign 2026-06 — `.glabel` group label (mockup). Literal (no key); group unchanged.
-            SectionCard(label = "Other") {
+            SectionCard(label = stringResource(Res.string.settings_section_other)) {
                 CacheRow(
                     cacheSizeBytes = state.cacheSizeBytes,
                     isClearing = state.isClearingCache,

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general">Genel</string>
+    <string name="settings_section_downloads">İndirmeler</string>
+    <string name="settings_section_navigation">Gezinme</string>
+    <string name="settings_section_other">Diğer</string>
+</resources>

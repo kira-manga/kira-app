@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 import me.manga.kira.platform.filesystem.AppFileSystem
 import me.manga.kira.platform.download.DownloadOperationExclusion
 import me.manga.kira.platform.filesystem.chapterDir
+import me.manga.kira.platform.notification.DownloadNotificationStrings
 import me.manga.kira.platform.notification.DownloadNotifier
 import me.manga.kira.platform.background.BackgroundExecutionGuard
 import me.manga.kira.platform.media.PageBytePolicy
@@ -110,6 +111,7 @@ class CoroutineDownloadRepositoryImpl(
     private val hostTrust: SourceHostTrust = pageTransfer.hostTrust
     private val applicationScope: CoroutineScope = host.applicationScope
     private val downloadNotifier: DownloadNotifier = host.downloadNotifier
+    private val notificationStrings: DownloadNotificationStrings = host.notificationStrings
     private val backgroundGuard: BackgroundExecutionGuard = host.backgroundGuard
     private val chapterPageResolver: ChapterPageResolver = stages.resolver
     private val chapterFinalizer: ChapterFinalizer = stages.finalizer
@@ -393,8 +395,8 @@ class CoroutineDownloadRepositoryImpl(
 
     /** iOS download-notification title for a chapter ("<manga> - Ch <n>"). */
     private fun notifTitle(entity: ChapterDownloadEntity): String {
-        val base = entity.mangaTitle?.takeIf { it.isNotBlank() } ?: "Download"
-        return "$base - Ch ${entity.number}"
+        val base = entity.mangaTitle?.takeIf { it.isNotBlank() } ?: notificationStrings.fallbackTitle()
+        return notificationStrings.chapterTitle(base, entity.number)
     }
 
     @Suppress("LongParameterList")

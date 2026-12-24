@@ -65,6 +65,23 @@ class IosDownloadNotifierContentTest {
         assertAlerting(requests[4], "Download failed")
     }
 
+    @Test
+    fun localizedStringsOverrideNotificationBodies() = runTest {
+        val requests = mutableListOf<UNNotificationRequest>()
+        val notifier =
+            IosDownloadNotifier(
+                strings = LocalizedDownloadNotificationCatalog.forLocaleTag("ar-EG"),
+                deliver = { requests += it },
+            )
+
+        notifier.onProgress(KEY, TITLE, current = 3, total = 12)
+        notifier.onComplete(KEY, TITLE)
+
+        assertEquals(2, requests.size)
+        assertPassive(requests[0], "3/12 صفحة")
+        assertAlerting(requests[1], "اكتمل التنزيل")
+    }
+
     private suspend fun captureRequest(send: suspend (IosDownloadNotifier) -> Unit): UNNotificationRequest {
         val requests = mutableListOf<UNNotificationRequest>()
         send(IosDownloadNotifier { requests += it })

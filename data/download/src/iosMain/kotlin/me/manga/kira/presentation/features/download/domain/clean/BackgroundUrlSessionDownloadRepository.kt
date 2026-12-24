@@ -53,6 +53,7 @@ import me.manga.kira.platform.download.TransferRequest
 import me.manga.kira.platform.storage.DataStoreHelper
 import me.manga.kira.platform.filesystem.AppFileSystem
 import me.manga.kira.platform.filesystem.chapterDir
+import me.manga.kira.platform.notification.DownloadNotificationStrings
 import me.manga.kira.platform.notification.DownloadNotifier
 import me.manga.kira.platform.media.PageBytePolicy
 import me.manga.kira.platform.media.PageMediaInspector
@@ -102,6 +103,7 @@ class BackgroundUrlSessionDownloadRepository(
     private val pageBytePolicy: PageBytePolicy = pageTransfer.pageBytePolicy
     private val applicationScope: CoroutineScope = host.applicationScope
     private val downloadNotifier: DownloadNotifier = host.downloadNotifier
+    private val notificationStrings: DownloadNotificationStrings = host.notificationStrings
     private val backgroundScheduler: BackgroundScheduler = host.scheduler
     private val workSignal: BackgroundWorkSignal = host.workSignal
 
@@ -1955,8 +1957,8 @@ class BackgroundUrlSessionDownloadRepository(
         }
 
     private fun notifTitle(entity: ChapterDownloadEntity): String {
-        val base = entity.mangaTitle?.takeIf { it.isNotBlank() } ?: "Download"
-        return "$base - Ch ${entity.number}"
+        val base = entity.mangaTitle?.takeIf { it.isNotBlank() } ?: notificationStrings.fallbackTitle()
+        return notificationStrings.chapterTitle(base, entity.number)
     }
 
     // Logging-only tokens; the platform boundary never renders arbitrary downstream enum objects.
