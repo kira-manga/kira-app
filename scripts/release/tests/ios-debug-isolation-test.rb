@@ -56,6 +56,32 @@ class IosDebugIsolationTest < Minitest::Test
     end
   end
 
+  def test_privacy_manifest_rejects_other_user_content_and_requires_customer_support
+    with_configuration do |root|
+      manifest_path = File.join(root, "iosApp/iosApp/PrivacyInfo.xcprivacy")
+      File.write(
+        manifest_path,
+        File.read(manifest_path).sub(
+          "NSPrivacyCollectedDataTypeCustomerSupport",
+          "NSPrivacyCollectedDataTypeOtherUserContent"
+        )
+      )
+      assert_refused(root, "NSPrivacyCollectedDataTypeOtherUserContent")
+    end
+
+    with_configuration do |root|
+      manifest_path = File.join(root, "iosApp/iosApp/PrivacyInfo.xcprivacy")
+      File.write(
+        manifest_path,
+        File.read(manifest_path).sub(
+          "NSPrivacyCollectedDataTypeCustomerSupport",
+          "NSPrivacyCollectedDataTypeEmailAddress"
+        )
+      )
+      assert_refused(root, "NSPrivacyCollectedDataTypeCustomerSupport")
+    end
+  end
+
   def test_real_debug_copy_script_needs_no_firebase_file_and_removes_stale_store_configuration
     with_copy_environment do |environment, source, destination|
       refute File.exist?(source)
@@ -87,7 +113,7 @@ class IosDebugIsolationTest < Minitest::Test
       FileUtils.cp(File.join(ROOT, "release/ios/validate_project_configuration.rb"), File.join(root, "release/ios"))
       %w[version.rb version.properties].each { |name| FileUtils.cp(File.join(ROOT, "release", name), File.join(root, "release")) }
       FileUtils.cp_r(File.join(ROOT, "release/ios/lib"), File.join(root, "release/ios"))
-      %w[Info.plist Info-Debug.plist iosApp.entitlements iosApp-nopush.entitlements].each do |name|
+      %w[Info.plist Info-Debug.plist iosApp.entitlements iosApp-nopush.entitlements PrivacyInfo.xcprivacy].each do |name|
         FileUtils.cp(File.join(ROOT, "iosApp/iosApp", name), File.join(root, "iosApp/iosApp", name))
       end
       yield root
