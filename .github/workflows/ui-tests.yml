@@ -1,7 +1,7 @@
 name: UI Tests & Live Sessions (Linux)
 
 # 100% Linux (ubuntu-24.04) cross-platform UI testing powered by:
-#   - ui-test-actions/ui-test-actions v5.7.3 (Android KVM, iOS x86sim, Linux Desktop, group@v5, Live View)
+#   - ui-test-actions/ui-test-actions v5.7.4 (Android KVM, iOS x86sim, Linux Desktop, group@v5, Live View)
 #   - ios-linux/darwinkit v1.1.11 (Linux iOS build + x86sim runtime; zero macOS runners)
 #
 # Owner trigger policy: never runs automatically on pushes to `main`.
@@ -105,7 +105,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ui-test-actions/ui-test-actions
-          ref: 96e02df01030533adb06d64368ab1a5dbdc2b405
+          ref: 9e494aa5b9c696e839c8f62d8c190d3be9f16efd
           path: .uita
           persist-credentials: false
 
@@ -168,7 +168,7 @@ jobs:
           ) > "$RUNNER_TEMP/agent/agent.log" 2>&1 &
 
       - name: Run ui-test-actions Android session
-        uses: ui-test-actions/ui-test-actions@96e02df01030533adb06d64368ab1a5dbdc2b405 # v5.7.3
+        uses: ui-test-actions/ui-test-actions@9e494aa5b9c696e839c8f62d8c190d3be9f16efd # v5.7.4
         with:
           target: android
           device: emulator-5554
@@ -357,7 +357,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ui-test-actions/ui-test-actions
-          ref: 96e02df01030533adb06d64368ab1a5dbdc2b405
+          ref: 9e494aa5b9c696e839c8f62d8c190d3be9f16efd
           path: .uita
           persist-credentials: false
 
@@ -442,7 +442,7 @@ jobs:
           ) > "$RUNNER_TEMP/agent/agent.log" 2>&1 &
 
       - name: Run ui-test-actions iOS x86sim session on Linux
-        uses: ui-test-actions/ui-test-actions@96e02df01030533adb06d64368ab1a5dbdc2b405 # v5.7.3
+        uses: ui-test-actions/ui-test-actions@9e494aa5b9c696e839c8f62d8c190d3be9f16efd # v5.7.4
         with:
           target: ios
           ios-backend: x86sim
@@ -522,7 +522,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ui-test-actions/ui-test-actions
-          ref: 96e02df01030533adb06d64368ab1a5dbdc2b405
+          ref: 9e494aa5b9c696e839c8f62d8c190d3be9f16efd
           path: .uita
           persist-credentials: false
 
@@ -564,7 +564,7 @@ jobs:
           ) > "$RUNNER_TEMP/agent/agent.log" 2>&1 &
 
       - name: Run ui-test-actions Linux Desktop session
-        uses: ui-test-actions/ui-test-actions@96e02df01030533adb06d64368ab1a5dbdc2b405 # v5.7.3
+        uses: ui-test-actions/ui-test-actions@9e494aa5b9c696e839c8f62d8c190d3be9f16efd # v5.7.4
         with:
           target: linux
           display-size: 1280x800
@@ -647,7 +647,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ui-test-actions/ui-test-actions
-          ref: 96e02df01030533adb06d64368ab1a5dbdc2b405
+          ref: 9e494aa5b9c696e839c8f62d8c190d3be9f16efd
           path: .uita
           persist-credentials: false
 
@@ -731,7 +731,7 @@ jobs:
           x86sim --phone "$SIM_NAME" launch me.manga.kira.debug
 
       - name: Run two-seat Android + iOS session group parity checks
-        uses: ui-test-actions/ui-test-actions/group@96e02df01030533adb06d64368ab1a5dbdc2b405 # v5.7.3
+        uses: ui-test-actions/ui-test-actions/group@9e494aa5b9c696e839c8f62d8c190d3be9f16efd # v5.7.4
         with:
           transport: local
           duration-minutes: '30'
