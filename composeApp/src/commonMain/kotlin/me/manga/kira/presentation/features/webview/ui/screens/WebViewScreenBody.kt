@@ -15,7 +15,7 @@ import me.manga.kira.core.webview.WebViewNavState
 import me.manga.kira.core.webview.WebViewUrlSandbox
 import me.manga.kira.ui.theme.LocalSpacing
 
-@Suppress("FunctionNaming", "ktlint:standard:function-naming") // Compose UI naming convention.
+@Suppress("FunctionNaming", "LongParameterList", "ktlint:standard:function-naming")
 @Composable
 internal fun WebViewScreenBody(
     initialUrl: String,
@@ -23,14 +23,18 @@ internal fun WebViewScreenBody(
     nav: WebViewNavState,
     capture: WebViewScreenCapture,
     modifier: Modifier,
+    trustedHostPredicate: ((String) -> Boolean)? = null,
 ) {
-    // GAP-WV-01: retain the initial-host sandbox, not a new source-ownership policy (App41).
-    val sandbox = remember(initialUrl) { WebViewUrlSandbox(initialUrl) }
+    val sandbox =
+        remember(initialUrl, trustedHostPredicate) {
+            WebViewUrlSandbox(initialUrl, trustedHostPredicate)
+        }
+    val effectiveInitialUrl = if (sandbox.isInitialUrlAllowed) initialUrl else "about:blank"
     val allowNavigation = remember(sandbox) { { url: String, mainFrame: Boolean -> sandbox.isAllowed(url, mainFrame) } }
     Column(modifier) {
         if (nav.initialization == WebViewInitialization.Ready && nav.isLoading) WebViewProgress(nav.progress)
         WebViewHost(
-            url = initialUrl,
+            url = effectiveInitialUrl,
             onPageFinished = capture.onPageFinished,
             onCookiesAvailable = capture.onCookiesAvailable,
             onUserAgentResolved = capture.onUserAgentResolved,

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -119,6 +120,56 @@ class WebViewSolverNavigationTest {
             awaitIdle()
             closeBrowser()
             runOnIdle { assertEquals(mapOf(fixture.currentOwner.id to 1), fixture.retries) }
+        }
+
+    @Test
+    fun closeWaitsForDurablePersistBeforePoppingAndGuardsDoubleTap() =
+        navigationTest { fixture ->
+            val owner = runOnIdle { fixture.currentOwner }
+            val commitGate = CompletableDeferred<Boolean>()
+            var persistCalls = 0
+            runOnIdle {
+                fixture.persistHandler = { _, _, _ ->
+                    persistCalls++
+                    commitGate.await()
+                }
+                fixture.solve()
+            }
+            awaitIdle()
+            val browser = runOnIdle { fixture.currentBrowser }
+
+            // First tap starts persistence; second tap while suspended must be ignored.
+            onNodeWithContentDescription(getString(Res.string.close)).performClick()
+            onNodeWithContentDescription(getString(Res.string.close)).performClick()
+            awaitIdle()
+            runOnIdle {
+                assertEquals(1, persistCalls)
+                assertSame(browser, fixture.nav.currentBackStackEntry)
+                assertTrue(fixture.retries.isEmpty())
+            }
+
+            commitGate.complete(true)
+            awaitIdle()
+            runOnIdle {
+                assertSame(owner, fixture.nav.currentBackStackEntry)
+                assertEquals(mapOf(owner.id to 1), fixture.retries)
+            }
+        }
+
+    @Test
+    fun failedPersistencePopsWithoutTriggeringWastedRetry() =
+        navigationTest { fixture ->
+            val owner = runOnIdle { fixture.currentOwner }
+            runOnIdle {
+                fixture.persistHandler = { _, _, _ -> false }
+                fixture.solve()
+            }
+            awaitIdle()
+            closeBrowser()
+            runOnIdle {
+                assertSame(owner, fixture.nav.currentBackStackEntry)
+                assertTrue(fixture.retries.isEmpty())
+            }
         }
 
     private suspend fun ComposeUiTest.exerciseSecondOwner(

@@ -1,6 +1,8 @@
 package me.manga.kira.navigation.routes
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.toRoute
@@ -10,6 +12,8 @@ import me.manga.kira.navigation.Screen
 import me.manga.kira.presentation.features.webview.ui.screens.WebViewComposeScreen
 import me.manga.kira.presentation.features.webview.ui.screens.WebViewScreenCallbacks
 import me.manga.kira.presentation.features.webview.ui.viewmodel.WebViewViewModel
+import me.manga.kira.sources.runtime.ConfigHostTrust
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
@@ -62,7 +66,16 @@ fun WebViewScreenRoute(
     backStackEntry: NavBackStackEntry,
 ) {
     val webViewViewModel: WebViewViewModel = koinViewModel()
-    WebViewRouteContent(navController, backStackEntry, rememberWebViewController(), webViewViewModel::saveHeaders)
+    val configHostTrust: ConfigHostTrust = koinInject()
+    WebViewRouteContent(
+        navController = navController,
+        backStackEntry = backStackEntry,
+        controller = rememberWebViewController(),
+        onSaveHeaders = webViewViewModel::persistHeaders,
+        trustedHostPredicateForApi = { api ->
+            if (api.isBlank()) null else { host -> configHostTrust.ownsHost(api, host) }
+        },
+    )
 }
 
 @Suppress("FunctionNaming", "ktlint:standard:function-naming") // Compose UI naming convention.
@@ -71,14 +84,21 @@ internal fun WebViewRouteContent(
     navController: NavController,
     backStackEntry: NavBackStackEntry,
     controller: WebViewController,
-    onSaveHeaders: (Map<String, String>?, String) -> Unit,
+    onSaveHeaders: suspend (Map<String, String>?, String, String) -> Boolean,
+    trustedHostPredicateForApi: (String) -> ((String) -> Boolean)? = { null },
 ) {
     val args = backStackEntry.toRoute<Screen.WebView>()
-    val actions = WebViewRouteActions(navController, backStackEntry, controller, onSaveHeaders)
+    val scope = rememberCoroutineScope()
+    val actions =
+        remember(navController, backStackEntry, controller, scope, onSaveHeaders) {
+            WebViewRouteActions(navController, backStackEntry, controller, scope, onSaveHeaders)
+        }
+    val trustedHostPredicate = remember(args.api, trustedHostPredicateForApi) { trustedHostPredicateForApi(args.api) }
     WebViewComposeScreen(
         api = args.api,
         initialUrl = args.url,
         controller = controller,
         callbacks = WebViewScreenCallbacks(onSaveHeaders = actions::save, onClose = actions::close),
+        trustedHostPredicate = trustedHostPredicate,
     )
 }

@@ -27,4 +27,23 @@ class WebViewUrlSandboxTest {
         assertFalse(sandbox.isAllowed("javascript:alert(1)", isMainFrame = false))
         assertFalse(sandbox.isAllowed("file:///private/example", isMainFrame = false))
     }
+
+    @Test
+    fun trustedHostPredicateRejectsForeignInitialUrlAndRedirectsWhileAllowingOwnedHosts() {
+        val ownsSourceA: (String) -> Boolean = { host ->
+            host == "source-a.example" || host.endsWith(".source-a.example") || host == "mirror-a.example"
+        }
+
+        val foreignInitial = WebViewUrlSandbox("https://source-b.example/challenge", ownsSourceA)
+        assertFalse(foreignInitial.isInitialUrlAllowed)
+        assertFalse(foreignInitial.isAllowed("https://source-b.example/chapter/1", isMainFrame = true))
+        assertTrue(foreignInitial.isAllowed("about:blank", isMainFrame = true))
+
+        val ownedInitial = WebViewUrlSandbox("https://source-a.example/challenge", ownsSourceA)
+        assertTrue(ownedInitial.isInitialUrlAllowed)
+        assertTrue(ownedInitial.isAllowed("https://cdn.source-a.example/page/1", isMainFrame = true))
+        assertTrue(ownedInitial.isAllowed("https://mirror-a.example/challenge", isMainFrame = true))
+        assertFalse(ownedInitial.isAllowed("https://source-b.example/redirect", isMainFrame = true))
+        assertFalse(ownedInitial.isAllowed("https://evil-source-a.example/redirect", isMainFrame = true))
+    }
 }

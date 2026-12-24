@@ -3,11 +3,11 @@ package me.manga.kira.presentation.features.webview.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import me.manga.kira.core.dispatchers.platformIoDispatcher
-import me.manga.kira.platform.storage.DataStoreHelper
+import me.manga.kira.core.network.SourceHostTrust
+import me.manga.kira.core.network.SourceRequestHeaderSanitizer
 import me.manga.kira.sources.contracts.SourceRegistry
+import me.manga.kira.sources.runtime.SourceHeaderPersistence
 
 /**
  * Phase 9.x.webviewvm.componentprune (Task #406): dropped 2 orphan constructor deps
@@ -44,29 +44,52 @@ import me.manga.kira.sources.contracts.SourceRegistry
  * 3-arg to 1-arg in the same slice.
  */
 class WebViewViewModel(
-    private val dataStore: DataStoreHelper,
+    private val headerPersistence: SourceHeaderPersistence,
     private val sourceRegistry: SourceRegistry,
+    private val hostTrust: SourceHostTrust,
 ) : ViewModel() {
-
     private val log = Logger.withTag(TAG)
 
-    fun saveHeaders(headers: Map<String, String>?, api: String) {
-        if (headers.isNullOrEmpty()) {
-            return
-        }
-
-        viewModelScope.launch(platformIoDispatcher) {
-            try {
-                // A WebView route must never create state for a withheld/removed/unknown source.
-                if (sourceRegistry.get(api) == null) return@launch
-                dataStore.saveHeadersForApi(api, headers)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                log.w(e) { "Failed to persist Cloudflare headers for api=$api" }
-            }
+    fun saveHeaders(
+        headers: Map<String, String>?,
+        api: String,
+        sourceUrl: String,
+    ) {
+        if (headers.isNullOrEmpty()) return
+        viewModelScope.launch {
+            persistHeaders(headers, api, sourceUrl)
         }
     }
+
+    /**
+     * Validates that [api] is an active registered source owning [sourceUrl]'s host, then durably
+     * persists [headers] through the serialized [SourceHeaderPersistence] coordinator.
+     *
+     * When [headers] is null or empty, awaits any in-flight save for [api] and returns `true` so
+     * normal WebView dismissal can complete without racing prior auto-saves.
+     */
+    suspend fun persistHeaders(
+        headers: Map<String, String>?,
+        api: String,
+        sourceUrl: String,
+    ): Boolean =
+        if (headers.isNullOrEmpty()) {
+            if (api.isNotBlank()) headerPersistence.awaitPending(api)
+            true
+        } else {
+            val host = SourceRequestHeaderSanitizer.extractHost(sourceUrl)
+            val trusted =
+                api.isNotBlank() &&
+                    sourceRegistry.get(api) != null &&
+                    host != null &&
+                    hostTrust.ownsHost(api, host)
+            if (trusted) {
+                headerPersistence.persistHeaders(api, headers)
+            } else {
+                log.w { "Refusing to persist WebView headers for api=$api from untrusted host=$host" }
+                false
+            }
+        }
 
     private companion object {
         private const val TAG = "WebViewViewModel"
