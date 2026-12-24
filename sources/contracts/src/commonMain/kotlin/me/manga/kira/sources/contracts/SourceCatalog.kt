@@ -36,7 +36,7 @@ data class SourceCatalogEntry(
 @Serializable
 data class RemovedSourceEntry(
     val api: String,
-    val lifecycle: String,
+    val lifecycle: String = "removed",
 )
 
 /** Exact signed manifest response retained for verification after every process restart. */
