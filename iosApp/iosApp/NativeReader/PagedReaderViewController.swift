@@ -104,6 +104,14 @@ final class PagedReaderViewController: UIViewController, UICollectionViewDataSou
         return max(width > 0 ? width : UIScreen.main.bounds.width, 1)
     }
 
+    func applyTheme(isDark: Bool) {
+        let bg: UIColor = isDark ? .black : .systemBackground
+        if isViewLoaded {
+            view.backgroundColor = bg
+            collectionView.backgroundColor = bg
+        }
+    }
+
     // Paged modes render the flat page list; the interleaved feed (boundary panels) is continuous-only.
     func setContent(pages newPages: [ReaderPageItem], rows: [ReaderFeedRowItem]) {
         // Full-item equality (ReaderPageItem includes HEADERS): a no-op resend is still dropped,

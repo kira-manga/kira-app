@@ -438,11 +438,11 @@ def scroll_down_once(
 ) -> None:
     w, h = screen_size
     cx = w // 2
-    y_start = int(h * 0.68)
-    y_end = int(h * 0.42)
+    y_start = int(h * 0.65)
+    y_end = int(h * 0.40)
     if platform == "android":
         proc = subprocess.run(
-            ["adb", "-s", device, "shell", "input", "swipe", str(cx), str(y_start), str(cx), str(y_end), "350"],
+            ["adb", "-s", device, "shell", "input", "swipe", str(cx), str(y_start), str(cx), str(y_end), "600"],
             capture_output=True,
             text=True,
             timeout=15,
@@ -873,8 +873,9 @@ def run_full_visual_qa(
         prerequisite_ok: bool = True,
         allow_dialogs: bool = False,
     ) -> bool:
-        if not allow_dialogs:
-            dismiss_any_alert(ui, commands, log)
+        # Never call dismiss_any_alert inside snap(): on iOS x86sim, alert.present falsely matches
+        # Compose screens as generic dialogs and alert.accept taps arbitrary cards/buttons underneath.
+        _ = allow_dialogs
         fg_ok, fg_detail = verify_app_foreground(args.platform, args.device, args.app_id, evidence, log)
         shot_ok, nbytes, ms = capture_shot(ui, evidence / filename, log, wait_stable_ms=wait_stable_ms)
         if not fg_ok:
@@ -1293,7 +1294,7 @@ def run_full_visual_qa(
             else None
         )
         mode_opened = mode_clicked and mode_marker is not None
-        settle_quietly(ui, sleep_s=0.5)
+        settle_quietly(ui, sleep_s=1.0 if args.platform == "ios" else 0.5)
         record("ui_21_reader_mode_picker_opened", mode_opened, f"clicked={mode_clicked}, marker={mode_marker}")
         snap(
             "21-reader-mode-picker-dark-en.png",
@@ -1305,7 +1306,7 @@ def run_full_visual_qa(
             prerequisite_ok=mode_opened,
             allow_dialogs=True,
         )
-        click_control(
+        mode_dismissed = click_control(
             ui,
             args.platform,
             args.device,
@@ -1314,6 +1315,18 @@ def run_full_visual_qa(
             log,
             labels=["Cancel", "Revert", "إلغاء"],
         )
+        if not mode_dismissed and args.platform == "ios":
+            # Fallback if iOS presented a popover without an explicit Cancel row: select current mode.
+            click_control(
+                ui,
+                args.platform,
+                args.device,
+                commands,
+                screen_size,
+                log,
+                labels=["✓ Left to right", "Left to right", "Webtoon"],
+            )
+        settle_quietly(ui, sleep_s=0.5)
 
         # ── 4. All Settings Sub-Screens & Edge Screens (EN Dark) ──────────────────
         jump_and_snap("22-downloads-dark-en.png", route="downloads", wait_s=1.2)

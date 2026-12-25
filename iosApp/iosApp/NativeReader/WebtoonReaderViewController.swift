@@ -107,6 +107,15 @@ final class WebtoonReaderViewController: UIViewController,
         cancelPrefetches()
     }
 
+    func applyTheme(isDark: Bool) {
+        let bg: UIColor = isDark ? .black : .systemBackground
+        if isViewLoaded {
+            view.backgroundColor = bg
+            hScroll.backgroundColor = bg
+            collectionView.backgroundColor = bg
+        }
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black

@@ -134,8 +134,8 @@ private fun StartReadingBody(
             modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(spacing.lg),
-        verticalArrangement = Arrangement.spacedBy(spacing.lg),
+                .padding(horizontal = spacing.lg, vertical = spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(spacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
@@ -219,8 +219,8 @@ private fun ActivationCard(
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(
-            modifier = Modifier.padding(spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(spacing.md),
+            modifier = Modifier.padding(spacing.md),
+            verticalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
             OutlinedTextField(
                 value = state.activationLink,

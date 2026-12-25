@@ -22,7 +22,7 @@
          back-navigates and the content is never revealed. Text copied verbatim from native
          (curly typographic apostrophes preserved). -->
     <string name="adult_filter_removal_header">Content unavailable</string>
-    <string name="adult_filter_removal_title">We’re sorry — this content can’t be shown. Due to Google Play policy and respect for religious and cultural values, we cannot display explicit sexual content. Thank you for your understanding.</string>
+    <string name="adult_filter_removal_title">We’re sorry — this content can’t be shown. Due to store policy and respect for religious and cultural values, we cannot display explicit sexual content. Thank you for your understanding.</string>
 
     <!-- GAP-RDR-09: reader top-bar share action content description (was a
          hardcoded English literal). -->

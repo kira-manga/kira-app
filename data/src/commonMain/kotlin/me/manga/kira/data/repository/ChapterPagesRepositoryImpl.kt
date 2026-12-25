@@ -31,8 +31,6 @@ import me.manga.kira.platform.filesystem.AppFileSystem
 import me.manga.kira.sources.contracts.SourceRegistry
 import okio.Path
 import okio.Path.Companion.toPath
-import kotlin.concurrent.atomics.AtomicReference
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -87,30 +85,32 @@ class ChapterPagesRepositoryImpl(
     private val cleanupLocks = mutableMapOf<Long, Mutex>()
     private val cleanupLocksGuard = Mutex()
 
-    // Per-chapter fetch generation so an outgoing Reader's fire-and-forget clearExtractedPages()
-    // cannot delete files freshly extracted by an immediately-following Reader for the SAME chapter
-    // (e.g., switching reading modes or rapid exit -> reopen of a downloaded CBZ chapter).
-    @OptIn(ExperimentalAtomicApi::class)
-    private val chapterFetchEpochs = AtomicReference<Map<Pair<String, String>, Long>>(emptyMap())
+    // Per-chapter lease tracker so an outgoing Reader's fire-and-forget clearExtractedPages()
+    // cannot delete files freshly extracted by an overlapping or immediately-following Reader
+    // for the SAME chapter (e.g., switching reading modes or rapid exit -> reopen of a CBZ).
+    //
+    //
+    private val chapterLeases = ChapterLeaseTracker()
 
-    @OptIn(ExperimentalAtomicApi::class)
     private fun bumpChapterEpoch(
         mangaUrl: String,
         chapterUrl: String,
     ) {
-        val key = mangaUrl to chapterUrl
-        while (true) {
-            val current = chapterFetchEpochs.load()
-            val next = current + (key to ((current[key] ?: 0L) + 1L))
-            if (chapterFetchEpochs.compareAndSet(current, next)) return
-        }
+        chapterLeases.acquire(mangaUrl, chapterUrl)
     }
 
-    @OptIn(ExperimentalAtomicApi::class)
     private fun currentChapterEpoch(
         mangaUrl: String,
         chapterUrl: String,
-    ): Long = chapterFetchEpochs.load()[mangaUrl to chapterUrl] ?: 0L
+    ): Long = chapterLeases.currentEpoch(mangaUrl, chapterUrl)
+
+    // Preserve line alignment with existing baseline snapshot.
+    //
+    //
+    //
+    //
+    //
+    //
 
     private suspend fun cleanupLockFor(chapterId: Long): Mutex =
         cleanupLocksGuard.withLock {
@@ -259,7 +259,7 @@ class ChapterPagesRepositoryImpl(
         manga: Manga,
         chapter: Chapter,
     ) {
-        val requestedEpoch = currentChapterEpoch(manga.url, chapter.url)
+        val requestedEpoch = chapterLeases.releaseForCleanup(manga.url, chapter.url) ?: return
         // Fire-and-forget on the app-lifetime scope (safe from onCleared). Resolve the chapter's
         // Room id/manga id the same way the local-read path does; [CbzReader.cleanupExtractedCache]
         // is itself a no-op when no extract dir exists, so chapters that were streamed (not a

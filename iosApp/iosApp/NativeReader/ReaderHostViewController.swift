@@ -49,6 +49,10 @@ final class ReaderHostViewController: UIViewController {
         if overrideUserInterfaceStyle != style {
             overrideUserInterfaceStyle = style
         }
+        if isViewLoaded {
+            view.backgroundColor = isDark ? .black : .systemBackground
+        }
+        child?.applyTheme(isDark: isDark)
         presentedViewController?.overrideUserInterfaceStyle = style
         setNeedsStatusBarAppearanceUpdate()
         parent?.setNeedsStatusBarAppearanceUpdate()
@@ -87,6 +91,13 @@ final class ReaderHostViewController: UIViewController {
         applyDarkTheme(ReaderNativeBridge.shared.isDarkTheme)
         observeReaderScene()
         attachment?.onVisibilityChanged(visible: true)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if presentedViewController != nil {
+            dismiss(animated: false)
+        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -323,6 +334,7 @@ final class ReaderHostViewController: UIViewController {
         // middle is never covered by an overlay (the root cause of the prior dead-scroll / dead-tap bug).
         view.insertSubview(newChild.view, at: 0)
         newChild.didMove(toParent: self)
+        newChild.applyTheme(isDark: isDarkTheme)
         lastFirstURL = nil // force a resume into the freshly-created child
         lastFeedSignature = .min // force re-sending the feed into the freshly-created child
 
@@ -419,8 +431,9 @@ final class ReaderHostViewController: UIViewController {
             })
         }
         sheet.addAction(UIAlertAction(title: ReaderStrings.cancel, style: .cancel))
-        // iPad: anchor the popover so presentation doesn't crash.
-        if let pop = sheet.popoverPresentationController {
+        // iPad only: anchor the popover so presentation doesn't crash on iPad while preserving the
+        // native bottom action sheet (with Cancel button) on iPhone (including iOS 26+).
+        if traitCollection.userInterfaceIdiom == .pad, let pop = sheet.popoverPresentationController {
             pop.sourceView = view
             pop.sourceRect = CGRect(x: view.bounds.midX, y: 72, width: 0, height: 0)
             pop.permittedArrowDirections = .up

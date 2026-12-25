@@ -10,4 +10,11 @@ protocol ReaderChildController: UIViewController {
     func setResume(_ pageIndex: Int)
     func scrollToPage(_ pageIndex: Int, animated: Bool)
     func currentImage() -> UIImage?
+    func applyTheme(isDark: Bool)
+}
+
+extension ReaderChildController {
+    func applyTheme(isDark: Bool) {
+        view.backgroundColor = isDark ? .black : .systemBackground
+    }
 }
