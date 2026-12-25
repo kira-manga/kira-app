@@ -1976,13 +1976,13 @@ private fun CbzConversionDialog(
             when {
                 progress.error != null -> Button(
                     onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("kira.settings.cbz_done"),
                 ) {
                     Text(stringResource(Res.string.close))
                 }
                 progress.successMessage != null -> Button(
                     onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("kira.settings.cbz_done"),
                 ) {
                     Text(stringResource(Res.string.closure_reason_done))
                 }

@@ -90,7 +90,7 @@ internal fun ReaderPageScrubber(
                 .fillMaxWidth()
                 .padding(horizontal = spacing.sm, vertical = spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
     ) {
         ChapterNavigationPill(isNext = true, enabled = state.canGoNext) {
             onIntent(ReaderIntent.OnNextChapter)

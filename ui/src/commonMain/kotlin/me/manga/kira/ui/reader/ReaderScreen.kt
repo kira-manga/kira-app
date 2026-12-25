@@ -933,7 +933,7 @@ private fun ReaderTopBar(
 
 private const val READER_TOP_BAR_TITLE_END_PADDING_DP = 16
 private const val READER_TOP_BAR_ALPHA = 0.92f
-private const val READER_TOP_BAR_MIN_TOP_INSET_DP = 8
+private const val READER_TOP_BAR_MIN_TOP_INSET_DP = 18
 
 /**
  * Bottom action bar — faithful port of native `ControlOverlay.BottomActionBar`

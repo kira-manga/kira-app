@@ -855,8 +855,10 @@ def run_full_visual_qa(
         note: str = "",
         wait_stable_ms: int = 250,
         prerequisite_ok: bool = True,
+        allow_dialogs: bool = False,
     ) -> bool:
-        dismiss_any_alert(ui, commands, log)
+        if not allow_dialogs:
+            dismiss_any_alert(ui, commands, log)
         fg_ok, fg_detail = verify_app_foreground(args.platform, args.device, args.app_id, evidence, log)
         shot_ok, nbytes, ms = capture_shot(ui, evidence / filename, log, wait_stable_ms=wait_stable_ms)
         if not fg_ok:
@@ -904,6 +906,7 @@ def run_full_visual_qa(
         cur_locale: str = "en",
         wait_s: float = 1.2,
         note: str = "",
+        allow_dialogs: bool = False,
     ) -> bool:
         effective_wait = max(wait_s, 1.5) if args.platform == "ios" else wait_s
         driver.send(profile=profile, theme=theme, locale=locale, route=route, wait_s=effective_wait)
@@ -915,6 +918,7 @@ def run_full_visual_qa(
             locale=locale or cur_locale,
             profile=profile or cur_profile,
             note=note,
+            allow_dialogs=allow_dialogs,
         )
 
     try:
@@ -1066,6 +1070,7 @@ def run_full_visual_qa(
             profile="full_catalog",
             note=f"dialog_opened={rm_opened}",
             prerequisite_ok=rm_opened,
+            allow_dialogs=True,
         )
         click_control(
             ui,
@@ -1124,17 +1129,22 @@ def run_full_visual_qa(
             profile="full_catalog",
             note=f"cbz_opened={cbz_opened}",
             prerequisite_ok=cbz_opened,
+            allow_dialogs=True,
         )
-        # Dismiss terminal CBZ dialog cleanly if present
-        click_control(
+        # Dismiss terminal CBZ dialog cleanly so it never lingers on later Settings captures (40, 50)
+        cbz_dismissed = click_control(
             ui,
             args.platform,
             args.device,
             commands,
             screen_size,
             log,
-            labels=["Done", "Close", "تم", "إغلاق"],
+            ids=["kira.settings.cbz_done"],
+            labels=["DONE", "Done", "Close", "تم", "إغلاق"],
         )
+        if not cbz_dismissed:
+            dismiss_any_alert(ui, commands, log)
+        settle_quietly(ui, sleep_s=0.4)
 
         # ── 3. Manga Details, Sheets, Dialogs & Chapter Reader (EN Dark) ──────────
         jump_and_snap("15-details-dark-en.png", route="details", wait_s=1.5)
@@ -1198,10 +1208,21 @@ def run_full_visual_qa(
             profile="full_catalog",
             note=f"help_opened={help_opened}",
             prerequisite_ok=help_opened,
+            allow_dialogs=True,
+        )
+        click_control(
+            ui,
+            args.platform,
+            args.device,
+            commands,
+            screen_size,
+            log,
+            labels=["Close", "إغلاق"],
+            exact_labels_only=True,
         )
 
         # 18: AdultConfirmationDialog on Adult-tagged fixture manga
-        jump_and_snap("18-details-adult-dialog-dark-en.png", route="details_adult", wait_s=1.5)
+        jump_and_snap("18-details-adult-dialog-dark-en.png", route="details_adult", wait_s=1.5, allow_dialogs=True)
 
         # 19: Reader Webtoon mode (captured promptly while chrome is visible)
         jump_and_snap("19-reader-webtoon-dark-en.png", route="reader_webtoon", wait_s=1.3)
@@ -1266,6 +1287,7 @@ def run_full_visual_qa(
             profile="full_catalog",
             note=f"mode_picker_opened={mode_opened}",
             prerequisite_ok=mode_opened,
+            allow_dialogs=True,
         )
         click_control(
             ui,
