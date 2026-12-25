@@ -15447,10 +15447,6 @@
         <error line="50" column="29" source="standard:function-signature" />
         <error line="50" column="45" source="standard:function-signature" />
     </file>
-    <file name="sources/contracts/src/commonMain/kotlin/me/manga/kira/sources/contracts/SourceBaseUrl.kt">
-        <error line="79" column="47" source="standard:condition-wrapping" />
-        <error line="79" column="47" source="standard:multiline-expression-wrapping" />
-    </file>
     <file name="sources/contracts/src/commonMain/kotlin/me/manga/kira/sources/contracts/SourceCatalog.kt">
         <error line="78" column="25" source="standard:class-signature" />
         <error line="78" column="66" source="standard:class-signature" />
@@ -15486,11 +15482,6 @@
     </file>
     <file name="sources/contracts/src/commonMain/kotlin/me/manga/kira/sources/contracts/Validation.kt">
         <error line="31" column="61" source="standard:function-signature" />
-    </file>
-    <file name="sources/engine/src/commonMain/kotlin/me/manga/kira/sources/engine/DefaultSourceConfigValidator.kt">
-        <error line="677" column="60" source="standard:function-signature" />
-        <error line="684" column="51" source="standard:condition-wrapping" />
-        <error line="684" column="51" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="sources/engine/src/commonMain/kotlin/me/manga/kira/sources/engine/DefaultStrategyRegistry.kt">
         <error line="14" column="1" source="standard:no-empty-first-line-in-class-body" />

@@ -263,51 +263,17 @@ fun runContinuedChapterBatch(onProgress: (Float) -> Unit, completion: () -> Unit
                 // backgroundProcessingActive after this window set it.
                 previous?.cancelAndJoin()
                 signal.setBackgroundProcessingActive(true)
-                var trackedId: Long? = null
-                var polls = 0
+                var result: Pair<Long?, Int> = null to 0
                 try {
-                    while (isActive && polls < MAX_CONTINUED_POLLS) {
-                        // Reconcile/finalize is heavy → run it only every CONTINUED_RECONCILE_EVERY polls.
-                        if (polls % CONTINUED_RECONCILE_EVERY == 0) {
-                            runCatchingCancellable { engine.reconcileInterruptedDownloads() }
-                        }
-                        // Lock onto the chapter this Live Activity represents (the front-runner) once one exists.
-                        if (trackedId == null) trackedId = signal.leadChapterId
-                        val tracked = trackedId
-                        val progress = signal.chapterProgress
-                        val trackedPct = tracked?.let { progress[it] } ?: 0
-                        // Push progress EVERY poll (cheap) so the Dynamic Island tracks the chapter smoothly,
-                        // matching the per-page notification instead of jumping in 5s steps.
-                        onProgress(trackedPct / 100f)
-                        // Safe checkpoint: tracked chapter left the active set → it finalized (or went terminal).
-                        val trackedDone = tracked != null && tracked !in progress
-                        if (polls % CONTINUED_RECONCILE_EVERY == 0 || trackedDone) {
-                            BgDownloadLog.log(
-                                "bgwork.cycle",
-                                "mode" to "chapterBatch",
-                                "tracked" to tracked,
-                                "trackedPct" to trackedPct,
-                                "trackedDone" to trackedDone,
-                                "transferWork" to signal.hasTransferWork,
-                            )
-                        }
-                        // Complete when TRANSFER work is done, NOT when no work is "pending". A Live Activity is a
-                        // transfer-progress UI; once transfers finish, a chapter sitting in DOWNLOADED awaiting
-                        // (background) CBZ compression is invisible post-processing. Gating on hasPendingWork made
-                        // this loop spin ~88s (until iOS expired it) whenever compression was deferred — the chapter
-                        // never left the active set, so neither trackedDone nor !hasPendingWork ever fired.
-                        if (trackedDone || !signal.hasTransferWork) break
-                        polls++
-                        delay(CONTINUED_POLL_MS)
-                    }
+                    result = pollContinuedChapterBatch(engine, signal, onProgress)
                 } finally {
                     signal.setBackgroundProcessingActive(false)
                     onProgress(1f)
                     BgDownloadLog.log(
                         "bgwork.done",
                         "mode" to "chapterBatch",
-                        "tracked" to trackedId,
-                        "polls" to polls,
+                        "tracked" to result.first,
+                        "polls" to result.second,
                     )
                     completion()
                 }
@@ -326,3 +292,39 @@ fun cancelBackgroundDownloadWork() {
         }
     job?.cancel()
 }
+
+private suspend fun CoroutineScope.pollContinuedChapterBatch(
+    engine: DownloadRepository,
+    signal: BackgroundWorkSignal,
+    onProgress: (Float) -> Unit,
+): Pair<Long?, Int> {
+    var trackedId: Long? = null
+    var polls = 0
+    while (isActive && polls < MAX_CONTINUED_POLLS) {
+        if (polls % CONTINUED_RECONCILE_EVERY == 0) {
+            runCatchingCancellable { engine.reconcileInterruptedDownloads() }
+        }
+        if (trackedId == null) trackedId = signal.leadChapterId
+        val tracked = trackedId
+        val progress = signal.chapterProgress
+        val trackedPct = tracked?.let { progress[it] } ?: 0
+        onProgress(trackedPct / PROGRESS_PERCENT_DIVISOR)
+        val trackedDone = tracked != null && tracked !in progress
+        if (polls % CONTINUED_RECONCILE_EVERY == 0 || trackedDone) {
+            BgDownloadLog.log(
+                "bgwork.cycle",
+                "mode" to "chapterBatch",
+                "tracked" to tracked,
+                "trackedPct" to trackedPct,
+                "trackedDone" to trackedDone,
+                "transferWork" to signal.hasTransferWork,
+            )
+        }
+        if (trackedDone || !signal.hasTransferWork) break
+        polls++
+        delay(CONTINUED_POLL_MS)
+    }
+    return trackedId to polls
+}
+
+private const val PROGRESS_PERCENT_DIVISOR = 100f

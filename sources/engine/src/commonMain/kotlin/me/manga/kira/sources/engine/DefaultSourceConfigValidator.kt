@@ -22,6 +22,7 @@ import me.manga.kira.source.contracts.StrategyRegistry as SharedStrategyRegistry
  *
  * Errors are collected (not fail-fast) and keyed by api so a whole batch can be diagnosed at once.
  */
+@Suppress("LargeClass")
 class DefaultSourceConfigValidator(
     private val strategies: StrategyRegistry,
 ) : SourceConfigValidator {
@@ -143,12 +144,7 @@ class DefaultSourceConfigValidator(
         if (source.api.isBlank()) errors += "a source has a blank api"
         if (!seenApis.add(source.api)) errors += "$tag duplicate api"
         if (source.language.isBlank()) errors += "$tag blank language"
-        if (!isValidAbsoluteHttpUrl(source.baseUrl)) {
-            errors += "$tag baseUrl must be an absolute http(s) URL"
-        }
-        if (source.imageBase.isNotEmpty() && !isValidAbsoluteHttpUrl(source.imageBase)) {
-            errors += "$tag imageBase must be an absolute http(s) URL"
-        }
+        validateSourceUrls(source, tag, errors)
         validateStaticHeaders(source, tag, errors)
 
         val isGeneric = source.engine == "generic"
@@ -267,20 +263,32 @@ class DefaultSourceConfigValidator(
     ) {
         for ((key, spec) in source.fields) {
             for (transform in spec.transform) {
-                if (!strategies.hasTransform(transform.fn)) {
-                    errors += "$tag field '$key' references unknown transform '${transform.fn}'"
-                } else if (transform.fn == "regex-replace" || transform.fn == "regex-extract") {
-                    val pattern = transform.args["pattern"].orEmpty()
-                    if (pattern.isNotEmpty() && !isValidRegexPattern(pattern)) {
-                        errors += "$tag field '$key' transform '${transform.fn}' has an invalid regex pattern"
-                    }
-                }
+                validateFieldTransform(tag, key, transform.fn, transform.args, errors)
             }
             if (spec.dateStrategy.isNotEmpty() && !strategies.hasDateStrategy(spec.dateStrategy)) {
                 errors += "$tag field '$key' references unknown date strategy '${spec.dateStrategy}'"
             }
             if (spec.imageStrategy.isNotEmpty() && !strategies.hasImageStrategy(spec.imageStrategy)) {
                 errors += "$tag field '$key' references unknown image strategy '${spec.imageStrategy}'"
+            }
+        }
+    }
+
+    private fun validateFieldTransform(
+        tag: String,
+        key: String,
+        fn: String,
+        args: Map<String, String>,
+        errors: MutableList<String>,
+    ) {
+        if (!strategies.hasTransform(fn)) {
+            errors += "$tag field '$key' references unknown transform '$fn'"
+            return
+        }
+        if (fn == "regex-replace" || fn == "regex-extract") {
+            val pattern = args["pattern"].orEmpty()
+            if (pattern.isNotEmpty() && !isValidRegexPattern(pattern)) {
+                errors += "$tag field '$key' transform '$fn' has an invalid regex pattern"
             }
         }
     }
@@ -674,14 +682,29 @@ class DefaultSourceConfigValidator(
         return usableRegName && (!numericLooking || isCanonicalIpv4Host(host))
     }
 
-    private fun isAllowedAsciiHostChar(ch: Char): Boolean =
-        ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch in "-._~!$&'()*+,;="
+    private fun validateSourceUrls(
+        source: SourceConfig,
+        tag: String,
+        errors: MutableList<String>,
+    ) {
+        if (!isValidAbsoluteHttpUrl(source.baseUrl)) {
+            errors += "$tag baseUrl must be an absolute http(s) URL"
+        }
+        if (source.imageBase.isNotEmpty() && !isValidAbsoluteHttpUrl(source.imageBase)) {
+            errors += "$tag imageBase must be an absolute http(s) URL"
+        }
+    }
+
+    private fun isAllowedAsciiHostChar(ch: Char): Boolean {
+        return ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch in "-._~!$&'()*+,;="
+    }
 
     private fun isAsciiHexChar(ch: Char): Boolean = ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F'
 
     private fun isCanonicalIpv4Host(host: String): Boolean {
         val octets = if (!host.startsWith('.') && !host.endsWith('.')) host.split('.') else emptyList()
-        return octets.size == IPV4_OCTET_COUNT && octets.all { octet ->
+        if (octets.size != IPV4_OCTET_COUNT) return false
+        return octets.all { octet ->
             octet.length in 1..IPV4_MAX_OCTET_DIGITS &&
                 octet.all { it in '0'..'9' } &&
                 (octet.length == 1 || octet.first() != '0') &&
