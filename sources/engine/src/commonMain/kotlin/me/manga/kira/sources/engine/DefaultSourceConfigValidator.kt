@@ -695,9 +695,11 @@ class DefaultSourceConfigValidator(
         }
     }
 
-    private fun isAllowedAsciiHostChar(ch: Char): Boolean {
-        return ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch in "-._~!$&'()*+,;="
-    }
+    private fun isAllowedAsciiHostChar(ch: Char): Boolean =
+        ch in 'a'..'z' ||
+            ch in 'A'..'Z' ||
+            ch in '0'..'9' ||
+            ch in "-._~!$&'()*+,;="
 
     private fun isAsciiHexChar(ch: Char): Boolean = ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F'
 
