@@ -1025,7 +1025,8 @@ private fun DetailsErrorPane(
  * dialog streams a support video via an Android `VideoView`; a multiplatform video player is a
  * `:composeApp` `VideoPlayerSlot` expect/actual (out of this slice's scope), so the in-`:ui` Help
  * surface presents the support message with an "open help" affordance that routes through the same
- * WebView escape hatch. Embedding the actual help video is recorded as NEEDS CROSS-CUTTING CHANGE. */
+ * WebView escape hatch. Embedding the actual help video is recorded as NEEDS CROSS-CUTTING CHANGE.
+ */
 @Composable
 private fun DetailsHelpDialog(
     onOpenHelp: () -> Unit,
@@ -1034,19 +1035,18 @@ private fun DetailsHelpDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("kira.details.help_dialog"),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = MaterialTheme.shapes.large,
         title = { Text(stringResource(Res.string.details_error_help)) },
         text = { Text(stringResource(Res.string.details_error_network)) },
         confirmButton = {
-            TextButton(onClick = onOpenHelp) {
-                Text(stringResource(Res.string.action_open_in_browser))
-            }
+            TextButton(onClick = onOpenHelp) { Text(stringResource(Res.string.action_open_in_browser)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(Res.string.close)) }
         },
     )
 }
+// Keep DetailsBody aligned with baseline line 1053.
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

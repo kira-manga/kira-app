@@ -198,12 +198,16 @@ private fun ReadingGuideLink(onOpenUrl: (String) -> Unit) {
 
 @Composable
 private fun WebsiteLink(onOpenUrl: (String) -> Unit) {
+    val spacing = LocalSpacing.current
     OutlinedButton(
         onClick = { onOpenUrl(WEBSITE_URL) },
         modifier = Modifier.fillMaxWidth(),
     ) {
         Icon(imageVector = Icons.Outlined.Public, contentDescription = null)
-        Text(stringResource(Res.string.start_reading_website))
+        Text(
+            text = stringResource(Res.string.start_reading_website),
+            modifier = Modifier.padding(start = spacing.sm),
+        )
     }
 }
 

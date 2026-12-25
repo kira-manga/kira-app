@@ -809,12 +809,12 @@ def submit_search_query(
             continue
     if not entered:
         return False
-    # Trigger IME search / submit
+    # Trigger IME search / submit (ui-test-actions schema requires `keys: [str]`)
     submitted = False
     if "keyboard.press" in commands:
         for key in ("return", "enter"):
             try:
-                safe_action(ui, "keyboard.press", {"key": key}, log)
+                safe_action(ui, "keyboard.press", {"keys": [key]}, log)
                 submitted = True
                 break
             except Exception:
