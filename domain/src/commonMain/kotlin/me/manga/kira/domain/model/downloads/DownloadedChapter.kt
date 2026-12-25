@@ -128,6 +128,8 @@ data class DownloadedChapter(
      * size display next to the chapter date / in the per-manga total header. Default 0.
      */
     val sizeBytes: Long = 0,
+    /** Cover image URL resolved from the saved manga entry when available; empty when unknown. */
+    val coverUrl: String = "",
 ) {
     companion object {
         /**

@@ -229,7 +229,8 @@ class QuantityPluralsTest {
         val strings = mutableSetOf<String>()
         val stringNodes = doc.getElementsByTagName("string")
         for (i in 0 until stringNodes.length) {
-            strings += stringNodes.item(i).attributes.getNamedItem("name").nodeValue
+            val node = stringNodes.item(i)
+            strings += node.attributes.getNamedItem("name").nodeValue
         }
         return ParsedPluralsXml(plurals = plurals, strings = strings)
     }

@@ -95,7 +95,6 @@ import me.manga.kira.ui.components.KiraCoverImage
 import me.manga.kira.ui.components.KiraIconButton
 import me.manga.kira.ui.components.KiraIcons
 import me.manga.kira.ui.util.BackHandler
-import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import me.manga.kira.ui.generated.resources.Res
 import me.manga.kira.ui.generated.resources.backup_export_action

@@ -1,6 +1,7 @@
 package me.manga.kira.fixture
 
 import kotlinx.coroutines.runBlocking
+import me.manga.kira.data.identity.SourceAliasSnapshotProvider
 import me.manga.kira.domain.model.sources.SourceAccessState
 import me.manga.kira.domain.repository.SourceAccessRepository
 import me.manga.kira.domain.repository.WhatsNewRepository
@@ -21,6 +22,7 @@ internal fun uiFixtureModule(config: UiFixtureConfig): Module =
         single { FixtureSourceUpdateManager() }
         single<SourceUpdateManager> { get<FixtureSourceUpdateManager>() }
         single<SourceCatalogDiagnosticsProvider> { get<FixtureSourceUpdateManager>() }
+        single<SourceAliasSnapshotProvider> { FixtureSourceAliasSnapshotProvider() }
         single<SourceRegistry> { FixtureSourceRegistry(get()) }
         single<WhatsNewRepository> { FixtureWhatsNewRepository(get(), get()) }
         single {
@@ -51,6 +53,7 @@ internal fun uiFixtureModule(config: UiFixtureConfig): Module =
                         assets = get(),
                         cbzWriter = get(),
                         prefs = get(),
+                        appVersionProvider = get(),
                         dataStore = get(),
                         settingsRepository = get(),
                         sourcesRepository = get(),

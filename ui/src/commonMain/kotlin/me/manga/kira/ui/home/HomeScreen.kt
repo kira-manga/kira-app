@@ -79,6 +79,7 @@ import me.manga.kira.ui.home.components.FeaturedCarousel
 import me.manga.kira.ui.home.components.HomeFeedGridCard
 import me.manga.kira.ui.home.components.HomeFeedRow
 import me.manga.kira.ui.home.components.SourceTabsRow
+import me.manga.kira.ui.theme.KiraBrand
 import me.manga.kira.ui.theme.LocalBottomBarPadding
 import me.manga.kira.ui.theme.LocalSpacing
 import me.manga.kira.ui.util.BackHandler
@@ -294,9 +295,9 @@ internal fun HomeScreenContent(
                             contentDescription = sourceIconCd,
                             modifier = Modifier.size(18.dp),
                             tint = if (selected) {
-                                MaterialTheme.colorScheme.primary
+                                KiraBrand.OnGradient
                             } else {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                MaterialTheme.colorScheme.onSurfaceVariant
                             },
                         )
                     },

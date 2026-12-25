@@ -553,7 +553,15 @@ internal fun ReaderScreenContent(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier =
+                    Modifier
+                        .navigationBarsPadding()
+                        .padding(bottom = if (state.isUiVisible) 160.dp else 16.dp),
+            )
+        },
         // Full-screen immersive reader (2026-06): zero the Scaffold insets so the page content fills
         // edge-to-edge (under the status bar + home indicator) with NO gaps above/below the image.
         // The chrome overlays re-apply their own insets when shown — the top bar via

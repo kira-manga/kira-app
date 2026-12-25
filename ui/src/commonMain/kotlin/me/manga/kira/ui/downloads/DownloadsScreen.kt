@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +62,7 @@ import me.manga.kira.presentation.downloads.DownloadsEffect
 import me.manga.kira.presentation.downloads.DownloadsIntent
 import me.manga.kira.presentation.downloads.DownloadsState
 import me.manga.kira.presentation.downloads.DownloadsViewModel
+import me.manga.kira.ui.components.KiraCoverImage
 import me.manga.kira.ui.components.KiraEmptyState
 import me.manga.kira.ui.components.KiraIcons
 import me.manga.kira.ui.components.KiraLoadingState
@@ -408,8 +410,9 @@ private fun DownloadBucketList(
  */
 @Composable
 private fun DownloadRowCard(
-    coverGradientTop: Color,
-    coverGradientBottom: Color,
+    coverUrl: String,
+    title: String,
+    coverGradient: Pair<Color, Color>,
     body: @Composable () -> Unit,
     trailing: @Composable (() -> Unit)?,
 ) {
@@ -428,19 +431,28 @@ private fun DownloadRowCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.md),
     ) {
-        DownloadCoverPlaceholder(
-            gradientTop = coverGradientTop,
-            gradientBottom = coverGradientBottom,
-        )
+        if (coverUrl.isNotBlank()) {
+            KiraCoverImage(
+                coverUrl = coverUrl,
+                contentDescription = title,
+                aspectRatio = null,
+                shape = RoundedCornerShape(12.dp),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(width = 56.dp, height = 76.dp),
+            )
+        } else {
+            DownloadCoverPlaceholder(
+                gradientTop = coverGradient.first,
+                gradientBottom = coverGradient.second,
+            )
+        }
         Box(modifier = Modifier.weight(1f)) { body() }
         if (trailing != null) trailing()
     }
 }
 
 /**
- * Leading cover thumbnail stand-in. The mockup shows a 64x86 rounded poster, but
- * [DownloadedChapter] exposes no cover URL — so this renders a tinted placeholder box (a soft
- * vertical wash derived from theme tokens), matching the cover footprint without inventing state.
+ * Leading cover thumbnail stand-in when a download row has no saved manga cover URL.
  */
 @Composable
 private fun DownloadCoverPlaceholder(
@@ -452,12 +464,20 @@ private fun DownloadCoverPlaceholder(
             .size(width = 56.dp, height = 76.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(
-                androidx.compose.ui.graphics.Brush.verticalGradient(
+                Brush.verticalGradient(
                     0f to gradientTop,
                     1f to gradientBottom,
                 ),
             ),
-    )
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = KiraIcons.Download,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+            modifier = Modifier.size(22.dp),
+        )
+    }
 }
 
 /**
@@ -497,8 +517,9 @@ private fun DownloadCard(
 ) {
     val spacing = LocalSpacing.current
     DownloadRowCard(
-        coverGradientTop = MaterialTheme.colorScheme.surfaceVariant,
-        coverGradientBottom = MaterialTheme.colorScheme.surface,
+        coverUrl = item.coverUrl,
+        title = item.mangaTitle,
+        coverGradient = MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.surface,
         body = {
             Column {
                 Text(
@@ -513,18 +534,16 @@ private fun DownloadCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(spacing.xs))
-                Text(
-                    text = statusLabel(item),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (item.state == DownloadState.FAILED) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (item.state == DownloadState.FAILED) {
+                    Spacer(modifier = Modifier.height(spacing.xs))
+                    Text(
+                        text = statusLabel(item),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Spacer(modifier = Modifier.height(spacing.sm))
                 DownloadStatusChipFor(item)
             }
@@ -708,8 +727,9 @@ private fun RunningDownloadCard(
     // title + coral LinearProgressIndicator + right-aligned percent, with a pause/cancel icon
     // button. Behaviour is unchanged: the icon dispatches OnCancelRunning (interruptible in-flight).
     DownloadRowCard(
-        coverGradientTop = MaterialTheme.colorScheme.primary.copy(alpha = 0.32f),
-        coverGradientBottom = MaterialTheme.colorScheme.surface,
+        coverUrl = item.coverUrl,
+        title = item.mangaTitle,
+        coverGradient = MaterialTheme.colorScheme.primary.copy(alpha = 0.32f) to MaterialTheme.colorScheme.surface,
         body = {
             Column {
                 Text(

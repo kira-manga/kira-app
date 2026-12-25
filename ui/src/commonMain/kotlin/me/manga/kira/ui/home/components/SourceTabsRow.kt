@@ -18,9 +18,11 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,7 +76,7 @@ fun SourceTabsRow(
     ) {
         LazyRow(
             modifier = Modifier.weight(1f).selectableGroup(),
-            contentPadding = PaddingValues(horizontal = 20.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -108,7 +110,17 @@ fun SourceTabsRow(
                     // is declared for this api or the remote icon can't load. Full-colour Image
                     // (not a tinted Icon) — brand marks keep their own palette on both the gradient
                     // (selected) and surfaceVariant pills.
-                    val neutralGlyph: @Composable () -> Unit = { iconForTab?.invoke(tab, selected) }
+                    val neutralGlyph: @Composable () -> Unit = {
+                        val glyphTint =
+                            if (selected) {
+                                KiraBrand.OnGradient
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        CompositionLocalProvider(LocalContentColor provides glyphTint) {
+                            iconForTab?.invoke(tab, selected)
+                        }
+                    }
                     when (val brandIcon = LocalSourceIconResolver.current(tab.api)) {
                         is SourceIconResolution.Packaged ->
                             Image(

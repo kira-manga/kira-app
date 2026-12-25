@@ -1,9 +1,11 @@
 package me.manga.kira.data.repository
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import me.manga.kira.data.local.dao.ChapterDownloadDao
+import me.manga.kira.data.local.dao.MangaDao
 import me.manga.kira.data.mapper.toDomain
 import me.manga.kira.domain.model.Manga
 import me.manga.kira.domain.model.downloads.DownloadedChapter
@@ -115,15 +117,26 @@ import me.manga.kira.presentation.features.download.domain.clean.DownloadReposit
 class DownloadsRepositoryImpl(
     private val legacy: DownloadRepository,
     private val chapterDownloadDao: ChapterDownloadDao,
+    private val mangaDao: MangaDao? = null,
 ) : DownloadsRepository {
-    override fun observeAll(): Flow<List<DownloadedChapter>> =
-        // distinctUntilChanged (2026-07 audit): dedupe structurally-equal Room re-emissions before
-        // the per-row domain mapping (same family as LibraryRepositoryImpl.observeLibrary).
-        legacy.observeAllDownloads().distinctUntilChanged().map { list -> list.map { it.toDomain() } }
+    override fun observeAll(): Flow<List<DownloadedChapter>> {
+        val downloadsFlow = legacy.observeAllDownloads().distinctUntilChanged()
+        val dao = mangaDao ?: return downloadsFlow.map { list -> list.map { it.toDomain() } }
+        val coversByMangaId =
+            dao
+                .getAllSavedMangaFlow()
+                .map { saved -> saved.associate { it.id to it.imageUrl } }
+                .distinctUntilChanged()
+        return combine(downloadsFlow, coversByMangaId) { downloads, covers ->
+            downloads.map { entity ->
+                entity.toDomain(coverUrl = covers[entity.mangaId].orEmpty())
+            }
+        }.distinctUntilChanged()
+    }
 
     override fun observeForManga(manga: Manga): Flow<List<DownloadedChapter>> =
         chapterDownloadDao
             .observeDownloadsForMangaUrl(manga.url)
             .distinctUntilChanged()
-            .map { list -> list.map { it.toDomain() } }
+            .map { list -> list.map { it.toDomain(coverUrl = manga.coverUrl) } }
 }

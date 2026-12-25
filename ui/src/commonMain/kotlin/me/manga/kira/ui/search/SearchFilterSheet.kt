@@ -3,10 +3,11 @@ package me.manga.kira.ui.search
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -68,31 +69,35 @@ fun SearchFilterSheet(
         if (filters.isEmpty()) {
             FiltersNotReady()
         } else {
-            FilterSheetContent {
+            val spacing = LocalSpacing.current
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = spacing.lg, vertical = spacing.md),
+                verticalArrangement = Arrangement.spacedBy(spacing.md),
+            ) {
                 FilterSheetHeader {
                     drafts.reset(filters)
                     onResetFilters()
                 }
-                FilterSections(filters, selections, drafts, onFilterChange, onApplyDrafts)
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(spacing.md),
+                ) {
+                    FilterSections(filters, selections, drafts, onFilterChange, onApplyDrafts)
+                }
+                HorizontalDivider()
                 ApplyFiltersButton(drafts, onApplyDrafts, onDismiss)
             }
         }
     }
-}
-
-@Suppress("FunctionNaming", "ktlint:standard:function-naming")
-@Composable
-private fun FilterSheetContent(content: @Composable ColumnScope.() -> Unit) {
-    val spacing = LocalSpacing.current
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = spacing.lg, vertical = spacing.md),
-        verticalArrangement = Arrangement.spacedBy(spacing.md),
-        content = content,
-    )
 }
 
 @Suppress("FunctionNaming", "ktlint:standard:function-naming")

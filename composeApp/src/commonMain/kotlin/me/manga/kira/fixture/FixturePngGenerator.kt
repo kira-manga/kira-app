@@ -51,17 +51,19 @@ internal object FixturePngGenerator {
 
     fun generateCoverPng(index: Int): ByteArray {
         val palette = coverPalettes[index.mod(coverPalettes.size)]
-        val raw = buildRawScanlines(COVER_WIDTH, COVER_HEIGHT) { x, y ->
-            coverPixel(x, y, palette, index)
-        }
+        val raw =
+            buildRawScanlines(COVER_WIDTH, COVER_HEIGHT) { x, y ->
+                coverPixel(x, y, palette, index)
+            }
         return encodeRgbPng(COVER_WIDTH, COVER_HEIGHT, raw)
     }
 
     fun generatePagePng(pageNumber: Int): ByteArray {
         val accent = pageAccents[(pageNumber - 1).mod(pageAccents.size)]
-        val raw = buildRawScanlines(PAGE_WIDTH, PAGE_HEIGHT) { x, y ->
-            pagePixel(x, y, accent, pageNumber)
-        }
+        val raw =
+            buildRawScanlines(PAGE_WIDTH, PAGE_HEIGHT) { x, y ->
+                pagePixel(x, y, accent, pageNumber)
+            }
         return encodeRgbPng(PAGE_WIDTH, PAGE_HEIGHT, raw)
     }
 

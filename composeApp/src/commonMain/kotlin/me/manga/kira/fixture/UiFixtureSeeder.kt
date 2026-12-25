@@ -2,10 +2,6 @@
 
 package me.manga.kira.fixture
 
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -27,10 +23,15 @@ import me.manga.kira.data.local.entity.SourcesEntity
 import me.manga.kira.domain.model.sources.SourceAccessState
 import me.manga.kira.platform.cbz.CbzWriter
 import me.manga.kira.platform.storage.DataStoreHelper
+import me.manga.kira.platform.version.AppVersionProvider
 import me.manga.kira.presentation.features.download.data.DownloadingState
 import me.manga.kira.presentation.features.repo_settings.domain.SourceState
 import me.manga.kira.presentation.features.repo_settings.domain.SourcesRepository
 import me.manga.kira.presentation.features.settings.domain.SettingsRepository
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.ExperimentalTime
 
 internal data class UiFixtureStorageDeps(
     val mangaDao: MangaDao,
@@ -46,6 +47,7 @@ internal data class UiFixtureServiceDeps(
     val assets: FixtureAssets,
     val cbzWriter: CbzWriter,
     val prefs: SharedPrefsHelper,
+    val appVersionProvider: AppVersionProvider,
     val dataStore: DataStoreHelper,
     val settingsRepository: SettingsRepository,
     val sourcesRepository: SourcesRepository,
@@ -205,6 +207,7 @@ internal class UiFixtureSeeder(
         seedSources(enabled = false)
         services.prefs.putBoolean(StorageKeys.FIRST_LAUNCH, false)
         services.prefs.putBoolean(StorageKeys.NOTIF_PERMISSION_ASKED, true)
+        suppressWhatsNewRedirect()
         services.dataStore.setReadMinutes(0)
         services.sourceAccessRepository.setAccessState(SourceAccessState.LOCKED)
     }
@@ -214,6 +217,7 @@ internal class UiFixtureSeeder(
         seedSources(enabled = true)
         services.prefs.putBoolean(StorageKeys.FIRST_LAUNCH, false)
         services.prefs.putBoolean(StorageKeys.NOTIF_PERMISSION_ASKED, true)
+        suppressWhatsNewRedirect()
         services.dataStore.setReadMinutes(0)
         services.sourceAccessRepository.setAccessState(SourceAccessState.ACTIVATED)
         services.sourcesRepository.updateActiveByApi(FixtureCatalogData.API_EN)
@@ -224,6 +228,7 @@ internal class UiFixtureSeeder(
         seedSources(enabled = true)
         services.prefs.putBoolean(StorageKeys.FIRST_LAUNCH, false)
         services.prefs.putBoolean(StorageKeys.NOTIF_PERMISSION_ASKED, true)
+        suppressWhatsNewRedirect()
         services.dataStore.setUseCbzFormat(true)
         services.dataStore.setReadMinutes(SEEDED_READ_MINUTES)
         services.sourceAccessRepository.setAccessState(SourceAccessState.ACTIVATED)
@@ -465,8 +470,16 @@ internal class UiFixtureSeeder(
         val sizeBytes: Long,
     )
 
+    private fun suppressWhatsNewRedirect() {
+        services.prefs.putString(
+            WHATS_NEW_LAST_SHOWN_VERSION_KEY,
+            services.appVersionProvider.versionName,
+        )
+    }
+
     private companion object {
         const val ONE_DAY_MS = 86_400_000L
         const val SEEDED_READ_MINUTES = 145
+        const val WHATS_NEW_LAST_SHOWN_VERSION_KEY = "whats_new_last_shown_version_name"
     }
 }

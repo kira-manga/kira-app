@@ -22,6 +22,7 @@ import glob
 import json
 import os
 import plistlib
+import re
 import subprocess
 import sys
 import time
@@ -31,6 +32,10 @@ from urllib.parse import urlencode
 
 from agent import ClientError
 from ui_sdk import LiveUI
+
+
+class ForegroundLostError(RuntimeError):
+    """Raised when the app under test is no longer in the foreground before a capture."""
 
 
 MANDATORY_53_SCREENS: list[str] = [
@@ -236,26 +241,236 @@ def build_selectors(ids: list[str], labels: list[str]) -> list[dict[str, Any]]:
     return selectors
 
 
-def scroll_down_once(ui: LiveUI, commands: set[str], log: list[dict[str, Any]]) -> None:
+def get_screen_size(platform: str, device: str, device_info: dict[str, Any] | None = None) -> tuple[int, int]:
+    """Return (width, height) in device input coordinates for reliable swipes and taps."""
+    if platform == "android":
+        try:
+            proc = subprocess.run(
+                ["adb", "-s", device, "shell", "wm", "size"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            matches = re.findall(r"(\d+)\s*x\s*(\d+)", proc.stdout or "")
+            if matches:
+                w, h = int(matches[-1][0]), int(matches[-1][1])
+                if w > 0 and h > 0:
+                    return w, h
+        except Exception:
+            pass
+    if isinstance(device_info, dict):
+        for container in (device_info, device_info.get("screen"), device_info.get("display")):
+            if isinstance(container, dict):
+                w = container.get("logical_width") or container.get("width")
+                h = container.get("logical_height") or container.get("height")
+                if isinstance(w, (int, float)) and isinstance(h, (int, float)) and w > 0 and h > 0:
+                    return int(w), int(h)
+    return (1080, 2400) if platform == "android" else (402, 874)
+
+
+def dump_android_crash_logcat(device: str, evidence: Path) -> str:
+    """Capture Android crash buffer into evidence/crash-logcat.txt and return a compact summary."""
+    try:
+        proc = subprocess.run(
+            ["adb", "-s", device, "logcat", "-d", "-b", "crash"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        content = proc.stdout or proc.stderr or ""
+        (evidence / "crash-logcat.txt").write_text(content, encoding="utf-8")
+        lines = [ln.strip() for ln in content.splitlines() if ln.strip()]
+        return " | ".join(lines[-8:])[:400] if lines else "crash logcat empty"
+    except Exception as exc:
+        return f"crash logcat failed: {exc}"
+
+
+def verify_app_foreground(
+    platform: str,
+    device: str,
+    app_id: str,
+    evidence: Path,
+    log: list[dict[str, Any]],
+) -> tuple[bool, str]:
+    """Strictly verify the app under test is in the foreground; never accept Home Launcher or crashes."""
+    if platform == "android":
+        for attempt in range(2):
+            try:
+                proc = subprocess.run(
+                    ["adb", "-s", device, "shell", "dumpsys", "window"],
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    check=False,
+                )
+                focus_lines = [
+                    ln.strip()
+                    for ln in (proc.stdout or "").splitlines()
+                    if "mCurrentFocus" in ln or "mFocusedApp" in ln
+                ]
+                focus_blob = " ; ".join(focus_lines)
+                has_crash_dialog = "Application Error" in focus_blob or "Application Not Responding" in focus_blob
+                in_foreground = any(app_id in ln for ln in focus_lines) and not has_crash_dialog
+                if in_foreground:
+                    return True, focus_blob[:240]
+                if attempt == 0:
+                    time.sleep(0.5)
+                    continue
+                crash_tail = dump_android_crash_logcat(device, evidence)
+                detail = f"app_id={app_id} not focused; window=[{focus_blob[:220]}]; crash=[{crash_tail}]"
+                log.append({"command": "guard.foreground", "ok": False, "detail": detail})
+                return False, detail
+            except Exception as exc:
+                if attempt == 0:
+                    time.sleep(0.5)
+                    continue
+                return False, f"dumpsys window error: {exc}"
+
+    if platform == "ios":
+        for attempt in range(2):
+            try:
+                proc = subprocess.run(
+                    ["x86sim", "--phone", device, "app-state", app_id, "--json"],
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    check=False,
+                )
+                payload = json.loads(proc.stdout or "{}")
+                if payload.get("running") is True:
+                    return True, json.dumps(payload)
+                if attempt == 0:
+                    time.sleep(0.5)
+                    continue
+                detail = f"x86sim app-state not running: {(proc.stdout or proc.stderr or '').strip()[:240]}"
+                log.append({"command": "guard.foreground", "ok": False, "detail": detail})
+                return False, detail
+            except Exception as exc:
+                if attempt == 0:
+                    time.sleep(0.5)
+                    continue
+                return False, f"x86sim app-state error: {exc}"
+
+    return True, "platform foreground guard skipped"
+
+
+def wait_for_any_label(
+    ui: LiveUI,
+    labels: list[str],
+    *,
+    timeout_s: float = 3.5,
+) -> str | None:
+    """Poll until any selector matching one of `labels` becomes visible."""
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        for label in labels:
+            for selector in (
+                {"label": label, "visible": True},
+                {"text": label, "visible": True},
+                {"label_contains": label, "visible": True},
+                {"text_contains": label, "visible": True},
+            ):
+                try:
+                    found = unwrap(ui.find(selector))
+                    if found.get("matched", 0) > 0:
+                        return label
+                except Exception:
+                    continue
+        time.sleep(0.25)
+    return None
+
+
+def scroll_down_once(
+    ui: LiveUI,
+    platform: str,
+    device: str,
+    commands: set[str],
+    screen_size: tuple[int, int],
+    log: list[dict[str, Any]],
+) -> None:
+    w, h = screen_size
+    cx = w // 2
+    y_start = int(h * 0.78)
+    y_end = int(h * 0.28)
+    if platform == "android":
+        proc = subprocess.run(
+            ["adb", "-s", device, "shell", "input", "swipe", str(cx), str(y_start), str(cx), str(y_end), "350"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        log.append(
+            {
+                "command": "android.input_swipe",
+                "ok": proc.returncode == 0,
+                "from": [cx, y_start],
+                "to": [cx, y_end],
+            }
+        )
+        time.sleep(0.6)
+        return
+    try:
+        if "scroll.by" in commands:
+            safe_action(ui, "scroll.by", {"x": cx, "y": h // 2, "dx": 0, "dy": -int(h * 0.48)}, log)
+            time.sleep(0.6)
+            return
+    except Exception:
+        pass
     try:
         if "pointer.swipe" in commands:
             safe_action(
                 ui,
                 "pointer.swipe",
-                {"x": 0.5, "y": 0.78, "end_x": 0.5, "end_y": 0.25, "duration_ms": 350},
+                {"x": cx, "y": y_start, "end_x": cx, "end_y": y_end, "duration_ms": 400},
                 log,
             )
-            time.sleep(0.5)
-        elif "pointer.scroll" in commands:
-            safe_action(ui, "pointer.scroll", {"x": 0.5, "y": 0.5, "dy": -400}, log)
-            time.sleep(0.5)
+            time.sleep(0.6)
+            return
+        if "pointer.scroll" in commands:
+            safe_action(ui, "pointer.scroll", {"x": cx, "y": h // 2, "dy": -400}, log)
+            time.sleep(0.6)
     except Exception:
         pass
 
 
+def tap_screen_center(
+    ui: LiveUI,
+    platform: str,
+    device: str,
+    commands: set[str],
+    screen_size: tuple[int, int],
+    log: list[dict[str, Any]],
+) -> None:
+    w, h = screen_size
+    cx, cy = w // 2, h // 2
+    if platform == "android":
+        subprocess.run(
+            ["adb", "-s", device, "shell", "input", "tap", str(cx), str(cy)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        log.append({"command": "android.input_tap", "x": cx, "y": cy})
+        time.sleep(0.6)
+        return
+    if "pointer.click" in commands:
+        try:
+            safe_action(ui, "pointer.click", {"x": cx, "y": cy}, log)
+            time.sleep(0.6)
+        except Exception:
+            pass
+
+
 def click_control(
     ui: LiveUI,
+    platform: str,
+    device: str,
     commands: set[str],
+    screen_size: tuple[int, int],
     log: list[dict[str, Any]],
     *,
     ids: list[str] | None = None,
@@ -266,7 +481,7 @@ def click_control(
     if try_click_selectors(ui, selectors, log) is not None:
         return True
     for _ in range(scroll_attempts):
-        scroll_down_once(ui, commands, log)
+        scroll_down_once(ui, platform, device, commands, screen_size, log)
         if try_click_selectors(ui, selectors, log) is not None:
             return True
     return False
@@ -577,12 +792,15 @@ def run_full_visual_qa(
     ui: LiveUI,
     args: argparse.Namespace,
     commands: set[str],
+    device_info: dict[str, Any],
     evidence: Path,
     log: list[dict[str, Any]],
     record: Any,
 ) -> list[dict[str, Any]]:
     """Capture all 53 mandatory Visual QA screenshots on Android or iOS offline."""
     manifest: list[dict[str, Any]] = []
+    screen_size = get_screen_size(args.platform, args.device, device_info)
+    print(f"[{args.platform}] Screen input dimensions: {screen_size[0]}x{screen_size[1]}", flush=True)
     driver = FixtureDriver(
         platform=args.platform,
         app_id=args.app_id,
@@ -605,9 +823,28 @@ def run_full_visual_qa(
         profile: str,
         note: str = "",
         wait_stable_ms: int = 250,
+        prerequisite_ok: bool = True,
     ) -> bool:
         dismiss_any_alert(ui, commands, log)
-        ok, nbytes, ms = capture_shot(ui, evidence / filename, log, wait_stable_ms=wait_stable_ms)
+        fg_ok, fg_detail = verify_app_foreground(args.platform, args.device, args.app_id, evidence, log)
+        shot_ok, nbytes, ms = capture_shot(ui, evidence / filename, log, wait_stable_ms=wait_stable_ms)
+        if not fg_ok:
+            entry = {
+                "file": filename,
+                "route": route,
+                "theme": theme,
+                "locale": locale,
+                "profile": profile,
+                "bytes": nbytes,
+                "ms": ms,
+                "ok": False,
+                "note": f"FOREGROUND_GUARD_FAILED: {fg_detail}",
+            }
+            manifest.append(entry)
+            record(f"foreground_guard_{filename}", False, fg_detail)
+            print(f"[{args.platform}] SHOT FAIL (NOT FOREGROUND): {filename} — {fg_detail}", flush=True)
+            raise ForegroundLostError(f"{filename}: {fg_detail}")
+        ok = shot_ok and prerequisite_ok
         entry = {
             "file": filename,
             "route": route,
@@ -620,7 +857,7 @@ def run_full_visual_qa(
             "note": note,
         }
         manifest.append(entry)
-        status = "OK" if ok else "MISSING"
+        status = "OK" if ok else "FAIL"
         print(f"[{args.platform}] SHOT {status}: {filename} ({nbytes} B, {ms} ms) {note}", flush=True)
         return ok
 
@@ -648,380 +885,496 @@ def run_full_visual_qa(
             note=note,
         )
 
-    # ── 1. Onboarding & Access Gate Screens (EN Dark) ─────────────────────────
-    jump_and_snap(
-        "01-welcome.png",
-        profile="onboarding",
-        theme="dark",
-        locale="en",
-        route="welcome",
-        cur_profile="onboarding",
-        wait_s=1.5,
-    )
-    jump_and_snap(
-        "02-onboarding-theme.png",
-        route="theme_onboarding",
-        cur_profile="onboarding",
-        wait_s=1.2,
-    )
-    jump_and_snap(
-        "03-start-reading-locked.png",
-        route="start_reading",
-        cur_profile="onboarding",
-        wait_s=1.2,
-    )
-    jump_and_snap(
-        "04-onboarding-sources.png",
-        profile="full_catalog",
-        theme="dark",
-        locale="en",
-        route="sources_onboarding",
-        cur_profile="full_catalog",
-        wait_s=1.8,
-    )
+    try:
+        # ── 1. Onboarding & Access Gate Screens (EN Dark) ─────────────────────────
+        jump_and_snap(
+            "01-welcome.png",
+            profile="onboarding",
+            theme="dark",
+            locale="en",
+            route="welcome",
+            cur_profile="onboarding",
+            wait_s=1.5,
+        )
+        jump_and_snap(
+            "02-onboarding-theme.png",
+            route="theme_onboarding",
+            cur_profile="onboarding",
+            wait_s=1.2,
+        )
+        jump_and_snap(
+            "03-start-reading-locked.png",
+            route="start_reading",
+            cur_profile="onboarding",
+            wait_s=1.2,
+        )
+        jump_and_snap(
+            "04-onboarding-sources.png",
+            profile="full_catalog",
+            theme="dark",
+            locale="en",
+            route="sources_onboarding",
+            cur_profile="full_catalog",
+            wait_s=1.8,
+        )
 
-    # ── 2. Primary Tabs & Core Content Screens (EN Dark — Populated) ──────────
-    jump_and_snap("05-home-dark-en.png", route="home", wait_s=1.6)
+        # ── 2. Primary Tabs & Core Content Screens (EN Dark — Populated) ──────────
+        jump_and_snap("05-home-dark-en.png", route="home", wait_s=1.6)
 
-    # 06: Search screen with query results (real UI click + query submit)
-    search_opened = click_control(
-        ui,
-        commands,
-        log,
-        ids=["kira.home.search"],
-        labels=["Search", "بحث"],
-    )
-    settle_quietly(ui, sleep_s=0.7)
-    if search_opened:
-        submit_search_query(ui, args.platform, args.device, commands, log, "Crimson")
-    snap(
-        "06-search-dark-en.png",
-        route="search",
-        theme="dark",
-        locale="en",
-        profile="full_catalog",
-        note=f"search_opened={search_opened}",
-    )
-
-    # 07: SearchFilterSheet open
-    filter_opened = click_control(
-        ui,
-        commands,
-        log,
-        ids=["kira.search.filter"],
-        labels=["Filters", "Filter", "تصفية"],
-    )
-    settle_quietly(ui, sleep_s=0.8)
-    snap(
-        "07-search-filter-sheet-dark-en.png",
-        route="search_filter_sheet",
-        theme="dark",
-        locale="en",
-        profile="full_catalog",
-        note=f"filter_opened={filter_opened}",
-    )
-
-    # 08: Library populated
-    jump_and_snap("08-library-dark-en.png", route="library", wait_s=1.4)
-
-    # 09: LibraryOptionsSheet open
-    lib_opts_opened = click_control(
-        ui,
-        commands,
-        log,
-        ids=["kira.library.options"],
-        labels=["Library options", "Options", "خيارات المكتبة"],
-    )
-    settle_quietly(ui, sleep_s=0.8)
-    snap(
-        "09-library-options-sheet-dark-en.png",
-        route="library_options_sheet",
-        theme="dark",
-        locale="en",
-        profile="full_catalog",
-        note=f"options_opened={lib_opts_opened}",
-    )
-
-    # 10, 11, 12: Updates, History, Settings
-    jump_and_snap("10-updates-dark-en.png", route="updates", wait_s=1.2)
-    jump_and_snap("11-history-dark-en.png", route="history", wait_s=1.2)
-    jump_and_snap("12-settings-dark-en.png", route="settings", wait_s=1.2)
-
-    # 13: Settings ReadingModeDialog
-    rm_opened = click_control(
-        ui,
-        commands,
-        log,
-        ids=["kira.settings.reading_mode"],
-        labels=["Default Reading Mode", "Reading Mode", "وضع القراءة"],
-        scroll_attempts=4,
-    )
-    settle_quietly(ui, sleep_s=0.8)
-    snap(
-        "13-settings-reading-mode-dialog-dark-en.png",
-        route="settings_reading_mode_dialog",
-        theme="dark",
-        locale="en",
-        profile="full_catalog",
-        note=f"dialog_opened={rm_opened}",
-    )
-
-    # 14: Settings CbzConversionDialog
-    driver.send(route="settings", wait_s=1.0)
-    settle_quietly(ui, sleep_s=0.5)
-    cbz_opened = click_control(
-        ui,
-        commands,
-        log,
-        ids=["kira.settings.compress_cbz"],
-        labels=["Start Conversion", "Compress Existing Downloads", "بدء التحويل"],
-        scroll_attempts=4,
-    )
-    settle_quietly(ui, sleep_s=1.2)
-    snap(
-        "14-settings-cbz-dialog-dark-en.png",
-        route="settings_cbz_dialog",
-        theme="dark",
-        locale="en",
-        profile="full_catalog",
-        note=f"cbz_opened={cbz_opened}",
-    )
-    # Dismiss terminal CBZ dialog cleanly if present
-    click_control(ui, commands, log, labels=["Done", "Close", "تم", "إغلاق"])
-
-    # ── 3. Manga Details, Sheets, Dialogs & Chapter Reader (EN Dark) ──────────
-    jump_and_snap("15-details-dark-en.png", route="details", wait_s=1.5)
-
-    # 16: ChapterFilterBottomSheet open
-    details_filter_opened = click_control(
-        ui,
-        commands,
-        log,
-        ids=["kira.details.filter"],
-        labels=["Filter", "Filters", "تصفية"],
-    )
-    settle_quietly(ui, sleep_s=0.8)
-    snap(
-        "16-details-filter-sheet-dark-en.png",
-        route="details_filter_sheet",
-        theme="dark",
-        locale="en",
-        profile="full_catalog",
-        note=f"filter_opened={details_filter_opened}",
-    )
-
-    # 17: DetailsHelpDialog open (via details_error probe)
-    driver.send(route="details_error", wait_s=1.4)
-    settle_quietly(ui, sleep_s=0.5)
-    help_opened = click_control(
-        ui,
-        commands,
-        log,
-        ids=["kira.details.help"],
-        labels=["Help", "مساعدة"],
-    )
-    settle_quietly(ui, sleep_s=0.8)
-    snap(
-        "17-details-help-dialog-dark-en.png",
-        route="details_help_dialog",
-        theme="dark",
-        locale="en",
-        profile="full_catalog",
-        note=f"help_opened={help_opened}",
-    )
-
-    # 18: AdultConfirmationDialog on Adult-tagged fixture manga
-    jump_and_snap("18-details-adult-dialog-dark-en.png", route="details_adult", wait_s=1.5)
-
-    # 19: Reader Webtoon mode (captured promptly while chrome is visible)
-    jump_and_snap("19-reader-webtoon-dark-en.png", route="reader_webtoon", wait_s=1.3)
-
-    # 20: Reader Paged mode
-    jump_and_snap("20-reader-paged-dark-en.png", route="reader_paged", wait_s=1.3)
-
-    # 21: Reader mode picker (ReadingModeDialog on Android / UIAlertController action sheet on iOS)
-    mode_opened = click_control(
-        ui,
-        commands,
-        log,
-        ids=["kira.reader.mode"],
-        labels=["Reading Mode", "Reading mode", "وضع القراءة"],
-    )
-    if not mode_opened and "pointer.click" in commands:
-        # Chrome may have auto-hidden after 3s on iOS Native Reader; tap center to show chrome.
-        try:
-            safe_action(ui, "pointer.click", {"x": 0.5, "y": 0.5}, log)
-            time.sleep(0.5)
-        except Exception:
-            pass
-        mode_opened = click_control(
+        # 06: Search screen with query results (real UI click + query submit)
+        search_opened = click_control(
             ui,
+            args.platform,
+            args.device,
             commands,
+            screen_size,
+            log,
+            ids=["kira.home.search"],
+            labels=["Search", "بحث"],
+        )
+        settle_quietly(ui, sleep_s=0.7)
+        if search_opened:
+            submit_search_query(ui, args.platform, args.device, commands, log, "Crimson")
+        record("ui_06_search_opened", search_opened, f"search_opened={search_opened}")
+        snap(
+            "06-search-dark-en.png",
+            route="search",
+            theme="dark",
+            locale="en",
+            profile="full_catalog",
+            note=f"search_opened={search_opened}",
+            prerequisite_ok=search_opened,
+        )
+
+        # 07: SearchFilterSheet open
+        filter_opened = click_control(
+            ui,
+            args.platform,
+            args.device,
+            commands,
+            screen_size,
+            log,
+            ids=["kira.search.filter"],
+            labels=["Filters", "Filter", "تصفية"],
+        )
+        settle_quietly(ui, sleep_s=0.8)
+        record("ui_07_search_filter_opened", filter_opened, f"filter_opened={filter_opened}")
+        snap(
+            "07-search-filter-sheet-dark-en.png",
+            route="search_filter_sheet",
+            theme="dark",
+            locale="en",
+            profile="full_catalog",
+            note=f"filter_opened={filter_opened}",
+            prerequisite_ok=filter_opened,
+        )
+
+        # 08: Library populated
+        jump_and_snap("08-library-dark-en.png", route="library", wait_s=1.4)
+
+        # 09: LibraryOptionsSheet open
+        lib_opts_opened = click_control(
+            ui,
+            args.platform,
+            args.device,
+            commands,
+            screen_size,
+            log,
+            ids=["kira.library.options"],
+            labels=["Library options", "Options", "خيارات المكتبة"],
+        )
+        settle_quietly(ui, sleep_s=0.8)
+        record("ui_09_library_options_opened", lib_opts_opened, f"options_opened={lib_opts_opened}")
+        snap(
+            "09-library-options-sheet-dark-en.png",
+            route="library_options_sheet",
+            theme="dark",
+            locale="en",
+            profile="full_catalog",
+            note=f"options_opened={lib_opts_opened}",
+            prerequisite_ok=lib_opts_opened,
+        )
+
+        # 10, 11, 12: Updates, History, Settings
+        jump_and_snap("10-updates-dark-en.png", route="updates", wait_s=1.2)
+        jump_and_snap("11-history-dark-en.png", route="history", wait_s=1.2)
+        jump_and_snap("12-settings-dark-en.png", route="settings", wait_s=1.2)
+
+        # 13: Settings ReadingModeDialog
+        rm_clicked = click_control(
+            ui,
+            args.platform,
+            args.device,
+            commands,
+            screen_size,
+            log,
+            ids=["kira.settings.reading_mode"],
+            labels=["Default Reading Mode", "Reading Mode", "وضع القراءة"],
+            scroll_attempts=6,
+        )
+        rm_marker = (
+            wait_for_any_label(ui, ["Apply", "Revert", "Webtoon", "Cancel", "تطبيق"], timeout_s=3.5)
+            if rm_clicked
+            else None
+        )
+        rm_opened = rm_clicked and rm_marker is not None
+        settle_quietly(ui, sleep_s=0.5)
+        record("ui_13_settings_reading_mode_dialog_opened", rm_opened, f"clicked={rm_clicked}, marker={rm_marker}")
+        snap(
+            "13-settings-reading-mode-dialog-dark-en.png",
+            route="settings_reading_mode_dialog",
+            theme="dark",
+            locale="en",
+            profile="full_catalog",
+            note=f"dialog_opened={rm_opened}",
+            prerequisite_ok=rm_opened,
+        )
+        click_control(
+            ui,
+            args.platform,
+            args.device,
+            commands,
+            screen_size,
+            log,
+            labels=["Revert", "Cancel", "Close", "إلغاء"],
+        )
+
+        # 14: Settings CbzConversionDialog
+        driver.send(route="settings", wait_s=1.0)
+        settle_quietly(ui, sleep_s=0.5)
+        cbz_opened = click_control(
+            ui,
+            args.platform,
+            args.device,
+            commands,
+            screen_size,
+            log,
+            ids=["kira.settings.compress_cbz"],
+            labels=["Start Conversion", "Compress Existing Downloads", "بدء التحويل"],
+            scroll_attempts=6,
+        )
+        settle_quietly(ui, sleep_s=1.2)
+        record("ui_14_settings_cbz_dialog_opened", cbz_opened, f"cbz_opened={cbz_opened}")
+        snap(
+            "14-settings-cbz-dialog-dark-en.png",
+            route="settings_cbz_dialog",
+            theme="dark",
+            locale="en",
+            profile="full_catalog",
+            note=f"cbz_opened={cbz_opened}",
+            prerequisite_ok=cbz_opened,
+        )
+        # Dismiss terminal CBZ dialog cleanly if present
+        click_control(
+            ui,
+            args.platform,
+            args.device,
+            commands,
+            screen_size,
+            log,
+            labels=["Done", "Close", "تم", "إغلاق"],
+        )
+
+        # ── 3. Manga Details, Sheets, Dialogs & Chapter Reader (EN Dark) ──────────
+        jump_and_snap("15-details-dark-en.png", route="details", wait_s=1.5)
+
+        # 16: ChapterFilterBottomSheet open
+        details_filter_opened = click_control(
+            ui,
+            args.platform,
+            args.device,
+            commands,
+            screen_size,
+            log,
+            ids=["kira.details.filter"],
+            labels=["Filter", "Filters", "تصفية"],
+        )
+        settle_quietly(ui, sleep_s=0.8)
+        record("ui_16_details_filter_sheet_opened", details_filter_opened, f"filter_opened={details_filter_opened}")
+        snap(
+            "16-details-filter-sheet-dark-en.png",
+            route="details_filter_sheet",
+            theme="dark",
+            locale="en",
+            profile="full_catalog",
+            note=f"filter_opened={details_filter_opened}",
+            prerequisite_ok=details_filter_opened,
+        )
+
+        # 17: DetailsHelpDialog open (via details_error probe)
+        driver.send(route="details_error", wait_s=1.6)
+        settle_quietly(ui, sleep_s=0.6)
+        help_clicked = click_control(
+            ui,
+            args.platform,
+            args.device,
+            commands,
+            screen_size,
+            log,
+            ids=["kira.details.help"],
+            labels=["Help", "مساعدة"],
+            scroll_attempts=2,
+        )
+        help_marker = (
+            wait_for_any_label(
+                ui,
+                ["Close", "Got it", "OK", "Open in browser", "Troubleshooting", "إغلاق"],
+                timeout_s=4.0,
+            )
+            if help_clicked
+            else None
+        )
+        help_opened = help_clicked and help_marker is not None
+        settle_quietly(ui, sleep_s=0.5)
+        record("ui_17_details_help_dialog_opened", help_opened, f"clicked={help_clicked}, marker={help_marker}")
+        snap(
+            "17-details-help-dialog-dark-en.png",
+            route="details_help_dialog",
+            theme="dark",
+            locale="en",
+            profile="full_catalog",
+            note=f"help_opened={help_opened}",
+            prerequisite_ok=help_opened,
+        )
+
+        # 18: AdultConfirmationDialog on Adult-tagged fixture manga
+        jump_and_snap("18-details-adult-dialog-dark-en.png", route="details_adult", wait_s=1.5)
+
+        # 19: Reader Webtoon mode (captured promptly while chrome is visible)
+        jump_and_snap("19-reader-webtoon-dark-en.png", route="reader_webtoon", wait_s=1.3)
+
+        # 20: Reader Paged mode
+        jump_and_snap("20-reader-paged-dark-en.png", route="reader_paged", wait_s=1.3)
+
+        # 21: Reader mode picker (ReadingModeDialog on Android / UIAlertController action sheet on iOS)
+        # Dismiss Android immersive-mode cling if present.
+        try_click_labels(ui, ["Got it"], log)
+        mode_clicked = click_control(
+            ui,
+            args.platform,
+            args.device,
+            commands,
+            screen_size,
             log,
             ids=["kira.reader.mode"],
             labels=["Reading Mode", "Reading mode", "وضع القراءة"],
         )
-    settle_quietly(ui, sleep_s=0.8)
-    snap(
-        "21-reader-mode-picker-dark-en.png",
-        route="reader_mode_picker",
-        theme="dark",
-        locale="en",
-        profile="full_catalog",
-        note=f"mode_picker_opened={mode_opened}",
-    )
-    click_control(ui, commands, log, labels=["Cancel", "Revert", "إلغاء"])
-
-    # ── 4. All Settings Sub-Screens & Edge Screens (EN Dark) ──────────────────
-    jump_and_snap("22-downloads-dark-en.png", route="downloads", wait_s=1.2)
-    jump_and_snap("23-statistics-dark-en.png", route="statistics", wait_s=1.2)
-    jump_and_snap("24-backup-dark-en.png", route="backup", wait_s=1.2)
-    jump_and_snap("25-theme-picker-dark-en.png", route="theme", wait_s=1.2)
-    jump_and_snap("26-language-picker-dark-en.png", route="language", wait_s=1.2)
-    jump_and_snap("27-about-dark-en.png", route="about", wait_s=1.2)
-    jump_and_snap("28-whats-new-dark-en.png", route="whats_new", wait_s=1.2)
-    jump_and_snap("29-repo-settings-dark-en.png", route="repo_settings", wait_s=1.2)
-    jump_and_snap("30-source-diagnostics-dark-en.png", route="source_diagnostics", wait_s=1.2)
-    jump_and_snap("31-complaint-unavailable-dark-en.png", route="complaint_unavailable", wait_s=1.2)
-    jump_and_snap("32-webview-dark-en.png", route="webview", wait_s=1.8)
-
-    # ── 5. Empty & Locked States (EN Dark) ────────────────────────────────────
-    jump_and_snap(
-        "33-home-locked-prompt.png",
-        profile="locked",
-        theme="dark",
-        locale="en",
-        route="home",
-        cur_profile="locked",
-        wait_s=1.5,
-    )
-    jump_and_snap(
-        "34-library-empty.png",
-        profile="empty",
-        theme="dark",
-        locale="en",
-        route="library",
-        cur_profile="empty",
-        wait_s=1.5,
-    )
-    jump_and_snap(
-        "35-downloads-empty.png",
-        route="downloads",
-        cur_profile="empty",
-        wait_s=1.2,
-    )
-
-    # ── 6. Light Theme Sweep (EN Light — verifies #103 WCAG AA contrast) ──────
-    jump_and_snap(
-        "36-home-light-en.png",
-        profile="full_catalog",
-        theme="light",
-        locale="en",
-        route="home",
-        cur_profile="full_catalog",
-        cur_theme="light",
-        wait_s=1.8,
-    )
-    jump_and_snap("37-library-light-en.png", route="library", cur_theme="light", wait_s=1.2)
-    jump_and_snap("38-details-light-en.png", route="details", cur_theme="light", wait_s=1.3)
-    jump_and_snap("39-reader-light-en.png", route="reader_webtoon", cur_theme="light", wait_s=1.3)
-    jump_and_snap("40-settings-light-en.png", route="settings", cur_theme="light", wait_s=1.2)
-    jump_and_snap("41-theme-picker-light-en.png", route="theme", cur_theme="light", wait_s=1.2)
-    jump_and_snap("42-statistics-light-en.png", route="statistics", cur_theme="light", wait_s=1.2)
-
-    # ── 7. Arabic RTL (ar) Full Sweep (AR Dark — verifies RTL & #104 plurals) ─
-    jump_and_snap(
-        "43-home-dark-ar.png",
-        theme="dark",
-        locale="ar",
-        route="home",
-        cur_theme="dark",
-        cur_locale="ar",
-        wait_s=1.8,
-    )
-
-    # 44: Arabic Search screen
-    ar_search_opened = click_control(
-        ui,
-        commands,
-        log,
-        ids=["kira.home.search"],
-        labels=["بحث", "Search"],
-    )
-    settle_quietly(ui, sleep_s=0.7)
-    if ar_search_opened:
-        submit_search_query(ui, args.platform, args.device, commands, log, "الفجر")
-    snap(
-        "44-search-dark-ar.png",
-        route="search",
-        theme="dark",
-        locale="ar",
-        profile="full_catalog",
-        note=f"ar_search_opened={ar_search_opened}",
-    )
-
-    jump_and_snap("45-library-dark-ar.png", route="library", cur_locale="ar", wait_s=1.3)
-    jump_and_snap("46-updates-dark-ar.png", route="updates", cur_locale="ar", wait_s=1.2)
-    jump_and_snap("47-history-dark-ar.png", route="history", cur_locale="ar", wait_s=1.2)
-    jump_and_snap("48-details-dark-ar.png", route="details", cur_locale="ar", wait_s=1.4)
-    jump_and_snap("49-reader-dark-ar.png", route="reader_webtoon", cur_locale="ar", wait_s=1.4)
-    jump_and_snap("50-settings-dark-ar.png", route="settings", cur_locale="ar", wait_s=1.2)
-    jump_and_snap("51-downloads-dark-ar.png", route="downloads", cur_locale="ar", wait_s=1.2)
-    jump_and_snap("52-language-picker-dark-ar.png", route="language", cur_locale="ar", wait_s=1.2)
-
-    # ── 8. Lifecycle Resilience Check (Background → Foreground) ───────────────
-    driver.send(theme="dark", locale="en", route="home", wait_s=1.2)
-    resumed_note = "lifecycle commands unavailable"
-    lifecycle_ok = True
-    if "app.background" in commands and "app.foreground" in commands:
-        try:
-            safe_action(ui, "app.background", {"id": args.app_id}, log)
-            time.sleep(1.5)
-            fg_params: dict[str, Any] = {"id": args.app_id}
-            if args.platform == "ios":
-                fg_params["wait_ready"] = True
-            resumed_note = "returned cleanly to foreground"
-            try:
-                safe_action(ui, "app.foreground", fg_params, log)
-            except ClientError as exc:
-                if exc.status == 409 and exc.code == "app_process_changed":
-                    if "app.launch" in commands:
-                        safe_action(ui, "app.launch", {"id": args.app_id}, log)
-                    if "app.wait_ready" in commands:
-                        ui.wait_ready(args.app_id, timeout_ms=30000, require_tree=True)
-                    resumed_note = "re-foregrounded after expected simulator process change (409)"
-                else:
-                    raise
-            time.sleep(1.5)
-            after_fg = unwrap(ui.inspect(format="summary"))
-            (evidence / "53-after-foreground.txt").write_text(
-                after_fg.get("text") or json.dumps(after_fg),
-                encoding="utf-8",
+        if not mode_clicked:
+            # Chrome may have auto-hidden; tap center of viewport to reveal Reader chrome.
+            tap_screen_center(ui, args.platform, args.device, commands, screen_size, log)
+            settle_quietly(ui, sleep_s=0.4)
+            mode_clicked = click_control(
+                ui,
+                args.platform,
+                args.device,
+                commands,
+                screen_size,
+                log,
+                ids=["kira.reader.mode"],
+                labels=["Reading Mode", "Reading mode", "وضع القراءة"],
             )
-        except Exception as exc:
-            lifecycle_ok = False
-            resumed_note = str(exc)
-    record("lifecycle_background_foreground", lifecycle_ok, resumed_note)
-    snap(
-        "53-after-foreground.png",
-        route="after_foreground",
-        theme="dark",
-        locale="en",
-        profile="full_catalog",
-        note=resumed_note,
-    )
+        mode_marker = (
+            wait_for_any_label(ui, ["Apply", "Revert", "Webtoon", "Cancel", "إلغاء"], timeout_s=3.5)
+            if mode_clicked
+            else None
+        )
+        mode_opened = mode_clicked and mode_marker is not None
+        settle_quietly(ui, sleep_s=0.5)
+        record("ui_21_reader_mode_picker_opened", mode_opened, f"clicked={mode_clicked}, marker={mode_marker}")
+        snap(
+            "21-reader-mode-picker-dark-en.png",
+            route="reader_mode_picker",
+            theme="dark",
+            locale="en",
+            profile="full_catalog",
+            note=f"mode_picker_opened={mode_opened}",
+            prerequisite_ok=mode_opened,
+        )
+        click_control(
+            ui,
+            args.platform,
+            args.device,
+            commands,
+            screen_size,
+            log,
+            labels=["Cancel", "Revert", "إلغاء"],
+        )
 
-    # Verify all 53 mandatory PNGs exist and are non-empty
-    missing: list[str] = []
+        # ── 4. All Settings Sub-Screens & Edge Screens (EN Dark) ──────────────────
+        jump_and_snap("22-downloads-dark-en.png", route="downloads", wait_s=1.2)
+        jump_and_snap("23-statistics-dark-en.png", route="statistics", wait_s=1.2)
+        jump_and_snap("24-backup-dark-en.png", route="backup", wait_s=1.2)
+        jump_and_snap("25-theme-picker-dark-en.png", route="theme", wait_s=1.2)
+        jump_and_snap("26-language-picker-dark-en.png", route="language", wait_s=1.2)
+        jump_and_snap("27-about-dark-en.png", route="about", wait_s=1.2)
+        jump_and_snap("28-whats-new-dark-en.png", route="whats_new", wait_s=1.2)
+        jump_and_snap("29-repo-settings-dark-en.png", route="repo_settings", wait_s=1.2)
+        jump_and_snap("30-source-diagnostics-dark-en.png", route="source_diagnostics", wait_s=1.2)
+        jump_and_snap("31-complaint-unavailable-dark-en.png", route="complaint_unavailable", wait_s=1.2)
+        jump_and_snap("32-webview-dark-en.png", route="webview", wait_s=1.8)
+
+        # ── 5. Empty & Locked States (EN Dark) ────────────────────────────────────
+        jump_and_snap(
+            "33-home-locked-prompt.png",
+            profile="locked",
+            theme="dark",
+            locale="en",
+            route="home",
+            cur_profile="locked",
+            wait_s=1.5,
+        )
+        jump_and_snap(
+            "34-library-empty.png",
+            profile="empty",
+            theme="dark",
+            locale="en",
+            route="library",
+            cur_profile="empty",
+            wait_s=1.5,
+        )
+        jump_and_snap(
+            "35-downloads-empty.png",
+            route="downloads",
+            cur_profile="empty",
+            wait_s=1.2,
+        )
+
+        # ── 6. Light Theme Sweep (EN Light — verifies #103 WCAG AA contrast) ──────
+        jump_and_snap(
+            "36-home-light-en.png",
+            profile="full_catalog",
+            theme="light",
+            locale="en",
+            route="home",
+            cur_profile="full_catalog",
+            cur_theme="light",
+            wait_s=1.8,
+        )
+        jump_and_snap("37-library-light-en.png", route="library", cur_theme="light", wait_s=1.2)
+        jump_and_snap("38-details-light-en.png", route="details", cur_theme="light", wait_s=1.3)
+        jump_and_snap("39-reader-light-en.png", route="reader_webtoon", cur_theme="light", wait_s=1.3)
+        jump_and_snap("40-settings-light-en.png", route="settings", cur_theme="light", wait_s=1.2)
+        jump_and_snap("41-theme-picker-light-en.png", route="theme", cur_theme="light", wait_s=1.2)
+        jump_and_snap("42-statistics-light-en.png", route="statistics", cur_theme="light", wait_s=1.2)
+
+        # ── 7. Arabic RTL (ar) Full Sweep (AR Dark — verifies RTL & #104 plurals) ─
+        jump_and_snap(
+            "43-home-dark-ar.png",
+            theme="dark",
+            locale="ar",
+            route="home",
+            cur_theme="dark",
+            cur_locale="ar",
+            wait_s=1.8,
+        )
+
+        # 44: Arabic Search screen
+        ar_search_opened = click_control(
+            ui,
+            args.platform,
+            args.device,
+            commands,
+            screen_size,
+            log,
+            ids=["kira.home.search"],
+            labels=["بحث", "Search"],
+        )
+        settle_quietly(ui, sleep_s=0.7)
+        if ar_search_opened:
+            submit_search_query(ui, args.platform, args.device, commands, log, "الفجر")
+        record("ui_44_ar_search_opened", ar_search_opened, f"ar_search_opened={ar_search_opened}")
+        snap(
+            "44-search-dark-ar.png",
+            route="search",
+            theme="dark",
+            locale="ar",
+            profile="full_catalog",
+            note=f"ar_search_opened={ar_search_opened}",
+            prerequisite_ok=ar_search_opened,
+        )
+
+        jump_and_snap("45-library-dark-ar.png", route="library", cur_locale="ar", wait_s=1.3)
+        jump_and_snap("46-updates-dark-ar.png", route="updates", cur_locale="ar", wait_s=1.2)
+        jump_and_snap("47-history-dark-ar.png", route="history", cur_locale="ar", wait_s=1.2)
+        jump_and_snap("48-details-dark-ar.png", route="details", cur_locale="ar", wait_s=1.4)
+        jump_and_snap("49-reader-dark-ar.png", route="reader_webtoon", cur_locale="ar", wait_s=1.4)
+        jump_and_snap("50-settings-dark-ar.png", route="settings", cur_locale="ar", wait_s=1.2)
+        jump_and_snap("51-downloads-dark-ar.png", route="downloads", cur_locale="ar", wait_s=1.2)
+        jump_and_snap("52-language-picker-dark-ar.png", route="language", cur_locale="ar", wait_s=1.2)
+
+        # ── 8. Lifecycle Resilience Check (Background → Foreground) ───────────────
+        driver.send(theme="dark", locale="en", route="home", wait_s=1.6)
+        settle_quietly(ui, mode="fast", timeout_ms=4000, sleep_s=0.5)
+        pre_fg_tree = unwrap(ui.inspect(format="summary"))
+        pre_fg_text = pre_fg_tree.get("text") or json.dumps(pre_fg_tree)
+        pre_home_ok = (
+            ("What's New" not in pre_fg_text)
+            and (
+                ("kira.home.search" in pre_fg_text)
+                or ("Home" in pre_fg_text)
+                or ("Kira" in pre_fg_text)
+            )
+        )
+        record("lifecycle_pre_home_active", pre_home_ok, f"pre_home_ok={pre_home_ok}")
+
+        resumed_note = "lifecycle commands unavailable"
+        lifecycle_ok = pre_home_ok
+        if "app.background" in commands and "app.foreground" in commands:
+            try:
+                safe_action(ui, "app.background", {"id": args.app_id}, log)
+                time.sleep(1.5)
+                fg_params: dict[str, Any] = {"id": args.app_id}
+                if args.platform == "ios":
+                    fg_params["wait_ready"] = True
+                resumed_note = "returned cleanly to foreground on home"
+                try:
+                    safe_action(ui, "app.foreground", fg_params, log)
+                except ClientError as exc:
+                    if exc.status == 409 and exc.code == "app_process_changed":
+                        if "app.launch" in commands:
+                            safe_action(ui, "app.launch", {"id": args.app_id}, log)
+                        if "app.wait_ready" in commands:
+                            ui.wait_ready(args.app_id, timeout_ms=30000, require_tree=True)
+                        resumed_note = "re-foregrounded after expected simulator process change (409)"
+                    else:
+                        raise
+                time.sleep(1.5)
+                after_fg = unwrap(ui.inspect(format="summary"))
+                after_fg_text = after_fg.get("text") or json.dumps(after_fg)
+                (evidence / "53-after-foreground.txt").write_text(after_fg_text, encoding="utf-8")
+                is_whats_new = "What's New" in after_fg_text or "Get Started" in after_fg_text
+                has_home_marker = ("Home" in after_fg_text) or ("kira.home.search" in after_fg_text) or ("Kira" in after_fg_text)
+                if is_whats_new or not has_home_marker:
+                    lifecycle_ok = False
+                    resumed_note = f"unexpected post-foreground screen (whats_new={is_whats_new}, home={has_home_marker})"
+            except Exception as exc:
+                lifecycle_ok = False
+                resumed_note = str(exc)
+        record("lifecycle_background_foreground", lifecycle_ok, resumed_note)
+        snap(
+            "53-after-foreground.png",
+            route="after_foreground",
+            theme="dark",
+            locale="en",
+            profile="full_catalog",
+            note=resumed_note,
+            prerequisite_ok=lifecycle_ok,
+        )
+    except ForegroundLostError as exc:
+        print(f"[{args.platform}] ABORTING SUITE: {exc}", flush=True)
+
+    # Verify all 53 mandatory PNGs exist, are non-empty, AND passed their checks
+    ok_by_file = {item["file"]: bool(item.get("ok")) for item in manifest}
+    missing_or_failed: list[str] = []
     for filename in MANDATORY_53_SCREENS:
         target = evidence / filename
-        if not target.is_file() or target.stat().st_size == 0:
-            missing.append(filename)
+        if not target.is_file() or target.stat().st_size == 0 or not ok_by_file.get(filename, False):
+            missing_or_failed.append(filename)
     record(
         "mandatory_53_screenshots",
-        len(missing) == 0,
-        f"{len(MANDATORY_53_SCREENS) - len(missing)}/{len(MANDATORY_53_SCREENS)} captured"
-        + (f" (missing: {', '.join(missing[:8])})" if missing else ""),
+        len(missing_or_failed) == 0,
+        f"{len(MANDATORY_53_SCREENS) - len(missing_or_failed)}/{len(MANDATORY_53_SCREENS)} passed"
+        + (f" (failed/missing: {', '.join(missing_or_failed[:8])})" if missing_or_failed else ""),
     )
     return manifest
 
@@ -1151,7 +1504,7 @@ def main() -> int:
         settle_quietly(ui, mode="normal", timeout_ms=10000, sleep_s=0.5)
 
         if effective_suite == "full-visual-qa":
-            screen_manifest = run_full_visual_qa(ui, args, commands, evidence, log, record)
+            screen_manifest = run_full_visual_qa(ui, args, commands, info, evidence, log, record)
         else:
             screen_manifest = run_smoke_suite(ui, args, commands, evidence, log, record)
     finally:

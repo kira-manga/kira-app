@@ -512,16 +512,25 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
 // `navigation/push/PushDeepLinkTrust.kt` (extracted 2026-07 so the gate is unit-testable; it now
 // also validates Reader.coverUrl).
 
+internal val LocalOnHomeSearchActiveChanged =
+    androidx.compose.runtime.staticCompositionLocalOf<(Boolean) -> Unit> { {} }
+
 @Composable
 @Suppress("FunctionNaming", "ktlint:standard:function-naming")
 private fun MainScreen(crashDiagnosticsEnabled: Boolean, complaintHost: ComplaintBackendHostOwner) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
+    var isHomeSearching by remember { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(currentDestination?.route) {
+        if (currentDestination?.route != Screen.Home.route) {
+            isHomeSearching = false
+        }
+    }
     val showBottomBar =
         shouldShowBottomBar(
             currentDestination?.hierarchy?.map { it.route } ?: emptySequence(),
-        )
+        ) && !isHomeSearching
     // Reader and Details own their bottom insets: reserve safety around their controls/scroll end,
     // not by shortening the whole viewport above the system navigation area.
     val fullBleed = currentDestination?.route?.contains("ChapterImages") == true ||
@@ -647,6 +656,7 @@ private fun MainScreen(crashDiagnosticsEnabled: Boolean, complaintHost: Complain
                 CompositionLocalProvider(
                     LocalBottomBarPadding provides
                         if (showBottomBar) systemBottom + FloatingNavBarSpace else 0.dp,
+                    LocalOnHomeSearchActiveChanged provides { isHomeSearching = it },
                 ) {
                     AppNavHost(
                         complaintHost = complaintHost,

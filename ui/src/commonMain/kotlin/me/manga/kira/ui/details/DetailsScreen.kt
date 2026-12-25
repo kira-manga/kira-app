@@ -2604,7 +2604,7 @@ private fun AdultConfirmationDialog(
             Text(
                 text = stringResource(Res.string.adult_filter_removal_header),
                 fontWeight = FontWeight.Bold,
-                color = Color.Red.copy(alpha = 0.8f),
+                color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.titleLarge,
             )
         },
@@ -2613,11 +2613,10 @@ private fun AdultConfirmationDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Native: red ic_pluss18 vector, 120.dp size + 8.dp padding, tint red @ .65 alpha.
                 Icon(
                     painter = painterResource(Res.drawable.ic_pluss18),
                     contentDescription = stringResource(Res.string.np_details_adult_icon_cd),
-                    tint = Color.Red.copy(alpha = 0.65f),
+                    tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier
                         .size(120.dp)
                         .padding(8.dp),
@@ -2631,13 +2630,13 @@ private fun AdultConfirmationDialog(
             }
         },
         confirmButton = {
-            // "Close" (red, SemiBold) — back-navigates (native parity: native's Close → onDismiss →
+            // "Close" (error, SemiBold) — back-navigates (native parity: native's Close → onDismiss →
             // onBackClick). The call site wires [onContinue] to back, so MStep1 is never reached.
             TextButton(onClick = onContinue) {
                 Text(
                     text = stringResource(Res.string.close),
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.Red,
+                    color = MaterialTheme.colorScheme.error,
                 )
             }
         },
@@ -2646,7 +2645,7 @@ private fun AdultConfirmationDialog(
             TextButton(onClick = onGoBack) {
                 Text(
                     text = stringResource(Res.string.cancel),
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
@@ -2703,7 +2702,7 @@ private fun MConfirmationDialog(
                     Text(
                         text = stringResource(Res.string.continue_string),
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
             }
@@ -2712,7 +2711,7 @@ private fun MConfirmationDialog(
             TextButton(onClick = onDismiss) {
                 Text(
                     text = stringResource(Res.string.close),
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },

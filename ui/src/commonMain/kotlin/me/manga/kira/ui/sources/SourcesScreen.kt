@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,6 +53,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -620,7 +622,11 @@ private fun SourcesList(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = contentPadding,
+        contentPadding =
+            PaddingValues(
+                top = contentPadding.calculateTopPadding(),
+                bottom = contentPadding.calculateBottomPadding() + spacingLg,
+            ),
     ) {
         // NP Phase 2 (GAP-SRC-04/05): centered "Select Your Manga Sources" headline at the top
         // of the onboarding entry (headlineMedium 24.sp, primary color). The non-onboarding
@@ -916,22 +922,31 @@ private fun UpcomingLanguagesCard(
  */
 @Composable
 private fun FinishButton(onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        tonalElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Button(
-            onClick = onClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(26.dp),
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
         ) {
-            Text(
-                text = stringResource(Res.string.finish),
-                style = MaterialTheme.typography.labelLarge,
-            )
+            Button(
+                onClick = onClick,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                shape = RoundedCornerShape(26.dp),
+            ) {
+                Text(
+                    text = stringResource(Res.string.finish),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
         }
     }
 }

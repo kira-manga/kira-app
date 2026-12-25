@@ -10,6 +10,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOf
 import me.manga.kira.core.error.AppError
 import me.manga.kira.core.result.AppResult
+import me.manga.kira.data.identity.AcceptedSourceAliasRule
+import me.manga.kira.data.identity.SourceAliasReadiness
+import me.manga.kira.data.identity.SourceAliasSnapshot
+import me.manga.kira.data.identity.SourceAliasSnapshotProvider
 import me.manga.kira.domain.model.Chapter
 import me.manga.kira.domain.model.Manga
 import me.manga.kira.domain.model.MangaDetails
@@ -25,9 +29,12 @@ import me.manga.kira.domain.repository.WhatsNewRepository
 import me.manga.kira.platform.storage.DataStoreHelper
 import me.manga.kira.sources.contracts.ActiveSourceDiagnostics
 import me.manga.kira.sources.contracts.MangaSourceClient
+import me.manga.kira.sources.contracts.SelectedCatalogIdentity
+import me.manga.kira.sources.contracts.SelectedCatalogKind
 import me.manga.kira.sources.contracts.SourceCatalogDiagnostics
 import me.manga.kira.sources.contracts.SourceCatalogDiagnosticsProvider
 import me.manga.kira.sources.contracts.SourceRegistry
+import me.manga.kira.sources.contracts.SourceSelectionToken
 import me.manga.kira.sources.contracts.SourceUpdateManager
 import me.manga.kira.sources.contracts.UpdateState
 import me.manga.kira.sources.contracts.model.RuntimeSourceDescriptor
@@ -161,11 +168,12 @@ internal class FixtureSourceClient(
             if (trimmed.isEmpty()) {
                 works
             } else {
-                works.filter { work ->
-                    work.title.contains(trimmed, ignoreCase = true) ||
-                        work.genres.any { it.contains(trimmed, ignoreCase = true) } ||
-                        work.author.contains(trimmed, ignoreCase = true)
-                }.ifEmpty { works }
+                works
+                    .filter { work ->
+                        work.title.contains(trimmed, ignoreCase = true) ||
+                            work.genres.any { it.contains(trimmed, ignoreCase = true) } ||
+                            work.author.contains(trimmed, ignoreCase = true)
+                    }.ifEmpty { works }
             }
         return AppResult.Success(matched.map(FixtureCatalogData::toHomeFeedItem))
     }
@@ -297,5 +305,51 @@ internal class FixtureSourceAccessRepository(
 
     private companion object {
         const val SOURCE_ACCESS_VERSION_KEY = "source_access_version"
+    }
+}
+
+internal class FixtureSourceAliasSnapshotProvider : SourceAliasSnapshotProvider {
+    private val token =
+        SourceSelectionToken(
+            generation = 1L,
+            identity =
+                SelectedCatalogIdentity(
+                    kind = SelectedCatalogKind.BUNDLED,
+                    revision = FixtureCatalogData.configDocument().revision,
+                    checksum = FIXTURE_DIGEST,
+                ),
+            payloadDigest = FIXTURE_DIGEST,
+        )
+
+    private val snapshot =
+        SourceAliasSnapshot(
+            token = token,
+            rules =
+                listOf(
+                    AcceptedSourceAliasRule(
+                        api = FixtureCatalogData.API_EN,
+                        currentBaseUrl = FixtureCatalogData.BASE_URL_EN,
+                        previousPageHosts = emptyList(),
+                    ),
+                    AcceptedSourceAliasRule(
+                        api = FixtureCatalogData.API_AR,
+                        currentBaseUrl = FixtureCatalogData.BASE_URL_AR,
+                        previousPageHosts = emptyList(),
+                    ),
+                    AcceptedSourceAliasRule(
+                        api = FixtureCatalogData.API_MAINT,
+                        currentBaseUrl = FixtureCatalogData.BASE_URL_MAINT,
+                        previousPageHosts = emptyList(),
+                    ),
+                ),
+        )
+
+    override val readiness: Flow<SourceAliasReadiness> =
+        MutableStateFlow<SourceAliasReadiness>(SourceAliasReadiness.Ready(token)).asStateFlow()
+
+    override suspend fun readInTransaction(): SourceAliasSnapshot = snapshot
+
+    private companion object {
+        const val FIXTURE_DIGEST = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     }
 }

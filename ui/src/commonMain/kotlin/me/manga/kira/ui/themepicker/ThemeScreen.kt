@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DarkMode
@@ -409,7 +411,7 @@ private fun ThemePickerColumn(
             .padding(contentPadding)
             .then(
                 if (isOnboarding) {
-                    Modifier.padding(24.dp)
+                    Modifier.padding(horizontal = 16.dp, vertical = 20.dp)
                 } else {
                     Modifier.padding(horizontal = paddingHorizontal, vertical = paddingVertical)
                 },
@@ -448,48 +450,47 @@ private fun ThemePickerColumn(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.4f),
                     shape = RoundedCornerShape(16.dp),
                 )
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .padding(16.dp),
+                .padding(horizontal = 10.dp, vertical = 12.dp),
         ) {
             SecondaryTabRow(
                 selectedTabIndex = selected.indexInPicker,
                 modifier = Modifier.fillMaxWidth(),
-                // Native uses surfaceVariant @ alpha 0f (fully transparent) container + a primary
-                // indicator at the selected tab. SecondaryTabRow's default indicator is already a
-                // primary, secondary-style indicator offset to selectedTabIndex — visually identical
-                // to the old explicit TabRowDefaults.Indicator + tabIndicatorOffset, so no custom
-                // indicator is needed (and the deprecated Indicator / tabIndicatorOffset APIs are gone).
                 containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0f),
                 contentColor = MaterialTheme.colorScheme.primary,
             ) {
                 AppTheme.entries.forEach { theme ->
-                    // GAP-THM-04 — Light/Dark/System tab icons (native LightMode/DarkMode/
-                    // SettingsBrightness) + primary label.
                     Tab(
                         selected = selected == theme,
                         onClick = { onSelect(theme) },
-                        icon = {
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             Icon(
                                 imageVector = themeIcon(theme),
                                 contentDescription = null,
                             )
-                        },
-                        text = {
-                            // Native uses AutoSubtitleText (auto-shrink, maxLines = 1) with
-                            // bodyMedium @ 14sp / primary. The :ui module has no auto-sizing text
-                            // component on its classpath; mirror the salient behaviour with
-                            // bodyMedium @ 14sp / primary + maxLines = 1 + softWrap = false so the
-                            // three labels stay single-line in the TabRow.
-                            Text(
+                            BasicText(
                                 text = themeLabel(theme),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                                color = MaterialTheme.colorScheme.primary,
+                                style =
+                                    MaterialTheme.typography.bodyMedium.copy(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontSize = 13.sp,
+                                    ),
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
+                                autoSize =
+                                    TextAutoSize.StepBased(
+                                        minFontSize = 10.sp,
+                                        maxFontSize = 13.sp,
+                                        stepSize = 0.5.sp,
+                                    ),
                             )
-                        },
-                    )
+                        }
+                    }
                 }
             }
             // Notification section — native renders this unconditionally inside the selector
@@ -626,18 +627,13 @@ private fun NotificationPermissionRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(bottom = 8.dp),
         )
-        Row(
+        Button(
+            onClick = onRequest,
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
+            shape = RoundedCornerShape(14.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         ) {
-            // Native: Button with contentPadding(horizontal=16dp, vertical=8dp).
-            Button(
-                onClick = onRequest,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Text(stringResource(Res.string.grant_permission))
-            }
+            Text(stringResource(Res.string.grant_permission))
         }
     }
 }

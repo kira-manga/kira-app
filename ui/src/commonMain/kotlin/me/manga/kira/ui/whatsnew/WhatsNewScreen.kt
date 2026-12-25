@@ -17,12 +17,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -35,6 +38,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -110,6 +115,7 @@ import me.manga.kira.ui.generated.resources.whats_new_feature_image
 import me.manga.kira.ui.generated.resources.whats_new_image_failed
 import me.manga.kira.ui.generated.resources.whats_new_thumbnail
 import me.manga.kira.ui.generated.resources.whats_new_video_opens_externally
+import me.manga.kira.ui.theme.KiraBrand
 import me.manga.kira.ui.theme.LocalSpacing
 import org.jetbrains.compose.resources.stringResource
 
@@ -233,6 +239,7 @@ internal fun WhatsNewScreenContent(
                     ),
                 ),
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
         // GAP-WN-07 — tablet-/landscape-aware sizing mirroring native `WhatsNewScreen.kt:36-51`
         // (`isTablet = screenWidthDp >= 600`, `isLandscape = screenWidthDp > screenHeightDp`,
@@ -335,6 +342,7 @@ private fun WhatsNewHeader(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .padding(horizontal = horizontalPadding, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -569,15 +577,17 @@ private fun FeaturePager(
                 )
             }
         }
-        PageIndicatorRow(
-            pageCount = features.size,
-            selectedIndex = pagerState.currentPage,
-            // GAP-WN-09 — native `PageIndicators` uses a 12.dp vertical padding row.
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp),
-        )
+        if (features.size > 1) {
+            PageIndicatorRow(
+                pageCount = features.size,
+                selectedIndex = pagerState.currentPage,
+                // GAP-WN-09 — native `PageIndicators` uses a 12.dp vertical padding row.
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+            )
+        }
         // GAP-WN-03 — Previous / Next / Get-Started navigation buttons mirroring native
         // `WhatsNewComponents.kt:98-141`. Previous is a Spacer on the first page; the last page
         // swaps Next for Get-Started. Padding (horizontal = horizontalPadding, vertical = 12.dp)
@@ -591,6 +601,7 @@ private fun FeaturePager(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .navigationBarsPadding()
                     .padding(horizontal = horizontalPadding, vertical = 12.dp),
         )
     }
@@ -789,72 +800,91 @@ private fun FeatureCard(
     onOpenVideo: (String) -> Unit,
     onImageClick: (String) -> Unit,
 ) {
-    // Native `FeatureCard.kt:45` caps the card height at 0.85 (landscape) / 0.75 (portrait) of the
-    // available height so it never spans the whole pager page.
-    val maxCardHeight = if (isLandscape) 0.85f else 0.75f
-    // GAP-WN-08 — card corner r20 + elevation 4, matching native `WhatsNewScreen.kt`'s
-    // FeatureCard surface (was r12 / no elevation).
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors =
-            CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(maxCardHeight)
-                // Native `FeatureCard.kt:66` insets the card with horizontal = cardPadding,
-                // vertical = 8.dp.
-                .padding(horizontal = cardPadding, vertical = 8.dp),
+    // Scale card height, padding, and media responsively from the available pager viewport so
+    // headlines and descriptions never clip vertically on compact portrait phones.
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier =
-                Modifier
-                    // Native `FeatureCard.kt:71-72` fills the card and scrolls inside it.
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(cardPadding),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            // Native uses a 16.dp inter-element gap inside the card Column.
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            FeatureMedia(
-                feature = feature,
+        val isCompactHeight = maxHeight < 560.dp
+        val maxCardHeight = if (isCompactHeight) COMPACT_CARD_HEIGHT_FRACTION else REGULAR_CARD_HEIGHT_FRACTION
+        val effectivePadding = if (isCompactHeight && !isTablet) 16.dp else cardPadding
+        val contentSpacing = if (isCompactHeight) 12.dp else 16.dp
+        val responsiveMediaSize =
+            mediaSizeFor(
                 isTablet = isTablet,
                 isLandscape = isLandscape,
-                onOpenVideo = onOpenVideo,
-                onImageClick = onImageClick,
+                availableHeight = maxHeight,
             )
-            AutoSubtitleText(
-                text = feature.title,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                fontSize = if (isTablet) 32.sp else 26.sp,
-                maxSize = if (isTablet) 36.sp else 32.sp,
-                minSize = 20.sp,
-                maxLines = 2,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            // The NEW chip has no native equivalent in the FeatureCard (preserved rework accent);
-            // centered below the title to keep the native centered-title layout intact.
-            if (feature.isNew) {
-                NewChip()
+        // GAP-WN-08 — card corner r20 + elevation 4, matching native `WhatsNewScreen.kt`'s
+        // FeatureCard surface (was r12 / no elevation).
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors =
+                CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(maxCardHeight)
+                    .padding(horizontal = effectivePadding, vertical = 8.dp),
+        ) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(effectivePadding),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(contentSpacing),
+            ) {
+                FeatureMedia(
+                    feature = feature,
+                    mediaSize = responsiveMediaSize,
+                    onOpenVideo = onOpenVideo,
+                    onImageClick = onImageClick,
+                )
+                FeatureCardCopy(
+                    feature = feature,
+                    isTablet = isTablet,
+                )
             }
-            AutoSubtitleText(
-                text = feature.description,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                fontSize = if (isTablet) 18.sp else 15.sp,
-                maxSize = if (isTablet) 20.sp else 18.sp,
-                minSize = 12.sp,
-                maxLines = 15,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
+}
+
+@Suppress("FunctionNaming", "ktlint:standard:function-naming")
+@Composable
+private fun FeatureCardCopy(
+    feature: WhatsNewFeature,
+    isTablet: Boolean,
+) {
+    AutoSubtitleText(
+        text = feature.title,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+        fontSize = if (isTablet) 30.sp else 22.sp,
+        maxSize = if (isTablet) 34.sp else 26.sp,
+        minSize = 18.sp,
+        maxLines = 3,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    if (feature.isNew) {
+        NewChip()
+    }
+    AutoSubtitleText(
+        text = feature.description,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        fontSize = if (isTablet) 18.sp else 15.sp,
+        maxSize = if (isTablet) 20.sp else 17.sp,
+        minSize = 12.sp,
+        maxLines = 15,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /**
@@ -907,12 +937,13 @@ private fun AutoSubtitleText(
 private fun mediaSizeFor(
     isTablet: Boolean,
     isLandscape: Boolean,
+    availableHeight: Dp,
 ): Dp =
     when {
-        isTablet && isLandscape -> 300.dp
-        isTablet -> 280.dp
-        isLandscape -> 180.dp
-        else -> 220.dp
+        isTablet && isLandscape -> 300.dp.coerceAtMost(availableHeight * TABLET_LANDSCAPE_MEDIA_RATIO)
+        isTablet -> 280.dp.coerceAtMost(availableHeight * TABLET_PORTRAIT_MEDIA_RATIO)
+        isLandscape -> (availableHeight * PHONE_LANDSCAPE_MEDIA_RATIO).coerceIn(104.dp, 180.dp)
+        else -> (availableHeight * PHONE_PORTRAIT_MEDIA_RATIO).coerceIn(112.dp, 200.dp)
     }
 
 /**
@@ -920,11 +951,7 @@ private fun mediaSizeFor(
  * `FeatureCard.kt`'s `FeatureMedia` (GAP-WN-01):
  *  - **IMAGE**: a URL carousel ([imageUrlList]), a single URL image ([imageUrl]), or — when only
  *    bundled drawable names ([imageResName] / [imageResNameList]) are carried (or nothing at all) —
- *    an [ImagePlaceholder] of the title initials. (Bundled `imageResName(List)` drawables are not
- *    packaged in `:ui` composeResources; remote data uses URLs, so the resource-name branches fall
- *    back to the placeholder rather than rendering nothing — GAP-WN-03. Native used Android
- *    `@DrawableRes` ids for those and likewise fell back to `ImagePlaceholder` when no media
- *    matched, per `FeatureCard.kt:161-163`.)
+ *    an [ImagePlaceholder] branded icon badge.
  *  - **LIST**: the URL carousel ([imageUrlList]).
  *  - **VIDEO**: a tappable poster ([videoUrl] thumbnail isn't carried, so a play-affordance card)
  *    that emits [onOpenVideo] — DEVIATION(platform) substitute for the native inline `VideoView`.
@@ -934,18 +961,12 @@ private fun mediaSizeFor(
 @Composable
 private fun FeatureMedia(
     feature: WhatsNewFeature,
-    isTablet: Boolean,
-    isLandscape: Boolean,
+    mediaSize: Dp,
     onOpenVideo: (String) -> Unit,
     onImageClick: (String) -> Unit,
 ) {
-    val mediaSize = mediaSizeFor(isTablet = isTablet, isLandscape = isLandscape)
     when (feature.mediaType) {
         MediaType.VIDEO -> {
-            // The data layer only emits VIDEO when a videoUrl is present; a null url is an
-            // unreachable edge that renders nothing (the card collapses to title + description),
-            // matching the pre-existing VideoPoster behavior. GAP-WN-03's placeholder fall-back is
-            // scoped to the IMAGE / LIST drawable-name cases native explicitly placeholder-fills.
             val url = feature.videoUrl
             if (url != null) {
                 VideoPoster(mediaSize = mediaSize, onClick = { onOpenVideo(url) })
@@ -959,14 +980,10 @@ private fun FeatureMedia(
                     onImageClick = onImageClick,
                 )
             } else {
-                // Only bundled drawable names (imageResNameList) — not resolvable in :ui. Emit the
-                // placeholder so the card is not blank (GAP-WN-03).
-                ImagePlaceholder(title = feature.title, mediaSize = mediaSize)
+                ImagePlaceholder(mediaSize = mediaSize)
             }
         }
         MediaType.IMAGE, MediaType.URL -> {
-            // Capture into a local so the null-check smart-casts (imageUrl is a cross-module
-            // public API property, which cannot be smart-cast directly).
             val singleUrl = feature.imageUrl
             when {
                 feature.imageUrlList.isNotEmpty() ->
@@ -982,9 +999,7 @@ private fun FeatureMedia(
                         contentDescription = feature.title,
                         onClick = { onImageClick(singleUrl) },
                     )
-                // Only bundled drawable names (imageResName / imageResNameList) or no media at all
-                // — emit the title-initials placeholder (GAP-WN-03), matching native's fall-back.
-                else -> ImagePlaceholder(title = feature.title, mediaSize = mediaSize)
+                else -> ImagePlaceholder(mediaSize = mediaSize)
             }
         }
     }
@@ -1194,24 +1209,43 @@ private fun VideoPoster(
  */
 @Suppress("FunctionNaming", "ktlint:standard:function-naming") // Compose UI naming convention.
 @Composable
-private fun ImagePlaceholder(
-    title: String,
-    mediaSize: Dp,
-) {
+private fun ImagePlaceholder(mediaSize: Dp) {
+    val badgeShape = RoundedCornerShape(24.dp)
     Box(
         modifier =
             Modifier
                 .size(mediaSize)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .clip(badgeShape)
+                .background(
+                    Brush.linearGradient(
+                        colors =
+                            listOf(
+                                KiraBrand.Coral.copy(alpha = 0.16f),
+                                KiraBrand.Amber.copy(alpha = 0.24f),
+                            ),
+                    ),
+                ).border(
+                    width = 1.dp,
+                    color = KiraBrand.Coral.copy(alpha = 0.32f),
+                    shape = badgeShape,
+                ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = title.take(2).uppercase(),
-            style = MaterialTheme.typography.displayMedium,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-            fontWeight = FontWeight.Bold,
-        )
+        Box(
+            modifier =
+                Modifier
+                    .size(mediaSize * PLACEHOLDER_INNER_BADGE_RATIO)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(KiraBrand.Gradient),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = KiraBrand.OnGradient,
+                modifier = Modifier.size(mediaSize * PLACEHOLDER_ICON_RATIO),
+            )
+        }
     }
 }
 
@@ -1237,3 +1271,12 @@ private fun NewChip() {
         )
     }
 }
+
+private const val COMPACT_CARD_HEIGHT_FRACTION = 0.94f
+private const val REGULAR_CARD_HEIGHT_FRACTION = 0.88f
+private const val TABLET_LANDSCAPE_MEDIA_RATIO = 0.45f
+private const val TABLET_PORTRAIT_MEDIA_RATIO = 0.42f
+private const val PHONE_LANDSCAPE_MEDIA_RATIO = 0.34f
+private const val PHONE_PORTRAIT_MEDIA_RATIO = 0.32f
+private const val PLACEHOLDER_INNER_BADGE_RATIO = 0.56f
+private const val PLACEHOLDER_ICON_RATIO = 0.30f

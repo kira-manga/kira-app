@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.History
@@ -22,12 +24,13 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -36,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -96,12 +100,22 @@ internal fun BottomNavigationBarContent(
     onSelect: (Screen) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val surfaceBg = MaterialTheme.colorScheme.background
     Box(
         modifier =
             modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .background(
+                    Brush.verticalGradient(
+                        colors =
+                            listOf(
+                                Color.Transparent,
+                                surfaceBg.copy(alpha = 0.94f),
+                                surfaceBg,
+                            ),
+                    ),
+                ).navigationBarsPadding()
+                .padding(horizontal = 6.dp, vertical = 8.dp),
     ) {
         Surface(
             shape = RoundedCornerShape(26.dp),
@@ -118,7 +132,7 @@ internal fun BottomNavigationBarContent(
                     Modifier
                         .fillMaxWidth()
                         .selectableGroup()
-                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
@@ -156,25 +170,17 @@ private fun RowScope.BottomNavigationTab(
                     .testTag(tag)
                     .semantics { contentDescription = label }
                     .selectable(selected = true, role = Role.Tab, onClick = onClick)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = KiraBrand.OnGradient,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(20.dp),
             )
-            Text(
-                text = label,
-                color = KiraBrand.OnGradient,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
+            SelectedBottomNavLabel(label = label)
         }
     } else {
         Box(
@@ -194,6 +200,28 @@ private fun RowScope.BottomNavigationTab(
             )
         }
     }
+}
+
+@Suppress("FunctionNaming", "ktlint:standard:function-naming")
+@Composable
+private fun SelectedBottomNavLabel(label: String) {
+    BasicText(
+        text = label,
+        style =
+            MaterialTheme.typography.labelLarge.copy(
+                color = KiraBrand.OnGradient,
+                fontWeight = FontWeight.Bold,
+            ),
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        autoSize =
+            TextAutoSize.StepBased(
+                minFontSize = 10.sp,
+                maxFontSize = 13.sp,
+                stepSize = 0.5.sp,
+            ),
+    )
 }
 
 private val bottomNavItems: List<Triple<Screen, ImageVector, StringResource>> =

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -550,24 +551,17 @@ private fun SingleResults(
                 }
             } else {
                 LazyVerticalGrid(
-                    // GAP-SRCH-01: match legacy `MangaSearchItems` Adaptive(minSize = 160.dp).
-                    // P3-SRCH-Low (native parity): native `MangaSearchItems` grid uses asymmetric
-                    // content padding (horizontal = 8.dp, vertical = 4.dp) with NO grid arrangement
-                    // spacing, and instead carries an 8.dp padding on each card
-                    // (`MangaSearchItems.kt:55-56,90`). Reproduce that spacing model exactly: drop the
-                    // `spacedBy` arrangement and apply the per-cell 8.dp padding at the call site (the
-                    // shared `HomeFeedGridCard` is out of this screen's edit scope, so the padding is
-                    // passed via its `modifier` slot rather than baked into the card).
-                    columns = GridCells.Adaptive(minSize = 160.dp),
-                    // Bottom inset clears the floating nav (when shown over Home) so the last result
-                    // stays reachable; harmless (0) when the nav is hidden.
+                    // Adaptive(140.dp) renders a clean 2-column grid on all 320–412dp phones
+                    // (instead of collapsing to a giant 1-column card below 336dp) while scaling
+                    // naturally to 3–4 columns on tablets/desktop.
+                    columns = GridCells.Adaptive(minSize = 140.dp),
                     contentPadding = PaddingValues(
                         start = 8.dp,
                         end = 8.dp,
                         top = 4.dp,
-                        bottom = 4.dp + LocalBottomBarPadding.current,
+                        bottom = 16.dp + LocalBottomBarPadding.current,
                     ),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().navigationBarsPadding(),
                 ) {
                     gridItems(
                         items = state.data,
@@ -610,7 +604,7 @@ private fun MultiRepoResults(
         return
     }
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().navigationBarsPadding(),
         // GAP-MULT-01: legacy `MultiRepoResults` `LazyColumn` used 16.dp padding + 24.dp section
         // spacing. Moved to contentPadding (was a Modifier.padding) so sections can scroll under the
         // floating nav; bottom inset adds the nav footprint so the last section clears it.

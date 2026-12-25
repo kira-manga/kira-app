@@ -148,6 +148,7 @@ jobs:
             || { tail -n 80 "$RUNNER_TEMP/emulator.log"; exit 1; }
           adb -s emulator-5554 shell input keyevent KEYCODE_WAKEUP
           adb -s emulator-5554 shell wm dismiss-keyguard
+          adb -s emulator-5554 shell settings put secure immersive_mode_confirmations confirmed
 
       - name: Prepare session token digest
         id: token
@@ -202,6 +203,8 @@ jobs:
       - name: Check Android UI test result
         if: ${{ always() && (inputs.mode || 'ci') == 'ci' }}
         run: |
+          mkdir -p "$RUNNER_TEMP/ui-evidence-android"
+          adb -s emulator-5554 logcat -d -b crash > "$RUNNER_TEMP/ui-evidence-android/crash-logcat.txt" 2>&1 || true
           cat "$RUNNER_TEMP/agent/agent.log" || true
           if [[ -f "$RUNNER_TEMP/ui-evidence-android/report.md" ]]; then
             cat "$RUNNER_TEMP/ui-evidence-android/report.md" >> "$GITHUB_STEP_SUMMARY"
@@ -744,6 +747,7 @@ jobs:
           timeout 360 bash -c 'until [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 2; done'
           adb -s emulator-5554 shell input keyevent KEYCODE_WAKEUP
           adb -s emulator-5554 shell wm dismiss-keyguard
+          adb -s emulator-5554 shell settings put secure immersive_mode_confirmations confirmed
           adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
           adb -s emulator-5554 shell am start -W -n me.manga.kira.debug/me.manga.kira.MainActivity
 

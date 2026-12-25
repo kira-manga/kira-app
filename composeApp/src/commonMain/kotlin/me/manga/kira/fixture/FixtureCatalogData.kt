@@ -522,8 +522,7 @@ internal object FixtureCatalogData {
         }
     }
 
-    fun adultWork(covers: List<String>): FixtureWork =
-        fixtureWorks(covers).first { it.url == ADULT_MANGA_URL }
+    fun adultWork(covers: List<String>): FixtureWork = fixtureWorks(covers).first { it.url == ADULT_MANGA_URL }
 
     fun errorProbeManga(covers: List<String>): Manga =
         Manga(

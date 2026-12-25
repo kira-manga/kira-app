@@ -1,10 +1,10 @@
 package me.manga.kira.fixture
 
 import io.ktor.http.Url
-import kotlin.experimental.ExperimentalNativeApi
-import kotlin.native.Platform
 import org.koin.core.context.loadKoinModules
 import org.koin.mp.KoinPlatform
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.Platform
 
 /**
  * Swift-facing bridge for the debug-only offline UI fixture harness.
