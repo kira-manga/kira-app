@@ -1012,11 +1012,11 @@ private fun ToggleRow(
             Spacer(modifier = Modifier.width(spacing.lg))
         }
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(end = spacing.md),
             verticalArrangement = Arrangement.spacedBy(spacing.xxs),
         ) {
             // GAP-SET-09 — native switch-row title 14.sp (titleMedium), description 12.sp
-            // (bodySmall) at alpha 0.5; was bodyLarge (16.sp Bold) + plain onSurfaceVariant.
+            // (bodySmall); use onSurfaceVariant for WCAG AA contrast on light surfaces.
             Text(
                 text = label,
                 style = MaterialTheme.typography.titleMedium,
@@ -1026,7 +1026,7 @@ private fun ToggleRow(
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -1758,6 +1758,7 @@ private fun ReadingModeDialog(
     val spacing = LocalSpacing.current
     var selected by remember { mutableStateOf(currentMode) }
     AlertDialog(
+        modifier = Modifier.padding(horizontal = 16.dp),
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(16.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1913,7 +1914,7 @@ private fun CbzConversionDialog(
     if (!visible) return
 
     AlertDialog(
-        modifier = Modifier.testTag("kira.settings.cbz_dialog"),
+        modifier = Modifier.padding(horizontal = 16.dp).testTag("kira.settings.cbz_dialog"),
         // Dismissal blocked while converting (matches native); a terminal state routes the
         // back-press / outside-tap to the dismiss intent.
         onDismissRequest = { if (!progress.isConverting) onDismiss() },

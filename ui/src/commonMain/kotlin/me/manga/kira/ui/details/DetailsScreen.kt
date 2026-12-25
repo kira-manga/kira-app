@@ -2663,7 +2663,7 @@ private fun AdultConfirmationDialog(
     onGoBack: () -> Unit,
 ) {
     AlertDialog(
-        // Outside-tap / system back → back-navigate (native onDismissRequest → onBackClick).
+        modifier = Modifier.padding(horizontal = 16.dp),
         onDismissRequest = onGoBack,
         title = {
             Text(

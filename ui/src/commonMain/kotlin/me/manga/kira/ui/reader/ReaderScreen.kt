@@ -1049,7 +1049,7 @@ private fun ReadingModeDialog(
         // `ReadingModeDialog.kt:57-63` uses `surfaceContainerHigh` at tonalElevation 8.dp with
         // a fixed `RoundedCornerShape(16.dp)` (not the spacing-token corner) and fillMaxWidth(1f).
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 8.dp,
