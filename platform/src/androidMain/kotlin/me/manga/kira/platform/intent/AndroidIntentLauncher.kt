@@ -28,8 +28,14 @@ class AndroidIntentLauncher(
     private val logger = Logger.withTag(TAG)
 
     override fun openUrl(url: String) {
+        val uri = Uri.parse(url)
+        val scheme = uri.scheme?.lowercase()
+        if (scheme !in ALLOWED_WEB_SCHEMES) {
+            logger.w { "Refusing to open url with unsupported scheme=$scheme" }
+            return
+        }
         try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             app.startActivity(intent)
@@ -84,6 +90,7 @@ class AndroidIntentLauncher(
 
     private companion object {
         const val TAG = "IntentLauncher"
+        val ALLOWED_WEB_SCHEMES = setOf("http", "https")
     }
 }
 

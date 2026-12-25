@@ -4,4 +4,6 @@
     <string name="webview_unavailable_retry">Повторить</string>
     <string name="webview_open_external_browser">Открыть в браузере</string>
     <string name="webview_external_browser_failed">Не удалось открыть браузер. Убедитесь, что он установлен и разрешён, или повторите попытку с WebView.</string>
+    <string name="webview_error_page_title">Не удалось загрузить страницу</string>
+    <string name="webview_error_page_message">Проверьте подключение и повторите попытку.</string>
 </resources>

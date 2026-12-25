@@ -98,7 +98,13 @@ private class IosNotificationPermissionRequester : NotificationPermissionRequest
 
     override fun openAppSettings() {
         val url = NSURL.URLWithString(UIApplicationOpenSettingsURLString) ?: return
-        UIApplication.sharedApplication.openURL(url)
+        dispatch_async(dispatch_get_main_queue()) {
+            UIApplication.sharedApplication.openURL(
+                url,
+                options = emptyMap<Any?, Any>(),
+                completionHandler = null,
+            )
+        }
     }
 
     private fun dispatchResult(

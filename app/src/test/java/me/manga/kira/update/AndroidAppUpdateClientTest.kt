@@ -175,6 +175,22 @@ class AndroidAppUpdateClientTest {
             assertEquals(2, manager.removedListeners.size)
         }
 
+    @Test
+    fun unregisteringSupersededCallbackDoesNotRemoveReplacementListener() =
+        runTest(dispatcher) {
+            val manager = newManager()
+            val client = client(manager)
+            val oldCallback: () -> Unit = {}
+            val newCallback: () -> Unit = {}
+            client.registerUpdateListener(oldCallback)
+            client.registerUpdateListener(newCallback)
+            assertEquals(1, manager.listeners.size)
+            client.unregisterUpdateListener(oldCallback)
+            assertEquals(1, manager.listeners.size)
+            client.unregisterUpdateListener(newCallback)
+            assertTrue(manager.listeners.isEmpty())
+        }
+
     private suspend fun assertSdkStartFailures(
         client: AndroidAppUpdateClient,
         manager: RecordingAppUpdateManager,

@@ -1626,6 +1626,81 @@ def run_smoke_suite(
     return []
 
 
+def write_evidence_reports(
+    *,
+    evidence: Path,
+    platform: str,
+    effective_suite: str,
+    app_id: str,
+    log: list[dict[str, Any]],
+    checks: list[dict[str, Any]],
+    screen_manifest: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    (evidence / "calls.jsonl").write_text(
+        "".join(json.dumps(entry) + "\n" for entry in log),
+        encoding="utf-8",
+    )
+    expected_count = len(MANDATORY_53_SCREENS) if effective_suite == "full-visual-qa" else len(screen_manifest)
+    captured_count = sum(1 for item in screen_manifest if item.get("ok"))
+    (evidence / "screen-manifest.json").write_text(
+        json.dumps(
+            {
+                "platform": platform,
+                "suite": effective_suite,
+                "app_id": app_id,
+                "expected_count": expected_count,
+                "captured_count": captured_count,
+                "screens": screen_manifest,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    failed = [c for c in checks if not c["passed"]]
+    report = {
+        "platform": platform,
+        "suite": effective_suite,
+        "app_id": app_id,
+        "total_checks": len(checks),
+        "passed_checks": len(checks) - len(failed),
+        "failed_checks": len(failed),
+        "checks": checks,
+    }
+    (evidence / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+    md_lines = [
+        f"# Kira UI Test Report ({platform} — `{effective_suite}`)",
+        "",
+        f"- App ID: `{app_id}`",
+        f"- Checks: **{report['passed_checks']}/{report['total_checks']}** passed",
+        f"- Screenshots captured: **{captured_count}/{expected_count}**",
+        "",
+        "| Check | Status | Details |",
+        "|---|---|---|",
+    ]
+    for c in checks:
+        md_lines.append(f"| `{c['name']}` | {'PASS' if c['passed'] else 'FAIL'} | {c['detail']} |")
+
+    if screen_manifest:
+        md_lines += [
+            "",
+            "## Captured Screens (53-Screen Visual QA Checklist)",
+            "",
+            "| # | File | Route | Theme | Locale | Profile | Bytes | Time (ms) | Status |",
+            "|---|---|---|---|---|---|---:|---:|---|",
+        ]
+        for idx, item in enumerate(screen_manifest, start=1):
+            md_lines.append(
+                f"| {idx} | `{item['file']}` | `{item['route']}` | `{item['theme']}` | "
+                f"`{item['locale']}` | `{item['profile']}` | {item['bytes']} | {item['ms']} | "
+                f"{'OK' if item['ok'] else 'MISSING'} |"
+            )
+
+    (evidence / "report.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
+    return failed
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run Kira Manga UI test suite over ui-test-actions.")
     parser.add_argument("--platform", required=True, choices=["android", "ios", "linux"])
@@ -1646,6 +1721,7 @@ def main() -> int:
     log: list[dict[str, Any]] = []
     checks: list[dict[str, Any]] = []
     screen_manifest: list[dict[str, Any]] = []
+    failed: list[dict[str, Any]] = []
 
     def record(name: str, passed: bool, detail: str = "") -> None:
         checks.append({"name": name, "passed": passed, "detail": detail})
@@ -1687,72 +1763,22 @@ def main() -> int:
         else:
             screen_manifest = run_smoke_suite(ui, args, commands, evidence, log, record)
     finally:
+        # Flush all evidence artifacts before closing the session so the CI step that wakes up
+        # on session exit always sees complete reports on disk.
+        failed = write_evidence_reports(
+            evidence=evidence,
+            platform=args.platform,
+            effective_suite=effective_suite,
+            app_id=args.app_id,
+            log=log,
+            checks=checks,
+            screen_manifest=screen_manifest,
+        )
         try:
             ui.close_session()
         except Exception:
             pass
         ui.close()
-
-    (evidence / "calls.jsonl").write_text(
-        "".join(json.dumps(entry) + "\n" for entry in log),
-        encoding="utf-8",
-    )
-    (evidence / "screen-manifest.json").write_text(
-        json.dumps(
-            {
-                "platform": args.platform,
-                "suite": effective_suite,
-                "app_id": args.app_id,
-                "expected_count": len(MANDATORY_53_SCREENS) if effective_suite == "full-visual-qa" else len(screen_manifest),
-                "captured_count": sum(1 for item in screen_manifest if item.get("ok")),
-                "screens": screen_manifest,
-            },
-            indent=2,
-        ),
-        encoding="utf-8",
-    )
-
-    failed = [c for c in checks if not c["passed"]]
-    report = {
-        "platform": args.platform,
-        "suite": effective_suite,
-        "app_id": args.app_id,
-        "total_checks": len(checks),
-        "passed_checks": len(checks) - len(failed),
-        "failed_checks": len(failed),
-        "checks": checks,
-    }
-    (evidence / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-
-    md_lines = [
-        f"# Kira UI Test Report ({args.platform} — `{effective_suite}`)",
-        "",
-        f"- App ID: `{args.app_id}`",
-        f"- Checks: **{report['passed_checks']}/{report['total_checks']}** passed",
-        f"- Screenshots captured: **{sum(1 for item in screen_manifest if item.get('ok'))}/{len(MANDATORY_53_SCREENS) if effective_suite == 'full-visual-qa' else len(screen_manifest)}**",
-        "",
-        "| Check | Status | Details |",
-        "|---|---|---|",
-    ]
-    for c in checks:
-        md_lines.append(f"| `{c['name']}` | {'PASS' if c['passed'] else 'FAIL'} | {c['detail']} |")
-
-    if screen_manifest:
-        md_lines += [
-            "",
-            "## Captured Screens (53-Screen Visual QA Checklist)",
-            "",
-            "| # | File | Route | Theme | Locale | Profile | Bytes | Time (ms) | Status |",
-            "|---|---|---|---|---|---|---:|---:|---|",
-        ]
-        for idx, item in enumerate(screen_manifest, start=1):
-            md_lines.append(
-                f"| {idx} | `{item['file']}` | `{item['route']}` | `{item['theme']}` | "
-                f"`{item['locale']}` | `{item['profile']}` | {item['bytes']} | {item['ms']} | "
-                f"{'OK' if item['ok'] else 'MISSING'} |"
-            )
-
-    (evidence / "report.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
 
     return 0 if not failed else 1
 

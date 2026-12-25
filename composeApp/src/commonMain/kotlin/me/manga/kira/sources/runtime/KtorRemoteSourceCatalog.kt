@@ -23,6 +23,13 @@ import me.manga.kira.sources.contracts.SourceCatalogEntry
 import me.manga.kira.sources.contracts.SourceCatalogManifestResult
 import me.manga.kira.sources.contracts.SourceRevisionArtifact
 
+/** Structured error for HTTP 429/503 responses carrying an optional bounded integer Retry-After delay. */
+class SourceCatalogRateLimitedException(
+    val statusCode: Int,
+    val retryAfterSeconds: Long?,
+    message: String,
+) : IllegalStateException(message)
+
 /** Scoped HTTPS transport bounding decoded catalog bytes; the borrowed client must omit HttpCache. */
 class KtorRemoteSourceCatalog(
     private val httpClient: HttpClient,
@@ -44,14 +51,12 @@ class KtorRemoteSourceCatalog(
                 // Operational-mode changes must be revalidated with the authority on every
                 // foreground poll. The ETag still makes an unchanged catalog a cheap 304.
                 header(HttpHeaders.CacheControl, "no-cache")
-                etag?.let { header(HttpHeaders.IfNoneMatch, quotedEtag(it)) }
+                etag?.let { header(HttpHeaders.IfNoneMatch, "\"$it\"") }
             }.execute { response ->
                 if (response.status == HttpStatusCode.NotModified) {
                     return@execute SourceCatalogManifestResult.NotModified
                 }
-                check(response.status == HttpStatusCode.OK) {
-                    "source-catalog manifest returned HTTP ${response.status.value}"
-                }
+                response.requireOkStatus("source-catalog manifest")
                 response.requireJsonContentType()
                 val metadata = response.manifestMetadata()
                 val payload = response.boundedBody(MAX_MANIFEST_BYTES, "source-catalog manifest")
@@ -85,9 +90,7 @@ class KtorRemoteSourceCatalog(
         val encodedApi = entry.api.encodeURLPathPart()
         val path = "$SOURCE_PATH/$encodedApi/revisions/${entry.sourceRevision}"
         return httpClient.prepareGet(origin + path).execute { response ->
-            check(response.status == HttpStatusCode.OK) {
-                "source revision returned HTTP ${response.status.value}"
-            }
+            response.requireOkStatus("source revision")
             response.requireJsonContentType()
             response.requireSourceMetadata(entry)
             SourceRevisionArtifact(
@@ -142,6 +145,25 @@ class KtorRemoteSourceCatalog(
         }
     }
 
+    private fun HttpResponse.requireOkStatus(label: String) {
+        if (status == HttpStatusCode.OK) return
+        if (status == HttpStatusCode.TooManyRequests || status == HttpStatusCode.ServiceUnavailable) {
+            val retryAfterSeconds =
+                headers[HttpHeaders.RetryAfter]
+                    ?.trim()
+                    ?.takeIf { value -> value.isNotEmpty() && value.all { it in '0'..'9' } }
+                    ?.toLongOrNull()
+                    ?.takeIf { it in 0L..MAX_RETRY_AFTER_SECONDS }
+            val suffix = retryAfterSeconds?.let { " (Retry-After: ${it}s)" }.orEmpty()
+            throw SourceCatalogRateLimitedException(
+                statusCode = status.value,
+                retryAfterSeconds = retryAfterSeconds,
+                message = "$label returned HTTP ${status.value}$suffix",
+            )
+        }
+        error("$label returned HTTP ${status.value}")
+    }
+
     private fun HttpResponse.requiredHeader(name: String): String =
         requireNotNull(headers[name]?.takeIf(String::isNotBlank)) { "response is missing $name" }
 
@@ -164,8 +186,6 @@ class KtorRemoteSourceCatalog(
         return value.trimEnd('/')
     }
 
-    private fun quotedEtag(value: String): String = "\"$value\""
-
     private companion object {
         const val MANIFEST_PATH = "/api/v2/source-config/manifest"
         const val SOURCE_PATH = "/api/v2/source-config/sources"
@@ -174,5 +194,6 @@ class KtorRemoteSourceCatalog(
         const val MAX_MANIFEST_BYTES = 5 * 1024 * 1024
         const val MAX_SOURCE_BYTES = 256 * 1024
         const val READ_CHUNK_BYTES = 8 * 1024
+        const val MAX_RETRY_AFTER_SECONDS = 86_400L
     }
 }

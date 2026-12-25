@@ -11,6 +11,7 @@ import kotlinx.coroutines.runBlocking
 import me.manga.kira.core.result.AppResult
 import me.manga.kira.core.storage.SharedPrefsHelper
 import me.manga.kira.core.util.notification.CHAPTER_NOTIFICATION_CHANNEL
+import me.manga.kira.core.util.notification.ChapterNotificationHelper
 import me.manga.kira.core.util.notification.NotificationNativeCoverWitness
 import me.manga.kira.core.util.notification.NotificationPostingShadow
 import me.manga.kira.core.util.notification.NotificationRoomFixture
@@ -182,7 +183,10 @@ class LibraryRefreshDiscoveryOwnershipTest {
         assertEquals(moved.imageUrl, receipt.notifications.single().manga.coverUrl)
         assertEquals("Fetched alias title", receipt.notifications.single().manga.title)
         assertEquals("fr", receipt.notifications.single().manga.language)
-        assertEquals(receipt.notifications.map { it.notificationId.toInt() }, chapterPosts().map { it.first })
+        assertEquals(
+            receipt.notifications.map { ChapterNotificationHelper.chapterNotificationId(it.notificationId) },
+            chapterPosts().map { it.first },
+        )
         assertEquals("Fetched alias title", chapterPosts().single().second.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         assertEquals(2, room.db.chapterDao().getChaptersByMangaIdR(original.id).size)
     }

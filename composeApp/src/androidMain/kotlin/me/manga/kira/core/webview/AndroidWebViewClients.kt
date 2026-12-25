@@ -2,6 +2,7 @@ package me.manga.kira.core.webview
 
 import android.graphics.Bitmap
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -65,12 +66,24 @@ private class AttemptNavigationClient(
         publishCapturedHeaders(view, resolved)
     }
 
+    override fun onRenderProcessGone(
+        view: WebView?,
+        detail: RenderProcessGoneDetail?,
+    ): Boolean {
+        if (view != null) attempt.onRenderProcessGone(view)
+        return true
+    }
+
     private fun publishCapturedHeaders(
         view: WebView,
         url: String,
     ) {
         if (!attempt.accepts(view)) return
-        CookieManager.getInstance().getCookie(url)?.let { current().onCookiesAvailable(it) }
+        val cookieManager = CookieManager.getInstance()
+        cookieManager.getCookie(url)?.let { cookie ->
+            cookieManager.flush()
+            current().onCookiesAvailable(cookie)
+        }
         if (!attempt.accepts(view)) return
         // Bug 4 layer 2: surface the actual outbound UA, paired with the captured cookie.
         view.settings.userAgentString

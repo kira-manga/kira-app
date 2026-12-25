@@ -363,9 +363,11 @@ class DownloadWorkerV2(
             current.state != DownloadingState.SUCCESS
     }
 
-    private fun updateOverallNotification() {
+    private suspend fun updateOverallNotification() {
         try {
-            setForegroundAsync(buildForegroundInfo())
+            setForeground(buildForegroundInfo())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "Failed to update foreground notification", e)
         }

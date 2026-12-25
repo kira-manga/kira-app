@@ -4,4 +4,6 @@
     <string name="webview_unavailable_retry">إعادة المحاولة</string>
     <string name="webview_open_external_browser">فتح في المتصفح</string>
     <string name="webview_external_browser_failed">تعذّر فتح متصفح. تأكد من تثبيت متصفح والسماح باستخدامه، أو أعد محاولة WebView.</string>
+    <string name="webview_error_page_title">تعذّر تحميل الصفحة</string>
+    <string name="webview_error_page_message">تحقق من اتصالك بالإنترنت وحاول مرة أخرى.</string>
 </resources>

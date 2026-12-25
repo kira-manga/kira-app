@@ -389,8 +389,6 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
     val coilHeaderStore: DataStoreHelper = koinInject()
     val pageProgressRepository: PageProgressRepository = koinInject()
     val coilSourceRegistry: SourceRegistry = koinInject()
-    val decoderFactories = remember { imageDecoderRegistry.registerAll() }
-    val networkFetcherFactory = remember(coilConfigHostTrust) { platformNetworkFetcherFactory(coilConfigHostTrust) }
     // r5-mem-1: root the Coil disk cache under the app's OWN cache dir on every platform. Coil's
     // default singletonDiskCache() lives in FileSystem.SYSTEM_TEMPORARY_DIRECTORY, which on iOS is
     // the sandbox tmp/ dir and on Desktop the machine-wide $TMPDIR — neither is the dir the Settings
@@ -401,6 +399,8 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
     val appFileSystem: AppFileSystem = koinInject()
     val imageCacheDir = remember { appFileSystem.cacheDir / "image_cache" }
     setSingletonImageLoaderFactory { ctx ->
+        val networkFetcherFactory = platformNetworkFetcherFactory(coilConfigHostTrust)
+        val decoderFactories = imageDecoderRegistry.registerAll()
         ImageLoader
             .Builder(ctx)
             .components {

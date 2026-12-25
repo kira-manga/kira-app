@@ -44,6 +44,14 @@ interface AppUpdateClient {
     fun unregisterUpdateListener()
 
     /**
+     * Unregisters the listener only if [onDownloaded] is still the currently registered callback,
+     * preventing a tearing-down Activity from removing a replacement Activity's listener.
+     */
+    fun unregisterUpdateListener(onDownloaded: () -> Unit) {
+        unregisterUpdateListener()
+    }
+
+    /**
      * On foreground entry, completes a downloaded flexible update or resumes a pending immediate
      * flow. Returns true only if completion succeeded or the SDK started recovery. A false result
      * can mean no pending work or a failed attempt. iOS / Desktop return false.

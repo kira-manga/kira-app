@@ -4,4 +4,6 @@
     <string name="webview_unavailable_retry">Yeniden dene</string>
     <string name="webview_open_external_browser">Tarayıcıda aç</string>
     <string name="webview_external_browser_failed">Tarayıcı açılamadı. Bir tarayıcının yüklü ve kullanımına izin verilmiş olduğundan emin olun veya WebView’ı yeniden deneyin.</string>
+    <string name="webview_error_page_title">Sayfa yüklenemedi</string>
+    <string name="webview_error_page_message">Bağlantınızı kontrol edip tekrar deneyin.</string>
 </resources>

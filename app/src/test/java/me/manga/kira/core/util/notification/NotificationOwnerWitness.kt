@@ -63,7 +63,10 @@ internal class NotificationOwnerWitness(
         assertContent: (Notification, LibraryChapterNotification) -> Unit,
     ) {
         assertEquals(listOf(row.manga.coverUrl), coverUrls)
-        assertEquals(listOf(row.notificationId.toInt()), posting.posted.map { it.first })
+        assertEquals(
+            listOf(ChapterNotificationHelper.chapterNotificationId(row.notificationId)),
+            posting.posted.map { it.first },
+        )
         assertContent(posting.posted.single().second, row)
         cover.assertSingleDecode()
     }

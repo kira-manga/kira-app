@@ -63,6 +63,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        appIsForeground = (application.applicationState != .background)
+
         // Debug has no Firebase configuration or production registration. Do not even construct
         // Crashlytics to disable it: Firebase API access requires a configured default app.
         #if !DEBUG && canImport(FirebaseCore)
@@ -306,6 +308,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     private func handleProcessingTask(_ task: BGTask) {
         bgLog("bgtask.processing.started")
+        // Complete the task at most once on the main thread so expiration and normal completion
+        // can never double-call setTaskCompleted.
+        var taskDone = false
+        let finishProcessing: () -> Void = {
+            DispatchQueue.main.async {
+                guard !taskDone else { return }
+                taskDone = true
+                task.setTaskCompleted(success: true)
+            }
+        }
         // Chain the next opportunistic window ONLY while work remains. The previous unconditional
         // resubmit meant every granted window re-armed another one forever — perpetual background
         // wake-ups long after the queue drained (battery cost + the app looks like a background
@@ -317,11 +329,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         task.expirationHandler = {
             bgLog("bgtask.processing.expired")
             IosBackgroundBridgeKt.cancelBackgroundDownloadWork()
+            finishProcessing()
         }
         IosBackgroundBridgeKt.runBackgroundDownloadWork(onProgress: { _ in }) { [weak self] in
             bgLog("bgtask.processing.completed")
             self?.scheduleNextProcessingIfPending(reason: "processingCompleted")
-            task.setTaskCompleted(success: true)
+            finishProcessing()
         }
     }
 

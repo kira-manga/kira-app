@@ -66,11 +66,21 @@ val sourceConfigPinnedKeys =
         .orElse(providers.gradleProperty("kira.sourceConfigPinnedKeys"))
         .orElse(localSourceConfigValue("KIRA_SOURCE_CONFIG_PINNED_KEYS"))
         .orElse("")
+val releaseVersionName =
+    providers.fileContents(rootProject.layout.projectDirectory.file("release/version.properties"))
+        .asText
+        .map { contents ->
+            Properties().apply { contents.reader().use(::load) }
+                .getProperty("VERSION_NAME")
+                ?.trim()
+                .orEmpty()
+        }
 val sourceConfigAppVersion =
     providers.environmentVariable("KIRA_APP_VERSION")
+        .orElse(providers.environmentVariable("KIRA_VERSION_NAME"))
         .orElse(providers.environmentVariable("MOBILE_RELEASE_VERSION_NAME"))
         .orElse(providers.gradleProperty("kira.appVersion"))
-        .orElse("1.0.5")
+        .orElse(releaseVersionName)
 
 // Public operator/build inputs only. Never inherit complaint activation from the source catalog,
 // the ignored release env file, a Debug flag, or allowUnconfiguredSourceRemote. No target is shipped.

@@ -78,7 +78,10 @@ class ChapterNotificationHelperTest {
 
             val expected =
                 (9 downTo 4).map { number -> committed.single { it.chapter.number == number.toString() } }
-            assertEquals(expected.map { it.notificationId.toInt() }, posting.posted.map { it.first })
+            assertEquals(
+                expected.map { ChapterNotificationHelper.chapterNotificationId(it.notificationId) },
+                posting.posted.map { it.first },
+            )
             cover.assertSingleDecode()
             posting.posted.zip(expected).forEach { (record, row) -> assertNotificationContent(record.second, row) }
             assertEquals(beforeDisplay, room.updates())
@@ -231,7 +234,11 @@ class ChapterNotificationHelperTest {
                 val rows = receipt.notifications
                 helper.displayNotifications(rows)
                 room.assertStoredWithRealChapterIds(receipt)
-                assertEquals(rows.single().notificationId.toInt(), posting.posted.single().first)
+                assertEquals(
+                    ChapterNotificationHelper.chapterNotificationId(rows.single().notificationId),
+                    posting.posted.single().first,
+                )
+                assertNotNull(posting.posted.single().second.contentIntent)
                 posting.assertTextOnly()
                 assertFalse(context is me.manga.kira.MyApp)
             } finally {
@@ -249,6 +256,7 @@ class ChapterNotificationHelperTest {
             notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
         assertEquals(CHAPTER_NOTIFICATION_CHANNEL, notification.channelId)
+        assertNotNull(notification.contentIntent)
         assertNotNull(notification.getLargeIcon())
     }
 

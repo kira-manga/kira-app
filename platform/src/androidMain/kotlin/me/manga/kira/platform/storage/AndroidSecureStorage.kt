@@ -7,6 +7,7 @@ import androidx.security.crypto.MasterKeys
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.security.GeneralSecurityException
 
 /**
@@ -14,8 +15,9 @@ import java.security.GeneralSecurityException
  * [EncryptedSharedPreferences] with the AES-256-GCM master key spec.
  *
  * Disk-bound operations run on [Dispatchers.IO]. The underlying SharedPreferences instance is
- * lazy so construction-time exceptions (e.g. corrupted keyset on a debug device) surface only
- * when storage is actually used.
+ * initialized on demand so construction-time exceptions (e.g. corrupted keyset on a debug device)
+ * surface only when storage is actually used, and a corrupted encrypted prefs file is deleted and
+ * recreated once.
  *
  * The default `fileName` is `"kira_secure_prefs"`. No migration is performed from any pre-rebrand
  * Yami store — the app starts fresh under the Kira identity.
@@ -29,10 +31,14 @@ class AndroidSecureStorage(
     private val appContext: Context = context.applicationContext
 
     private val log = Logger.withTag(TAG)
+    private val prefsLock = Any()
 
-    private val prefs: SharedPreferences by lazy {
+    @Volatile
+    private var cachedPrefs: SharedPreferences? = null
+
+    private fun createEncryptedPrefs(): SharedPreferences {
         val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
-        EncryptedSharedPreferences.create(
+        return EncryptedSharedPreferences.create(
             fileName,
             masterKeyAlias,
             appContext,
@@ -41,31 +47,72 @@ class AndroidSecureStorage(
         )
     }
 
+    private fun getOrCreatePrefs(): SharedPreferences {
+        cachedPrefs?.let { return it }
+        return synchronized(prefsLock) {
+            cachedPrefs?.let { return@synchronized it }
+            val created =
+                try {
+                    createEncryptedPrefs()
+                } catch (e: GeneralSecurityException) {
+                    recreateAfterCorruption(e)
+                } catch (e: SecurityException) {
+                    recreateAfterCorruption(e)
+                } catch (e: IOException) {
+                    recreateAfterCorruption(e)
+                }
+            cachedPrefs = created
+            created
+        }
+    }
+
+    private fun recreateAfterCorruption(cause: Exception): SharedPreferences {
+        log.w(cause) { "EncryptedSharedPreferences '$fileName' corrupted — deleting and recreating once" }
+        appContext.deleteSharedPreferences(fileName)
+        return createEncryptedPrefs()
+    }
+
     override suspend fun put(key: String, value: String) = withContext(Dispatchers.IO) {
-        prefs.edit().putString(key, value).apply()
+        try {
+            getOrCreatePrefs().edit().putString(key, value).apply()
+        } catch (e: GeneralSecurityException) {
+            log.w(e) { "put($key) failed — corrupted keyset/value" }
+        } catch (e: SecurityException) {
+            log.w(e) { "put($key) failed — corrupted keyset/value" }
+        } catch (e: IOException) {
+            log.w(e) { "put($key) failed — corrupted keyset/value" }
+        }
     }
 
     override suspend fun get(key: String): String? = withContext(Dispatchers.IO) {
         // Contract: return null on a corrupted/cipher-mismatched store rather than throwing.
-        // getString throws SecurityException on AES-GCM decryption failure and the lazy prefs
-        // init rethrows GeneralSecurityException/IOException on a corrupted keyset (e.g. after an
+        // getString throws SecurityException on AES-GCM decryption failure and store initialization
+        // can throw GeneralSecurityException/IOException on a corrupted keyset (e.g. after an
         // auto-backup restore that brought back the prefs file but not the Keystore master key).
         try {
-            prefs.getString(key, null)
+            getOrCreatePrefs().getString(key, null)
         } catch (e: GeneralSecurityException) {
             log.w(e) { "get($key) failed — corrupted keyset/value" }
             null
         } catch (e: SecurityException) {
             log.w(e) { "get($key) failed — corrupted keyset/value" }
             null
-        } catch (e: java.io.IOException) {
+        } catch (e: IOException) {
             log.w(e) { "get($key) failed — corrupted keyset/value" }
             null
         }
     }
 
     override suspend fun remove(key: String) = withContext(Dispatchers.IO) {
-        prefs.edit().remove(key).apply()
+        try {
+            getOrCreatePrefs().edit().remove(key).apply()
+        } catch (e: GeneralSecurityException) {
+            log.w(e) { "remove($key) failed — corrupted keyset/value" }
+        } catch (e: SecurityException) {
+            log.w(e) { "remove($key) failed — corrupted keyset/value" }
+        } catch (e: IOException) {
+            log.w(e) { "remove($key) failed — corrupted keyset/value" }
+        }
     }
 
     private companion object {
