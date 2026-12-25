@@ -26,8 +26,32 @@ enum ReaderImageDecode {
 
     /// Header-only layout hint, never an authority to publish a page as decoded/valid.
     static func localAspect(fileURL: URL) -> CGFloat? {
-        guard let source = source(fileURL, requirePixels: false), let size = dimensions(source) else { return nil }
+        guard let header = regularFileHeader(fileURL, maxBytes: 33) else { return nil }
+        let isPng = ReaderPngValidation.hasSignature(header)
+        let png = isPng ? ReaderPngValidation.admittedHeaderDimensions(header) : nil
+        guard !isPng || png != nil,
+              let source = CGImageSourceCreateWithURL(
+                  fileURL as CFURL,
+                  [kCGImageSourceShouldCache: false] as CFDictionary
+              ),
+              isComplete(source),
+              let size = dimensions(source) else { return nil }
+        if isPng || CGImageSourceGetType(source) as String? == "public.png" {
+            guard let png = png, CGImageSourceGetType(source) as String? == "public.png",
+                  size.width == CGFloat(png.width), size.height == CGFloat(png.height) else { return nil }
+        }
         return size.height / size.width
+    }
+
+    private static func regularFileHeader(_ file: URL, maxBytes: Int) -> Data? {
+        guard file.isFileURL, let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        var attributes = stat()
+        guard fstat(handle.fileDescriptor, &attributes) == 0,
+              attributes.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              attributes.st_size > 0, attributes.st_size <= ReaderPageBytePolicy.defaultLimit else { return nil }
+        guard let header = try? handle.read(upToCount: maxBytes), !header.isEmpty else { return nil }
+        return header
     }
 
     private static func source(_ file: URL, requirePixels: Bool = true) -> CGImageSource? {

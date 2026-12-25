@@ -16,4 +16,6 @@
     <string name="notification_finishing_up">Tamamlaniyor...</string>
     <string name="notification_refresh_progress">%1$s (%2$d/%3$d tamamlandi, %4$d basarisiz)</string>
     <string name="notification_refresh_completed">Tamamlandi: %1$d basarili, %2$d basarisiz</string>
+    <string name="fcm_default_title">Merhaba</string>
+    <string name="fcm_default_body">Yeni bir mesajınız var</string>
 </resources>

@@ -177,4 +177,8 @@
     <string name="yesterday">Kemarin</string>
     <string name="your_feedback">Masukan Anda</string>
     <string name="your_reply">Balasan Anda</string>
+    <string name="home_chapter_short_format">Bab %1$s</string>
+    <string name="social_website">Situs web</string>
+    <string name="history_clear_all_confirm_message">Ini akan menghapus seluruh riwayat bacaan secara permanen. Tindakan ini tidak dapat dibatalkan.</string>
+    <string name="updates_delete_all_confirm_message">Ini akan menghapus semua pembaruan secara permanen. Tindakan ini tidak dapat dibatalkan.</string>
 </resources>

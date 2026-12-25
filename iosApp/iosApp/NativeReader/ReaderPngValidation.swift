@@ -20,6 +20,24 @@ enum ReaderPngValidation {
         data.withUnsafeBytes { raw in frame(raw.bindMemory(to: UInt8.self))?.dimensions }
     }
 
+    /// Header-only PNG admission check (33-byte signature + IHDR) for layout aspect hints without
+    /// buffering full file bytes into heap memory.
+    static func admittedHeaderDimensions(_ header: Data) -> Dimensions? {
+        header.withUnsafeBytes { raw in
+            let bytes = raw.bindMemory(to: UInt8.self)
+            guard bytes.count >= 33,
+                  signature.enumerated().allSatisfy({ bytes[$0.offset] == $0.element }),
+                  word(bytes, 8) == 13, word(bytes, 12) == 0x49484452,
+                  bytes[26] == 0, bytes[27] == 0 else { return nil }
+            let crc = crc32(0, bytes.baseAddress!.advanced(by: 12), uInt(17))
+            guard UInt32(truncatingIfNeeded: crc) == word(bytes, 29) else { return nil }
+            let width = word(bytes, 16), height = word(bytes, 20), depth = bytes[24], color = bytes[25]
+            guard layout(width: width, height: height, bitDepth: depth,
+                         colorType: color, interlace: bytes[28]) != nil else { return nil }
+            return Dimensions(width: width, height: height)
+        }
+    }
+
     static func validatedDimensions(_ data: Data) -> Dimensions? {
         data.withUnsafeBytes { raw in
             let bytes = raw.bindMemory(to: UInt8.self)

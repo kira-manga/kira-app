@@ -13,7 +13,6 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.AnnotatedString
 import kotlinx.coroutines.flow.emptyFlow
@@ -65,7 +64,7 @@ internal class DetailsActionsFixture(
 
     suspend fun action(resource: StringResource): SemanticsNodeInteraction {
         val description = getString(resource)
-        return ui.onNodeWithContentDescription(description)
+        return ui.onNode(hasContentDescription(description) or hasText(description))
     }
 
     suspend fun menu(resource: StringResource): SemanticsNodeInteraction = ui.onNodeWithText(getString(resource))

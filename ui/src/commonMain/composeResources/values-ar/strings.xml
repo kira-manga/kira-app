@@ -331,4 +331,8 @@
     <!-- Relative-date keys (PROPOSED — minute/hour granularity not in legacy singular form). -->
     <string name="minutes_ago">منذ %1$d دقائق</string>
     <string name="hours_ago">منذ %1$d ساعات</string>
+    <string name="home_chapter_short_format">فصل %1$s</string>
+    <string name="social_website">الموقع الإلكتروني</string>
+    <string name="history_clear_all_confirm_message">سيؤدي هذا إلى مسح سجل القراءة بالكامل نهائياً. لا يمكن التراجع عن هذا الإجراء.</string>
+    <string name="updates_delete_all_confirm_message">سيؤدي هذا إلى حذف جميع التحديثات نهائياً. لا يمكن التراجع عن هذا الإجراء.</string>
 </resources>

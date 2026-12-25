@@ -25,6 +25,10 @@ interface DownloadNotificationStrings {
         chapterNumber: String,
     ): String
 
+    fun continuedTaskTitle(): String
+
+    fun continuedTaskSubtitle(): String
+
     object English : DownloadNotificationStrings {
         override fun progressBody(
             current: Int,
@@ -46,6 +50,10 @@ interface DownloadNotificationStrings {
             mangaTitle: String,
             chapterNumber: String,
         ): String = "$mangaTitle - Ch $chapterNumber"
+
+        override fun continuedTaskTitle(): String = "Downloading chapters"
+
+        override fun continuedTaskSubtitle(): String = "Kira is finishing your downloads"
     }
 }
 
@@ -58,6 +66,8 @@ internal data class DownloadNotificationCopy(
     val failed: String,
     val fallbackTitle: String,
     val chapterAbbrev: String,
+    val continuedTitle: String,
+    val continuedSubtitle: String,
 ) : DownloadNotificationStrings {
     override fun progressBody(
         current: Int,
@@ -78,6 +88,10 @@ internal data class DownloadNotificationCopy(
         mangaTitle: String,
         chapterNumber: String,
     ): String = "$mangaTitle - $chapterAbbrev $chapterNumber"
+
+    override fun continuedTaskTitle(): String = continuedTitle
+
+    override fun continuedTaskSubtitle(): String = continuedSubtitle
 }
 
 /**
@@ -94,6 +108,8 @@ object LocalizedDownloadNotificationCatalog {
             failed = "Unduhan gagal",
             fallbackTitle = "Unduhan",
             chapterAbbrev = "Bab",
+            continuedTitle = "Mengunduh bab",
+            continuedSubtitle = "Kira sedang menyelesaikan unduhan Anda",
         )
 
     private val byLanguage: Map<String, DownloadNotificationStrings> =
@@ -109,6 +125,8 @@ object LocalizedDownloadNotificationCatalog {
                     failed = "فشل التنزيل",
                     fallbackTitle = "تنزيل",
                     chapterAbbrev = "فصل",
+                    continuedTitle = "جارٍ تنزيل الفصول",
+                    continuedSubtitle = "كيرا يُكمل تنزيلاتك",
                 ),
             "de" to
                 DownloadNotificationCopy(
@@ -119,6 +137,8 @@ object LocalizedDownloadNotificationCatalog {
                     failed = "Download fehlgeschlagen",
                     fallbackTitle = "Download",
                     chapterAbbrev = "Kap.",
+                    continuedTitle = "Kapitel werden heruntergeladen",
+                    continuedSubtitle = "Kira schließt deine Downloads ab",
                 ),
             "es" to
                 DownloadNotificationCopy(
@@ -129,6 +149,8 @@ object LocalizedDownloadNotificationCatalog {
                     failed = "Error en la descarga",
                     fallbackTitle = "Descarga",
                     chapterAbbrev = "Cap.",
+                    continuedTitle = "Descargando capítulos",
+                    continuedSubtitle = "Kira está terminando tus descargas",
                 ),
             "fr" to
                 DownloadNotificationCopy(
@@ -139,6 +161,8 @@ object LocalizedDownloadNotificationCatalog {
                     failed = "Échec du téléchargement",
                     fallbackTitle = "Téléchargement",
                     chapterAbbrev = "Ch.",
+                    continuedTitle = "Téléchargement des chapitres",
+                    continuedSubtitle = "Kira termine vos téléchargements",
                 ),
             "id" to indonesian,
             "in" to indonesian,
@@ -151,6 +175,8 @@ object LocalizedDownloadNotificationCatalog {
                     failed = "Download non riuscito",
                     fallbackTitle = "Download",
                     chapterAbbrev = "Cap.",
+                    continuedTitle = "Download dei capitoli",
+                    continuedSubtitle = "Kira sta completando i tuoi download",
                 ),
             "ja" to
                 DownloadNotificationCopy(
@@ -162,6 +188,8 @@ object LocalizedDownloadNotificationCatalog {
                     failed = "ダウンロード失敗",
                     fallbackTitle = "ダウンロード",
                     chapterAbbrev = "第",
+                    continuedTitle = "チャプターをダウンロード中",
+                    continuedSubtitle = "Kiraがダウンロードを完了しています",
                 ),
             "pt" to
                 DownloadNotificationCopy(
@@ -172,6 +200,8 @@ object LocalizedDownloadNotificationCatalog {
                     failed = "Falha no download",
                     fallbackTitle = "Download",
                     chapterAbbrev = "Cap.",
+                    continuedTitle = "Baixando capítulos",
+                    continuedSubtitle = "Kira está concluindo seus downloads",
                 ),
             "ru" to
                 DownloadNotificationCopy(
@@ -183,6 +213,8 @@ object LocalizedDownloadNotificationCatalog {
                     failed = "Ошибка загрузки",
                     fallbackTitle = "Загрузка",
                     chapterAbbrev = "Гл.",
+                    continuedTitle = "Загрузка глав",
+                    continuedSubtitle = "Kira завершает ваши загрузки",
                 ),
             "tr" to
                 DownloadNotificationCopy(
@@ -193,6 +225,8 @@ object LocalizedDownloadNotificationCatalog {
                     failed = "İndirme başarısız",
                     fallbackTitle = "İndirme",
                     chapterAbbrev = "Böl.",
+                    continuedTitle = "Bölümler indiriliyor",
+                    continuedSubtitle = "Kira indirmelerinizi tamamlıyor",
                 ),
         )
 

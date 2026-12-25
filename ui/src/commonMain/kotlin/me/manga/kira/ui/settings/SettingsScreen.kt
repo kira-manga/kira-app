@@ -80,6 +80,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -96,10 +97,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
@@ -474,7 +477,12 @@ internal fun SettingsScreenContent(
     // counterpart and shifted the whole layout down; removed to match the source of truth.
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = LocalBottomBarPadding.current),
+            )
+        },
         // Settings has no TopAppBar, so keep the top status-bar inset (content must clear it) but drop
         // the bottom inset — the floating bottom nav's footprint reaches the list via
         // LocalBottomBarPadding (added to the list contentPadding below) instead.
@@ -1774,16 +1782,19 @@ private fun ReadingModeDialog(
                         onClick = { selected = mode },
                         label = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = readingModeIcon(mode),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                    tint = if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
-                                    },
-                                )
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Icon(
+                                        imageVector = readingModeIcon(mode),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                        tint =
+                                            if (isSelected) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
+                                            },
+                                    )
+                                }
                                 Spacer(modifier = Modifier.width(spacing.sm))
                                 Text(
                                     text = readingModeLabel(mode),

@@ -334,7 +334,12 @@ internal fun LibraryScreenContent(
                 onNavigateToDownloads = onNavigateToDownloads,
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = LocalBottomBarPadding.current),
+            )
+        },
         // The floating bottom nav overlays content from the app root; its inset reaches the grid via
         // LocalBottomBarPadding (added to the grid contentPadding below). Zero the Scaffold insets so
         // the bottom isn't double-counted (LibraryTopBar owns the status-bar inset).
@@ -1617,7 +1622,7 @@ private fun LibraryCardActionRow(
             icon = KiraIcons.Delete,
             contentDescription = stringResource(Res.string.library_remove_from_library),
             backgroundColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f),
-            tint = Color.White,
+            tint = MaterialTheme.colorScheme.onErrorContainer,
             buttonSize = buttonSize,
             iconSize = iconSize,
             onClick = onSingleDelete,

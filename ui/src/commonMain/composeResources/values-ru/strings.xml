@@ -177,4 +177,8 @@
     <string name="yesterday">Вчера</string>
     <string name="your_feedback">Ваш отзыв</string>
     <string name="your_reply">Ваш Ответ</string>
+    <string name="home_chapter_short_format">Гл. %1$s</string>
+    <string name="social_website">Веб-сайт</string>
+    <string name="history_clear_all_confirm_message">Вся история чтения будет удалена безвозвратно. Это действие нельзя отменить.</string>
+    <string name="updates_delete_all_confirm_message">Все обновления будут удалены безвозвратно. Это действие нельзя отменить.</string>
 </resources>

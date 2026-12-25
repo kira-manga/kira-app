@@ -241,7 +241,12 @@ internal fun HomeScreenContent(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = { HomeHeader(state = state, onIntent = onIntent) },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = LocalBottomBarPadding.current),
+            )
+        },
         // The floating bottom nav lives in the app root and overlays the content; the bottom inset
         // (system nav + capsule) reaches the feed via `LocalBottomBarPadding`, added to the list/grid
         // bottom contentPadding below. Zero the Scaffold insets so it doesn't ALSO pad the bottom
@@ -372,6 +377,7 @@ private fun HomeFeedBody(
         SiteState.WORKING -> Unit
     }
 
+    val feedError = state.feedError
     when {
         // GAP-HOME-15: legacy `LoadingScreen` used `CircularProgressIndicator(color = inversePrimary)`;
         // the raw spinner defaulted to `primary`. Set `inversePrimary` to match native.
@@ -382,7 +388,8 @@ private fun HomeFeedBody(
         // Retry + Open-in-WebView + Help. The Open-in-WebView action doubles as the cross-platform
         // 403/Cloudflare recovery prompt (legacy `Handle403Error` token-refresh path). Help dispatches
         // `HomeIntent.OnHelp` → `HomeEffect.ShowHelp` (the route adapter opens the help URL in WebView).
-        state.feedError != null && state.feed.isEmpty() -> KiraErrorState(
+        feedError != null && state.feed.isEmpty() ->
+            KiraErrorState(
             // P2 parity (native HomeScreen.kt:297-300 & 370-373:
             // `stringResource(R.string.failed_to_load, mangaItemsState.message)`, string
             // `Failed to load : %1$s`). Native interpolated the source's underlying failure text into
@@ -391,7 +398,7 @@ private fun HomeFeedBody(
             // AppError detail (it surfaced only in the transient ShowError snackbar). Reuse the same
             // `errorMessages` vocabulary the snackbar uses to map `state.feedError` to a human-readable
             // detail, then interpolate it via the parameterized `home_pfix_failed_to_load`.
-            message = stringResource(Res.string.home_pfix_failed_to_load, errorMessages(state.feedError!!)),
+            message = stringResource(Res.string.home_pfix_failed_to_load, errorMessages(feedError)),
             retryLabel = stringResource(Res.string.retry),
             onRetry = { onIntent(HomeIntent.OnRefresh) },
             openInWebViewLabel = stringResource(Res.string.home_error_open_in_webview),

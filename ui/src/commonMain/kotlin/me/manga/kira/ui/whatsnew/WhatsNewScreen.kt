@@ -705,6 +705,7 @@ private fun FullscreenMediaViewer(
                 modifier =
                     Modifier
                         .align(Alignment.TopEnd)
+                        .statusBarsPadding()
                         .padding(16.dp)
                         .size(48.dp)
                         .background(
@@ -726,6 +727,7 @@ private fun FullscreenMediaViewer(
                 modifier =
                     Modifier
                         .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
                         .padding(20.dp)
                         .background(
                             MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),

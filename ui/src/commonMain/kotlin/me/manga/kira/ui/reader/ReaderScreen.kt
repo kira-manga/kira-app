@@ -491,10 +491,12 @@ internal fun ReaderScreenContent(
     // when already hidden the effect is a no-op so it never fights a manual show. The hide
     // dispatches the same `OnUiToggle` the tap path uses — the reducer flips
     // `isUiVisible` to false, which the wrapping AnimatedVisibility animates out.
-    LaunchedEffect(state.isUiVisible, state.currentPageIndex) {
-        if (state.isUiVisible) {
+    LaunchedEffect(state.isUiVisible, state.hasPages, state.currentPageIndex, showReadingModeDialog) {
+        if (state.isUiVisible && state.hasPages && !showReadingModeDialog) {
             delay(3000)
-            if (state.isUiVisible) onIntent(ReaderIntent.OnUiToggle)
+            if (state.isUiVisible && state.hasPages && !showReadingModeDialog) {
+                onIntent(ReaderIntent.OnUiToggle)
+            }
         }
     }
 
@@ -1099,12 +1101,14 @@ private fun ReadingModeDialog(
                             onClick = { staged = mode },
                             label = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = readingModeIcon(mode),
-                                        contentDescription = null,
-                                        tint = chipContentColor,
-                                        modifier = Modifier.size(20.dp),
-                                    )
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Icon(
+                                            imageVector = readingModeIcon(mode),
+                                            contentDescription = null,
+                                            tint = chipContentColor,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = readingModeLabel(mode),
@@ -1620,6 +1624,7 @@ private fun ReaderHorizontalPager(
     // advance to).
     val hasDummyPage = nextChapter != null
     val pageCount = pages.size + if (hasDummyPage) 1 else 0
+    val currentPageCount by rememberUpdatedState(pages.size)
     // Same `currentPageIndex` semantics as `ReaderVerticalList`: used as the initial page
     // on first composition (mode-toggle creates a fresh PagerState) AND consumed by the
     // scrubber-driven LaunchedEffect below for jump-to-page (Phase 7.x.reader.pagescrubber).
@@ -1627,12 +1632,16 @@ private fun ReaderHorizontalPager(
         initialPage = currentPageIndex,
         pageCount = { pageCount },
     )
+    val zoomState = rememberZoomState()
+    LaunchedEffect(pagerState.settledPage) {
+        zoomState.reset()
+    }
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.currentPage }
             .distinctUntilChanged()
             // Don't report the dummy page as a real page index (it has no [Page]); the VM stays in
             // page-index space and the active chapter holds on the last real image while on it.
-            .collect { page -> if (page < pages.size) onPageChanged(page) }
+            .collect { page -> if (page < currentPageCount) onPageChanged(page) }
     }
     // Auto-advance to the next chapter only once the user swipes ONTO the dummy "Next Chapter" page
     // (index == pages.size) — i.e. one swipe PAST the last image, never on mere arrival at it. Guard
@@ -1654,6 +1663,7 @@ private fun ReaderHorizontalPager(
     // rationale. `scrollToPage` is the suspend pager equivalent of `scrollToItem` — no
     // animation, settles in the same frame so the scrubber feels snappy. Targets real pages only.
     LaunchedEffect(currentPageIndex) {
+        if (pagerState.isScrollInProgress) return@LaunchedEffect
         val target = currentPageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
         if (pagerState.currentPage != target) {
             pagerState.scrollToPage(target)
@@ -1663,7 +1673,9 @@ private fun ReaderHorizontalPager(
     // axis: `reverseLayout = true` (RIGHT_TO_LEFT) always pages right-to-left and `false`
     // (LEFT_TO_RIGHT) always pages left-to-right, regardless of the ambient UI locale. Without this
     // the app-root RTL direction (Arabic locale) double-mirrors the pager, swapping the two modes so
-    // each reads the opposite of its label. The page scrubber / chrome stay in the ambient direction.
+    // each reads the opposite of its label. Re-provide the ambient direction inside each page slot
+    // so localized overlays (page errors, boundary cards) still render in RTL when appropriate.
+    val ambientDirection = LocalLayoutDirection.current
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         HorizontalPager(
             state = pagerState,
@@ -1671,37 +1683,39 @@ private fun ReaderHorizontalPager(
             // Keep zoomableWithScroll before fillMaxSize: one detector owns taps and zoom,
             // with nested-scroll handoff from a zoomed-page edge to the pager's swipe.
             modifier = Modifier
-                .zoomableWithScroll(rememberZoomState(), onTap = { onToggleUi() })
+                .zoomableWithScroll(zoomState, onTap = { onToggleUi() })
                 .fillMaxSize(),
             // Index-composite key: scraped chapters can repeat a page URL, so the bare URL would
             // throw a duplicate-key crash; the index suffix mirrors native WebToonReadingMode.kt.
             // The trailing dummy page (index == pages.size) gets a stable sentinel key.
             key = { index -> if (index < pages.size) "$index:${pages[index].url}" else "next-chapter" },
         ) { index ->
-            if (index < pages.size) {
-                // `screenHeightDb` threaded for placeholder reserved-height parity with the
-                // LazyColumn modes. For pagers it's a no-op inside the page (the page's
-                // `.fillMaxSize()` already constrains height to the viewport), but uniform
-                // plumbing keeps `ReaderPageItem`'s contract single-shape.
-                ReaderPageItem(
-                    page = pages[index],
-                    screenHeightDb = screenHeightDb,
-                    onOpenInWebView = onOpenInWebView,
-                    progress = pageProgress[pages[index].url] ?: PageDownloadProgress.Idle,
-                    progressHandle = pageProgressHandles[pages[index].url],
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit,
-                    sourceApi = sourceApi,
-                )
-            } else {
-                // Dummy "Next Chapter" page — full-viewport boundary card; tapping it also advances.
-                NextChapterBoundaryCard(
-                    finishedChapter = activeChapter,
-                    nextChapter = nextChapter,
-                    isTerminal = true,
-                    screenHeightDb = screenHeightDb,
-                    onGoToNext = onReachedEnd,
-                )
+            CompositionLocalProvider(LocalLayoutDirection provides ambientDirection) {
+                if (index < pages.size) {
+                    // `screenHeightDb` threaded for placeholder reserved-height parity with the
+                    // LazyColumn modes. For pagers it's a no-op inside the page (the page's
+                    // `.fillMaxSize()` already constrains height to the viewport), but uniform
+                    // plumbing keeps `ReaderPageItem`'s contract single-shape.
+                    ReaderPageItem(
+                        page = pages[index],
+                        screenHeightDb = screenHeightDb,
+                        onOpenInWebView = onOpenInWebView,
+                        progress = pageProgress[pages[index].url] ?: PageDownloadProgress.Idle,
+                        progressHandle = pageProgressHandles[pages[index].url],
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
+                        sourceApi = sourceApi,
+                    )
+                } else {
+                    // Dummy "Next Chapter" page — full-viewport boundary card; tapping it also advances.
+                    NextChapterBoundaryCard(
+                        finishedChapter = activeChapter,
+                        nextChapter = nextChapter,
+                        isTerminal = true,
+                        screenHeightDb = screenHeightDb,
+                        onGoToNext = onReachedEnd,
+                    )
+                }
             }
         }
     }
@@ -1740,16 +1754,21 @@ private fun ReaderVerticalPager(
     // rationale. The last image is dwellable and the advance fires only when swiping onto the dummy.
     val hasDummyPage = nextChapter != null
     val pageCount = pages.size + if (hasDummyPage) 1 else 0
+    val currentPageCount by rememberUpdatedState(pages.size)
     // Same `currentPageIndex` semantics as the horizontal pager.
     val pagerState = rememberPagerState(
         initialPage = currentPageIndex,
         pageCount = { pageCount },
     )
+    val zoomState = rememberZoomState()
+    LaunchedEffect(pagerState.settledPage) {
+        zoomState.reset()
+    }
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.currentPage }
             .distinctUntilChanged()
             // Don't report the dummy page as a real page index (it has no [Page]).
-            .collect { page -> if (page < pages.size) onPageChanged(page) }
+            .collect { page -> if (page < currentPageCount) onPageChanged(page) }
     }
     // Auto-advance only once the user swipes ONTO the dummy "Next Chapter" page (index == pages.size).
     // See `ReaderHorizontalPager`'s analogous effect for the full rationale.
@@ -1767,6 +1786,7 @@ private fun ReaderVerticalPager(
     // Scrubber-driven scroll. See `ReaderVerticalList`'s analogous LaunchedEffect for
     // rationale. Targets real pages only.
     LaunchedEffect(currentPageIndex) {
+        if (pagerState.isScrollInProgress) return@LaunchedEffect
         val target = currentPageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
         if (pagerState.currentPage != target) {
             pagerState.scrollToPage(target)
@@ -1776,7 +1796,7 @@ private fun ReaderVerticalPager(
         state = pagerState,
         // Same single tap/zoom owner and nested-scroll handoff as the horizontal pager.
         modifier = Modifier
-            .zoomableWithScroll(rememberZoomState(), onTap = { onToggleUi() })
+            .zoomableWithScroll(zoomState, onTap = { onToggleUi() })
             .fillMaxSize(),
         // Index-composite key: scraped chapters can repeat a page URL, so the bare URL would
         // throw a duplicate-key crash; the index suffix mirrors native VerticalReadingMode.kt.

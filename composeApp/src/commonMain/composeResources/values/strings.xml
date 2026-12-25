@@ -533,4 +533,5 @@
     <string name="webview_action_reload">Reload</string>
     <string name="webview_action_save_headers">Save Headers</string>
 
+    <string name="reader_share_screenshot">Share screenshot</string>
 </resources>

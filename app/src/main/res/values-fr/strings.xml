@@ -16,4 +16,6 @@
     <string name="notification_finishing_up">Finalisation…</string>
     <string name="notification_refresh_progress">%1$s (%2$d/%3$d terminés, %4$d échoués)</string>
     <string name="notification_refresh_completed">Terminé : %1$d réussis, %2$d échoués</string>
+    <string name="fcm_default_title">Bonjour</string>
+    <string name="fcm_default_body">Vous avez reçu un message</string>
 </resources>

@@ -45,8 +45,10 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(remote: RemoteMessage) {
         super.onMessageReceived(remote)
 
-        val title = remote.notification?.title ?: remote.data["title"] ?: "Hello"
-        val body = remote.notification?.body ?: remote.data["body"] ?: "You’ve got a message"
+        val title =
+            remote.notification?.title ?: remote.data["title"] ?: getString(R.string.fcm_default_title)
+        val body =
+            remote.notification?.body ?: remote.data["body"] ?: getString(R.string.fcm_default_body)
 
         val notificationManager = getSystemService<NotificationManager>() ?: return
 

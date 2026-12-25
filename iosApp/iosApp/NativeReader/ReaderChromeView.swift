@@ -23,6 +23,7 @@ final class ReaderChromeBars {
     var onPrevChapter: () -> Void = {}
     var onNextChapter: () -> Void = {}
     var onSeek: (Int) -> Void = { _ in }
+    var onSeekingChanged: (Bool) -> Void = { _ in }
     var onPickReadingMode: () -> Void = {}
 
     private let topBar = UIVisualEffectView()
@@ -39,6 +40,8 @@ final class ReaderChromeBars {
     private let slider = UISlider()
     private let singlePageSpacer = UIView()
     private var seeking = false
+    private var lastSentSliderIndex: Int?
+    var isSeeking: Bool { seeking }
     private(set) var visible = true
 
     func install(in container: UIView) {
@@ -152,7 +155,10 @@ final class ReaderChromeBars {
         singlePageSpacer.isHidden = count != 1
         if scrubVisible {
             slider.maximumValue = Float(max(count - 1, 1))
-            if !seeking { slider.value = Float(max(page - 1, 0)) }
+            if !seeking {
+                slider.value = Float(max(page - 1, 0))
+                lastSentSliderIndex = nil
+            }
             slider.accessibilityValue = pageState
         }
     }
@@ -193,15 +199,25 @@ final class ReaderChromeBars {
     @objc private func tapShare() { onShare() }
     @objc private func tapPrev() { onPrevChapter() }
     @objc private func tapNext() { onNextChapter() }
-    @objc private func sliderDown() { seeking = true }
+    @objc private func sliderDown() {
+        seeking = true
+        lastSentSliderIndex = nil
+        onSeekingChanged(true)
+    }
     @objc private func sliderUp() {
         seeking = false
         let targetIndex = Int(slider.value.rounded())
         slider.accessibilityValue = ReaderStrings.pageSliderValue(page: targetIndex + 1, count: Int(slider.maximumValue.rounded()) + 1)
-        onSeek(targetIndex)
+        if targetIndex != lastSentSliderIndex {
+            lastSentSliderIndex = targetIndex
+            onSeek(targetIndex)
+        }
+        onSeekingChanged(false)
     }
     @objc private func sliderChanged() {
         let targetIndex = Int(slider.value.rounded())
+        guard targetIndex != lastSentSliderIndex else { return }
+        lastSentSliderIndex = targetIndex
         slider.accessibilityValue = ReaderStrings.pageSliderValue(page: targetIndex + 1, count: Int(slider.maximumValue.rounded()) + 1)
         onSeek(targetIndex)
     }
@@ -215,6 +231,7 @@ final class ReaderChromeBars {
         let value = slider.minimumValue + Float(pct) * (slider.maximumValue - slider.minimumValue)
         slider.setValue(value, animated: true)
         let targetIndex = Int(value.rounded())
+        lastSentSliderIndex = targetIndex
         slider.accessibilityValue = ReaderStrings.pageSliderValue(page: targetIndex + 1, count: Int(slider.maximumValue.rounded()) + 1)
         onSeek(targetIndex)
     }

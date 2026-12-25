@@ -20,6 +20,7 @@ import me.manga.kira.platform.download.BackgroundWorkSignal
 import me.manga.kira.platform.download.BgDownloadLog
 import me.manga.kira.platform.download.IosBackgroundScheduler
 import me.manga.kira.platform.download.IosBackgroundSessions
+import me.manga.kira.platform.notification.IosDownloadNotificationStrings
 import me.manga.kira.presentation.features.download.DownloadEngineFlags
 import me.manga.kira.presentation.features.download.domain.clean.BackgroundUrlSessionDownloadRepository
 import me.manga.kira.presentation.features.download.domain.clean.DownloadRepository
@@ -326,3 +327,7 @@ fun cancelBackgroundDownloadWork() {
         }
     job?.cancel()
 }
+
+fun localizedContinuedTaskTitle(): String = IosDownloadNotificationStrings().continuedTaskTitle()
+
+fun localizedContinuedTaskSubtitle(): String = IosDownloadNotificationStrings().continuedTaskSubtitle()

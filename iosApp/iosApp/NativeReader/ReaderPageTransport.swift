@@ -39,6 +39,31 @@ final class ReaderPageTransport: NSObject, ReaderPageDownloading, URLSessionDown
         queue.maxConcurrentOperationCount = 1
         queue.name = "me.manga.kira.reader.transfer"
         session = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
+        let sweepDirectory = directory
+        let sweepFileManager = fileManager
+        let cutoff = Date()
+        queue.addOperation {
+            Self.sweepStalePartials(in: sweepDirectory, fileManager: sweepFileManager, olderThan: cutoff)
+        }
+    }
+
+    private static func sweepStalePartials(in directory: URL, fileManager: FileManager, olderThan cutoff: Date) {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .creationDateKey, .contentModificationDateKey]
+        guard let entries = try? fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: keys,
+            options: [.skipsHiddenFiles]
+        ) else { return }
+        for url in entries {
+            let name = url.lastPathComponent
+            guard name.hasPrefix("page-"), name.hasSuffix(".partial") else { continue }
+            guard let values = try? url.resourceValues(forKeys: Set(keys)),
+                  values.isRegularFile == true else { continue }
+            let modified = values.contentModificationDate ?? values.creationDate ?? .distantPast
+            if modified < cutoff {
+                try? fileManager.removeItem(at: url)
+            }
+        }
     }
 
     func task(for request: URLRequest, trustedHosts: Set<String>, progress: @escaping (Double) -> Void,

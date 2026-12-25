@@ -499,7 +499,10 @@ final class WebtoonReaderViewController: UIViewController,
             }
         }
         let distanceToBottom = scrollView.contentSize.height - (scrollView.contentOffset.y + scrollView.bounds.height)
-        if distanceToBottom < viewportH * 0.5 {
+        if userDriven,
+           scrollView.contentSize.height > scrollView.bounds.height,
+           scrollView.contentOffset.y > 0,
+           distanceToBottom < viewportH * 0.5 {
             if !reachedEndLatched {
                 reachedEndLatched = true
                 onReachedEnd()

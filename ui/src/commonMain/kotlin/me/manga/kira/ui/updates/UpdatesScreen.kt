@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Done
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,13 +47,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +81,7 @@ import me.manga.kira.ui.components.KiraEmptyState
 import me.manga.kira.ui.components.KiraErrorState
 import me.manga.kira.ui.components.KiraLoadingState
 import me.manga.kira.ui.generated.resources.Res
+import me.manga.kira.ui.generated.resources.cancel
 import me.manga.kira.ui.generated.resources.chapter_number
 import me.manga.kira.ui.generated.resources.contentDescription_delete_all
 import me.manga.kira.ui.generated.resources.contentDescription_mark_all_as_read
@@ -96,6 +101,7 @@ import me.manga.kira.ui.generated.resources.retry
 import me.manga.kira.ui.generated.resources.title_notifications
 import me.manga.kira.ui.generated.resources.undo
 import me.manga.kira.ui.generated.resources.update_deleted
+import me.manga.kira.ui.generated.resources.updates_delete_all_confirm_message
 import me.manga.kira.ui.theme.LocalBottomBarPadding
 import me.manga.kira.ui.theme.LocalSpacing
 import org.jetbrains.compose.resources.StringResource
@@ -247,6 +253,7 @@ internal fun UpdatesScreenContent(
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var showDeleteAllDialog by remember { mutableStateOf(false) }
     // Snackbar copy resolved in composable scope — stringResource can't be called inside the
     // coroutine launched from the effect collector. Captured by the LaunchedEffect below.
     val updateDeletedMessage = stringResource(Res.string.update_deleted)
@@ -301,8 +308,19 @@ internal fun UpdatesScreenContent(
         // header (large bold title + circular action buttons), mirroring HomeScreen.HomeHeader.
         // The two bulk actions remain DoneAll (mark-all-read) + DeleteSweep (clear-all) with the
         // SAME intents, enablement, and content descriptions as before — only the chrome changes.
-        topBar = { UpdatesHeader(state = state, onIntent = onIntent) },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            UpdatesHeader(
+                state = state,
+                onMarkAllRead = { onIntent(UpdatesIntent.OnMarkAllAsRead) },
+                onRequestDeleteAll = { showDeleteAllDialog = true },
+            )
+        },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = LocalBottomBarPadding.current),
+            )
+        },
         // The floating bottom nav overlays content from the app root; its inset reaches the list via
         // LocalBottomBarPadding. Zero the Scaffold insets so the bottom isn't double-counted.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -334,6 +352,32 @@ internal fun UpdatesScreenContent(
             }
         }
     }
+
+    if (showDeleteAllDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteAllDialog = false },
+            title = { Text(stringResource(Res.string.contentDescription_delete_all)) },
+            text = { Text(stringResource(Res.string.updates_delete_all_confirm_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteAllDialog = false
+                        onIntent(UpdatesIntent.OnDeleteAll)
+                    },
+                ) {
+                    Text(
+                        text = stringResource(Res.string.delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteAllDialog = false }) {
+                    Text(stringResource(Res.string.cancel))
+                }
+            },
+        )
+    }
 }
 
 /**
@@ -352,7 +396,8 @@ internal fun UpdatesScreenContent(
 @Composable
 private fun UpdatesHeader(
     state: UpdatesState,
-    onIntent: (UpdatesIntent) -> Unit,
+    onMarkAllRead: () -> Unit,
+    onRequestDeleteAll: () -> Unit,
 ) {
     val hasItems = state.visibleItems.isNotEmpty()
     Row(
@@ -379,13 +424,13 @@ private fun UpdatesHeader(
                 enabled = hasItems,
                 // Native parity: both bulk actions enable purely on list non-emptiness, so
                 // "mark all read" stays tappable even when everything is already read.
-                onClick = { onIntent(UpdatesIntent.OnMarkAllAsRead) },
+                onClick = onMarkAllRead,
             )
             HeaderAction(
                 icon = Icons.Filled.DeleteSweep,
                 contentDescription = stringResource(Res.string.contentDescription_delete_all),
                 enabled = hasItems,
-                onClick = { onIntent(UpdatesIntent.OnDeleteAll) },
+                onClick = onRequestDeleteAll,
             )
         }
     }

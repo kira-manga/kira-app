@@ -466,4 +466,5 @@ Nous sommes désolés — %1$s a rencontré une erreur inattendue. Vous pouvez e
     <string name="chapters_remaining">⏸ %1$d chapitres restants</string>
 
 
+    <string name="reader_share_screenshot">Partager la capture d\'écran</string>
 </resources>

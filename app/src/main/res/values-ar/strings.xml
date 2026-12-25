@@ -17,4 +17,6 @@
     <string name="notification_finishing_up">جارٍ الانتهاء…</string>
     <string name="notification_refresh_progress">%1$s (اكتمل %2$d/%3$d، فشل %4$d)</string>
     <string name="notification_refresh_completed">اكتمل: %1$d ناجح، %2$d فاشل</string>
+    <string name="fcm_default_title">مرحبًا</string>
+    <string name="fcm_default_body">لديك رسالة جديدة</string>
 </resources>

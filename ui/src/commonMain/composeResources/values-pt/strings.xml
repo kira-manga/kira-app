@@ -177,4 +177,8 @@
     <string name="yesterday">Ontem</string>
     <string name="your_feedback">Seu feedback</string>
     <string name="your_reply">Sua Resposta</string>
+    <string name="home_chapter_short_format">Cap. %1$s</string>
+    <string name="social_website">Site</string>
+    <string name="history_clear_all_confirm_message">Isso apagará permanentemente todo o histórico de leitura. Esta ação não pode ser desfeita.</string>
+    <string name="updates_delete_all_confirm_message">Isso excluirá permanentemente todas as atualizações. Esta ação não pode ser desfeita.</string>
 </resources>

@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +36,9 @@ import me.manga.kira.ui.about.Public
 import me.manga.kira.ui.about.SocialMediaIcons
 import me.manga.kira.ui.about.WhatsApp
 import me.manga.kira.ui.about.X
+import me.manga.kira.ui.generated.resources.Res
+import me.manga.kira.ui.generated.resources.social_website
+import org.jetbrains.compose.resources.stringResource
 
 private const val SOCIAL_BUTTON_COUNT = 5
 
@@ -107,7 +110,7 @@ fun KiraSocialMediaRow(
             )
             SocialMediaButton(
                 icon = SocialMediaIcons.Public,
-                contentDescription = "Website",
+                contentDescription = stringResource(Res.string.social_website),
                 buttonSize = buttonSize,
                 iconSize = iconSize,
                 onClick = { onOpenUrl(WEBSITE_URL) },
@@ -143,18 +146,17 @@ private fun SocialMediaButton(
             onClick()
         },
         modifier = Modifier
-            .size(buttonSize)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .scale(scale),
         colors = IconButtonDefaults.iconButtonColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
             contentColor = MaterialTheme.colorScheme.primary,
         ),
     ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .size(buttonSize)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f)),
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

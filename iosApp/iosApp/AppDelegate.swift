@@ -362,8 +362,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         }
         let request = BGContinuedProcessingTaskRequest(
             identifier: continuedTaskId,
-            title: "Downloading chapters",
-            subtitle: "Kira is finishing your downloads"
+            title: IosBackgroundBridgeKt.localizedContinuedTaskTitle(),
+            subtitle: IosBackgroundBridgeKt.localizedContinuedTaskSubtitle()
         )
         do {
             try BGTaskScheduler.shared.submit(request)

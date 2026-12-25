@@ -627,7 +627,12 @@ private fun MainScreen(crashDiagnosticsEnabled: Boolean, complaintHost: Complain
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = if (showBottomBar) FloatingNavBarSpace else 0.dp),
+            )
+        },
         // Only consume the bottom system bar inset (home indicator on iOS, nav bar on Android) so
         // the top status-bar inset stays unconsumed and flows down to each screen's Material 3
         // TopAppBar (whose default windowInsets = WindowInsets.statusBars). Without this, the outer

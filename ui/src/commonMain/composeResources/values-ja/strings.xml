@@ -177,4 +177,8 @@
     <string name="yesterday">昨日</string>
     <string name="your_feedback">ご意見</string>
     <string name="your_reply">あなたの返信</string>
+    <string name="home_chapter_short_format">第%1$s話</string>
+    <string name="social_website">ウェブサイト</string>
+    <string name="history_clear_all_confirm_message">閲覧履歴をすべて完全に削除します。この操作は取り消せません。</string>
+    <string name="updates_delete_all_confirm_message">すべての更新通知を完全に削除します。この操作は取り消せません。</string>
 </resources>

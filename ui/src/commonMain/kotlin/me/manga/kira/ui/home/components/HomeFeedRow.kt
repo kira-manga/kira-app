@@ -30,6 +30,9 @@ import me.manga.kira.domain.model.home.HomeChapterRef
 import me.manga.kira.domain.model.home.HomeFeedItem
 import me.manga.kira.ui.components.KiraCoverImage
 import me.manga.kira.ui.components.KiraIcons
+import me.manga.kira.ui.generated.resources.Res
+import me.manga.kira.ui.generated.resources.home_chapter_short_format
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * Home-feed list row (Home redesign 2026-06).
@@ -131,7 +134,11 @@ fun HomeFeedRow(
                             // compact (the latest is marked by colour, not the "Ch" word).
                             val n = chapterNumberLabel(chapter.number)
                             ChapterPill(
-                                label = if (i == 0) "Ch $n" else n,
+                                label = if (i == 0) {
+                                    stringResource(Res.string.home_chapter_short_format, n)
+                                } else {
+                                    n
+                                },
                                 lead = i == 0,
                                 onClick = { onChapterClick(item, chapter) },
                             )

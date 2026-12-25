@@ -114,6 +114,7 @@ class SearchViewModel(
         filterLoadGeneration++
         singleSearchJob?.cancel()
         multiSearchJob?.cancel()
+        lastSingleSearch = null
         updateState {
             it.copy(
                 query = "",
@@ -296,5 +297,22 @@ class SearchViewModel(
                     }
                     emit(SearchEffect.ShowError(error))
                 }.launchIn(viewModelScope)
+    }
+
+    override fun onUnhandledError(
+        throwable: Throwable,
+        intent: SearchIntent?,
+    ) {
+        super.onUnhandledError(throwable, intent)
+        val error = AppError.Unexpected(message = throwable.message ?: "search failed", cause = throwable)
+        updateState { s ->
+            s.copy(
+                single = if (s.single is UiState.Loading) UiState.Error(error) else s.single,
+                multi =
+                    s.multi.mapValues { (_, value) ->
+                        if (value is UiState.Loading) UiState.Error(error) else value
+                    },
+            )
+        }
     }
 }

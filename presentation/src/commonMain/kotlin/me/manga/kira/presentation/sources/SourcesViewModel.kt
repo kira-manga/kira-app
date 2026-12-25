@@ -214,34 +214,41 @@ class SourcesViewModel(
         if (state.value.legacyRequestRetired || state.value.isSubmittingComplaint) return
         updateState { it.copy(isSubmittingComplaint = true) }
         requestJob = launchSafely {
-            // Selection can retire this producer while the inner launch is still queued.
-            if (state.value.legacyRequestRetired) return@launchSafely
-            // NP Phase 2 P2 (sources complaint subject): the subject is the localized
-            // ComplaintType.SITES_ADD display name ("Add Manga Site"), resolved in `:ui` and
-            // threaded down via the intent — matching native RepoSettingsScreen, which submits
-            // `getDisplayName(context)` as the subject. Supersedes the former `type.name`
-            // ("SITES_ADD") subject, a data divergence visible to whoever triages requests.
-            val type = ComplaintType.SITES_ADD
-            val result = submitFeedback(type = type, subject = subject, body = body)
-            if (state.value.legacyRequestRetired) return@launchSafely
-            val effect: SourcesEffect = if (result.isSuccess) {
-                updateState {
-                    it.copy(
-                        isSubmittingComplaint = false,
-                        complaintDialogOpen = false,
-                    )
+            try {
+                // Selection can retire this producer while the inner launch is still queued.
+                if (state.value.legacyRequestRetired) return@launchSafely
+                // NP Phase 2 P2 (sources complaint subject): the subject is the localized
+                // ComplaintType.SITES_ADD display name ("Add Manga Site"), resolved in `:ui` and
+                // threaded down via the intent — matching native RepoSettingsScreen, which submits
+                // `getDisplayName(context)` as the subject. Supersedes the former `type.name`
+                // ("SITES_ADD") subject, a data divergence visible to whoever triages requests.
+                val type = ComplaintType.SITES_ADD
+                val result = submitFeedback(type = type, subject = subject, body = body)
+                if (state.value.legacyRequestRetired) return@launchSafely
+                val effect: SourcesEffect =
+                    if (result.isSuccess) {
+                        updateState {
+                            it.copy(
+                                isSubmittingComplaint = false,
+                                complaintDialogOpen = false,
+                            )
+                        }
+                        SourcesEffect.RequestSubmitted
+                    } else {
+                        // NP Phase 2 (GAP-SRC-02 + GAP-SRC-03): the dialog stays open (typed text
+                        // preserved) and the localized failure snackbar carries a Retry action that
+                        // re-submits this exact body. Snackbar copy is resolved in `:ui` via
+                        // stringResource — no English literal here.
+                        updateState { it.copy(isSubmittingComplaint = false) }
+                        SourcesEffect.RequestFailed(body)
+                    }
+                // Keep legacy busy/dialog completion ordering, but recheck after state observers ran.
+                if (!state.value.legacyRequestRetired) emit(effect)
+            } finally {
+                if (!state.value.legacyRequestRetired) {
+                    updateState { it.copy(isSubmittingComplaint = false) }
                 }
-                SourcesEffect.RequestSubmitted
-            } else {
-                // NP Phase 2 (GAP-SRC-02 + GAP-SRC-03): the dialog stays open (typed text
-                // preserved) and the localized failure snackbar carries a Retry action that
-                // re-submits this exact body. Snackbar copy is resolved in `:ui` via
-                // stringResource — no English literal here.
-                updateState { it.copy(isSubmittingComplaint = false) }
-                SourcesEffect.RequestFailed(body)
             }
-            // Keep legacy busy/dialog completion ordering, but recheck after state observers ran.
-            if (!state.value.legacyRequestRetired) emit(effect)
         }.also { job ->
             // Main.immediate may enter provider code before the returned Job can be retained.
             if (state.value.legacyRequestRetired) job.cancel()

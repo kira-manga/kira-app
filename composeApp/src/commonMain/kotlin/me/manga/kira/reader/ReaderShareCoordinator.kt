@@ -2,8 +2,10 @@ package me.manga.kira.reader
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -20,8 +22,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import me.manga.kira.composeapp.generated.resources.Res
+import me.manga.kira.composeapp.generated.resources.reader_share_screenshot
 import me.manga.kira.core.platform.encodeImageBitmapToPng
 import me.manga.kira.platform.image.ScreenshotProvider
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 
 /** One Reader share across route instances, admitted before any snapshot is allocated. */
@@ -82,6 +87,7 @@ internal class ReaderSharing(
     private val lifecycle: Lifecycle,
     private val coordinator: ReaderShareCoordinator,
     private val screenshots: ScreenshotProvider,
+    private val shareTitleProvider: () -> String = { READER_SHARE_TITLE },
 ) {
     private val activeJob = MutableStateFlow<Job?>(null)
     private var closed = false
@@ -113,7 +119,7 @@ internal class ReaderSharing(
         // One encode only. The existing encoder still has its PNG backing buffer + returned copy.
         val bytes = withContext(Dispatchers.Default) { encodeImageBitmapToPng(bitmap) } ?: return
         currentCoroutineContext().ensureActive()
-        if (canShare()) screenshots.shareBitmapBytes(bytes, READER_SHARE_TITLE)
+        if (canShare()) screenshots.shareBitmapBytes(bytes, shareTitleProvider())
     }
 }
 
@@ -121,10 +127,12 @@ internal class ReaderSharing(
 internal fun rememberReaderSharing(owner: LifecycleOwner): ReaderSharing {
     val coordinator: ReaderShareCoordinator = koinInject()
     val screenshots: ScreenshotProvider = koinInject()
+    val shareTitle = stringResource(Res.string.reader_share_screenshot)
+    val currentShareTitle by rememberUpdatedState(shareTitle)
     // Preserve Compose's frame clock for the lazy two-frame capture.
     val scope = rememberCoroutineScope()
     val sharing = remember(owner, scope, coordinator, screenshots) {
-        ReaderSharing(scope, owner.lifecycle, coordinator, screenshots)
+        ReaderSharing(scope, owner.lifecycle, coordinator, screenshots) { currentShareTitle }
     }
     DisposableEffect(owner, sharing) {
         val observer = LifecycleEventObserver { _, event ->

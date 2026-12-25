@@ -22,7 +22,8 @@ final class ReaderHostViewController: UIViewController {
     private var child: ReaderChildController?
     private var currentMode = ""
     private var didResume = false
-    private var lastFirstURL: String?
+    private var lastAnchorChapterUrl: String?
+    private var hasPages = false
     /// Last applied feed signature — the page/feed arrays are re-mapped + re-sent only when this changes
     /// (append / chapter jump), never on a page-scroll snapshot. `.min` forces a re-send into a new child.
     private var lastFeedSignature: Int = .min
@@ -70,7 +71,6 @@ final class ReaderHostViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         applyDarkTheme(ReaderNativeBridge.shared.isDarkTheme)
-        view.backgroundColor = .black
 
         // Install the chrome bars first; the scroll view is inserted beneath them (index 0) in ensureChild.
         chrome.install(in: view)
@@ -159,7 +159,7 @@ final class ReaderHostViewController: UIViewController {
     /// Full-screen loading + error overlay, shown while the chapter is still resolving its image URLs
     /// (no pages yet) — so the reader never looks like an empty/un-padded black screen (#4).
     private func installLoadingAndError() {
-        loadingSpinner.color = .white
+        loadingSpinner.color = .label
         loadingSpinner.hidesWhenStopped = true
         loadingSpinner.transform = CGAffineTransform(scaleX: 1.6, y: 1.6)
         loadingSpinner.translatesAutoresizingMaskIntoConstraints = false
@@ -168,14 +168,15 @@ final class ReaderHostViewController: UIViewController {
         // Localized via the shared compose-resources bridge (ReaderStrings), matching every other
         // reader string — refreshed in applyLocalizedStrings() so late setStrings or live locale
         // switches never leave stale labels.
-        errorLabel.textColor = .lightGray
+        errorLabel.textColor = .secondaryLabel
         errorLabel.font = UIFont.preferredFont(forTextStyle: .subheadline)
         errorLabel.adjustsFontForContentSizeCategory = true
         errorLabel.textAlignment = .center
         errorLabel.numberOfLines = 0
         retryButton.titleLabel?.font = UIFont.preferredFont(forTextStyle: .body)
         retryButton.titleLabel?.adjustsFontForContentSizeCategory = true
-        retryButton.tintColor = .white
+        retryButton.tintColor = .tintColor
+        retryButton.translatesAutoresizingMaskIntoConstraints = false
         retryButton.addTarget(self, action: #selector(retryTapped), for: .touchUpInside)
         applyLocalizedStrings()
         errorStack.axis = .vertical
@@ -188,6 +189,7 @@ final class ReaderHostViewController: UIViewController {
         NSLayoutConstraint.activate([
             loadingSpinner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             loadingSpinner.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            retryButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
             errorStack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             errorStack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             errorStack.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 24),
@@ -213,6 +215,14 @@ final class ReaderHostViewController: UIViewController {
             let feedIndex = self.activeChapterStart + index
             self.child?.scrollToPage(feedIndex, animated: false)
             self.session.onPageChanged(index: Int32(feedIndex))
+        }
+        chrome.onSeekingChanged = { [weak self] seeking in
+            guard let self = self else { return }
+            if seeking {
+                self.autoHide?.cancel()
+            } else if self.chrome.visible {
+                self.scheduleAutoHide()
+            }
         }
     }
 
@@ -249,11 +259,14 @@ final class ReaderHostViewController: UIViewController {
                     )
             }
             child?.setContent(pages: pages, rows: rows)
-            // Resume on first fill AND whenever the chapter changes (next/prev replaces the page set →
-            // new first URL). Appends keep the same first URL, so they never re-trigger a jump.
-            let firstURL = pages.first?.url
-            if firstURL != lastFirstURL {
-                lastFirstURL = firstURL
+            // Resume on first fill AND whenever the anchor chapter changes (next/prev replaces the
+            // feed with a new chapter URL, even when consecutive chapters share an intro image).
+            // Appends keep the same anchor chapter URL, so they never re-trigger a jump.
+            let anchorChapterUrl: String? = pages.isEmpty
+                ? nil
+                : (snapshot.pageChapters.first ?? (snapshot.activeChapterUrl.isEmpty ? nil : snapshot.activeChapterUrl))
+            if anchorChapterUrl != lastAnchorChapterUrl {
+                lastAnchorChapterUrl = anchorChapterUrl
                 didResume = false
             }
             if !didResume && !pages.isEmpty {
@@ -261,6 +274,8 @@ final class ReaderHostViewController: UIViewController {
                 child?.setResume(Int(snapshot.currentPageIndex))
             }
         }
+
+        hasPages = !snapshot.pages.isEmpty
 
         activeChapterStart = Int(snapshot.activeChapterStartIndex)
         // Keep the paged child's auto-advance gate in sync with the shared state (no next chapter ⇒
@@ -289,7 +304,11 @@ final class ReaderHostViewController: UIViewController {
         if initialLoading { loadingSpinner.startAnimating() } else { loadingSpinner.stopAnimating() }
         errorStack.isHidden = !(snapshot.hasError && snapshot.pages.isEmpty)
 
-        if snapshot.isUiVisible { scheduleAutoHide() } else { autoHide?.cancel() }
+        if snapshot.isUiVisible && hasPages && presentedViewController == nil && !chrome.isSeeking {
+            scheduleAutoHide()
+        } else {
+            autoHide?.cancel()
+        }
     }
 
     private func ensureChild(forMode mode: String) {
@@ -335,7 +354,7 @@ final class ReaderHostViewController: UIViewController {
         view.insertSubview(newChild.view, at: 0)
         newChild.didMove(toParent: self)
         newChild.applyTheme(isDark: isDarkTheme)
-        lastFirstURL = nil // force a resume into the freshly-created child
+        lastAnchorChapterUrl = nil // force a resume into the freshly-created child
         lastFeedSignature = .min // force re-sending the feed into the freshly-created child
 
         // Tap-to-toggle lives on the SCROLL view, never on a gesture wrapping it — so the pan is never
@@ -390,9 +409,14 @@ final class ReaderHostViewController: UIViewController {
 
     private func scheduleAutoHide() {
         autoHide?.cancel()
-        guard !isAssistiveTechnologyActive else { return }
+        guard hasPages, presentedViewController == nil, !chrome.isSeeking, !isAssistiveTechnologyActive else { return }
         let work = DispatchWorkItem { [weak self] in
-            guard let self = self, self.chrome.visible, !self.isAssistiveTechnologyActive else { return }
+            guard let self = self,
+                  self.chrome.visible,
+                  self.hasPages,
+                  self.presentedViewController == nil,
+                  !self.chrome.isSeeking,
+                  !self.isAssistiveTechnologyActive else { return }
             self.session.onUiToggle()
         }
         autoHide = work
@@ -421,6 +445,7 @@ final class ReaderHostViewController: UIViewController {
     /// child VC (continuous ↔ paged) via `ensureChild`, resuming to the same page.
     private func presentReadingModePicker() {
         guard presentedViewController == nil else { return }
+        autoHide?.cancel()
         let sheet = UIAlertController(title: ReaderStrings.readingMode, message: nil, preferredStyle: .actionSheet)
         sheet.overrideUserInterfaceStyle = isDarkTheme ? .dark : .light
         for name in readingModeNames {
@@ -444,6 +469,7 @@ final class ReaderHostViewController: UIViewController {
     private func shareCurrentPage() {
         guard let image = child?.currentImage() else { return }
         guard presentedViewController == nil else { return }
+        autoHide?.cancel()
         let activity = UIActivityViewController(activityItems: [image], applicationActivities: nil)
         if let pop = activity.popoverPresentationController {
             pop.sourceView = view

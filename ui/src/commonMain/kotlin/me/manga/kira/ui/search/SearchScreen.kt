@@ -449,9 +449,9 @@ private fun SearchTopBar(
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
                     shape = RoundedCornerShape(16.dp),
                 )
-                .padding(horizontal = spacing.md),
+                .padding(start = spacing.md, end = spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
         ) {
             Icon(
                 imageVector = KiraIcons.Search,
@@ -501,16 +501,14 @@ private fun SearchTopBar(
                     },
                 )
             }
-            // Filter/sort affordance pinned to the field's trailing edge (mockup). Tinted coral
-            // (`primary`) to read as the brand accent, matching the mockup's accent-colored glyph.
-            Icon(
-                imageVector = KiraIcons.Tune,
+            // Filter/sort affordance pinned to the field's trailing edge (mockup). Uses a 48dp
+            // KiraIconButton touch target tinted coral (`primary`) for brand accent.
+            KiraIconButton(
+                icon = KiraIcons.Tune,
                 contentDescription = stringResource(Res.string.search_filters),
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .size(22.dp)
-                    .testTag("kira.search.filter")
-                    .clickable(onClick = onOpenFilters),
+                onClick = onOpenFilters,
+                modifier = Modifier.testTag("kira.search.filter"),
             )
         }
     }
