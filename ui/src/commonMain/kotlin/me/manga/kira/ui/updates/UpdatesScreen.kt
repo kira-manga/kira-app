@@ -393,6 +393,7 @@ internal fun UpdatesScreenContent(
  * ([Res.string.contentDescription_mark_all_as_read] / [Res.string.contentDescription_delete_all]).
  * The mockup orders mark-all-read before clear-all; the underlying intents are unchanged.
  */
+@Suppress("FunctionNaming")
 @Composable
 private fun UpdatesHeader(
     state: UpdatesState,

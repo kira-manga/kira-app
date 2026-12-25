@@ -1735,7 +1735,7 @@ private fun ReaderHorizontalPager(
  */
 @OptIn(ExperimentalZoomableApi::class)
 @Composable
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "LongMethod")
 private fun ReaderVerticalPager(
     pages: List<Page>,
     currentPageIndex: Int,

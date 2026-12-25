@@ -321,6 +321,7 @@ internal fun HomeScreenContent(
     }
 }
 
+@Suppress("LongMethod")
 @Composable
 private fun HomeFeedBody(
     state: HomeState,
