@@ -177,4 +177,8 @@
     <string name="yesterday">Gestern</string>
     <string name="your_feedback">Ihr Feedback</string>
     <string name="your_reply">Ihre Antwort</string>
+    <string name="home_chapter_short_format">Kap. %1$s</string>
+    <string name="social_website">Webseite</string>
+    <string name="history_clear_all_confirm_message">Dadurch wird der gesamte Leseverlauf dauerhaft gelöscht. Diese Aktion kann nicht rückgängig gemacht werden.</string>
+    <string name="updates_delete_all_confirm_message">Dadurch werden alle Aktualisierungen dauerhaft gelöscht. Diese Aktion kann nicht rückgängig gemacht werden.</string>
 </resources>

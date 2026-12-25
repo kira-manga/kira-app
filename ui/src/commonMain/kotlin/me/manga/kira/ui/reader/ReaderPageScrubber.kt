@@ -13,13 +13,16 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.manga.kira.presentation.reader.ReaderIntent
 import me.manga.kira.presentation.reader.ReaderState
@@ -84,24 +87,28 @@ internal fun ReaderPageScrubber(
     val pageCount = state.activeChapterPageCount
     if (!state.hasPages || pageCount < 1) return
     val spacing = LocalSpacing.current
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.sm, vertical = spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-    ) {
-        ChapterNavigationPill(isNext = true, enabled = state.canGoNext) {
-            onIntent(ReaderIntent.OnNextChapter)
-        }
-        if (pageCount > 1) {
-            ChapterSliderPill(state, Modifier.weight(1f), onIntent)
-        } else {
-            Spacer(Modifier.weight(1f))
-        }
-        ChapterNavigationPill(isNext = false, enabled = state.canGoPrev) {
-            onIntent(ReaderIntent.OnPrevChapter)
+    // Pin physical LTR so Next stays on the left and Previous on the right consistently across
+    // LTR and Arabic RTL locales without double-mirroring the chapter navigation pills.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.sm, vertical = spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) {
+            ChapterNavigationPill(isNext = true, enabled = state.canGoNext) {
+                onIntent(ReaderIntent.OnNextChapter)
+            }
+            if (pageCount > 1) {
+                ChapterSliderPill(state, Modifier.weight(1f), onIntent)
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            ChapterNavigationPill(isNext = false, enabled = state.canGoPrev) {
+                onIntent(ReaderIntent.OnPrevChapter)
+            }
         }
     }
 }

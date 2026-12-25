@@ -34,6 +34,8 @@ class BackupViewModel(
 ) : MviViewModel<BackupState, BackupIntent, BackupEffect>(
     BackupState(scope = scope, error = if (scope.isValid) null else AppError.Validation.Format("backup_scope")),
 ) {
+    private var runInFlight = false
+
     init {
         launchSafely {
             progressActions.observe().collect { snapshot ->
@@ -65,21 +67,27 @@ class BackupViewModel(
     }
 
     private suspend fun startExport() {
+        if (runInFlight) return
         val current = state.value
         if (!current.canStartRun) return
-        updateState { it.copy(error = null) }
-        when (val result = files.exportBackup(current.scope, current.includeDownloads)) {
-            is AppResult.Success ->
-                emit(
-                    BackupEffect.LaunchExportPicker(
-                        archivePath = result.value.archivePath,
-                        suggestedName = result.value.suggestedName,
-                    ),
-                )
-            is AppResult.Failure ->
-                if (result.error !is AppError.Cancelled) {
-                    updateState { it.copy(error = result.error) }
-                }
+        runInFlight = true
+        try {
+            updateState { it.copy(error = null) }
+            when (val result = files.exportBackup(current.scope, current.includeDownloads)) {
+                is AppResult.Success ->
+                    emit(
+                        BackupEffect.LaunchExportPicker(
+                            archivePath = result.value.archivePath,
+                            suggestedName = result.value.suggestedName,
+                        ),
+                    )
+                is AppResult.Failure ->
+                    if (result.error !is AppError.Cancelled) {
+                        updateState { it.copy(error = result.error) }
+                    }
+            }
+        } finally {
+            runInFlight = false
         }
     }
 
@@ -101,12 +109,16 @@ class BackupViewModel(
 
     private suspend fun startImport(localPath: String?) {
         if (localPath == null) return // picker cancelled
+        var claimedRun = false
         try {
-            if (!state.value.canStartRun || state.value.isScoped) return
+            if (runInFlight || !state.value.canStartRun || state.value.isScoped) return
+            runInFlight = true
+            claimedRun = true
             updateState { it.copy(error = null) }
             val result = files.importBackup(localPath)
             if (result is AppResult.Failure) showFailure(result.error)
         } finally {
+            if (claimedRun) runInFlight = false
             // If the importer claimed the snapshot this is a no-op. Otherwise the busy/error/
             // cancellation path must not strand the picker capability or its acquisition slot.
             withContext(NonCancellable) {

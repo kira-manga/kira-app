@@ -49,7 +49,12 @@ private fun rememberBackupExportAction(context: Context): (PendingExport, String
     return remember(exportLauncher) {
         { pending, suggestedName ->
             pendingExport.value = pending
-            exportLauncher.launch(suggestedName)
+            try {
+                exportLauncher.launch(suggestedName)
+            } catch (_: Exception) {
+                pendingExport.value = null
+                pending.onResult(false)
+            }
         }
     }
 }

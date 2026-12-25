@@ -13,27 +13,27 @@ final class ReaderBoundaryCell: UICollectionViewCell {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        contentView.backgroundColor = UIColor(white: 0.08, alpha: 1)
+        contentView.backgroundColor = .secondarySystemBackground
 
         finishedLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
         finishedLabel.adjustsFontForContentSizeCategory = true
-        finishedLabel.textColor = UIColor.white.withAlphaComponent(0.6)
+        finishedLabel.textColor = .secondaryLabel
         finishedLabel.textAlignment = .center
         finishedLabel.numberOfLines = 0
 
         titleLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
         titleLabel.adjustsFontForContentSizeCategory = true
-        titleLabel.textColor = UIColor.white.withAlphaComponent(0.6)
+        titleLabel.textColor = .secondaryLabel
         titleLabel.textAlignment = .center
         titleLabel.numberOfLines = 0
 
         nextLabel.font = UIFontMetrics(forTextStyle: .headline).scaledFont(for: .boldSystemFont(ofSize: 18))
         nextLabel.adjustsFontForContentSizeCategory = true
-        nextLabel.textColor = .white
+        nextLabel.textColor = .label
         nextLabel.textAlignment = .center
         nextLabel.numberOfLines = 0
 
-        icon.tintColor = UIColor.white.withAlphaComponent(0.6)
+        icon.tintColor = .secondaryLabel
         icon.contentMode = .scaleAspectFit
         icon.setContentHuggingPriority(.required, for: .vertical)
 

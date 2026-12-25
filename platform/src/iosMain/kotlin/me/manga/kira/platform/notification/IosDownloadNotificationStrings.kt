@@ -37,4 +37,8 @@ class IosDownloadNotificationStrings(
         mangaTitle: String,
         chapterNumber: String,
     ): String = active().chapterTitle(mangaTitle, chapterNumber)
+
+    override fun continuedTaskTitle(): String = active().continuedTaskTitle()
+
+    override fun continuedTaskSubtitle(): String = active().continuedTaskSubtitle()
 }

@@ -80,6 +80,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -96,10 +97,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
@@ -474,7 +477,12 @@ internal fun SettingsScreenContent(
     // counterpart and shifted the whole layout down; removed to match the source of truth.
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = LocalBottomBarPadding.current),
+            )
+        },
         // Settings has no TopAppBar, so keep the top status-bar inset (content must clear it) but drop
         // the bottom inset — the floating bottom nav's footprint reaches the list via
         // LocalBottomBarPadding (added to the list contentPadding below) instead.
@@ -1004,11 +1012,11 @@ private fun ToggleRow(
             Spacer(modifier = Modifier.width(spacing.lg))
         }
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(end = spacing.md),
             verticalArrangement = Arrangement.spacedBy(spacing.xxs),
         ) {
             // GAP-SET-09 — native switch-row title 14.sp (titleMedium), description 12.sp
-            // (bodySmall) at alpha 0.5; was bodyLarge (16.sp Bold) + plain onSurfaceVariant.
+            // (bodySmall); use onSurfaceVariant for WCAG AA contrast on light surfaces.
             Text(
                 text = label,
                 style = MaterialTheme.typography.titleMedium,
@@ -1018,7 +1026,7 @@ private fun ToggleRow(
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -1750,6 +1758,7 @@ private fun ReadingModeDialog(
     val spacing = LocalSpacing.current
     var selected by remember { mutableStateOf(currentMode) }
     AlertDialog(
+        modifier = Modifier.padding(horizontal = 16.dp),
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(16.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1774,16 +1783,19 @@ private fun ReadingModeDialog(
                         onClick = { selected = mode },
                         label = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = readingModeIcon(mode),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                    tint = if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
-                                    },
-                                )
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Icon(
+                                        imageVector = readingModeIcon(mode),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                        tint =
+                                            if (isSelected) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
+                                            },
+                                    )
+                                }
                                 Spacer(modifier = Modifier.width(spacing.sm))
                                 Text(
                                     text = readingModeLabel(mode),
@@ -1902,7 +1914,7 @@ private fun CbzConversionDialog(
     if (!visible) return
 
     AlertDialog(
-        modifier = Modifier.testTag("kira.settings.cbz_dialog"),
+        modifier = Modifier.padding(horizontal = 16.dp).testTag("kira.settings.cbz_dialog"),
         // Dismissal blocked while converting (matches native); a terminal state routes the
         // back-press / outside-tap to the dismiss intent.
         onDismissRequest = { if (!progress.isConverting) onDismiss() },

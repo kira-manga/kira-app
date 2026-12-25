@@ -262,6 +262,7 @@ class ReaderViewModel(
     private var fetchRequest = 0L
     private var appendRequest = 0L
     private var bookmarkRequest = 0L
+    private var pendingResumeTargetIndex: Int? = null
 
     /**
      * Tracked page-fetch coroutine. Cancelled at the start of every new [runFetch] so a prior
@@ -431,6 +432,7 @@ class ReaderViewModel(
         // Revoke before any suspending resume read. Old fetches cannot reacquire removed slots,
         // and remembered requests keep only revoked handles, even if their cancellation is late.
         cancelEntryJobs()
+        pendingResumeTargetIndex = null
         revokePageProgress()
         clearLoadedExtractedPages(current, exclude = chapter.url.takeUnless { mangaChanged })
         challengeRecovery.clearOwner()
@@ -467,7 +469,11 @@ class ReaderViewModel(
         entryJob = launchForEntry(entry) {
             when (val result = progressSessions.open(entry, manga.chapterLocator(chapter.url))) {
                 null -> return@launchForEntry
-                is AppResult.Success -> updateState { it.copy(currentPageIndex = result.value.pageIndex ?: 0) }
+                is AppResult.Success -> {
+                    val savedIndex = result.value.pageIndex ?: 0
+                    pendingResumeTargetIndex = savedIndex.takeIf { it > 0 }
+                    updateState { it.copy(currentPageIndex = savedIndex) }
+                }
                 is AppResult.Failure -> emit(ReaderEffect.ShowError(result.error))
             }
             if (progressSessions.isCurrent(entry)) runFetch(manga, chapter)
@@ -676,6 +682,7 @@ class ReaderViewModel(
         val entry = progressSessions.generation
         val clamped = pageIndex.coerceIn(0, current.pages.lastIndex)
         if (clamped == current.currentPageIndex) return
+        pendingResumeTargetIndex = null
         updateState { it.copy(currentPageIndex = clamped) }
         // Capture the acquired scoped handle in user-event order, without suspending the reducer.
         // A backward movement (including page zero) wins over an earlier forward movement.
@@ -810,13 +817,21 @@ class ReaderViewModel(
                         } else {
                             FlowLog.log("Reader", "pages", "chapter=${chapter.url} count=${pages.size}")
                             val previous = state.value
+                            val pendingResume = pendingResumeTargetIndex
+                            val resolvedPageIndex =
+                                if (pendingResume != null && pendingResume < pages.size) {
+                                    pendingResumeTargetIndex = null
+                                    pendingResume
+                                } else {
+                                    previous.currentPageIndex.coerceIn(0, pages.lastIndex)
+                                }
                             publishPageSnapshot(
                                 previous.copy(
                                     isLoading = false,
                                     pages = pages,
                                     pageChapters = List(pages.size) { chapter.url },
                                     loadedChapterUrls = listOf(chapter.url),
-                                    currentPageIndex = previous.currentPageIndex.coerceIn(0, pages.lastIndex),
+                                    currentPageIndex = resolvedPageIndex,
                                     error = null,
                                 ),
                             )

@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.clickable
@@ -89,6 +91,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import me.manga.kira.ui.components.VerticalFastScroller
 import me.manga.kira.ui.components.KiraIconButton
@@ -120,6 +123,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
@@ -1459,7 +1463,7 @@ private fun DetailsActionButton(
             } else {
                 Icon(
                     imageVector = icon,
-                    contentDescription = text,
+                    contentDescription = null,
                     modifier = Modifier.size(24.dp),
                     tint = color,
                 )
@@ -2306,7 +2310,11 @@ private fun ChapterFilterSortSheet(
         sheetState = rememberModalBottomSheetState(),
     ) {
         var tabIndex by remember { mutableStateOf(0) }
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+        ) {
             val tabs = listOf(
                 stringResource(Res.string.library_bottom_sheet_tab_filter),
                 stringResource(Res.string.library_bottom_sheet_tab_sort),
@@ -2406,6 +2414,11 @@ private fun ChapterSortTab(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .toggleable(
+                    value = sortAscending,
+                    role = Role.Switch,
+                    onValueChange = { onSortDirectionChange() },
+                )
                 .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -2430,7 +2443,8 @@ private fun ChapterSortTab(
                 Spacer(Modifier.width(8.dp))
                 Switch(
                     checked = sortAscending,
-                    onCheckedChange = { onSortDirectionChange() },
+                    onCheckedChange = null,
+                    modifier = Modifier.minimumInteractiveComponentSize(),
                 )
             }
         }
@@ -2649,7 +2663,7 @@ private fun AdultConfirmationDialog(
     onGoBack: () -> Unit,
 ) {
     AlertDialog(
-        // Outside-tap / system back → back-navigate (native onDismissRequest → onBackClick).
+        modifier = Modifier.padding(horizontal = 16.dp),
         onDismissRequest = onGoBack,
         title = {
             Text(

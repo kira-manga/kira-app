@@ -6,15 +6,22 @@ import UIKit
 /// canonical** — matching the Compose `HorizontalPager(reverseLayout=true)` semantics. Chapter advance is
 /// driven by the chrome's prev/next buttons, plus auto-advance when the user swipes forward PAST the last
 /// page and the shared reader state has a next chapter (see [canGoNext] / [onAdvanceNextChapter]).
-final class PagedReaderViewController: UIViewController, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout, ReaderChildController {
+final class PagedReaderViewController: UIViewController,
+                                       UICollectionViewDataSource,
+                                       UICollectionViewDelegateFlowLayout,
+                                       UICollectionViewDataSourcePrefetching,
+                                       ReaderChildController {
     enum Axis { case horizontal, vertical }
 
     private let axis: Axis
     private let rtl: Bool
     private let onPageChanged: (Int) -> Void
+    private let imageLoader: ReaderImageLoading
     var onOpenInWebView: (() -> Void)?
 
     private var pages: [ReaderPageItem] = []
+    private var prefetchTokens: [IndexPath: String] = [:]
+    private let zoomDecodeFactor: CGFloat = 2.5
     private var lastReportedPage = -1
     private var pendingResume: Int?
     private var lastLayoutBoundsSize: CGSize = .zero
@@ -33,27 +40,39 @@ final class PagedReaderViewController: UIViewController, UICollectionViewDataSou
     private let layout = UICollectionViewFlowLayout()
     private lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
 
-    init(axis: Axis, rtl: Bool, onPageChanged: @escaping (Int) -> Void) {
+    init(axis: Axis, rtl: Bool, onPageChanged: @escaping (Int) -> Void,
+         imageLoader: ReaderImageLoading = ReaderImageLoader.shared) {
         self.axis = axis
         self.rtl = rtl
         self.onPageChanged = onPageChanged
+        self.imageLoader = imageLoader
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    deinit { cancelPrefetches() }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        cancelPrefetches()
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
+        view.backgroundColor = .systemBackground
         layout.scrollDirection = (axis == .horizontal) ? .horizontal : .vertical
         layout.minimumLineSpacing = 0
         layout.minimumInteritemSpacing = 0
-        collectionView.backgroundColor = .black
+        collectionView.backgroundColor = .systemBackground
         collectionView.isPagingEnabled = true
+        collectionView.alwaysBounceHorizontal = (axis == .horizontal)
+        collectionView.alwaysBounceVertical = (axis == .vertical)
         collectionView.showsHorizontalScrollIndicator = false
         collectionView.showsVerticalScrollIndicator = false
         collectionView.contentInsetAdjustmentBehavior = .never
         collectionView.dataSource = self
         collectionView.delegate = self
+        collectionView.prefetchDataSource = self
         collectionView.register(ReaderPagedCell.self, forCellWithReuseIdentifier: ReaderPagedCell.reuseID)
         collectionView.frame = view.bounds
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -79,8 +98,11 @@ final class PagedReaderViewController: UIViewController, UICollectionViewDataSou
         let newSize = view.bounds.size
         let sizeChanged = newSize != lastLayoutBoundsSize
         let wasZeroSized = lastLayoutBoundsSize.width <= 0 || lastLayoutBoundsSize.height <= 0
-        layout.invalidateLayout()
+        if sizeChanged {
+            layout.invalidateLayout()
+        }
         if sizeChanged && newSize.width > 0 && newSize.height > 0 {
+            cancelPrefetches()
             lastLayoutBoundsSize = newSize
             collectionView.frame = view.bounds
             collectionView.layoutIfNeeded()
@@ -119,6 +141,7 @@ final class PagedReaderViewController: UIViewController, UICollectionViewDataSou
         // the old url-only guard kept errored cells 403-ing on stale cookies until reopen).
         guard newPages != pages else { return }
         let urlsChanged = newPages.map({ $0.url }) != pages.map({ $0.url })
+        cancelPrefetches()
         pages = newPages
         if urlsChanged {
             advanceTriggered = false // new chapter/content → re-arm the swipe-past-last-page advance
@@ -165,11 +188,47 @@ final class PagedReaderViewController: UIViewController, UICollectionViewDataSou
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: ReaderPagedCell.reuseID, for: indexPath) as! ReaderPagedCell
         cell.contentView.transform = (axis == .horizontal && rtl) ? CGAffineTransform(scaleX: -1, y: 1) : .identity
         let page = pages[indexPath.item]
+        cell.imageLoader = imageLoader
         cell.onOpenInWebView = onOpenInWebView
         cell.configure(
             url: page.url, headers: page.headers, trustedHosts: page.trustedHosts, widthPt: effectiveWidthPt
         )
         return cell
+    }
+
+    // MARK: - UICollectionViewDataSourcePrefetching
+
+    func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
+        let targetWidthPx = effectiveWidthPt * UIScreen.main.scale * zoomDecodeFactor
+        var indices = Set<Int>()
+        for ip in indexPaths where ip.item >= 0 && ip.item < pages.count {
+            indices.insert(ip.item)
+            if ip.item + 1 < pages.count { indices.insert(ip.item + 1) }
+        }
+        for index in indices.sorted() {
+            let ip = IndexPath(item: index, section: 0)
+            guard prefetchTokens[ip] == nil else { continue }
+            let page = pages[index]
+            let token = imageLoader.load(
+                url: page.url, headers: page.headers, trustedHosts: page.trustedHosts,
+                targetWidthPx: targetWidthPx, onProgress: nil
+            ) { _ in }
+            if !token.isEmpty { prefetchTokens[ip] = token }
+        }
+    }
+
+    func collectionView(_ collectionView: UICollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
+        for ip in indexPaths {
+            if let token = prefetchTokens.removeValue(forKey: ip) {
+                imageLoader.cancel(token: token)
+            }
+        }
+    }
+
+    private func cancelPrefetches() {
+        let tokens = prefetchTokens.values
+        prefetchTokens.removeAll()
+        tokens.forEach { imageLoader.cancel(token: $0) }
     }
 
     // Reset a page's zoom once it scrolls off-screen, so returning to it starts at fit (matches Compose's

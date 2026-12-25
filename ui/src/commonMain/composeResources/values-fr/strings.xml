@@ -177,4 +177,8 @@
     <string name="yesterday">Hier</string>
     <string name="your_feedback">Vos retours</string>
     <string name="your_reply">Votre Réponse</string>
+    <string name="home_chapter_short_format">Ch. %1$s</string>
+    <string name="social_website">Site web</string>
+    <string name="history_clear_all_confirm_message">Cela effacera définitivement tout l\'historique de lecture. Cette action est irréversible.</string>
+    <string name="updates_delete_all_confirm_message">Cela supprimera définitivement toutes les mises à jour. Cette action est irréversible.</string>
 </resources>

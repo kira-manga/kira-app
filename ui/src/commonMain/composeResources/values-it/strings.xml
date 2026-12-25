@@ -177,4 +177,8 @@
     <string name="yesterday">Ieri</string>
     <string name="your_feedback">Il tuo feedback</string>
     <string name="your_reply">La Tua Risposta</string>
+    <string name="home_chapter_short_format">Cap. %1$s</string>
+    <string name="social_website">Sito web</string>
+    <string name="history_clear_all_confirm_message">Questo cancellerà permanentemente tutta la cronologia di lettura. Questa azione non può essere annullata.</string>
+    <string name="updates_delete_all_confirm_message">Questo eliminerà permanentemente tutti gli aggiornamenti. Questa azione non può essere annullata.</string>
 </resources>

@@ -6,7 +6,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.launch
 import me.manga.kira.core.error.AppError
 import me.manga.kira.core.util.runCatchingCancellable
 import me.manga.kira.domain.model.updates.UpdateEntry
@@ -160,6 +159,7 @@ open class UpdatesViewModel( // `open`: crash-safety test overrides onUnhandledE
      * race writes into `items`.
      */
     private var observeJob: Job? = null
+    private val pendingDeletes = mutableMapOf<Long, Job>()
 
     init {
         subscribeToUpdates()
@@ -172,6 +172,7 @@ open class UpdatesViewModel( // `open`: crash-safety test overrides onUnhandledE
             .onEach { downloads ->
                 updateState { it.copy(downloads = downloads) }
             }
+            .catch { /* secondary affordance — download badges stay empty if flow errors */ }
             .launchIn(viewModelScope)
     }
 
@@ -217,7 +218,7 @@ open class UpdatesViewModel( // `open`: crash-safety test overrides onUnhandledE
                 emit(UpdatesEffect.NavigateToReader(intent.entry))
             }
             is UpdatesIntent.OnDownloadClick -> {
-                viewModelScope.launch {
+                launchSafely {
                     enqueueDownload(
                         chapterId = intent.entry.chapterId,
                         mangaTitle = intent.entry.mangaTitle,
@@ -240,16 +241,20 @@ open class UpdatesViewModel( // `open`: crash-safety test overrides onUnhandledE
                 val entry = intent.entry
                 updateState { it.copy(pendingDeleteIds = it.pendingDeleteIds + entry.id) }
                 emit(UpdatesEffect.ShowUndoSnackbar(entry))
-                launchSafely { deleteUpdateEntry(entry) }
+                val deleteJob = launchSafely { deleteUpdateEntry(entry) }
+                pendingDeletes[entry.id] = deleteJob
+                deleteJob.invokeOnCompletion {
+                    if (pendingDeletes[entry.id] === deleteJob) {
+                        pendingDeletes.remove(entry.id)
+                    }
+                }
             }
             is UpdatesIntent.OnUndoDelete -> {
-                // Re-insert the row (preserves id/date/position) and reveal it again. Await the
-                // restore and surface a failure: this is the worst-shaped silent write to swallow
-                // because the user explicitly tapped Undo to recover the row the app just deleted —
-                // if the re-insert throws (Room write failure, disk full) the pendingDeleteIds hide
-                // is already lifted and the observeUpdates flow never brings the row back, so without
-                // feedback the undo reads as successful while the entry is permanently lost.
+                // Re-insert the row (preserves id/date/position) and reveal it again. Serialize
+                // behind any in-flight delete for the same entry id so the delete cannot overtake
+                // and erase the restored row. Await the restore and surface a failure.
                 val entry = intent.entry
+                pendingDeletes.remove(entry.id)?.join()
                 updateState { it.copy(pendingDeleteIds = it.pendingDeleteIds - entry.id) }
                 runCatchingCancellable { restoreUpdateEntry(entry) }
                     .onFailure { throwable ->

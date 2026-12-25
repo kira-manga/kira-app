@@ -177,4 +177,8 @@
     <string name="yesterday">Dün</string>
     <string name="your_feedback">Görüşleriniz</string>
     <string name="your_reply">Yanıtınız</string>
+    <string name="home_chapter_short_format">Böl. %1$s</string>
+    <string name="social_website">Web sitesi</string>
+    <string name="history_clear_all_confirm_message">Bu işlem tüm okuma geçmişini kalıcı olarak silecektir. Bu işlem geri alınamaz.</string>
+    <string name="updates_delete_all_confirm_message">Bu işlem tüm güncellemeleri kalıcı olarak silecektir. Bu işlem geri alınamaz.</string>
 </resources>

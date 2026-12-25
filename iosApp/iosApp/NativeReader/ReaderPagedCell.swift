@@ -32,7 +32,7 @@ final class ReaderPagedCell: UICollectionViewCell, UIScrollViewDelegate {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        contentView.backgroundColor = .black
+        contentView.backgroundColor = .systemBackground
 
         scrollView.delegate = self
         scrollView.minimumZoomScale = 1

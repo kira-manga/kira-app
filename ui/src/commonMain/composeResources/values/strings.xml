@@ -322,4 +322,8 @@
     <string name="search_tab_single">Search</string>
     <string name="search_empty">No results found</string>
     <string name="search_genres">Genres</string>
+    <string name="home_chapter_short_format">Ch %1$s</string>
+    <string name="social_website">Website</string>
+    <string name="history_clear_all_confirm_message">This will permanently clear all reading history. This action cannot be undone.</string>
+    <string name="updates_delete_all_confirm_message">This will permanently delete all updates. This action cannot be undone.</string>
 </resources>

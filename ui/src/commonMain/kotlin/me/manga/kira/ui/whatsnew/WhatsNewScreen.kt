@@ -672,7 +672,7 @@ private fun NavigationButtons(
  * MediaPlayer SPI (deferred — the video poster opens externally instead). When that SPI lands, the
  * video poster's fullscreen routes here.
  */
-@Suppress("FunctionNaming", "ktlint:standard:function-naming") // Compose UI naming convention.
+@Suppress("FunctionNaming", "LongMethod", "ktlint:standard:function-naming") // Compose UI naming convention.
 @Composable
 private fun FullscreenMediaViewer(
     url: String,
@@ -705,6 +705,7 @@ private fun FullscreenMediaViewer(
                 modifier =
                     Modifier
                         .align(Alignment.TopEnd)
+                        .statusBarsPadding()
                         .padding(16.dp)
                         .size(48.dp)
                         .background(
@@ -726,6 +727,7 @@ private fun FullscreenMediaViewer(
                 modifier =
                     Modifier
                         .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
                         .padding(20.dp)
                         .background(
                             MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),

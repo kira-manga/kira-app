@@ -328,9 +328,9 @@ class HomeViewModelTest {
             homeRepo.fetchHomeThrows = IllegalStateException("mapper bug")
             vm.submit(HomeIntent.OnEnter)
 
-            // Absorbed: the spinner stays up (the documented degradation for an unmodelled throw —
-            // real failures flow through AppResult), and crucially the VM is still alive…
-            assertTrue(vm.state.value.isFeedLoading)
+            // Absorbed: onUnhandledError clears stuck loading flags so the spinner doesn't stay
+            // up indefinitely, and crucially the VM is still alive…
+            assertFalse(vm.state.value.isFeedLoading)
 
             // …and keeps processing intents: a refresh with a healthy repo recovers the feed.
             homeRepo.fetchHomeThrows = null

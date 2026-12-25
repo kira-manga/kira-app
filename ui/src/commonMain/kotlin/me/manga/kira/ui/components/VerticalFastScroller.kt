@@ -147,7 +147,12 @@ fun VerticalFastScroller(
             }
 
             // Refresh resized bounds, including a refresh skipped until the drag returns to idle.
-            LaunchedEffect(listState.firstVisibleItemScrollOffset, geometry, isThumbDragged) {
+            LaunchedEffect(
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset,
+                geometry,
+                isThumbDragged,
+            ) {
                 if (listState.layoutInfo.totalItemsCount == 0 || isThumbDragged) return@LaunchedEffect
                 val scrollOffset = computeScrollOffset(state = listState)
                 val scrollRange = computeScrollRange(state = listState)
@@ -376,7 +381,12 @@ fun VerticalGridFastScroller(
                 }
 
                 // Refresh resized bounds, including a refresh skipped until the drag returns to idle.
-                LaunchedEffect(state.firstVisibleItemScrollOffset, geometry, isThumbDragged) {
+                LaunchedEffect(
+                    state.firstVisibleItemIndex,
+                    state.firstVisibleItemScrollOffset,
+                    geometry,
+                    isThumbDragged,
+                ) {
                     if (state.layoutInfo.totalItemsCount == 0 || isThumbDragged) return@LaunchedEffect
                     val scrollOffset = computeScrollOffset(state = state)
                     val scrollRange = computeScrollRange(state = state)
@@ -434,6 +444,7 @@ fun VerticalGridFastScroller(
                                     Modifier
                                 },
                             ).height(ThumbLength)
+                            .padding(horizontal = 8.dp)
                             .padding(end = endContentPadding)
                             .width(ThumbThickness)
                             .alpha(alpha.value)

@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -209,12 +210,14 @@ class SettingsViewModel(
                     )
                 }
             }
+            .catch { updateState { it.copy(isLoading = false) } }
             .launchIn(viewModelScope)
 
         observeReadingMode()
             .onEach { mode ->
                 updateState { it.copy(readingMode = mode) }
             }
+            .catch { /* keep current readingMode state */ }
             .launchIn(viewModelScope)
 
         // GAP-SET-16 — third collector: project the CBZ conversion progress stream into
@@ -226,6 +229,7 @@ class SettingsViewModel(
             .onEach { progress ->
                 updateState { it.copy(cbzConversion = progress) }
             }
+            .catch { /* keep current cbzConversion state */ }
             .launchIn(viewModelScope)
     }
 

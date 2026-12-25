@@ -156,6 +156,7 @@ class LibraryViewModel(
     init {
         observeLibraryRefresh()
             .onEach { running -> updateState { it.copy(isRefreshing = running) } }
+            .catch { updateState { it.copy(isRefreshing = false) } }
             .launchIn(viewModelScope)
 
         // Surface a failed inline refresh (Desktop/iOS) as an error effect — otherwise a fully-failed
@@ -163,6 +164,7 @@ class LibraryViewModel(
         // yet) and Success are intentionally silent; Android's worker reports its own failures.
         observeLibraryRefreshResult()
             .onEach { result -> result?.onFailure { emit(LibraryEffect.ShowError(it)) } }
+            .catch { /* secondary affordance — avoid crashing collector */ }
             .launchIn(viewModelScope)
 
         observeLibrarySort()
@@ -174,6 +176,7 @@ class LibraryViewModel(
                     )
                 }
             }
+            .catch { /* keep current sort state */ }
             .launchIn(viewModelScope)
 
         observeLibrarySortDirection()
@@ -185,6 +188,7 @@ class LibraryViewModel(
                     )
                 }
             }
+            .catch { /* keep current sort direction state */ }
             .launchIn(viewModelScope)
 
         observeLibraryFilter()
@@ -196,10 +200,12 @@ class LibraryViewModel(
                     )
                 }
             }
+            .catch { /* keep current filter state */ }
             .launchIn(viewModelScope)
 
         observeLibraryGridDensity()
             .onEach { density -> updateState { it.copy(gridDensity = density) } }
+            .catch { /* keep current grid density state */ }
             .launchIn(viewModelScope)
 
         // Items-per-row persistence (native parity — `library_items_per_row` Int cell). Same
@@ -209,6 +215,7 @@ class LibraryViewModel(
         // build that widened the slider) still lands inside the supported `0..8` range.
         observeLibraryItemsPerRow()
             .onEach { count -> updateState { it.copy(itemsPerRow = count.coerceIn(0, 8)) } }
+            .catch { /* keep current items-per-row state */ }
             .launchIn(viewModelScope)
 
         observeLibraryCategory()
@@ -220,6 +227,7 @@ class LibraryViewModel(
                     )
                 }
             }
+            .catch { /* keep current category state */ }
             .launchIn(viewModelScope)
 
         // §160.lastupdated (Task #326): status-indicator collector — no `applyView` re-run because
@@ -229,6 +237,7 @@ class LibraryViewModel(
         // emits `null` indefinitely there and the `:ui` row falls back to "Never updated".
         observeLibraryLastUpdated()
             .onEach { instant -> updateState { it.copy(lastUpdated = instant) } }
+            .catch { /* keep current lastUpdated state */ }
             .launchIn(viewModelScope)
 
         // §161.downloadprogress (Task #327): status-indicator collector for the top-bar
@@ -250,6 +259,7 @@ class LibraryViewModel(
                 val activeCount = downloads.count { it.state.isActive() }
                 updateState { it.copy(activeDownloadCount = activeCount) }
             }
+            .catch { /* keep current activeDownloadCount state */ }
             .launchIn(viewModelScope)
 
         // §150 rung 16b (Task #334): display-toggle bundle collector — projects the persisted
@@ -260,6 +270,7 @@ class LibraryViewModel(
         // downloadprogress collectors.
         observeLibraryDisplay()
             .onEach { display -> updateState { it.copy(display = display) } }
+            .catch { /* keep current display state */ }
             .launchIn(viewModelScope)
 
         // Global "Downloaded only" Settings toggle (native parity: it "Filters all entries in your
@@ -277,6 +288,7 @@ class LibraryViewModel(
                     )
                 }
             }
+            .catch { /* keep current downloadedOnly state */ }
             .launchIn(viewModelScope)
 
         // Seed the RANDOM-sort shuffle from persistence so the order is STABLE across re-emissions
@@ -291,6 +303,7 @@ class LibraryViewModel(
                     )
                 }
             }
+            .catch { /* keep current randomSeed state */ }
             .launchIn(viewModelScope)
     }
 

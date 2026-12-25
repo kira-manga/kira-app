@@ -16,4 +16,6 @@
     <string name="notification_finishing_up">Menyelesaikan…</string>
     <string name="notification_refresh_progress">%1$s (%2$d/%3$d selesai, %4$d gagal)</string>
     <string name="notification_refresh_completed">Selesai: %1$d berhasil, %2$d gagal</string>
+    <string name="fcm_default_title">Halo</string>
+    <string name="fcm_default_body">Anda mendapat pesan baru</string>
 </resources>

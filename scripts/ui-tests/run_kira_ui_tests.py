@@ -169,19 +169,27 @@ def capture_shot(
     log: list[dict[str, Any]],
     *,
     wait_stable_ms: int = 300,
+    attempts: int = 3,
 ) -> tuple[bool, int, int]:
     started = time.monotonic()
-    try:
-        raw = ui.screenshot(wait_stable_ms=wait_stable_ms)
-        png = raw["png"] if isinstance(raw, dict) else raw
-        path.write_bytes(png)
-        ms = round((time.monotonic() - started) * 1000)
-        log.append({"command": "screenshot", "path": path.name, "bytes": len(png), "ms": ms})
-        return len(png) > 0, len(png), ms
-    except Exception as exc:
-        ms = round((time.monotonic() - started) * 1000)
-        log.append({"command": "screenshot", "path": path.name, "error": str(exc), "ms": ms})
-        return False, 0, ms
+    last_error = "empty_png"
+    for attempt in range(1, max(1, attempts) + 1):
+        try:
+            raw = ui.screenshot(wait_stable_ms=wait_stable_ms)
+            png = raw["png"] if isinstance(raw, dict) else raw
+            if len(png) > 0:
+                path.write_bytes(png)
+                ms = round((time.monotonic() - started) * 1000)
+                log.append({"command": "screenshot", "path": path.name, "bytes": len(png), "ms": ms, "attempt": attempt})
+                return True, len(png), ms
+            last_error = "empty_png"
+        except Exception as exc:
+            last_error = str(exc)
+        if attempt < attempts:
+            time.sleep(0.8)
+    ms = round((time.monotonic() - started) * 1000)
+    log.append({"command": "screenshot", "path": path.name, "error": last_error, "ms": ms, "attempts": attempts})
+    return False, 0, ms
 
 
 def dismiss_any_alert(ui: LiveUI, commands: set[str], log: list[dict[str, Any]]) -> bool:

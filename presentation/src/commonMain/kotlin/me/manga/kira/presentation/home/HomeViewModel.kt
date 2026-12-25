@@ -134,12 +134,14 @@ class HomeViewModel(
         // treating a maintenance source as WORKING while two independent collectors catch up.
         combine(observeSourceTabs(), observeActiveTabIndex()) { tabs, index -> tabs to index }
             .onEach { (tabs, index) -> syncActiveSource(tabs, index) }
+            .catch { updateState { it.copy(isFeedLoading = false, isRefreshing = false, isLoadingNextPage = false) } }
             .launchIn(viewModelScope)
 
         // U2 (new-sources badge): lifetime collector — the "NEW" chip on the tab strip's edit
         // action tracks the prefs cell reactively (set by What's-New, cleared by OnEditTabs).
         observeNewSourcesBadge()
             .onEach { hasNew -> updateState { it.copy(hasNewSources = hasNew) } }
+            .catch { /* secondary affordance — keep current badge state */ }
             .launchIn(viewModelScope)
 
         // Heart-sync (#code-as-5): observe the WHOLE library key set ONCE for the VM lifetime instead
@@ -397,6 +399,20 @@ class HomeViewModel(
         } finally {
             // Cleared unconditionally so a fetch OR toggle failure never strands the guard/spinner.
             updateState { it.copy(savingKeys = it.savingKeys - key) }
+        }
+    }
+
+    override fun onUnhandledError(
+        throwable: Throwable,
+        intent: HomeIntent?,
+    ) {
+        super.onUnhandledError(throwable, intent)
+        updateState {
+            it.copy(
+                isFeedLoading = false,
+                isRefreshing = false,
+                isLoadingNextPage = false,
+            )
         }
     }
 

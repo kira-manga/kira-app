@@ -440,6 +440,8 @@ private fun BackupProgressDialog(
             )
         },
         text = {
+            val importResult = progress.importResult
+            val exportResult = progress.exportResult
             when {
                 progress.isRunning -> BackupRunningBody(progress)
                 hasFailure ->
@@ -458,8 +460,8 @@ private fun BackupProgressDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                progress.importResult != null -> ImportDoneBody(progress.importResult!!)
-                progress.exportResult != null -> ExportDoneBody(progress.exportResult!!)
+                importResult != null -> ImportDoneBody(importResult)
+                exportResult != null -> ExportDoneBody(exportResult)
                 else -> Unit
             }
         },

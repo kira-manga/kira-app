@@ -16,4 +16,6 @@
     <string name="notification_finishing_up">Завершение…</string>
     <string name="notification_refresh_progress">%1$s (%2$d/%3$d завершено, %4$d не удалось)</string>
     <string name="notification_refresh_completed">Завершено: %1$d успешно, %2$d не удалось</string>
+    <string name="fcm_default_title">Здравствуйте</string>
+    <string name="fcm_default_body">У вас новое сообщение</string>
 </resources>

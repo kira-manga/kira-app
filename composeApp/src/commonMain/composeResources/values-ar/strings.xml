@@ -347,20 +347,20 @@
     <!-- Search and Filter -->
 
     <!-- Sort Options -->
-    <string name="sort_status">Status</string>
-    <string name="sort_type">Type</string>
-    <string name="sort_user_id">User ID</string>
+    <string name="sort_status">الحالة</string>
+    <string name="sort_type">النوع</string>
+    <string name="sort_user_id">معرّف المستخدم</string>
 
     <!-- Statistics -->
 
     <!-- Dialog Titles -->
-    <string name="change_status">Change Status</string>
-    <string name="add_closure_reason">Add Closure Reason</string>
+    <string name="change_status">تغيير الحالة</string>
+    <string name="add_closure_reason">إضافة سبب الإغلاق</string>
 
     <!-- Dialog Content -->
 
     <!-- Closure Reason Dialog -->
-    <string name="add_reason">Add Reason</string>
+    <string name="add_reason">إضافة سبب</string>
 
     <!-- Delete Dialog -->
 
@@ -375,7 +375,7 @@
     <!-- Bulk Operations -->
 
     <!-- Admin Actions -->
-    <string name="admin_actions">Admin Actions</string>
+    <string name="admin_actions">إجراءات المشرف</string>
 
     <!-- Validation Messages -->
 
@@ -554,4 +554,5 @@
 
 
 
+    <string name="reader_share_screenshot">مشاركة لقطة الشاشة</string>
 </resources>
