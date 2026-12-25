@@ -491,10 +491,10 @@ internal fun ReaderScreenContent(
     // when already hidden the effect is a no-op so it never fights a manual show. The hide
     // dispatches the same `OnUiToggle` the tap path uses — the reducer flips
     // `isUiVisible` to false, which the wrapping AnimatedVisibility animates out.
-    LaunchedEffect(state.isUiVisible, state.hasPages, state.currentPageIndex, showReadingModeDialog) {
-        if (state.isUiVisible && state.hasPages && !showReadingModeDialog) {
+    LaunchedEffect(state.isUiVisible, state.currentPageIndex, showReadingModeDialog) {
+        if (state.isUiVisible && !showReadingModeDialog) {
             delay(3000)
-            if (state.isUiVisible && state.hasPages && !showReadingModeDialog) {
+            if (state.isUiVisible && !showReadingModeDialog) {
                 onIntent(ReaderIntent.OnUiToggle)
             }
         }

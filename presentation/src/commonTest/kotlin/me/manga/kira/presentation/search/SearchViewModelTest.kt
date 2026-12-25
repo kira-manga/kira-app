@@ -263,9 +263,9 @@ class SearchViewModelTest {
             vm.submit(SearchIntent.OnQueryChange("q"))
             vm.submit(SearchIntent.OnSubmit)
 
-            // Absorbed: the tile stays Loading (the documented degradation for an unmodelled throw),
-            // and the VM is still alive…
-            assertTrue(vm.state.value.single is me.manga.kira.presentation.mvi.UiState.Loading)
+            // Absorbed: onUnhandledError transitions Loading -> Error so the spinner doesn't stay
+            // stuck indefinitely, and the VM is still alive…
+            assertTrue(vm.state.value.single is me.manga.kira.presentation.mvi.UiState.Error)
 
             // …and keeps processing intents: a healthy re-submit recovers.
             searchRepo.searchSourceThrows = null
