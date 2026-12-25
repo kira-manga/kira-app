@@ -1437,7 +1437,7 @@ private fun DetailsActionButton(
 ) {
     Surface(
         modifier = modifier
-            .padding(horizontal = 2.dp, vertical = 8.dp)
+            .padding(horizontal = 0.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(12.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         color = Color.Transparent,
@@ -1446,7 +1446,7 @@ private fun DetailsActionButton(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 2.dp, vertical = 4.dp),
+                .padding(horizontal = 0.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {

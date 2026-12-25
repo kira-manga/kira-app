@@ -345,7 +345,23 @@ def verify_app_foreground(
                     check=False,
                 )
                 payload = json.loads(proc.stdout or "{}")
-                if payload.get("running") is True:
+                apps = payload.get("apps") if isinstance(payload, dict) else None
+                is_running = (
+                    isinstance(payload, dict)
+                    and (
+                        payload.get("running") is True
+                        or (
+                            isinstance(apps, list)
+                            and any(
+                                isinstance(a, dict)
+                                and a.get("bundle_id") == app_id
+                                and a.get("running") is True
+                                for a in apps
+                            )
+                        )
+                    )
+                )
+                if is_running:
                     return True, json.dumps(payload)
                 if attempt == 0:
                     time.sleep(0.5)
@@ -1052,7 +1068,7 @@ def run_full_visual_qa(
             log,
             ids=["kira.settings.reading_mode"],
             labels=["Default Reading Mode", "Reading Mode", "وضع القراءة"],
-            scroll_attempts=6,
+            scroll_attempts=10,
         )
         rm_marker = (
             wait_for_any_label(ui, ["Apply", "Revert", "Webtoon", "Cancel", "تطبيق"], timeout_s=3.5)
