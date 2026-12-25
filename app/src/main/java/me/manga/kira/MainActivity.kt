@@ -1,8 +1,10 @@
 package me.manga.kira
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.AssetManager
 import android.content.res.Resources
@@ -26,6 +28,9 @@ import kotlinx.coroutines.launch
 import me.manga.kira.App
 import me.manga.kira.core.storage.SharedPrefsHelper
 import me.manga.kira.core.storage.StorageKeys
+import me.manga.kira.fixture.UiFixtureBootstrap
+import me.manga.kira.fixture.UiFixtureConfig
+import me.manga.kira.fixture.UiFixtureRuntime
 import me.manga.kira.navigation.push.NotificationRouter
 import me.manga.kira.navigation.push.PushPayloadParser
 import me.manga.kira.navigation.sourceaccess.SourceActivationRequestRouter
@@ -37,6 +42,7 @@ import me.manga.kira.platform.review.InAppReviewState
 import me.manga.kira.platform.storage.SecureStorage
 import me.manga.kira.platform.update.AppUpdateClient
 import org.koin.core.context.GlobalContext
+import org.koin.core.context.loadKoinModules
 
 /**
  * Android launcher. Thin wrapper that hands rendering off to the shared `App()` composable, plus
@@ -90,6 +96,7 @@ class MainActivity : ComponentActivity() {
     // listener-driven completion. Cancelled old jobs never clear a newer job or consume its guard.
     private var updateFlowJob: Job? = null
     private var initialUpdateAttemptCompleted = false
+    private var debugFixtureReceiver: BroadcastReceiver? = null
 
     // POST_NOTIFICATIONS runtime-permission launcher (Android 13+). Registered here — not in a
     // composable — because MainActivity is the Android permission-UX owner. Requested once ever via
@@ -106,6 +113,9 @@ class MainActivity : ComponentActivity() {
         // false) right after super.onCreate() (post-installSplashScreen) — plain edge-to-edge with
         // no AndroidX scrim. See class KDoc for why this replaces enableEdgeToEdge().
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (BuildConfig.DEBUG) {
+            maybeBootstrapDebugUiFixture(intent)
+        }
         setContent {
             App(crashDiagnosticsEnabled = BuildConfig.CRASH_DIAGNOSTICS_ENABLED)
         }
@@ -118,7 +128,9 @@ class MainActivity : ComponentActivity() {
             handleSourceActivationIntent(intent)
             handlePushIntent(intent)
         }
-        maybeRequestNotificationPermission()
+        if (!(BuildConfig.DEBUG && UiFixtureRuntime.isActive)) {
+            maybeRequestNotificationPermission()
+        }
 
         registerUpdateInstallListener()
     }
@@ -128,6 +140,9 @@ class MainActivity : ComponentActivity() {
         // launchMode=singleTop → a tap while the app is already running re-delivers here rather than
         // creating a fresh Activity. Update the stored intent and route the deep link.
         setIntent(intent)
+        if (BuildConfig.DEBUG && handleDebugUiFixtureIntent(intent)) {
+            return
+        }
         handleSourceActivationIntent(intent)
         handlePushIntent(intent)
     }
@@ -151,6 +166,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (BuildConfig.DEBUG) {
+            debugFixtureReceiver?.let { receiver ->
+                runCatching { unregisterReceiver(receiver) }
+                debugFixtureReceiver = null
+            }
+        }
         try {
             GlobalContext.get().get<AppUpdateClient>().unregisterUpdateListener()
         } catch (t: Throwable) {
@@ -339,10 +360,89 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun maybeBootstrapDebugUiFixture(launchIntent: Intent?) {
+        if (!BuildConfig.DEBUG) return
+        val profile = launchIntent?.getStringExtra(EXTRA_UI_FIXTURE)?.trim().orEmpty()
+        if (profile.isEmpty()) return
+        val theme =
+            launchIntent?.getStringExtra(EXTRA_UI_THEME)?.trim()
+                ?.takeUnless { it.isEmpty() } ?: UiFixtureConfig.THEME_DARK
+        val locale =
+            launchIntent?.getStringExtra(EXTRA_UI_LOCALE)?.trim()
+                ?.takeUnless { it.isEmpty() } ?: UiFixtureConfig.LOCALE_EN
+        val route = launchIntent?.getStringExtra(EXTRA_UI_ROUTE)?.trim().orEmpty()
+        UiFixtureBootstrap.installAndSeed(
+            config = UiFixtureConfig(profile = profile, theme = theme, locale = locale, initialRoute = route),
+            koin = GlobalContext.get(),
+            loadModule = { module -> loadKoinModules(module) },
+        )
+        registerDebugFixtureReceiver()
+    }
+
+    private fun registerDebugFixtureReceiver() {
+        if (!BuildConfig.DEBUG || !UiFixtureRuntime.isActive || debugFixtureReceiver != null) return
+        val receiver =
+            object : BroadcastReceiver() {
+                override fun onReceive(
+                    context: Context?,
+                    intent: Intent?,
+                ) {
+                    if (intent == null || !BuildConfig.DEBUG || !UiFixtureRuntime.isActive) return
+                    UiFixtureRuntime.submitCommand(
+                        profile = intent.getStringExtra(EXTRA_QA_PROFILE),
+                        theme = intent.getStringExtra(EXTRA_QA_THEME),
+                        locale = intent.getStringExtra(EXTRA_QA_LOCALE),
+                        route = intent.getStringExtra(EXTRA_QA_ROUTE),
+                        explicitSeq = intent.getStringExtra(EXTRA_QA_SEQ)?.toLongOrNull(),
+                    )
+                }
+            }
+        ContextCompat.registerReceiver(
+            this,
+            receiver,
+            IntentFilter(ACTION_DEBUG_UI_QA_NAVIGATE),
+            ContextCompat.RECEIVER_EXPORTED,
+        )
+        debugFixtureReceiver = receiver
+    }
+
+    private fun handleDebugUiFixtureIntent(intent: Intent?): Boolean {
+        if (!BuildConfig.DEBUG || !UiFixtureRuntime.isActive || intent == null) return false
+        val profile = intent.getStringExtra(EXTRA_UI_FIXTURE) ?: intent.getStringExtra(EXTRA_QA_PROFILE)
+        val theme = intent.getStringExtra(EXTRA_UI_THEME) ?: intent.getStringExtra(EXTRA_QA_THEME)
+        val locale = intent.getStringExtra(EXTRA_UI_LOCALE) ?: intent.getStringExtra(EXTRA_QA_LOCALE)
+        val route = intent.getStringExtra(EXTRA_UI_ROUTE) ?: intent.getStringExtra(EXTRA_QA_ROUTE)
+        val hasPayload =
+            !profile.isNullOrBlank() ||
+                !theme.isNullOrBlank() ||
+                !locale.isNullOrBlank() ||
+                !route.isNullOrBlank()
+        if (hasPayload) {
+            UiFixtureRuntime.submitCommand(
+                profile = profile,
+                theme = theme,
+                locale = locale,
+                route = route,
+                explicitSeq = intent.getStringExtra(EXTRA_QA_SEQ)?.toLongOrNull(),
+            )
+        }
+        return hasPayload
+    }
+
     private companion object {
         const val KEY_FIRST_OPEN_TIME = "first_open_time"
         const val KEY_LAST_REVIEW_ATTEMPT_TIME = "last_review_attempt_time"
         const val KEY_LAST_REVIEW_ATTEMPT_VERSION = "last_review_attempt_version"
+        const val ACTION_DEBUG_UI_QA_NAVIGATE = "me.manga.kira.debug.UI_QA_NAVIGATE"
+        const val EXTRA_UI_FIXTURE = "kira_ui_fixture"
+        const val EXTRA_UI_THEME = "kira_ui_theme"
+        const val EXTRA_UI_LOCALE = "kira_ui_locale"
+        const val EXTRA_UI_ROUTE = "kira_ui_route"
+        const val EXTRA_QA_PROFILE = "profile"
+        const val EXTRA_QA_THEME = "theme"
+        const val EXTRA_QA_LOCALE = "locale"
+        const val EXTRA_QA_ROUTE = "route"
+        const val EXTRA_QA_SEQ = "seq"
     }
 }
 

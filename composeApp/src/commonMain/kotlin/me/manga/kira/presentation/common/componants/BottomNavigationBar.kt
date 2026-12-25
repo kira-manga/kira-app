@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -125,6 +126,7 @@ internal fun BottomNavigationBarContent(
                     BottomNavigationTab(
                         icon = icon,
                         label = stringResource(labelRes),
+                        tag = bottomNavTestTag(screen),
                         selected = selectedScreen == screen,
                         onClick = { onSelect(screen) },
                     )
@@ -139,6 +141,7 @@ internal fun BottomNavigationBarContent(
 private fun RowScope.BottomNavigationTab(
     icon: ImageVector,
     label: String,
+    tag: String,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
@@ -150,6 +153,7 @@ private fun RowScope.BottomNavigationTab(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .background(KiraBrand.Gradient)
+                    .testTag(tag)
                     .semantics { contentDescription = label }
                     .selectable(selected = true, role = Role.Tab, onClick = onClick)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -178,6 +182,7 @@ private fun RowScope.BottomNavigationTab(
                 Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(RoundedCornerShape(16.dp))
+                    .testTag(tag)
                     .selectable(selected = false, role = Role.Tab, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
@@ -199,3 +204,13 @@ private val bottomNavItems: List<Triple<Screen, ImageVector, StringResource>> =
         Triple(Screen.History, Icons.Default.History, Res.string.title_history),
         Triple(Screen.Setting, Icons.Default.Settings, Res.string.title_settings),
     )
+
+private fun bottomNavTestTag(screen: Screen): String =
+    when (screen) {
+        Screen.Library -> "kira.nav.library"
+        Screen.Updates -> "kira.nav.updates"
+        Screen.Home -> "kira.nav.home"
+        Screen.History -> "kira.nav.history"
+        Screen.Setting -> "kira.nav.settings"
+        else -> "kira.nav.unknown"
+    }

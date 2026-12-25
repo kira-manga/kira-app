@@ -67,6 +67,9 @@ import me.manga.kira.core.storage.SharedPrefsHelper
 import me.manga.kira.core.storage.StorageKeys
 import me.manga.kira.di.ComplaintBackendEntrypoint
 import me.manga.kira.di.ComplaintBackendHostOwner
+import me.manga.kira.fixture.UiFixtureRouteEffect
+import me.manga.kira.fixture.UiFixtureRuntime
+import me.manga.kira.semantics.enableTestTagsAsResourceId
 import kotlinx.coroutines.launch
 import me.manga.kira.domain.usecase.downloads.ReconcileDownloadsUseCase
 import me.manga.kira.domain.usecase.language.ObserveSelectedLanguageUseCase
@@ -338,7 +341,9 @@ private fun PostFirstFrameStartupTasks() {
         // Independent one-shot startup tasks. reconcileDownloads() is pure local Room work to
         // un-freeze interrupted downloads; source synchronization has its own lifecycle-aware
         // effect below and never delays this work.
-        launch { reconcileDownloads() }
+        if (!UiFixtureRuntime.isActive) {
+            launch { reconcileDownloads() }
+        }
         // #11: fire app_open once per launch (synchronous, fast, best-effort telemetry).
         logAppOpen()
     }
@@ -537,6 +542,8 @@ private fun MainScreen(crashDiagnosticsEnabled: Boolean, complaintHost: Complain
     val pendingDeepLink by notificationRouter.pending.collectAsState()
     val pendingSourceActivation by sourceActivationRouter.pending.collectAsState()
 
+    UiFixtureRouteEffect(navController = navController)
+
     LaunchedEffect(pendingSourceActivation) {
         processSourceActivationRequest(
             pending = pendingSourceActivation,
@@ -625,7 +632,7 @@ private fun MainScreen(crashDiagnosticsEnabled: Boolean, complaintHost: Complain
         // so the last item still clears the capsule at rest (and stays reachable).
         val systemBottom = paddingValues.calculateBottomPadding()
         val contentPadding = PaddingValues(bottom = if (showBottomBar || fullBleed) 0.dp else systemBottom)
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().enableTestTagsAsResourceId()) {
             Box(
                 modifier =
                     Modifier

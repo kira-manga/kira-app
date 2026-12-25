@@ -88,6 +88,7 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -904,6 +905,7 @@ private fun ReaderTopBar(
                 icon = KiraIcons.Back,
                 contentDescription = stringResource(Res.string.back),
                 onClick = onBack,
+                modifier = Modifier.testTag("kira.reader.back"),
             )
         },
         // Translucent container (reader-controls #1): theme background at 0.8 alpha so the page
@@ -959,7 +961,7 @@ private fun ReaderBottomActionBar(
             icon = KiraIcons.Tune,
             contentDescription = stringResource(Res.string.reading_mode),
             onClick = onSettings,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).testTag("kira.reader.mode"),
         )
         val bookmarkState =
             stringResource(

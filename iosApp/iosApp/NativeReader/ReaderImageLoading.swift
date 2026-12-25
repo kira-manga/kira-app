@@ -148,6 +148,11 @@ final class ReaderImageLoader: ReaderImageLoading {
     }
 
     private func decode(_ file: URL, width: CGFloat) -> UIImage? {
+        #if DEBUG
+        if isDebugFixtureImageFile(file), let fixtureImage = UIImage(contentsOfFile: file.path) {
+            return fixtureImage
+        }
+        #endif
         guard (try? bytePolicy.fileSize(file)) != nil else { return nil }
         let start = ReaderPerfLog.now()
         let image: UIImage?
@@ -156,6 +161,22 @@ final class ReaderImageLoader: ReaderImageLoading {
         ReaderPerfLog.log("decode.done", "\(Int(ReaderPerfLog.ms(since: start)))ms")
         return image
     }
+
+    #if DEBUG
+    private func isDebugFixtureImageFile(_ file: URL) -> Bool {
+        guard file.isFileURL else { return false }
+        let path = file.standardizedFileURL.path
+        let allowedRoots = [
+            URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).standardizedFileURL.path,
+            FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
+                .first?.standardizedFileURL.path,
+        ].compactMap { $0 }
+        return allowedRoots.contains { root in
+            let fixturePrefix = (root.hasSuffix("/") ? root : "\(root)/") + "ui_fixtures/"
+            return path.hasPrefix(fixturePrefix)
+        }
+    }
+    #endif
 
     private func finish(_ image: UIImage?, key: String, owner: Int) {
         requests.finish(key: key, owner: owner, image: image) {

@@ -30,6 +30,13 @@ on:
         options:
           - ci
           - interactive
+      suite:
+        description: Automated CI suite (full-visual-qa = all 53 offline screens; smoke = quick launch check)
+        type: choice
+        default: full-visual-qa
+        options:
+          - full-visual-qa
+          - smoke
       ios_fidelity:
         description: iOS x86sim display fidelity (1x = 402x874 Fast CI; fast = 804x1748 2x Retina)
         type: choice
@@ -43,10 +50,10 @@ on:
         required: false
         default: ''
       duration_minutes:
-        description: Maximum session duration in minutes (interactive mode or CI timeout budget)
+        description: Maximum session duration in minutes (defaults to 45 Android / 60 iOS when empty)
         type: string
         required: false
-        default: '30'
+        default: ''
       interactive_transport:
         description: Transport for interactive mode (ios-backend x86sim allows only local or private)
         type: choice
@@ -153,6 +160,7 @@ jobs:
         if: ${{ (inputs.mode || 'ci') == 'ci' }}
         env:
           ACTIVATION_LINK: ${{ inputs.activation_link || '' }}
+          UI_SUITE: ${{ inputs.suite || 'full-visual-qa' }}
         run: |
           mkdir -p "$RUNNER_TEMP/ui-evidence-android"
           (
@@ -163,6 +171,8 @@ jobs:
               --token-file "$RUNNER_TEMP/agent/token" \
               --evidence-dir "$RUNNER_TEMP/ui-evidence-android" \
               --app-id me.manga.kira.debug \
+              --device emulator-5554 \
+              --suite "$UI_SUITE" \
               --activation-link "$ACTIVATION_LINK"
             echo "$?" > "$RUNNER_TEMP/agent/exit"
           ) > "$RUNNER_TEMP/agent/agent.log" 2>&1 &
@@ -173,7 +183,7 @@ jobs:
           target: android
           device: emulator-5554
           token-sha256: ${{ steps.token.outputs.digest }}
-          duration-minutes: ${{ inputs.duration_minutes || '30' }}
+          duration-minutes: ${{ inputs.duration_minutes || '45' }}
           transport: ${{ (inputs.mode || 'ci') == 'interactive' && (inputs.interactive_transport || 'cloudflare-quick') || 'local' }}
           private-address: ${{ inputs.private_address || '' }}
           android-a11y-daemon: '1'
@@ -185,7 +195,8 @@ jobs:
           deeplink-schemes: kiramanga,https
           launch: |
             adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
-            adb -s emulator-5554 shell am start -W -n me.manga.kira.debug/me.manga.kira.MainActivity
+            adb -s emulator-5554 shell am start -W -n me.manga.kira.debug/me.manga.kira.MainActivity \
+              --es kira_ui_fixture full_catalog --es kira_ui_theme dark --es kira_ui_locale en
           ready: adb -s emulator-5554 shell dumpsys activity activities | grep -q 'ResumedActivity.*me.manga.kira.debug'
 
       - name: Check Android UI test result
@@ -426,6 +437,7 @@ jobs:
         if: ${{ (inputs.mode || 'ci') == 'ci' }}
         env:
           ACTIVATION_LINK: ${{ inputs.activation_link || '' }}
+          UI_SUITE: ${{ inputs.suite || 'full-visual-qa' }}
         run: |
           mkdir -p "$RUNNER_TEMP/ui-evidence-ios"
           (
@@ -436,6 +448,8 @@ jobs:
               --token-file "$RUNNER_TEMP/agent/token" \
               --evidence-dir "$RUNNER_TEMP/ui-evidence-ios" \
               --app-id me.manga.kira.debug \
+              --device "$SIM_NAME" \
+              --suite "$UI_SUITE" \
               --connect-timeout 600 \
               --activation-link "$ACTIVATION_LINK"
             echo "$?" > "$RUNNER_TEMP/agent/exit"
@@ -450,13 +464,27 @@ jobs:
           private-address: ${{ inputs.private_address || '' }}
           device: ${{ env.SIM_NAME }}
           token-sha256: ${{ steps.token.outputs.digest }}
-          duration-minutes: ${{ inputs.duration_minutes || '45' }}
+          duration-minutes: ${{ inputs.duration_minutes || '60' }}
           startup-timeout-seconds: '600'
           live-view: 'true'
           app-ids: me.manga.kira.debug
           app-installs: '{"me.manga.kira.debug":"${{ runner.temp }}/ios-app/Kira.app"}'
           launch: |
             x86sim --phone "$SIM_NAME" install "$RUNNER_TEMP/ios-app/Kira.app"
+            python3 - <<'PY' || true
+            import json, os, plistlib
+            from pathlib import Path
+            sim_data = Path(os.environ.get("X86SIM_DATA", "/mnt/x86sim/data"))
+            for meta in sim_data.glob("**/Containers/Data/Application/*/.com.apple.mobile_container_manager.metadata.plist"):
+                try:
+                    if plistlib.loads(meta.read_bytes()).get("MCMMetadataIdentifier") == "me.manga.kira.debug":
+                        d = meta.parent / "Library" / "Caches" / "ui_fixtures"
+                        d.mkdir(parents=True, exist_ok=True)
+                        (d / "launch.json").write_text(json.dumps({"profile": "full_catalog", "theme": "dark", "locale": "en", "route": ""}), encoding="utf-8")
+                        break
+                except Exception:
+                    pass
+            PY
             x86sim --phone "$SIM_NAME" launch me.manga.kira.debug
           ready: |
             x86sim --phone "$SIM_NAME" app-state me.manga.kira.debug --json | grep -Eq '"running" *: *true'

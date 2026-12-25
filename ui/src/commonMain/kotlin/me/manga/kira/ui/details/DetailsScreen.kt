@@ -117,6 +117,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
@@ -875,6 +876,7 @@ private fun DetailsTopBar(
                     icon = Icons.Filled.FilterList,
                     contentDescription = stringResource(Res.string.contentDescription_filter),
                     onClick = onFilterClick,
+                    modifier = Modifier.testTag("kira.details.filter"),
                 )
             }
             // Downloads — routes to the rework Downloads screen. ADR-3 + ADR-4: top-bar placement and
@@ -981,7 +983,10 @@ private fun DetailsErrorPane(
             Text(stringResource(Res.string.action_open_in_browser))
         }
         // Help — native `onHelp` (HelpVideoDialog support entry point).
-        OutlinedButton(onClick = { showHelp = true }) {
+        OutlinedButton(
+            onClick = { showHelp = true },
+            modifier = Modifier.testTag("kira.details.help"),
+        ) {
             Text(stringResource(Res.string.details_error_help))
         }
         // Back — native ErrorScreen explicit `onBack`. Dispatches the same OnBackClick the top-bar
@@ -1373,6 +1378,7 @@ private fun DetailsHeader(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .testTag("kira.details.read")
                     .semantics { contentDescription = resumeCtaContentDescription },
             ) {
                 Icon(

@@ -52,6 +52,7 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -709,6 +710,7 @@ private fun HomeHeader(
                     icon = KiraIcons.Search,
                     contentDescription = stringResource(Res.string.home_search),
                     onClick = { onIntent(HomeIntent.OnToggleSearch) },
+                    modifier = Modifier.testTag("kira.home.search"),
                 )
                 HeaderAction(
                     icon = Icons.Filled.Web,
@@ -725,12 +727,13 @@ private fun HeaderAction(
     icon: ImageVector,
     contentDescription: String?,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.size(42.dp),
+        modifier = modifier.size(42.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(

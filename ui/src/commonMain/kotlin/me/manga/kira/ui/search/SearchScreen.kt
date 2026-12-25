@@ -55,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -472,7 +473,7 @@ private fun SearchTopBar(
                         keyboardController?.hide()
                     },
                 ),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).testTag("kira.search.input"),
                 decorationBox = { innerTextField ->
                     // Box so the placeholder sits BEHIND the input (overlay), not stacked above it.
                     Box(contentAlignment = Alignment.CenterStart) {
@@ -507,6 +508,7 @@ private fun SearchTopBar(
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .size(22.dp)
+                    .testTag("kira.search.filter")
                     .clickable(onClick = onOpenFilters),
             )
         }

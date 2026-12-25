@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -637,6 +638,7 @@ private fun LibraryTopBar(
                             icon = KiraIcons.Tune,
                             contentDescription = stringResource(Res.string.library_options),
                             onClick = onOpenOptions,
+                            modifier = Modifier.testTag("kira.library.options"),
                         )
                         // The active-downloads indicator keeps its bespoke animated progress-ring
                         // treatment (it is a motion cue, not a plain glyph) and stays conditional
@@ -816,12 +818,13 @@ private fun LibraryHeaderAction(
     icon: ImageVector,
     contentDescription: String?,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.size(42.dp),
+        modifier = modifier.size(42.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
