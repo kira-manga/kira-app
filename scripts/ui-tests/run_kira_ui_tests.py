@@ -392,8 +392,8 @@ def scroll_down_once(
 ) -> None:
     w, h = screen_size
     cx = w // 2
-    y_start = int(h * 0.78)
-    y_end = int(h * 0.28)
+    y_start = int(h * 0.72)
+    y_end = int(h * 0.44)
     if platform == "android":
         proc = subprocess.run(
             ["adb", "-s", device, "shell", "input", "swipe", str(cx), str(y_start), str(cx), str(y_end), "350"],
@@ -1039,8 +1039,9 @@ def run_full_visual_qa(
             labels=["Revert", "Cancel", "Close", "إلغاء"],
         )
 
-        # 14: Settings CbzConversionDialog
-        driver.send(route="settings", wait_s=1.0)
+        # 14: Settings CbzConversionDialog (bounce via home so LazyColumn resets to scroll offset 0)
+        driver.send(route="home", wait_s=0.5)
+        driver.send(route="settings", wait_s=0.9)
         settle_quietly(ui, sleep_s=0.5)
         cbz_opened = click_control(
             ui,
@@ -1051,7 +1052,7 @@ def run_full_visual_qa(
             log,
             ids=["kira.settings.compress_cbz"],
             labels=["Start Conversion", "Compress Existing Downloads", "بدء التحويل"],
-            scroll_attempts=6,
+            scroll_attempts=8,
         )
         settle_quietly(ui, sleep_s=1.2)
         record("ui_14_settings_cbz_dialog_opened", cbz_opened, f"cbz_opened={cbz_opened}")
