@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import me.manga.kira.domain.model.library.LibraryCategory
 import me.manga.kira.presentation.library.LibraryIntent
 import me.manga.kira.ui.accessibility.assertTabSelector
@@ -59,6 +61,7 @@ class LibraryCategorySemanticsTest {
             }
         assertEquals(expectedLabels, surface.labels)
         assertTabSelector(surface.labels, selectedIndex = 0, direction)
+        surface.labels.forEach { label -> onNode(tabMatcher(label)).assertHeightIsAtLeast(48.dp) }
         assertCategoryActions(surface, direction)
         assertEquals<List<LibraryIntent>>(
             listOf(LibraryCategory.WATCHING_NOW, LibraryCategory.LIKED, LibraryCategory.NAN, LibraryCategory.NAN)

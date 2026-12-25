@@ -21,7 +21,7 @@ import androidx.compose.ui.graphics.Color
  */
 internal val KiraDarkColorScheme = darkColorScheme(
     primary = Color(0xFFFF5B6E),
-    onPrimary = Color(0xFFFFFFFF),
+    onPrimary = Color(DARK_ON_PRIMARY_ARGB),
     primaryContainer = Color(0xFF4A2228),
     onPrimaryContainer = Color(0xFFFFD9DD),
 
@@ -64,12 +64,12 @@ internal val KiraDarkColorScheme = darkColorScheme(
 internal val KiraLightColorScheme = lightColorScheme(
     // Darker coral on light so primary-as-text/icon clears WCAG-AA; brand fills use the coral→amber
     // Brush at the component layer regardless of this flat slot.
-    primary = Color(0xFFE0394F),
+    primary = Color(LIGHT_PRIMARY_ARGB),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFFFDADE),
     onPrimaryContainer = Color(0xFF5A1620),
 
-    secondary = Color(0xFFC25A2E),
+    secondary = Color(LIGHT_SECONDARY_ARGB),
     onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFFFDBC9),
     onSecondaryContainer = Color(0xFF3A1606),
@@ -97,10 +97,14 @@ internal val KiraLightColorScheme = lightColorScheme(
     inverseOnSurface = Color(0xFFF2F2F6),
     inverseSurface = Color(0xFF2A2E38),
     inversePrimary = Color(0xFFFF8A9A),
-    surfaceTint = Color(0xFFE0394F),
+    surfaceTint = Color(LIGHT_PRIMARY_ARGB),
 
     error = Color(0xFFBA1A1A),
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF410002),
 )
+
+private const val DARK_ON_PRIMARY_ARGB = 0xFF1F060A
+private const val LIGHT_PRIMARY_ARGB = 0xFFBE223A
+private const val LIGHT_SECONDARY_ARGB = 0xFFB54F24

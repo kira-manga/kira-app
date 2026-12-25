@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="items_count">
+        <item quantity="zero">%1$s عنصر</item>
+        <item quantity="one">عنصر واحد</item>
+        <item quantity="two">عنصران</item>
+        <item quantity="few">%1$s عناصر</item>
+        <item quantity="many">%1$s عنصرًا</item>
+        <item quantity="other">%1$s عنصر</item>
+    </plurals>
+
+    <plurals name="time_minutes_ago">
+        <item quantity="zero">قبل %1$s دقيقة</item>
+        <item quantity="one">قبل دقيقة واحدة</item>
+        <item quantity="two">قبل دقيقتين</item>
+        <item quantity="few">قبل %1$s دقائق</item>
+        <item quantity="many">قبل %1$s دقيقة</item>
+        <item quantity="other">قبل %1$s دقيقة</item>
+    </plurals>
+
+    <plurals name="time_hours_ago">
+        <item quantity="zero">قبل %1$s ساعة</item>
+        <item quantity="one">قبل ساعة واحدة</item>
+        <item quantity="two">قبل ساعتين</item>
+        <item quantity="few">قبل %1$s ساعات</item>
+        <item quantity="many">قبل %1$s ساعة</item>
+        <item quantity="other">قبل %1$s ساعة</item>
+    </plurals>
+
+    <plurals name="time_days_ago">
+        <item quantity="zero">قبل %1$s يوم</item>
+        <item quantity="one">قبل يوم واحد</item>
+        <item quantity="two">قبل يومين</item>
+        <item quantity="few">قبل %1$s أيام</item>
+        <item quantity="many">قبل %1$s يومًا</item>
+        <item quantity="other">قبل %1$s يوم</item>
+    </plurals>
+
+    <plurals name="time_weeks_ago">
+        <item quantity="zero">قبل %1$s أسبوع</item>
+        <item quantity="one">قبل أسبوع واحد</item>
+        <item quantity="two">قبل أسبوعين</item>
+        <item quantity="few">قبل %1$s أسابيع</item>
+        <item quantity="many">قبل %1$s أسبوعًا</item>
+        <item quantity="other">قبل %1$s أسبوع</item>
+    </plurals>
+
+    <plurals name="time_months_ago">
+        <item quantity="zero">قبل %1$s شهر</item>
+        <item quantity="one">قبل شهر واحد</item>
+        <item quantity="two">قبل شهرين</item>
+        <item quantity="few">قبل %1$s أشهر</item>
+        <item quantity="many">قبل %1$s شهرًا</item>
+        <item quantity="other">قبل %1$s شهر</item>
+    </plurals>
+
+    <plurals name="time_years_ago">
+        <item quantity="zero">قبل %1$s سنة</item>
+        <item quantity="one">قبل سنة واحدة</item>
+        <item quantity="two">قبل سنتين</item>
+        <item quantity="few">قبل %1$s سنوات</item>
+        <item quantity="many">قبل %1$s سنة</item>
+        <item quantity="other">قبل %1$s سنة</item>
+    </plurals>
+
+    <plurals name="chapters_count">
+        <item quantity="zero">%1$s فصل</item>
+        <item quantity="one">فصل واحد</item>
+        <item quantity="two">فصلان</item>
+        <item quantity="few">%1$s فصول</item>
+        <item quantity="many">%1$s فصلًا</item>
+        <item quantity="other">%1$s فصل</item>
+    </plurals>
+
+    <plurals name="library_bulk_removed">
+        <item quantity="zero">تمت إزالة %1$s عنصر</item>
+        <item quantity="one">تمت إزالة عنصر واحد</item>
+        <item quantity="two">تمت إزالة عنصرين</item>
+        <item quantity="few">تمت إزالة %1$s عناصر</item>
+        <item quantity="many">تمت إزالة %1$s عنصرًا</item>
+        <item quantity="other">تمت إزالة %1$s عنصر</item>
+    </plurals>
+
+    <plurals name="library_delete_selected_title">
+        <item quantity="zero">حذف %1$s مانجا؟</item>
+        <item quantity="one">حذف مانجا واحدة؟</item>
+        <item quantity="two">حذف مانجتين؟</item>
+        <item quantity="few">حذف %1$s مانجا؟</item>
+        <item quantity="many">حذف %1$s مانجا؟</item>
+        <item quantity="other">حذف %1$s مانجا؟</item>
+    </plurals>
+
+    <plurals name="selected_count">
+        <item quantity="zero">%1$s محدد</item>
+        <item quantity="one">عنصر واحد محدد</item>
+        <item quantity="two">عنصران محددان</item>
+        <item quantity="few">%1$s محددة</item>
+        <item quantity="many">%1$s محددًا</item>
+        <item quantity="other">%1$s محدد</item>
+    </plurals>
+
+    <plurals name="details_downloaded_header">
+        <item quantity="zero">%1$s • %2$s فصل محمّل</item>
+        <item quantity="one">%1$s • فصل واحد محمّل</item>
+        <item quantity="two">%1$s • فصلان محمّلان</item>
+        <item quantity="few">%1$s • %2$s فصول محمّلة</item>
+        <item quantity="many">%1$s • %2$s فصلًا محمّلًا</item>
+        <item quantity="other">%1$s • %2$s فصل محمّل</item>
+    </plurals>
+
+    <plurals name="user_feedbacks_found_count">
+        <item quantity="zero">تم العثور على %1$s ملاحظة</item>
+        <item quantity="one">تم العثور على ملاحظة واحدة</item>
+        <item quantity="two">تم العثور على ملاحظتين</item>
+        <item quantity="few">تم العثور على %1$s ملاحظات</item>
+        <item quantity="many">تم العثور على %1$s ملاحظة</item>
+        <item quantity="other">تم العثور على %1$s ملاحظة</item>
+    </plurals>
+
+    <plurals name="admin_complaints_found_count">
+        <item quantity="zero">تم العثور على %1$s شكوى</item>
+        <item quantity="one">تم العثور على شكوى واحدة</item>
+        <item quantity="two">تم العثور على شكويين</item>
+        <item quantity="few">تم العثور على %1$s شكاوى</item>
+        <item quantity="many">تم العثور على %1$s شكوى</item>
+        <item quantity="other">تم العثور على %1$s شكوى</item>
+    </plurals>
+
+    <plurals name="chapters_converted_successfully">
+        <item quantity="zero">✓ تم تحويل %1$s فصل بنجاح</item>
+        <item quantity="one">✓ تم تحويل فصل واحد بنجاح</item>
+        <item quantity="two">✓ تم تحويل فصلين بنجاح</item>
+        <item quantity="few">✓ تم تحويل %1$s فصول بنجاح</item>
+        <item quantity="many">✓ تم تحويل %1$s فصلًا بنجاح</item>
+        <item quantity="other">✓ تم تحويل %1$s فصل بنجاح</item>
+    </plurals>
+
+    <plurals name="chapters_remaining">
+        <item quantity="zero">⏸ %1$s فصل متبقٍ</item>
+        <item quantity="one">⏸ فصل واحد متبقٍ</item>
+        <item quantity="two">⏸ فصلان متبقيان</item>
+        <item quantity="few">⏸ %1$s فصول متبقية</item>
+        <item quantity="many">⏸ %1$s فصلًا متبقيًا</item>
+        <item quantity="other">⏸ %1$s فصل متبقٍ</item>
+    </plurals>
+
+    <plurals name="cbz_chapters_failed">
+        <item quantity="zero">تعذّر تحويل %1$s فصل. يُرجى إعادة المحاولة.</item>
+        <item quantity="one">تعذّر تحويل فصل واحد. يُرجى إعادة المحاولة.</item>
+        <item quantity="two">تعذّر تحويل فصلين. يُرجى إعادة المحاولة.</item>
+        <item quantity="few">تعذّر تحويل %1$s فصول. يُرجى إعادة المحاولة.</item>
+        <item quantity="many">تعذّر تحويل %1$s فصلًا. يُرجى إعادة المحاولة.</item>
+        <item quantity="other">تعذّر تحويل %1$s فصل. يُرجى إعادة المحاولة.</item>
+    </plurals>
+
+    <plurals name="backup_export_skipped_hint">
+        <item quantity="zero">تم تخطي %1$s فصل محمّل (لا يوجد أرشيف CBZ لها بعد). شغّل ضغط التنزيلات الحالية من الإعدادات أولًا.</item>
+        <item quantity="one">تم تخطي فصل واحد محمّل (لا يوجد أرشيف CBZ له بعد). شغّل ضغط التنزيلات الحالية من الإعدادات أولًا.</item>
+        <item quantity="two">تم تخطي فصلين محمّلين (لا يوجد أرشيف CBZ لهما بعد). شغّل ضغط التنزيلات الحالية من الإعدادات أولًا.</item>
+        <item quantity="few">تم تخطي %1$s فصول محمّلة (لا يوجد أرشيف CBZ لها بعد). شغّل ضغط التنزيلات الحالية من الإعدادات أولًا.</item>
+        <item quantity="many">تم تخطي %1$s فصلًا محمّلًا (لا يوجد أرشيف CBZ لها بعد). شغّل ضغط التنزيلات الحالية من الإعدادات أولًا.</item>
+        <item quantity="other">تم تخطي %1$s فصل محمّل (لا يوجد أرشيف CBZ لها بعد). شغّل ضغط التنزيلات الحالية من الإعدادات أولًا.</item>
+    </plurals>
+
+    <plurals name="backup_export_manga_count">
+        <item quantity="zero">%1$s مانجا</item>
+        <item quantity="one">مانجا واحدة</item>
+        <item quantity="two">مانجتين</item>
+        <item quantity="few">%1$s مانجا</item>
+        <item quantity="many">%1$s مانجا</item>
+        <item quantity="other">%1$s مانجا</item>
+    </plurals>
+
+    <plurals name="backup_export_chapter_count">
+        <item quantity="zero">%1$s فصل</item>
+        <item quantity="one">فصل واحد</item>
+        <item quantity="two">فصلين</item>
+        <item quantity="few">%1$s فصول</item>
+        <item quantity="many">%1$s فصلًا</item>
+        <item quantity="other">%1$s فصل</item>
+    </plurals>
+
+    <string name="backup_export_summary_format">تم حفظ %1$s و%2$s.</string>
+
+    <plurals name="at_least_n_characters">
+        <item quantity="zero">%1$s حرف على الأقل</item>
+        <item quantity="one">حرف واحد على الأقل</item>
+        <item quantity="two">حرفان على الأقل</item>
+        <item quantity="few">%1$s أحرف على الأقل</item>
+        <item quantity="many">%1$s حرفًا على الأقل</item>
+        <item quantity="other">%1$s حرف على الأقل</item>
+    </plurals>
+</resources>

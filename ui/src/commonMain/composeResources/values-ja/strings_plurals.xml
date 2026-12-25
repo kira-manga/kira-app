@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="items_count">
+        <item quantity="other">%1$sアイテム</item>
+    </plurals>
+
+    <plurals name="time_minutes_ago">
+        <item quantity="other">%1$s 分前</item>
+    </plurals>
+
+    <plurals name="time_hours_ago">
+        <item quantity="other">%1$s 時間前</item>
+    </plurals>
+
+    <plurals name="time_days_ago">
+        <item quantity="other">%1$s 日前</item>
+    </plurals>
+
+    <plurals name="time_weeks_ago">
+        <item quantity="other">%1$s 週間前</item>
+    </plurals>
+
+    <plurals name="time_months_ago">
+        <item quantity="other">%1$s か月前</item>
+    </plurals>
+
+    <plurals name="time_years_ago">
+        <item quantity="other">%1$s 年前</item>
+    </plurals>
+
+    <plurals name="chapters_count">
+        <item quantity="other">%1$sチャプター</item>
+    </plurals>
+
+    <plurals name="library_bulk_removed">
+        <item quantity="other">%1$s 件を削除しました</item>
+    </plurals>
+
+    <plurals name="library_delete_selected_title">
+        <item quantity="other">%1$s 件のマンガを削除しますか？</item>
+    </plurals>
+
+    <plurals name="selected_count">
+        <item quantity="other">%1$s 件選択中</item>
+    </plurals>
+
+    <plurals name="details_downloaded_header">
+        <item quantity="other">%1$s • %2$s ダウンロード済み</item>
+    </plurals>
+
+    <plurals name="user_feedbacks_found_count">
+        <item quantity="other">%1$s 件のフィードバックが見つかりました</item>
+    </plurals>
+
+    <plurals name="admin_complaints_found_count">
+        <item quantity="other">%1$s 件の苦情が見つかりました</item>
+    </plurals>
+
+    <plurals name="chapters_converted_successfully">
+        <item quantity="other">✓ %1$s 章が正常に変換されました</item>
+    </plurals>
+
+    <plurals name="chapters_remaining">
+        <item quantity="other">⏸ 残り %1$s 章</item>
+    </plurals>
+
+    <plurals name="cbz_chapters_failed">
+        <item quantity="other">%1$s 件のチャプターを変換できませんでした。再試行してください。</item>
+    </plurals>
+
+    <plurals name="backup_export_skipped_hint">
+        <item quantity="other">ダウンロード済みチャプター%1$s件をスキップしました（CBZアーカイブ未作成）。先に設定で既存ダウンロードの圧縮を実行してください。</item>
+    </plurals>
+
+    <plurals name="backup_export_manga_count">
+        <item quantity="other">マンガ%1$s件</item>
+    </plurals>
+
+    <plurals name="backup_export_chapter_count">
+        <item quantity="other">チャプター%1$s件</item>
+    </plurals>
+
+    <string name="backup_export_summary_format">%1$s、%2$sを保存しました。</string>
+
+    <plurals name="at_least_n_characters">
+        <item quantity="other">%1$s 文字以上</item>
+    </plurals>
+</resources>

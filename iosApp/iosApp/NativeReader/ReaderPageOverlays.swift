@@ -100,24 +100,28 @@ final class ReaderPageErrorView: UIView {
     private let retryButton = UIButton(type: .system)
     private let webButton = UIButton(type: .system)
 
+    override var isHidden: Bool {
+        didSet {
+            if !isHidden { applyStrings() }
+        }
+    }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
-        label.text = ReaderStrings.failedToLoadImage
         label.textColor = .lightGray
         label.font = UIFont.preferredFont(forTextStyle: .subheadline)
         label.adjustsFontForContentSizeCategory = true
         label.numberOfLines = 0
         label.textAlignment = .center
-        retryButton.setTitle(ReaderStrings.retry, for: .normal)
         retryButton.titleLabel?.font = UIFont.preferredFont(forTextStyle: .body)
         retryButton.titleLabel?.adjustsFontForContentSizeCategory = true
         retryButton.tintColor = .white
         retryButton.addTarget(self, action: #selector(retry), for: .touchUpInside)
-        webButton.setTitle(ReaderStrings.openInWebView, for: .normal)
         webButton.titleLabel?.font = UIFont.preferredFont(forTextStyle: .body)
         webButton.titleLabel?.adjustsFontForContentSizeCategory = true
         webButton.tintColor = .white
         webButton.addTarget(self, action: #selector(web), for: .touchUpInside)
+        applyStrings()
         let stack = UIStackView(arrangedSubviews: [label, retryButton, webButton])
         stack.axis = .vertical
         stack.alignment = .center
@@ -132,6 +136,17 @@ final class ReaderPageErrorView: UIView {
         ])
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { applyStrings() }
+    }
+
+    func applyStrings() {
+        label.text = ReaderStrings.failedToLoadImage
+        retryButton.setTitle(ReaderStrings.retry, for: .normal)
+        webButton.setTitle(ReaderStrings.openInWebView, for: .normal)
+    }
 
     @objc private func retry() { onRetry?() }
     @objc private func web() { onOpenInWebView?() }

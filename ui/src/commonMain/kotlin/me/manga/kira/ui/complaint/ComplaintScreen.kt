@@ -78,7 +78,7 @@ import me.manga.kira.ui.generated.resources.np_complaint_action_reply_sent
 import me.manga.kira.ui.generated.resources.np_complaint_action_updated
 import me.manga.kira.ui.generated.resources.np_complaint_body_copied
 import me.manga.kira.ui.generated.resources.np_user_feedback_id_format
-import me.manga.kira.ui.generated.resources.np_user_feedbacks_found_count
+import me.manga.kira.ui.generated.resources.user_feedbacks_found_count
 import me.manga.kira.ui.generated.resources.np_user_loading_feedback
 import me.manga.kira.ui.generated.resources.np_user_search_complaints_hint
 import me.manga.kira.ui.generated.resources.np_no_feedback_message
@@ -87,6 +87,7 @@ import me.manga.kira.ui.generated.resources.np_try_different_search
 import me.manga.kira.ui.generated.resources.retry
 import me.manga.kira.ui.generated.resources.unknown
 import me.manga.kira.ui.theme.LocalSpacing
+import me.manga.kira.ui.util.localizedPlural
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -472,7 +473,7 @@ internal fun SearchAndFilterSection(
         }
 
         Text(
-            text = stringResource(Res.string.np_user_feedbacks_found_count, resultsCount),
+            text = localizedPlural(Res.plurals.user_feedbacks_found_count, resultsCount),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -42,14 +42,16 @@ import org.jetbrains.compose.resources.painterResource
  * Horizontal source-tab strip + a trailing edit-sources action (Home redesign 2026-06).
  *
  * Redesigned as **segmented coral pills**: the selected source is a vivid coral→amber gradient pill
- * with white text; unselected sources are neutral `surfaceVariant` pills with muted text. A hairline
- * divider separates the strip from the trailing edit-sources pencil so "manage sources" reads as a
- * distinct, discoverable action (design-review v2 fix). Public signature is unchanged from the prior
- * `PrimaryScrollableTabRow` implementation — only the internals were restyled.
+ * with [KiraBrand.OnGradient] text; unselected sources are neutral `surfaceVariant` pills with
+ * muted text. A hairline divider separates the strip from the trailing edit-sources pencil so
+ * "manage sources" reads as a distinct, discoverable action (design-review v2 fix). Public
+ * signature is unchanged from the prior `PrimaryScrollableTabRow` implementation — only the
+ * internals were restyled.
  *
  * @param iconForTab optional leading per-source icon slot (the route adapter passes a source-aware
  *   painter; default renders nothing).
  */
+@Suppress("FunctionNaming", "ktlint:standard:function-naming", "LongParameterList", "LongMethod")
 @Composable
 fun SourceTabsRow(
     tabs: List<SourceTab>,
@@ -64,9 +66,10 @@ fun SourceTabsRow(
 ) {
     if (tabs.isEmpty()) return
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(56.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LazyRow(
@@ -77,19 +80,21 @@ fun SourceTabsRow(
         ) {
             itemsIndexed(tabs, key = { _, t -> t.api + "_" + t.language }) { index, tab ->
                 val selected = index == activeTabIndex
-                val pillModifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .then(
-                        if (selected) {
-                            Modifier.background(KiraBrand.Gradient)
-                        } else {
-                            Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
-                        },
-                    ).selectable(
-                        selected = selected,
-                        role = Role.Tab,
-                        onClick = { onTabSelected(index) },
-                    ).padding(horizontal = 16.dp, vertical = 9.dp)
+                val pillModifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(50))
+                        .then(
+                            if (selected) {
+                                Modifier.background(KiraBrand.Gradient)
+                            } else {
+                                Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
+                            },
+                        ).selectable(
+                            selected = selected,
+                            role = Role.Tab,
+                            onClick = { onTabSelected(index) },
+                        ).padding(horizontal = 16.dp, vertical = 9.dp)
                 Row(
                     modifier = pillModifier,
                     verticalAlignment = Alignment.CenterVertically,
@@ -105,25 +110,34 @@ fun SourceTabsRow(
                     // (selected) and surfaceVariant pills.
                     val neutralGlyph: @Composable () -> Unit = { iconForTab?.invoke(tab, selected) }
                     when (val brandIcon = LocalSourceIconResolver.current(tab.api)) {
-                        is SourceIconResolution.Packaged -> Image(
-                            painter = painterResource(brandIcon.drawable),
-                            contentDescription = null, // decorative — the pill text names the source
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clip(CircleShape),
-                        )
-                        is SourceIconResolution.Remote -> RemoteSourceIcon(
-                            url = brandIcon.url,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clip(CircleShape),
-                            fallback = neutralGlyph,
-                        )
+                        is SourceIconResolution.Packaged ->
+                            Image(
+                                painter = painterResource(brandIcon.drawable),
+                                contentDescription = null, // decorative — the pill text names the source
+                                modifier =
+                                    Modifier
+                                        .size(18.dp)
+                                        .clip(CircleShape),
+                            )
+                        is SourceIconResolution.Remote ->
+                            RemoteSourceIcon(
+                                url = brandIcon.url,
+                                modifier =
+                                    Modifier
+                                        .size(18.dp)
+                                        .clip(CircleShape),
+                                fallback = neutralGlyph,
+                            )
                         SourceIconResolution.None -> neutralGlyph()
                     }
                     Text(
                         text = tab.displayName,
-                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color =
+                            if (selected) {
+                                KiraBrand.OnGradient
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     )
                 }
@@ -132,11 +146,12 @@ fun SourceTabsRow(
 
         // Hairline divider so the edit-sources action reads as distinct from the source pills.
         Box(
-            modifier = Modifier
-                .padding(start = 4.dp, end = 2.dp)
-                .width(1.dp)
-                .height(26.dp)
-                .background(MaterialTheme.colorScheme.outlineVariant),
+            modifier =
+                Modifier
+                    .padding(start = 4.dp, end = 2.dp)
+                    .width(1.dp)
+                    .height(26.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant),
         )
 
         Box(
@@ -156,11 +171,12 @@ fun SourceTabsRow(
             )
             if (showNewBadge && newBadgeLabel != null) {
                 Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(9.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(KiraBrand.Coral),
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .size(9.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(KiraBrand.Coral),
                 )
             }
         }

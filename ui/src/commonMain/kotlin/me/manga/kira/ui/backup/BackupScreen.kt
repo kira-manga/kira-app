@@ -69,11 +69,13 @@ import me.manga.kira.ui.generated.resources.backup_error_io
 import me.manga.kira.ui.generated.resources.backup_error_newer_version
 import me.manga.kira.ui.generated.resources.backup_error_too_large
 import me.manga.kira.ui.generated.resources.backup_export_action
+import me.manga.kira.ui.generated.resources.backup_export_chapter_count
 import me.manga.kira.ui.generated.resources.backup_export_done_title
+import me.manga.kira.ui.generated.resources.backup_export_manga_count
 import me.manga.kira.ui.generated.resources.backup_export_scoped_subtitle
 import me.manga.kira.ui.generated.resources.backup_export_skipped_hint
 import me.manga.kira.ui.generated.resources.backup_export_subtitle
-import me.manga.kira.ui.generated.resources.backup_export_summary
+import me.manga.kira.ui.generated.resources.backup_export_summary_format
 import me.manga.kira.ui.generated.resources.backup_export_title
 import me.manga.kira.ui.generated.resources.backup_failed_title
 import me.manga.kira.ui.generated.resources.backup_import_action
@@ -97,13 +99,11 @@ import me.manga.kira.ui.generated.resources.backup_title
 import me.manga.kira.ui.generated.resources.desc_back
 import me.manga.kira.ui.generated.resources.downloads
 import me.manga.kira.ui.theme.LocalSpacing
+import me.manga.kira.ui.util.localizedPlural
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Backup & restore. Full-library mode shows Export + Import; a scoped instance (opened from
- * Details or the Library multi-select) shows the selection summary and Export only. The platform
- * file pickers live in `:composeApp` — this screen only relays the picker effects out through
- * the two callbacks and feeds results back as intents.
+ * Backup & restore screen (full-library export/import or scoped export).
  */
 @Composable
 fun BackupScreen(
@@ -543,7 +543,7 @@ private fun ExportDoneBody(result: BackupExportResult) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
-            text = stringResource(Res.string.backup_export_summary, result.mangaCount, result.chapterCount),
+            text = exportSummaryText(result.mangaCount, result.chapterCount),
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -559,7 +559,7 @@ private fun ExportDoneBody(result: BackupExportResult) {
         if (result.skippedLooseDownloads > 0) {
             Spacer(Modifier.height(spacing.sm))
             Text(
-                text = stringResource(Res.string.backup_export_skipped_hint, result.skippedLooseDownloads),
+                text = localizedPlural(Res.plurals.backup_export_skipped_hint, result.skippedLooseDownloads),
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -618,3 +618,14 @@ private fun backupErrorText(error: AppError?): String =
             stringResource(Res.string.backup_error_io)
         else -> stringResource(Res.string.backup_error_generic)
     }
+
+@Composable
+private fun exportSummaryText(
+    mangaCount: Int,
+    chapterCount: Int,
+): String =
+    stringResource(
+        Res.string.backup_export_summary_format,
+        localizedPlural(Res.plurals.backup_export_manga_count, mangaCount),
+        localizedPlural(Res.plurals.backup_export_chapter_count, chapterCount),
+    )

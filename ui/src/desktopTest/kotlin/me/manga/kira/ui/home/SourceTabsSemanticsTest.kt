@@ -18,6 +18,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
@@ -31,6 +32,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import me.manga.kira.domain.model.home.SiteState
 import me.manga.kira.domain.model.home.SourceTab
 import me.manga.kira.ui.accessibility.assertTabSelector
@@ -74,6 +76,7 @@ class SourceTabsSemanticsTest {
         assertEquals(if (locale.language == "ar") "تعديل المصادر" else "Edit sources", surface.editLabel)
         assertEquals(if (locale.language == "ar") "جديد" else "New", surface.badgeLabel)
         assertTabSelector(names, selectedIndex = 0, direction)
+        names.forEach { name -> onNode(tabMatcher(name)).assertHeightIsAtLeast(48.dp) }
         assertSelectionActions(surface, direction)
         assertEditBadgeActions(surface)
         assertTabSelector(names, selectedIndex = 0, direction)

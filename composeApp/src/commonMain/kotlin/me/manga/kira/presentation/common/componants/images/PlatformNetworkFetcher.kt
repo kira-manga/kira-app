@@ -1,6 +1,7 @@
 package me.manga.kira.presentation.common.componants.images
 
 import coil3.network.NetworkFetcher
+import me.manga.kira.sources.runtime.ConfigHostTrust
 
 /**
  * Per-platform Coil [NetworkFetcher.Factory]. Returns the factory the singleton ImageLoader should
@@ -46,4 +47,4 @@ import coil3.network.NetworkFetcher
  *  manifest. Original Phase 10.3-era prose preserved verbatim per
  *  the audit-trail-preservation convention.
  */
-expect fun platformNetworkFetcherFactory(): NetworkFetcher.Factory?
+expect fun platformNetworkFetcherFactory(hostTrust: ConfigHostTrust? = null): NetworkFetcher.Factory?

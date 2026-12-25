@@ -51,6 +51,7 @@ internal fun ImageRequest.Builder.resolvedSourceHeaders(headers: Map<String, Str
  */
 internal class CoilSourceHeaderInterceptor(
     private val ownsHost: (api: String, host: String) -> Boolean = { _, _ -> false },
+    private val apiForHost: (host: String) -> String? = { null },
     private val headersForHost: suspend (String) -> Map<String, String>,
 ) : Interceptor {
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
@@ -72,13 +73,21 @@ internal class CoilSourceHeaderInterceptor(
         return if (headers.isEmpty()) {
             proceed()
         } else {
+            val resolvedApi = sourceApi ?: host?.let(apiForHost)
             val sanitized =
-                if (sourceApi != null) {
-                    SourceRequestHeaderSanitizer.sanitize(requestUrl(request), headers) { ownsHost(sourceApi, it) }
+                if (resolvedApi != null) {
+                    SourceRequestHeaderSanitizer.sanitize(requestUrl(request), headers) { ownsHost(resolvedApi, it) }
                 } else {
                     headers
                 }
-            withRequest(request.newBuilder().resolvedSourceHeaders(sanitized).build()).proceed()
+            val updated =
+                request
+                    .newBuilder()
+                    .apply {
+                        if (sourceApi == null && resolvedApi != null) sourceImageApi(resolvedApi)
+                    }.resolvedSourceHeaders(sanitized)
+                    .build()
+            withRequest(updated).proceed()
         }
     }
 

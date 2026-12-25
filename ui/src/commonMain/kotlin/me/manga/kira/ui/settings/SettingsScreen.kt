@@ -219,13 +219,13 @@ import me.manga.kira.ui.components.KiraSocialMediaRow
 import me.manga.kira.ui.theme.LocalBottomBarPadding
 import me.manga.kira.ui.theme.LocalSpacing
 import me.manga.kira.ui.util.formatByteSize
+import me.manga.kira.ui.util.localizedPlural
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
  * Settings hub screen — Compose entry point for the Settings MVI slice.
- *
  * Phase 7.x.settings.foundation rework. Renders [SettingsState]'s visible toggle booleans + the
  * formatted cache-size string in three sections (General toggles / Theme toggles / Navigation
  * rows) plus a clear-cache action row. Dispatches the 3 [SettingsIntent] variants and routes
@@ -2060,7 +2060,7 @@ private fun CbzConvertingBody(progress: CbzConversionProgress) {
         if (progress.failedChapters > 0) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = stringResource(Res.string.cbz_chapters_failed, progress.failedChapters),
+                text = localizedPlural(Res.plurals.cbz_chapters_failed, progress.failedChapters),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -2118,14 +2118,14 @@ private fun CbzConversionSummary(progress: CbzConversionProgress) {
             append(stringResource(Res.string.conversion_stopped_by_user))
             append('\n')
         }
-        append(stringResource(Res.string.chapters_converted_successfully, progress.convertedChapters))
+        append(localizedPlural(Res.plurals.chapters_converted_successfully, progress.convertedChapters))
         if (progress.failedChapters > 0) {
             append('\n')
-            append(stringResource(Res.string.cbz_chapters_failed, progress.failedChapters))
+            append(localizedPlural(Res.plurals.cbz_chapters_failed, progress.failedChapters))
         }
         if (remaining > 0) {
             append('\n')
-            append(stringResource(Res.string.chapters_remaining, remaining))
+            append(localizedPlural(Res.plurals.chapters_remaining, remaining))
         }
     }
     Text(

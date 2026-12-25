@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="items_count">
+        <item quantity="one">%1$s item</item>
+        <item quantity="other">%1$s items</item>
+    </plurals>
+
+    <plurals name="time_minutes_ago">
+        <item quantity="one">%1$s minute ago</item>
+        <item quantity="other">%1$s minutes ago</item>
+    </plurals>
+
+    <plurals name="time_hours_ago">
+        <item quantity="one">%1$s hour ago</item>
+        <item quantity="other">%1$s hours ago</item>
+    </plurals>
+
+    <plurals name="time_days_ago">
+        <item quantity="one">%1$s day ago</item>
+        <item quantity="other">%1$s days ago</item>
+    </plurals>
+
+    <plurals name="time_weeks_ago">
+        <item quantity="one">%1$s week ago</item>
+        <item quantity="other">%1$s weeks ago</item>
+    </plurals>
+
+    <plurals name="time_months_ago">
+        <item quantity="one">%1$s month ago</item>
+        <item quantity="other">%1$s months ago</item>
+    </plurals>
+
+    <plurals name="time_years_ago">
+        <item quantity="one">%1$s year ago</item>
+        <item quantity="other">%1$s years ago</item>
+    </plurals>
+
+    <plurals name="chapters_count">
+        <item quantity="one">%1$s Chapter</item>
+        <item quantity="other">%1$s Chapters</item>
+    </plurals>
+
+    <plurals name="library_bulk_removed">
+        <item quantity="one">Removed %1$s item</item>
+        <item quantity="other">Removed %1$s items</item>
+    </plurals>
+
+    <plurals name="library_delete_selected_title">
+        <item quantity="one">Delete %1$s manga?</item>
+        <item quantity="other">Delete %1$s manga?</item>
+    </plurals>
+
+    <plurals name="selected_count">
+        <item quantity="one">%1$s selected</item>
+        <item quantity="other">%1$s selected</item>
+    </plurals>
+
+    <plurals name="details_downloaded_header">
+        <item quantity="one">%1$s • %2$s downloaded</item>
+        <item quantity="other">%1$s • %2$s downloaded</item>
+    </plurals>
+
+    <plurals name="user_feedbacks_found_count">
+        <item quantity="one">%1$s feedback found</item>
+        <item quantity="other">%1$s feedbacks found</item>
+    </plurals>
+
+    <plurals name="admin_complaints_found_count">
+        <item quantity="one">%1$s complaint found</item>
+        <item quantity="other">%1$s complaints found</item>
+    </plurals>
+
+    <plurals name="chapters_converted_successfully">
+        <item quantity="one">✓ %1$s chapter converted successfully</item>
+        <item quantity="other">✓ %1$s chapters converted successfully</item>
+    </plurals>
+
+    <plurals name="chapters_remaining">
+        <item quantity="one">⏸ %1$s chapter remaining</item>
+        <item quantity="other">⏸ %1$s chapters remaining</item>
+    </plurals>
+
+    <plurals name="cbz_chapters_failed">
+        <item quantity="one">%1$s chapter failed to convert. Please retry.</item>
+        <item quantity="other">%1$s chapters failed to convert. Please retry.</item>
+    </plurals>
+
+    <plurals name="backup_export_skipped_hint">
+        <item quantity="one">%1$s downloaded chapter was skipped (no CBZ archive yet). Run Compress existing downloads in Settings first.</item>
+        <item quantity="other">%1$s downloaded chapters were skipped (no CBZ archive yet). Run Compress existing downloads in Settings first.</item>
+    </plurals>
+
+    <plurals name="backup_export_manga_count">
+        <item quantity="one">%1$s manga</item>
+        <item quantity="other">%1$s manga</item>
+    </plurals>
+
+    <plurals name="backup_export_chapter_count">
+        <item quantity="one">%1$s chapter</item>
+        <item quantity="other">%1$s chapters</item>
+    </plurals>
+
+    <string name="backup_export_summary_format">%1$s, %2$s saved.</string>
+
+    <plurals name="at_least_n_characters">
+        <item quantity="one">At least %1$s character</item>
+        <item quantity="other">At least %1$s characters</item>
+    </plurals>
+</resources>

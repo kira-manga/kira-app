@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="items_count">
+        <item quantity="other">%1$s item</item>
+    </plurals>
+
+    <plurals name="time_minutes_ago">
+        <item quantity="other">%1$s menit yang lalu</item>
+    </plurals>
+
+    <plurals name="time_hours_ago">
+        <item quantity="other">%1$s jam yang lalu</item>
+    </plurals>
+
+    <plurals name="time_days_ago">
+        <item quantity="other">%1$s hari yang lalu</item>
+    </plurals>
+
+    <plurals name="time_weeks_ago">
+        <item quantity="other">%1$s minggu yang lalu</item>
+    </plurals>
+
+    <plurals name="time_months_ago">
+        <item quantity="other">%1$s bulan yang lalu</item>
+    </plurals>
+
+    <plurals name="time_years_ago">
+        <item quantity="other">%1$s tahun yang lalu</item>
+    </plurals>
+
+    <plurals name="chapters_count">
+        <item quantity="other">%1$s Bab</item>
+    </plurals>
+
+    <plurals name="library_bulk_removed">
+        <item quantity="other">%1$s item dihapus</item>
+    </plurals>
+
+    <plurals name="library_delete_selected_title">
+        <item quantity="other">Hapus %1$s manga?</item>
+    </plurals>
+
+    <plurals name="selected_count">
+        <item quantity="other">%1$s dipilih</item>
+    </plurals>
+
+    <plurals name="details_downloaded_header">
+        <item quantity="other">%1$s • %2$s telah diunduh</item>
+    </plurals>
+
+    <plurals name="user_feedbacks_found_count">
+        <item quantity="other">%1$s masukan ditemukan</item>
+    </plurals>
+
+    <plurals name="admin_complaints_found_count">
+        <item quantity="other">%1$s keluhan ditemukan</item>
+    </plurals>
+
+    <plurals name="chapters_converted_successfully">
+        <item quantity="other">✓ %1$s bab berhasil dikonversi</item>
+    </plurals>
+
+    <plurals name="chapters_remaining">
+        <item quantity="other">⏸ %1$s bab tersisa</item>
+    </plurals>
+
+    <plurals name="cbz_chapters_failed">
+        <item quantity="other">%1$s bab gagal dikonversi. Silakan coba lagi.</item>
+    </plurals>
+
+    <plurals name="backup_export_skipped_hint">
+        <item quantity="other">%1$s bab yang diunduh dilewati (belum ada arsip CBZ). Jalankan dulu kompresi unduhan yang ada di Setelan.</item>
+    </plurals>
+
+    <plurals name="backup_export_manga_count">
+        <item quantity="other">%1$s manga</item>
+    </plurals>
+
+    <plurals name="backup_export_chapter_count">
+        <item quantity="other">%1$s bab</item>
+    </plurals>
+
+    <string name="backup_export_summary_format">%1$s, %2$s disimpan.</string>
+
+    <plurals name="at_least_n_characters">
+        <item quantity="other">Minimal %1$s karakter</item>
+    </plurals>
+</resources>

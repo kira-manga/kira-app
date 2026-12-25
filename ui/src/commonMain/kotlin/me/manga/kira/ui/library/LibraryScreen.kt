@@ -128,12 +128,12 @@ import me.manga.kira.ui.generated.resources.filter_completed
 import me.manga.kira.ui.generated.resources.filter_downloaded
 import me.manga.kira.ui.generated.resources.filter_started
 import me.manga.kira.ui.generated.resources.filter_unread
-import me.manga.kira.ui.generated.resources.hours_ago
+import me.manga.kira.ui.generated.resources.time_hours_ago
 import me.manga.kira.ui.generated.resources.last_updated
 import me.manga.kira.ui.generated.resources.library_active_downloads
-import me.manga.kira.ui.generated.resources.items_count_format
-import me.manga.kira.ui.generated.resources.items_plural
-import me.manga.kira.ui.generated.resources.items_singular
+import me.manga.kira.ui.generated.resources.items_count
+import me.manga.kira.ui.generated.resources.time_days_ago
+import me.manga.kira.ui.generated.resources.time_months_ago
 import me.manga.kira.ui.generated.resources.library_more_options
 import me.manga.kira.ui.generated.resources.library_bookmarked_chapters_desc
 import me.manga.kira.ui.generated.resources.library_bottom_sheet_tab_display
@@ -161,12 +161,12 @@ import me.manga.kira.ui.generated.resources.library_card_read_chapters_desc
 import me.manga.kira.ui.generated.resources.library_cover_content_description
 import me.manga.kira.ui.generated.resources.library_single_delete_title
 import me.manga.kira.ui.generated.resources.library_single_delete_message
-import me.manga.kira.ui.generated.resources.library_selected_count
+import me.manga.kira.ui.generated.resources.selected_count
 import me.manga.kira.ui.generated.resources.library_stop_watching
 import me.manga.kira.ui.generated.resources.library_toggle_sort_direction
 import me.manga.kira.ui.generated.resources.library_unlike
 import me.manga.kira.ui.generated.resources.library_watch_now
-import me.manga.kira.ui.generated.resources.minutes_ago
+import me.manga.kira.ui.generated.resources.time_minutes_ago
 import me.manga.kira.ui.generated.resources.not_updated_yet
 import me.manga.kira.ui.generated.resources.searching_placeholder
 import me.manga.kira.ui.generated.resources.sort_alphabetic
@@ -177,10 +177,10 @@ import me.manga.kira.ui.generated.resources.sort_total_chapters
 import me.manga.kira.ui.generated.resources.sort_unread_count
 import me.manga.kira.ui.generated.resources.time_just_now
 import me.manga.kira.ui.generated.resources.title_library
-import me.manga.kira.ui.generated.resources.days_ago
-import me.manga.kira.ui.generated.resources.weeks_ago
-import me.manga.kira.ui.generated.resources.months_ago
-import me.manga.kira.ui.generated.resources.years_ago
+import me.manga.kira.ui.generated.resources.time_weeks_ago
+import me.manga.kira.ui.generated.resources.time_years_ago
+import me.manga.kira.ui.util.getLocalizedPlural
+import me.manga.kira.ui.util.localizedPlural
 import me.manga.kira.ui.generated.resources.yesterday
 import me.manga.kira.domain.model.LibraryManga
 import me.manga.kira.domain.model.Manga
@@ -314,7 +314,7 @@ internal fun LibraryScreenContent(
                 is LibraryEffect.ShowError -> scope.launch { snackbarHostState.showSnackbar(errorMessages(effect.error)) }
                 is LibraryEffect.ShowBulkRemoveSuccess -> scope.launch {
                     snackbarHostState.showSnackbar(
-                        getString(Res.string.library_bulk_removed, effect.count),
+                        getLocalizedPlural(Res.plurals.library_bulk_removed, effect.count),
                     )
                 }
                 is LibraryEffect.ShowEmptyLibraryRefresh -> scope.launch {
@@ -446,7 +446,7 @@ private fun DeleteSelectedDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = stringResource(Res.string.library_delete_selected_title, count),
+                text = localizedPlural(Res.plurals.library_delete_selected_title, count),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
             )
@@ -561,7 +561,7 @@ private fun LibraryTopBar(
                 },
                 title = {
                     Text(
-                        text = stringResource(Res.string.library_selected_count, state.selection.size),
+                        text = localizedPlural(Res.plurals.selected_count, state.selection.size),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -948,10 +948,9 @@ internal fun CategoryTabs(
 
 /**
  * A single category pill (redesign 2026-06). Selected pills fill with the [KiraBrand.Gradient]
- * (coral → amber) under white text; unselected pills use `surfaceVariant` under
- * `onSurfaceVariant`. Fully rounded (999) capsule mirroring the mockup `.pill`. Pure projection —
- * a label, a selected flag, and a click callback (which dispatches `OnCategoryChange` at the call
- * site).
+ * (coral → amber) under [KiraBrand.OnGradient] text; unselected pills use `surfaceVariant` under
+ * `onSurfaceVariant`. Fully rounded (999) capsule with a 48dp minimum touch target, mirroring the
+ * mockup `.pill` (dispatches `OnCategoryChange` at the call site).
  */
 @Composable
 private fun CategoryPill(
@@ -961,6 +960,7 @@ private fun CategoryPill(
 ) {
     val shape = RoundedCornerShape(999.dp)
     val baseModifier = Modifier
+        .defaultMinSize(minHeight = 48.dp)
         .clip(shape)
         .selectable(selected = selected, role = Role.Tab, onClick = onClick)
     val pillModifier = if (selected) {
@@ -974,7 +974,7 @@ private fun CategoryPill(
     ) {
         Text(
             text = label,
-            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (selected) KiraBrand.OnGradient else MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = FontWeight.SemiBold,
             fontSize = 13.sp,
             maxLines = 1,
@@ -1096,20 +1096,20 @@ private fun LibraryHeaderRow(lastUpdated: Instant?, itemCount: Int, showCount: B
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (showCount) {
-            // P3 parity (audit p3/library, "Items-count header label"): native uses an Android
-            // `plurals` resource rendering "1 item" / "N items". CMP `pluralStringResource` is not
-            // used anywhere in this module (the rework deliberately keeps single-form templates for
-            // cross-locale simplicity), so the singular/plural distinction is reproduced here via the
-            // existing `items_count_format` ("%1$d %2$s") + `items_singular` / `items_plural` strings
-            // (the same ones the items-per-row slider caption uses) — matching native's "1 item" vs
-            // "N items" wording without introducing a `<plurals>` element.
-            val noun = if (itemCount == 1) {
-                stringResource(Res.string.items_singular)
-            } else {
-                stringResource(Res.string.items_plural)
-            }
+            // CLDR-aware `<plurals>` resource (Issue #104): resolves locale-specific quantity rules
+            // across all 12 locale catalogs (e.g. Arabic 6-form zero/one/two/few/many/other and
+            // Russian 4-form one/few/many/other) rather than English-only singular/plural branching.
+            // Uses `Res.plurals.items_count` with `%1$s` formatted via `formatLocalizedInt` so
+            // digit shaping matches the active locale on Android, iOS, and Desktop.
+            // Replaces the former `items_count_format` + `items_singular` / `items_plural` split
+            // which could not express dual/few/many grammatical categories in Arabic or Russian.
+            val itemsCountText =
+                localizedPlural(
+                    Res.plurals.items_count,
+                    itemCount,
+                )
             Text(
-                text = stringResource(Res.string.items_count_format, itemCount, noun),
+                text = itemsCountText,
                 style = MaterialTheme.typography.labelSmall,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
@@ -1146,13 +1146,13 @@ private fun formatRelativeTime(past: Instant, now: Instant): String {
     val years = days / 365
     return when {
         seconds < 60 -> stringResource(Res.string.time_just_now)
-        minutes < 60 -> stringResource(Res.string.minutes_ago, minutes.toInt())
-        hours < 24 -> stringResource(Res.string.hours_ago, hours.toInt())
+        minutes < 60 -> localizedPlural(Res.plurals.time_minutes_ago, minutes.toInt())
+        hours < 24 -> localizedPlural(Res.plurals.time_hours_ago, hours.toInt())
         days == 1L -> stringResource(Res.string.yesterday)
-        days < 7 -> stringResource(Res.string.days_ago, days.toInt())
-        weeks < 5 -> stringResource(Res.string.weeks_ago, weeks.toInt())
-        days < 365 -> stringResource(Res.string.months_ago, months.toInt())
-        else -> stringResource(Res.string.years_ago, years.toInt())
+        days < 7 -> localizedPlural(Res.plurals.time_days_ago, days.toInt())
+        weeks < 5 -> localizedPlural(Res.plurals.time_weeks_ago, weeks.toInt())
+        days < 365 -> localizedPlural(Res.plurals.time_months_ago, months.toInt())
+        else -> localizedPlural(Res.plurals.time_years_ago, years.toInt())
     }
 }
 
