@@ -107,12 +107,10 @@ internal fun BottomNavigationBarContent(
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
-                        colors =
-                            listOf(
-                                Color.Transparent,
-                                surfaceBg.copy(alpha = 0.94f),
-                                surfaceBg,
-                            ),
+                        0.0f to Color.Transparent,
+                        BOTTOM_SCRIM_MID_STOP to surfaceBg.copy(alpha = BOTTOM_SCRIM_MID_ALPHA),
+                        BOTTOM_SCRIM_SOLID_STOP to surfaceBg,
+                        1.0f to surfaceBg,
                     ),
                 ).navigationBarsPadding()
                 .padding(horizontal = 6.dp, vertical = 8.dp),
@@ -242,3 +240,7 @@ private fun bottomNavTestTag(screen: Screen): String =
         Screen.Setting -> "kira.nav.settings"
         else -> "kira.nav.unknown"
     }
+
+private const val BOTTOM_SCRIM_MID_STOP = 0.35f
+private const val BOTTOM_SCRIM_MID_ALPHA = 0.88f
+private const val BOTTOM_SCRIM_SOLID_STOP = 0.65f

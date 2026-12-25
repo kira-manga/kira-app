@@ -62,6 +62,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import me.manga.kira.platform.toast.ToastRelay
+import me.manga.kira.core.platform.SystemBarsEffect
 import me.manga.kira.core.result.AppResult
 import me.manga.kira.core.storage.SharedPrefsHelper
 import me.manga.kira.core.storage.StorageKeys
@@ -503,6 +504,7 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
         },
     ) {
         KiraTheme(darkTheme = effectiveDark, pureBlack = pureBlack) {
+            SystemBarsEffect(darkTheme = effectiveDark)
             MainScreen(crashDiagnosticsEnabled = crashDiagnosticsEnabled, complaintHost = complaintHost)
         }
     }

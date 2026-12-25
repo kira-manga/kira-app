@@ -610,19 +610,27 @@ private fun LibraryTopBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
+                        .padding(
+                            start = LIBRARY_HEADER_START_PADDING_DP.dp,
+                            end = LIBRARY_HEADER_END_PADDING_DP.dp,
+                            top = 10.dp,
+                            bottom = 8.dp,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(Res.string.title_library),
                         color = MaterialTheme.colorScheme.onBackground,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 28.sp,
+                        fontSize = LIBRARY_HEADER_TITLE_SP.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(LIBRARY_HEADER_ACTION_GAP_DP.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         // Library parity fix (audit p1/library finding 3): the Search action
                         // that toggles the search bar on (native LibraryScreen.kt:140-141).
                         LibraryHeaderAction(
@@ -823,7 +831,7 @@ private fun LibraryHeaderAction(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = modifier.size(42.dp),
+        modifier = modifier.size(LIBRARY_HEADER_ACTION_SIZE_DP.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -835,6 +843,12 @@ private fun LibraryHeaderAction(
         }
     }
 }
+
+private const val LIBRARY_HEADER_START_PADDING_DP = 16
+private const val LIBRARY_HEADER_END_PADDING_DP = 12
+private const val LIBRARY_HEADER_TITLE_SP = 24
+private const val LIBRARY_HEADER_ACTION_GAP_DP = 6
+private const val LIBRARY_HEADER_ACTION_SIZE_DP = 40
 
 /**
  * Localized display label for the sort mode. Mirrors the legacy

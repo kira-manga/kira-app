@@ -35,6 +35,24 @@ final class ReaderHostViewController: UIViewController {
     private var activeChapterUrl = ""
     private var sourceApi = ""
     private var autoHide: DispatchWorkItem?
+    private var isDarkTheme: Bool = ReaderNativeBridge.shared.isDarkTheme
+
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        isDarkTheme ? .lightContent : .darkContent
+    }
+
+    /// Syncs UIKit reader chrome (`UIVisualEffectView`, pills, icons, labels, alerts, status bar)
+    /// with Kira's active Dark vs Light theme rather than inheriting the simulator/OS default.
+    func applyDarkTheme(_ isDark: Bool) {
+        isDarkTheme = isDark
+        let style: UIUserInterfaceStyle = isDark ? .dark : .light
+        if overrideUserInterfaceStyle != style {
+            overrideUserInterfaceStyle = style
+        }
+        presentedViewController?.overrideUserInterfaceStyle = style
+        setNeedsStatusBarAppearanceUpdate()
+        parent?.setNeedsStatusBarAppearanceUpdate()
+    }
 
     /// `ReadingMode.name`s in picker order; labels come from `ReaderStrings` (localized).
     private let readingModeNames = ["DEFAULT", "RIGHT_TO_LEFT", "LEFT_TO_RIGHT", "VERTICAL", "WEBTOON", "CONTINUOUS_VERTICAL"]
@@ -47,6 +65,7 @@ final class ReaderHostViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        applyDarkTheme(ReaderNativeBridge.shared.isDarkTheme)
         view.backgroundColor = .black
 
         // Install the chrome bars first; the scroll view is inserted beneath them (index 0) in ensureChild.
@@ -65,6 +84,7 @@ final class ReaderHostViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        applyDarkTheme(ReaderNativeBridge.shared.isDarkTheme)
         observeReaderScene()
         attachment?.onVisibilityChanged(visible: true)
     }
@@ -390,6 +410,7 @@ final class ReaderHostViewController: UIViewController {
     private func presentReadingModePicker() {
         guard presentedViewController == nil else { return }
         let sheet = UIAlertController(title: ReaderStrings.readingMode, message: nil, preferredStyle: .actionSheet)
+        sheet.overrideUserInterfaceStyle = isDarkTheme ? .dark : .light
         for name in readingModeNames {
             let selected = name == currentReadingMode
             let label = ReaderStrings.readingModeLabel(name)
@@ -422,6 +443,7 @@ final class ReaderHostViewController: UIViewController {
     private func toast(_ message: String) {
         guard presentedViewController == nil, viewIfLoaded?.window != nil else { return }
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.overrideUserInterfaceStyle = isDarkTheme ? .dark : .light
         present(alert, animated: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak alert] in
             alert?.dismiss(animated: true)

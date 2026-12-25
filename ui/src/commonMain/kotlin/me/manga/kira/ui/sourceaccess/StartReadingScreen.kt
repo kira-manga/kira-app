@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.Flow
 import me.manga.kira.presentation.sourceaccess.StartReadingEffect
 import me.manga.kira.presentation.sourceaccess.StartReadingIntent
@@ -178,9 +180,11 @@ private fun StartReadingBody(
             style = MaterialTheme.typography.titleSmall,
         )
         KiraSocialMediaRow(onOpenUrl = actions.onOpenUrl)
-        Spacer(modifier = Modifier.height(spacing.lg))
+        Spacer(modifier = Modifier.navigationBarsPadding().height(START_READING_BOTTOM_INSET_DP.dp))
     }
 }
+
+private const val START_READING_BOTTOM_INSET_DP = 24
 
 @Composable
 private fun ReadingGuideLink(onOpenUrl: (String) -> Unit) {

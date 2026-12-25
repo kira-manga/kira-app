@@ -51,18 +51,22 @@ internal fun WebViewTopBar(url: String, nav: WebViewNavState, hasHeaders: Boolea
 @Suppress("FunctionNaming", "ktlint:standard:function-naming") // Compose UI naming convention.
 @Composable
 private fun WebViewTitle(url: String, loading: Boolean) {
+    val displayUrl = displayWebViewUrl(url)
     Column {
         Text(
-            text = if (loading) stringResource(Res.string.loading) else url,
+            text = if (loading) stringResource(Res.string.loading) else displayUrl,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         // Once loading ends, the first line already shows the URL; do not duplicate it.
         if (loading) {
-            Text(url, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(displayUrl, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
+
+private fun displayWebViewUrl(url: String): String =
+    url.removePrefix("https://").removePrefix("http://")
 
 @Suppress("FunctionNaming", "ktlint:standard:function-naming") // Compose UI naming convention.
 @Composable

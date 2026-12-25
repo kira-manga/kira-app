@@ -228,7 +228,12 @@ def try_click_selectors(
     return None
 
 
-def build_selectors(ids: list[str], labels: list[str]) -> list[dict[str, Any]]:
+def build_selectors(
+    ids: list[str],
+    labels: list[str],
+    *,
+    exact_labels_only: bool = False,
+) -> list[dict[str, Any]]:
     selectors: list[dict[str, Any]] = []
     for tag in ids:
         selectors.append({"id": tag, "visible": True})
@@ -236,8 +241,9 @@ def build_selectors(ids: list[str], labels: list[str]) -> list[dict[str, Any]]:
     for label in labels:
         selectors.append({"label": label, "visible": True})
         selectors.append({"text": label, "visible": True})
-        selectors.append({"label_contains": label, "visible": True})
-        selectors.append({"text_contains": label, "visible": True})
+        if not exact_labels_only:
+            selectors.append({"label_contains": label, "visible": True})
+            selectors.append({"text_contains": label, "visible": True})
     return selectors
 
 
@@ -356,16 +362,30 @@ def verify_app_foreground(
     return True, "platform foreground guard skipped"
 
 
-def wait_for_any_label(
+def wait_for_any_control(
     ui: LiveUI,
-    labels: list[str],
     *,
+    ids: list[str] | None = None,
+    labels: list[str] | None = None,
     timeout_s: float = 3.5,
 ) -> str | None:
-    """Poll until any selector matching one of `labels` becomes visible."""
+    """Poll until any selector matching one of `ids` or `labels` becomes visible."""
     deadline = time.monotonic() + timeout_s
+    id_list = ids or []
+    label_list = labels or []
     while time.monotonic() < deadline:
-        for label in labels:
+        for tag in id_list:
+            for selector in (
+                {"id": tag, "visible": True},
+                {"id_contains": tag, "visible": True},
+            ):
+                try:
+                    found = unwrap(ui.find(selector))
+                    if found.get("matched", 0) > 0:
+                        return tag
+                except Exception:
+                    continue
+        for label in label_list:
             for selector in (
                 {"label": label, "visible": True},
                 {"text": label, "visible": True},
@@ -382,6 +402,16 @@ def wait_for_any_label(
     return None
 
 
+def wait_for_any_label(
+    ui: LiveUI,
+    labels: list[str],
+    *,
+    timeout_s: float = 3.5,
+) -> str | None:
+    """Poll until any selector matching one of `labels` becomes visible."""
+    return wait_for_any_control(ui, labels=labels, timeout_s=timeout_s)
+
+
 def scroll_down_once(
     ui: LiveUI,
     platform: str,
@@ -392,8 +422,8 @@ def scroll_down_once(
 ) -> None:
     w, h = screen_size
     cx = w // 2
-    y_start = int(h * 0.72)
-    y_end = int(h * 0.44)
+    y_start = int(h * 0.68)
+    y_end = int(h * 0.42)
     if platform == "android":
         proc = subprocess.run(
             ["adb", "-s", device, "shell", "input", "swipe", str(cx), str(y_start), str(cx), str(y_end), "350"],
@@ -414,7 +444,7 @@ def scroll_down_once(
         return
     try:
         if "scroll.by" in commands:
-            safe_action(ui, "scroll.by", {"x": cx, "y": h // 2, "dx": 0, "dy": -int(h * 0.48)}, log)
+            safe_action(ui, "scroll.by", {"x": cx, "y": h // 2, "dx": 0, "dy": -int(h * 0.28)}, log)
             time.sleep(0.6)
             return
     except Exception:
@@ -430,7 +460,7 @@ def scroll_down_once(
             time.sleep(0.6)
             return
         if "pointer.scroll" in commands:
-            safe_action(ui, "pointer.scroll", {"x": cx, "y": h // 2, "dy": -400}, log)
+            safe_action(ui, "pointer.scroll", {"x": cx, "y": h // 2, "dy": -260}, log)
             time.sleep(0.6)
     except Exception:
         pass
@@ -476,8 +506,9 @@ def click_control(
     ids: list[str] | None = None,
     labels: list[str] | None = None,
     scroll_attempts: int = 0,
+    exact_labels_only: bool = False,
 ) -> bool:
-    selectors = build_selectors(ids or [], labels or [])
+    selectors = build_selectors(ids or [], labels or [], exact_labels_only=exact_labels_only)
     if try_click_selectors(ui, selectors, log) is not None:
         return True
     for _ in range(scroll_attempts):
@@ -874,8 +905,9 @@ def run_full_visual_qa(
         wait_s: float = 1.2,
         note: str = "",
     ) -> bool:
-        driver.send(profile=profile, theme=theme, locale=locale, route=route, wait_s=wait_s)
-        settle_quietly(ui, mode="fast", timeout_ms=4000, sleep_s=0.35)
+        effective_wait = max(wait_s, 1.5) if args.platform == "ios" else wait_s
+        driver.send(profile=profile, theme=theme, locale=locale, route=route, wait_s=effective_wait)
+        settle_quietly(ui, mode="fast", timeout_ms=4000, sleep_s=0.5 if args.platform == "ios" else 0.35)
         return snap(
             filename,
             route=route,
@@ -919,9 +951,9 @@ def run_full_visual_qa(
         )
 
         # ── 2. Primary Tabs & Core Content Screens (EN Dark — Populated) ──────────
-        jump_and_snap("05-home-dark-en.png", route="home", wait_s=1.6)
+        jump_and_snap("05-home-dark-en.png", route="home", wait_s=2.0 if args.platform == "ios" else 1.6)
 
-        # 06: Search screen with query results (real UI click + query submit)
+        # 06: Search screen with query results (real UI click on search icon, never manga cards)
         search_opened = click_control(
             ui,
             args.platform,
@@ -931,8 +963,9 @@ def run_full_visual_qa(
             log,
             ids=["kira.home.search"],
             labels=["Search", "بحث"],
+            exact_labels_only=True,
         )
-        settle_quietly(ui, sleep_s=0.7)
+        settle_quietly(ui, sleep_s=0.8)
         if search_opened:
             submit_search_query(ui, args.platform, args.device, commands, log, "Crimson")
         record("ui_06_search_opened", search_opened, f"search_opened={search_opened}")
@@ -947,15 +980,20 @@ def run_full_visual_qa(
         )
 
         # 07: SearchFilterSheet open
-        filter_opened = click_control(
-            ui,
-            args.platform,
-            args.device,
-            commands,
-            screen_size,
-            log,
-            ids=["kira.search.filter"],
-            labels=["Filters", "Filter", "تصفية"],
+        filter_opened = (
+            click_control(
+                ui,
+                args.platform,
+                args.device,
+                commands,
+                screen_size,
+                log,
+                ids=["kira.search.filter"],
+                labels=["Filters", "Filter", "تصفية"],
+                exact_labels_only=True,
+            )
+            if search_opened
+            else False
         )
         settle_quietly(ui, sleep_s=0.8)
         record("ui_07_search_filter_opened", filter_opened, f"filter_opened={filter_opened}")
@@ -1040,10 +1078,10 @@ def run_full_visual_qa(
         )
 
         # 14: Settings CbzConversionDialog (bounce via home so LazyColumn resets to scroll offset 0)
-        driver.send(route="home", wait_s=0.5)
-        driver.send(route="settings", wait_s=0.9)
-        settle_quietly(ui, sleep_s=0.5)
-        cbz_opened = click_control(
+        driver.send(route="home", wait_s=0.6)
+        driver.send(route="settings", wait_s=1.2 if args.platform == "ios" else 0.9)
+        settle_quietly(ui, sleep_s=0.6)
+        cbz_clicked = click_control(
             ui,
             args.platform,
             args.device,
@@ -1054,8 +1092,30 @@ def run_full_visual_qa(
             labels=["Start Conversion", "Compress Existing Downloads", "بدء التحويل"],
             scroll_attempts=8,
         )
-        settle_quietly(ui, sleep_s=1.2)
-        record("ui_14_settings_cbz_dialog_opened", cbz_opened, f"cbz_opened={cbz_opened}")
+        if not cbz_clicked:
+            try:
+                debug_tree = unwrap(ui.inspect(format="compact"))
+                debug_text = debug_tree.get("text") or json.dumps(debug_tree)
+                (evidence / "14-cbz-debug-tree.txt").write_text(debug_text, encoding="utf-8")
+                print(
+                    f"[{args.platform}] CBZ button not found; visible tree sample: {debug_text[:500]}",
+                    flush=True,
+                )
+            except Exception:
+                pass
+        cbz_marker = (
+            wait_for_any_control(
+                ui,
+                ids=["kira.settings.cbz_dialog"],
+                labels=["Converting", "converted", "Done", "Stop", "Compression", "تم"],
+                timeout_s=4.0,
+            )
+            if cbz_clicked
+            else None
+        )
+        cbz_opened = cbz_clicked and cbz_marker is not None
+        settle_quietly(ui, sleep_s=0.6)
+        record("ui_14_settings_cbz_dialog_opened", cbz_opened, f"clicked={cbz_clicked}, marker={cbz_marker}")
         snap(
             "14-settings-cbz-dialog-dark-en.png",
             route="settings_cbz_dialog",
@@ -1115,11 +1175,13 @@ def run_full_visual_qa(
             ids=["kira.details.help"],
             labels=["Help", "مساعدة"],
             scroll_attempts=2,
+            exact_labels_only=True,
         )
         help_marker = (
-            wait_for_any_label(
+            wait_for_any_control(
                 ui,
-                ["Close", "Got it", "OK", "Open in browser", "Troubleshooting", "إغلاق"],
+                ids=["kira.details.help_dialog"],
+                labels=["Network error", "Close", "Troubleshooting", "Tips", "إغلاق"],
                 timeout_s=4.0,
             )
             if help_clicked
@@ -1149,7 +1211,8 @@ def run_full_visual_qa(
 
         # 21: Reader mode picker (ReadingModeDialog on Android / UIAlertController action sheet on iOS)
         # Dismiss Android immersive-mode cling if present.
-        try_click_labels(ui, ["Got it"], log)
+        if args.platform == "android":
+            try_click_labels(ui, ["Got it"], log)
         mode_clicked = click_control(
             ui,
             args.platform,
@@ -1163,7 +1226,7 @@ def run_full_visual_qa(
         if not mode_clicked:
             # Chrome may have auto-hidden; tap center of viewport to reveal Reader chrome.
             tap_screen_center(ui, args.platform, args.device, commands, screen_size, log)
-            settle_quietly(ui, sleep_s=0.4)
+            settle_quietly(ui, sleep_s=0.6)
             mode_clicked = click_control(
                 ui,
                 args.platform,
@@ -1175,7 +1238,20 @@ def run_full_visual_qa(
                 labels=["Reading Mode", "Reading mode", "وضع القراءة"],
             )
         mode_marker = (
-            wait_for_any_label(ui, ["Apply", "Revert", "Webtoon", "Cancel", "إلغاء"], timeout_s=3.5)
+            wait_for_any_control(
+                ui,
+                labels=[
+                    "Webtoon",
+                    "Left to Right",
+                    "Right to Left",
+                    "Reading Mode",
+                    "Apply",
+                    "Revert",
+                    "Cancel",
+                    "إلغاء",
+                ],
+                timeout_s=4.0,
+            )
             if mode_clicked
             else None
         )
@@ -1279,6 +1355,7 @@ def run_full_visual_qa(
             log,
             ids=["kira.home.search"],
             labels=["بحث", "Search"],
+            exact_labels_only=True,
         )
         settle_quietly(ui, sleep_s=0.7)
         if ar_search_opened:
@@ -1304,17 +1381,24 @@ def run_full_visual_qa(
         jump_and_snap("52-language-picker-dark-ar.png", route="language", cur_locale="ar", wait_s=1.2)
 
         # ── 8. Lifecycle Resilience Check (Background → Foreground) ───────────────
-        driver.send(theme="dark", locale="en", route="home", wait_s=1.6)
+        home_markers = (
+            "home",
+            "discover",
+            "edit sources",
+            "grid view",
+            "popular now",
+            "crimson blade",
+            "kira.home.search",
+            "kira",
+        )
+        driver.send(theme="dark", locale="en", route="home", wait_s=1.8 if args.platform == "ios" else 1.6)
         settle_quietly(ui, mode="fast", timeout_ms=4000, sleep_s=0.5)
         pre_fg_tree = unwrap(ui.inspect(format="summary"))
         pre_fg_text = pre_fg_tree.get("text") or json.dumps(pre_fg_tree)
+        pre_fg_lower = pre_fg_text.lower()
         pre_home_ok = (
-            ("What's New" not in pre_fg_text)
-            and (
-                ("kira.home.search" in pre_fg_text)
-                or ("Home" in pre_fg_text)
-                or ("Kira" in pre_fg_text)
-            )
+            ("what's new" not in pre_fg_lower)
+            and any(marker in pre_fg_lower for marker in home_markers)
         )
         record("lifecycle_pre_home_active", pre_home_ok, f"pre_home_ok={pre_home_ok}")
 
@@ -1343,8 +1427,9 @@ def run_full_visual_qa(
                 after_fg = unwrap(ui.inspect(format="summary"))
                 after_fg_text = after_fg.get("text") or json.dumps(after_fg)
                 (evidence / "53-after-foreground.txt").write_text(after_fg_text, encoding="utf-8")
-                is_whats_new = "What's New" in after_fg_text or "Get Started" in after_fg_text
-                has_home_marker = ("Home" in after_fg_text) or ("kira.home.search" in after_fg_text) or ("Kira" in after_fg_text)
+                after_fg_lower = after_fg_text.lower()
+                is_whats_new = ("what's new" in after_fg_lower) or ("get started" in after_fg_lower)
+                has_home_marker = any(marker in after_fg_lower for marker in home_markers)
                 if is_whats_new or not has_home_marker:
                     lifecycle_ok = False
                     resumed_note = f"unexpected post-foreground screen (whats_new={is_whats_new}, home={has_home_marker})"

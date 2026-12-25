@@ -1902,6 +1902,7 @@ private fun CbzConversionDialog(
     if (!visible) return
 
     AlertDialog(
+        modifier = Modifier.testTag("kira.settings.cbz_dialog"),
         // Dismissal blocked while converting (matches native); a terminal state routes the
         // back-press / outside-tap to the dismiss intent.
         onDismissRequest = { if (!progress.isConverting) onDismiss() },

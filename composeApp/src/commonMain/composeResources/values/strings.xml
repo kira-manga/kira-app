@@ -43,7 +43,7 @@
     <string name="filter_downloaded">Downloaded</string>
     <string name="filter_unread">Unread</string>
     <string name="filter_started">Started</string>
-    <string name="filter_readed">Readed</string>
+    <string name="filter_readed">Read</string>
     <string name="status_open">Open</string>
 
     <string name="filter_bookmarked">Bookmarked</string>

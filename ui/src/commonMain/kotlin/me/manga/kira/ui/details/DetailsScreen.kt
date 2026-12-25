@@ -20,12 +20,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -527,12 +529,19 @@ internal fun DetailsScreenContent(
     // here in composable scope and captured by the LaunchedEffect.
     val errorMessages = rememberAppErrorMessages()
     val currentOnShare by rememberUpdatedState(onShare)
+    val currentHasDetails by rememberUpdatedState(state.hasDetails)
     LaunchedEffect(effects) {
         effects.collect { effect ->
             when (effect) {
                 DetailsEffect.NavigateBack -> onNavigateBack()
                 is DetailsEffect.NavigateToReader -> onNavigateToReader(effect.manga, effect.chapter)
-                is DetailsEffect.ShowError -> snackbarScope.launch { snackbarHostState.showSnackbar(errorMessages.messageFor(effect.error)) }
+                is DetailsEffect.ShowError -> {
+                    // Avoid emitting a duplicate error snackbar when DetailsErrorPane is already
+                    // displaying the full-screen error state.
+                    if (currentHasDetails) {
+                        snackbarScope.launch { snackbarHostState.showSnackbar(errorMessages.messageFor(effect.error)) }
+                    }
+                }
                 DetailsEffect.NavigateToDownloads -> onNavigateToDownloads()
                 is DetailsEffect.NavigateToBackupExport ->
                     onNavigateToBackupExport(effect.key)
@@ -552,6 +561,19 @@ internal fun DetailsScreenContent(
         state.firstUnreadChapter?.takeIf {
             state.isInLibrary && state.hasDetails && !state.isAdultGateActive && !state.isInChapterSelectionMode
         }
+    val showTopBarTitle by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 ||
+                listState.firstVisibleItemScrollOffset >= DETAILS_TOP_BAR_TITLE_OFFSET_PX
+        }
+    }
+    val isHeaderResumeScrolledOff by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 ||
+                listState.firstVisibleItemScrollOffset > DETAILS_HEADER_RESUME_OFFSET_PX
+        }
+    }
+    val showResumeFab = resumeChapter != null && isHeaderResumeScrolledOff
     var resumeFabHeightPx by remember { mutableIntStateOf(0) }
 
     Scaffold(
@@ -559,20 +581,16 @@ internal fun DetailsScreenContent(
         contentWindowInsets = contentWindowInsets,
         topBar = {
             DetailsTopBar(
-                // Title fallback chain: fetched details title (authoritative) → in-state Manga
-                // title (set by OnEnter with the full-tuple nav arg; blank for URL-only OnEnterByUrl
-                // entries until the fetch lands) → empty string. The brief blank window on URL-only
-                // entries (~200-500ms while the fetch resolves) is acceptable parity with the
-                // legacy screen, which also rendered a placeholder top-bar until its own fetch
-                // resolved (ADR-6 §253: top-bar title shows briefly empty before resolving).
-                title = state.details?.title
-                    ?: state.manga?.title.orEmpty(),
+                // Collapsing toolbar pattern: hide the top-bar title while the large hero title
+                // is visible at scroll index 0 so the bar never shows a crushed "..." next to actions.
+                title =
+                    if (!state.hasDetails || showTopBarTitle) {
+                        state.details?.title ?: state.manga?.title.orEmpty()
+                    } else {
+                        ""
+                    },
                 onBack = { onIntent(DetailsIntent.OnBackClick) },
                 onRefresh = { onIntent(DetailsIntent.OnRetry) },
-                refreshEnabled = !state.isLoading,
-                // Filter/sort sheet trigger — native `MangaTopAppBar` FilterList icon
-                // (MangaTopAppBar.kt:61-65). Shown only once details have loaded (there are no
-                // chapters to filter before then).
                 showFilter = state.hasDetails && !state.isAdultGateActive,
                 onFilterClick = { showFilterSheet = true },
                 // Downloads-queue button retained (rework KMP extra, ADR-3 — not flagged by the
@@ -592,10 +610,11 @@ internal fun DetailsScreenContent(
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        // Resume floats over the chapter viewport; it must not reserve a full-width bottom bar.
-        // Its measured height is added only to scroll-end padding so the final chapter clears it.
+        // Resume FAB appears only once the inline header CTA has scrolled off-screen so the top of
+        // the Details screen never shows duplicate Resume buttons. Its measured height is added to
+        // scroll-end padding so the final chapter clears it.
         floatingActionButton = {
-            if (resumeChapter != null) {
+            if (showResumeFab && resumeChapter != null) {
                 Box(modifier = Modifier.onSizeChanged { resumeFabHeightPx = it.height }) {
                     ResumeFab(
                         firstUnread = resumeChapter,
@@ -686,8 +705,11 @@ internal fun DetailsScreenContent(
                     details = details,
                     listState = listState,
                     bottomContentPadding =
-                        (if (scrollsToBottom) padding.calculateBottomPadding() else 0.dp) +
-                        (if (resumeChapter != null) {
+                        maxOf(
+                            if (scrollsToBottom) padding.calculateBottomPadding() else 0.dp,
+                            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                        ) +
+                        (if (showResumeFab) {
                             with(density) { resumeFabHeightPx.toDp() } + spacing.lg
                         } else {
                             0.dp
@@ -820,12 +842,12 @@ internal fun DetailsScreenContent(
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList", "ktlint:standard:function-naming")
 @Composable
 private fun DetailsTopBar(
     title: String,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
-    refreshEnabled: Boolean,
     showFilter: Boolean,
     onFilterClick: () -> Unit,
     onDownloadClick: () -> Unit,
@@ -843,13 +865,15 @@ private fun DetailsTopBar(
         // the blurred parallax backdrop shows through, with a 20sp Normal-weight title.
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
         title = {
-            Text(
-                text = title,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Normal,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (title.isNotEmpty()) {
+                Text(
+                    text = title,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         },
         navigationIcon = {
             KiraIconButton(
@@ -888,16 +912,8 @@ private fun DetailsTopBar(
                 contentDescription = stringResource(Res.string.downloads),
                 onClick = onDownloadClick,
             )
-            // Refresh — disabled while a fetch is in flight so tapping during loading doesn't
-            // stack a second concurrent fetch. (Native nests Refresh inside the overflow; the
-            // rework keeps it as a direct icon — an unflagged KMP affordance — AND also lists it
-            // in the overflow below for native menu parity.)
-            KiraIconButton(
-                icon = KiraIcons.Refresh,
-                contentDescription = stringResource(Res.string.dropdown_button_refresh),
-                onClick = onRefresh,
-                enabled = refreshEnabled,
-            )
+            // Refresh lives in the overflow menu below (native parity) and pull-to-refresh on the
+            // list, leaving room in the top bar so the scrolled title never truncates to "...".
             // L-7 overflow — native `MangaTopAppBar` MoreVert menu (MangaTopAppBar.kt:67-97):
             // Delete all downloaded chapters / Refresh / Share. Shown only for an in-library manga.
             if (showOverflow) {
@@ -1018,6 +1034,7 @@ private fun DetailsHelpDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("kira.details.help_dialog"),
         title = { Text(stringResource(Res.string.details_error_help)) },
         text = { Text(stringResource(Res.string.details_error_network)) },
         confirmButton = {
@@ -1450,8 +1467,9 @@ private fun DetailsActionButton(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = text,
-                fontSize = 10.sp,
-                maxLines = 1,
+                fontSize = DETAILS_ACTION_LABEL_SP.sp,
+                lineHeight = DETAILS_ACTION_LINE_HEIGHT_SP.sp,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 color = color,
@@ -2340,12 +2358,26 @@ private fun ChapterFilterTab(
                             imageVector = Icons.Filled.Done,
                             contentDescription = null,
                             modifier = Modifier.size(FilterChipDefaults.IconSize),
+                            tint = MaterialTheme.colorScheme.onPrimary,
                         )
                     }
                 } else {
                     null
                 },
                 shape = RoundedCornerShape(16.dp),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = selected,
+                    borderColor = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = FILTER_CHIP_UNSELECTED_BORDER_ALPHA)
+                    },
+                ),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                ),
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
@@ -2410,11 +2442,25 @@ private fun ChapterSortTab(
         )
         FlowRow(modifier = Modifier.fillMaxWidth()) {
             ChapterSortType.entries.forEach { sort ->
+                val selected = sort == selectedSort
                 FilterChip(
-                    selected = sort == selectedSort,
+                    selected = selected,
                     onClick = { onSortSelected(sort) },
                     label = { Text(chapterSortLabel(sort)) },
                     shape = RoundedCornerShape(16.dp),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = selected,
+                        borderColor = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                        },
+                    ),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
@@ -2446,6 +2492,11 @@ private fun chapterSortLabel(sort: ChapterSortType): String = when (sort) {
  * legacy `GenresAndDescriptionSection` collapsed cap (4 genres + overflow chip).
  */
 private const val COLLAPSED_GENRE_CHIPS = 4
+private const val DETAILS_TOP_BAR_TITLE_OFFSET_PX = 120
+private const val DETAILS_HEADER_RESUME_OFFSET_PX = 260
+private const val DETAILS_ACTION_LABEL_SP = 11
+private const val DETAILS_ACTION_LINE_HEIGHT_SP = 13
+private const val FILTER_CHIP_UNSELECTED_BORDER_ALPHA = 0.12f
 
 /**
  * GAP-DET-11: collapsed-state description line cap before the gradient fade + expand chevron.

@@ -52,6 +52,7 @@ import me.manga.kira.domain.model.Manga
 import me.manga.kira.presentation.reader.ReaderViewModel
 import me.manga.kira.sources.runtime.ConfigHostTrust
 import me.manga.kira.ui.reader.ReaderScreen
+import me.manga.kira.ui.theme.LocalIsDarkTheme
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import platform.UIKit.UIViewController
@@ -127,6 +128,8 @@ private fun NativeReaderHost(
                 trustedHostsForApi = configHostTrust::trustedHostsForApi,
             )
         }
+    val isDarkTheme = LocalIsDarkTheme.current
+    ReaderNativeBridge.setDarkTheme(isDarkTheme)
     syncReaderNativeStrings()
     // Kotlin drives OnEnter (it holds the domain models); Swift never constructs Manga/Chapter.
     LaunchedEffect(session, manga, chapter) {
@@ -142,6 +145,7 @@ private fun NativeReaderHost(
         UIKitViewController(
             factory = { ReaderNativeBridge.create(session) ?: UIViewController() },
             modifier = Modifier.fillMaxSize(),
+            update = { controller -> ReaderNativeBridge.applyTheme(controller, isDarkTheme) },
             // Migrated off the deprecated androidx.compose.ui.interop.UIKitViewController; preserves the
             // old defaults accessibilityEnabled=true (isNativeAccessibilityEnabled=true) and
             // interactive=true (default Cooperative interactionMode).

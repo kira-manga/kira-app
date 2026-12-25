@@ -78,18 +78,30 @@ final class PagedReaderViewController: UIViewController, UICollectionViewDataSou
         super.viewWillLayoutSubviews()
         let newSize = view.bounds.size
         let sizeChanged = newSize != lastLayoutBoundsSize
+        let wasZeroSized = lastLayoutBoundsSize.width <= 0 || lastLayoutBoundsSize.height <= 0
         layout.invalidateLayout()
         if sizeChanged && newSize.width > 0 && newSize.height > 0 {
             lastLayoutBoundsSize = newSize
+            collectionView.frame = view.bounds
+            collectionView.layoutIfNeeded()
             if lastReportedPage >= 0 && lastReportedPage < pages.count {
-                collectionView.frame = view.bounds
-                collectionView.layoutIfNeeded()
                 let targetOffset: CGPoint = (axis == .horizontal)
                     ? CGPoint(x: CGFloat(lastReportedPage) * newSize.width, y: 0)
                     : CGPoint(x: 0, y: CGFloat(lastReportedPage) * newSize.height)
                 collectionView.setContentOffset(targetOffset, animated: false)
             }
+            if wasZeroSized && !pages.isEmpty {
+                let visible = collectionView.indexPathsForVisibleItems
+                if !visible.isEmpty {
+                    collectionView.reloadItems(at: visible)
+                }
+            }
         }
+    }
+
+    private var effectiveWidthPt: CGFloat {
+        let width = collectionView.bounds.width > 0 ? collectionView.bounds.width : view.bounds.width
+        return max(width > 0 ? width : UIScreen.main.bounds.width, 1)
     }
 
     // Paged modes render the flat page list; the interleaved feed (boundary panels) is continuous-only.
@@ -147,7 +159,7 @@ final class PagedReaderViewController: UIViewController, UICollectionViewDataSou
         let page = pages[indexPath.item]
         cell.onOpenInWebView = onOpenInWebView
         cell.configure(
-            url: page.url, headers: page.headers, trustedHosts: page.trustedHosts, widthPt: collectionView.bounds.width
+            url: page.url, headers: page.headers, trustedHosts: page.trustedHosts, widthPt: effectiveWidthPt
         )
         return cell
     }
@@ -159,7 +171,9 @@ final class PagedReaderViewController: UIViewController, UICollectionViewDataSou
     }
 
     func collectionView(_ collectionView: UICollectionView, layout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
-        CGSize(width: collectionView.bounds.width, height: collectionView.bounds.height)
+        let width = collectionView.bounds.width > 0 ? collectionView.bounds.width : max(view.bounds.width, 1)
+        let height = collectionView.bounds.height > 0 ? collectionView.bounds.height : max(view.bounds.height, 1)
+        return CGSize(width: width, height: height)
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { reportPage() }

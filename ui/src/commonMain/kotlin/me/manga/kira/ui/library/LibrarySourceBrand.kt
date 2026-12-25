@@ -57,6 +57,8 @@ internal val String.libraryBrandColor: Color
             "Senkuro" -> Color(0xFF9D4EDD)
             "Sussytoons" -> Color(0xFFFF5A5F)
             "Zazamanga" -> Color(0xFF3A86FF)
+            "fixture_en" -> Color(FIXTURE_EN_BRAND_COLOR)
+            "fixture_ar" -> Color(FIXTURE_AR_BRAND_COLOR)
             // MangaSource decoupling (2026-07): a source without a hand-tuned brand hex (e.g. a new
             // config-only source added via JSON alone) gets a deterministic per-api palette color
             // instead of the old opaque black — stable across launches, no Kotlin edit required.
@@ -77,3 +79,5 @@ internal fun Color.libraryBrandContentColor(): Color {
 
 private const val WCAG_LUMINANCE_OFFSET: Double = 0.05
 private const val WCAG_WHITE_LUMINANCE_WITH_OFFSET: Double = 1.05
+private const val FIXTURE_EN_BRAND_COLOR: Long = 0xFF12151C
+private const val FIXTURE_AR_BRAND_COLOR: Long = 0xFF1B2436

@@ -1,9 +1,11 @@
 package me.manga.kira.ui.reader
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -18,6 +20,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import me.manga.kira.presentation.reader.ReaderIntent
 import me.manga.kira.presentation.reader.ReaderState
 import me.manga.kira.ui.components.KiraIconButton
@@ -32,6 +35,10 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
 private const val CHAPTER_SLIDER_WEIGHT = 9f
+private const val SCRUBBER_PILL_HEIGHT_DP = 48
+private const val SCRUBBER_PILL_SURFACE_ALPHA = 0.94f
+private const val SCRUBBER_PILL_BORDER_ALPHA = 0.35f
+private const val SCRUBBER_PILL_ELEVATION_DP = 4
 
 // Unit-emitting composables follow the PascalCase Compose convention.
 
@@ -130,7 +137,7 @@ private fun ChapterSliderPill(
 ) {
     val positionInChapter = (state.activeChapterPageNumber - 1).coerceAtLeast(0)
     val pageCount = state.activeChapterPageCount
-    ReaderControlPill(modifier) {
+    ReaderControlPill(modifier.height(SCRUBBER_PILL_HEIGHT_DP.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = LocalSpacing.current.sm),
@@ -185,7 +192,7 @@ private fun ChapterPageNumber(
         text = "$value",
         style = MaterialTheme.typography.bodySmall,
         textAlign = TextAlign.Center,
-        color = MaterialTheme.colorScheme.onBackground,
+        color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.clearAndSetSemantics {},
     )
 }
@@ -199,7 +206,9 @@ private fun ReaderControlPill(
 ) {
     Surface(
         shape = RoundedCornerShape(percent = 50),
-        color = MaterialTheme.colorScheme.background.copy(alpha = 0.8f),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = SCRUBBER_PILL_SURFACE_ALPHA),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = SCRUBBER_PILL_BORDER_ALPHA)),
+        shadowElevation = SCRUBBER_PILL_ELEVATION_DP.dp,
         modifier = modifier,
         content = content,
     )

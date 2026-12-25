@@ -15,12 +15,14 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -35,10 +37,10 @@ import me.manga.kira.ui.generated.resources.details_custom_download
 import me.manga.kira.ui.generated.resources.details_menu_share
 import me.manga.kira.ui.generated.resources.details_more_options
 import me.manga.kira.ui.generated.resources.details_resume_cd
-import me.manga.kira.ui.util.formatLocalizedDate
 import me.manga.kira.ui.generated.resources.details_resume_finished
 import me.manga.kira.ui.generated.resources.np_details_download_all
 import me.manga.kira.ui.generated.resources.np_details_title_copied
+import me.manga.kira.ui.util.formatLocalizedDate
 import org.jetbrains.compose.resources.getString
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -75,8 +77,19 @@ class DetailsScreenActionsTest {
             fixture.render()
             awaitIdle()
             val unread = requireNotNull(fixture.loaded.firstUnreadChapter)
+            // At scroll index 0 only the inline header Resume CTA is shown (no duplicate FAB).
+            fixture.resume(inHeader = false).assertDoesNotExist()
+            onAllNodesWithContentDescription(getString(Res.string.details_resume_cd)).assertCountEquals(1)
+            fixture.resume(inHeader = true).assertIsEnabled().performClick()
+            fixture.expectOnly(DetailsIntent.OnChapterClick(unread))
+            // Once scrolled past the header, the floating Resume FAB appears.
+            onNode(hasScrollToIndexAction()).performScrollToIndex(2)
+            awaitIdle()
             fixture.resume(inHeader = false).assertIsDisplayed().performClick()
             fixture.expectOnly(DetailsIntent.OnChapterClick(unread))
+            // Return to top for finished/empty header assertions.
+            onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+            awaitIdle()
             val details = requireNotNull(fixture.loaded.details)
             val finished =
                 fixture.loaded.copy(details = details.copy(chapters = details.chapters.map { it.copy(isRead = true) }))
@@ -87,13 +100,21 @@ class DetailsScreenActionsTest {
             awaitIdle()
             assertFinishedResume(fixture)
             assertEmptyThenRestoredCustomDownload(fixture, finished)
+            runOnIdle { fixture.state.value = fixture.loaded }
+            awaitIdle()
+            onNode(hasScrollToIndexAction()).performScrollToIndex(2)
+            awaitIdle()
+            fixture.resume(inHeader = false).assertIsDisplayed()
             runOnIdle { fixture.state.value = fixture.loaded.copy(selectedChapterUrls = setOf(unread.url)) }
             awaitIdle()
             fixture.resume(inHeader = false).assertDoesNotExist()
-            onAllNodesWithContentDescription(getString(Res.string.details_resume_cd)).assertCountEquals(1)
             runOnIdle { fixture.state.value = fixture.loaded }
             awaitIdle()
-            onAllNodesWithContentDescription(getString(Res.string.details_resume_cd)).assertCountEquals(2)
+            fixture.resume(inHeader = false).assertIsDisplayed()
+            onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+            awaitIdle()
+            fixture.resume(inHeader = false).assertDoesNotExist()
+            onAllNodesWithContentDescription(getString(Res.string.details_resume_cd)).assertCountEquals(1)
             fixture.resume(inHeader = true).assertIsEnabled().performClick()
             fixture.expectOnly(DetailsIntent.OnChapterClick(unread))
         }

@@ -110,8 +110,15 @@ internal val detailsActionsDate = LocalDate.parse("2020-02-03")
 private fun detailsActionsState(): DetailsState {
     val manga = Manga("fixture", "en", "Details actions", "https://source.example/manga", "", null, emptyList())
     val chapters =
-        listOf("2", "1").map { number ->
-            Chapter(number, "", "c/$number", detailsActionsDate, isDownloaded = number == "2", isBookmarked = false)
+        (15 downTo 1).map { number ->
+            Chapter(
+                number.toString(),
+                "",
+                "c/$number",
+                detailsActionsDate,
+                isDownloaded = number == 15,
+                isBookmarked = false,
+            )
         }
     return DetailsState(
         manga = manga,

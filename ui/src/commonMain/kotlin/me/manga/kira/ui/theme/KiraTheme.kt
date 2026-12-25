@@ -3,7 +3,10 @@ package me.manga.kira.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+
+val LocalIsDarkTheme = staticCompositionLocalOf { false }
 
 /**
  * Root theme composable for Yami screens.
@@ -125,7 +128,10 @@ fun KiraTheme(
         typography = kiraTypography(),
         shapes = KiraShapes,
     ) {
-        CompositionLocalProvider(LocalSpacing provides Spacing()) {
+        CompositionLocalProvider(
+            LocalSpacing provides Spacing(),
+            LocalIsDarkTheme provides darkTheme,
+        ) {
             content()
         }
     }

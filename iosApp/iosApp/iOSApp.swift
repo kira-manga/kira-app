@@ -122,6 +122,9 @@ struct iOSApp: App {
         ReaderNativeBridge.shared.setViewControllerFactory { session in
             ReaderHostViewController(session: session)
         }
+        ReaderNativeBridge.shared.setThemeApplier { controller, isDark in
+            (controller as? ReaderHostViewController)?.applyDarkTheme(isDark.boolValue)
+        }
     }
 
     var body: some Scene {

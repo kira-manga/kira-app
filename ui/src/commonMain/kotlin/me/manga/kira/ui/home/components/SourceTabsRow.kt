@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -23,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +69,12 @@ fun SourceTabsRow(
     iconForTab: (@Composable (SourceTab, Boolean) -> Unit)? = null,
 ) {
     if (tabs.isEmpty()) return
+    val listState = rememberLazyListState()
+    LaunchedEffect(activeTabIndex, tabs.size) {
+        if (activeTabIndex in tabs.indices) {
+            listState.animateScrollToItem(activeTabIndex)
+        }
+    }
     Row(
         modifier =
             modifier
@@ -75,6 +83,7 @@ fun SourceTabsRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LazyRow(
+            state = listState,
             modifier = Modifier.weight(1f).selectableGroup(),
             contentPadding = PaddingValues(start = 20.dp, end = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(9.dp),

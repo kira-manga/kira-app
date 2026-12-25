@@ -113,6 +113,9 @@ class MainActivity : ComponentActivity() {
         // false) right after super.onCreate() (post-installSplashScreen) — plain edge-to-edge with
         // no AndroidX scrim. See class KDoc for why this replaces enableEdgeToEdge().
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         if (BuildConfig.DEBUG) {
             maybeBootstrapDebugUiFixture(intent)
         }

@@ -125,8 +125,7 @@ private fun FilterSections(
     onFilterChange: (String, List<String>) -> Unit,
     onApplyDrafts: (Map<String, String>) -> Unit,
 ) {
-    filters.filter { isVisible(it, filters, selections) }.forEachIndexed { index, filter ->
-        if (index > 0) HorizontalDivider()
+    filters.filter { isVisible(it, filters, selections) }.forEach { filter ->
         FilterSection(
             filter = filter,
             selected = selections[filter.id].orEmpty(),

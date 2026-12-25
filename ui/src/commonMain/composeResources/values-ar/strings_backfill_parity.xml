@@ -50,7 +50,7 @@
     <string name="error_network_unauthorized">غير مصرح</string>
     <string name="feedback_retry">اعادة المحاولة</string>
     <string name="filter_readed">مقروء</string>
-    <string name="follow_system_theme_desc">اتباع موضوع النظام</string>
+    <string name="follow_system_theme_desc">اتباع سمة النظام</string>
     <string name="home_error_open_in_webview">افتح في المتصفح</string>
     <string name="home_status_maintenance_body">هذا الموقع قيد الصيانة حالياً. يرجى العودة لاحقاً أو تجربة مصدر آخر.</string>
     <string name="home_status_maintenance_title">قيد الصيانة</string>
@@ -111,7 +111,7 @@
     <string name="sort_direction_label">اتجاه الفرز</string>
     <string name="sort_options_title">خيارات الفرز</string>
     <string name="start_conversion">بدء التحويل</string>
-    <string name="system_theme">موضوع النظام</string>
+    <string name="system_theme">سمة النظام</string>
     <string name="theme_custom_title">سمة مخصصة</string>
     <string name="theme_dark_desc">الوضع الداكن</string>
     <string name="theme_light_desc">الوضع الفاتح</string>
