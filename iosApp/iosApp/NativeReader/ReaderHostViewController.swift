@@ -35,6 +35,28 @@ final class ReaderHostViewController: UIViewController {
     private var activeChapterUrl = ""
     private var sourceApi = ""
     private var autoHide: DispatchWorkItem?
+    private var isDarkTheme: Bool = ReaderNativeBridge.shared.isDarkTheme
+
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        isDarkTheme ? .lightContent : .darkContent
+    }
+
+    /// Syncs UIKit reader chrome (`UIVisualEffectView`, pills, icons, labels, alerts, status bar)
+    /// with Kira's active Dark vs Light theme rather than inheriting the simulator/OS default.
+    func applyDarkTheme(_ isDark: Bool) {
+        isDarkTheme = isDark
+        let style: UIUserInterfaceStyle = isDark ? .dark : .light
+        if overrideUserInterfaceStyle != style {
+            overrideUserInterfaceStyle = style
+        }
+        if isViewLoaded {
+            view.backgroundColor = isDark ? .black : .systemBackground
+        }
+        child?.applyTheme(isDark: isDark)
+        presentedViewController?.overrideUserInterfaceStyle = style
+        setNeedsStatusBarAppearanceUpdate()
+        parent?.setNeedsStatusBarAppearanceUpdate()
+    }
 
     /// `ReadingMode.name`s in picker order; labels come from `ReaderStrings` (localized).
     private let readingModeNames = ["DEFAULT", "RIGHT_TO_LEFT", "LEFT_TO_RIGHT", "VERTICAL", "WEBTOON", "CONTINUOUS_VERTICAL"]
@@ -47,6 +69,7 @@ final class ReaderHostViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        applyDarkTheme(ReaderNativeBridge.shared.isDarkTheme)
         view.backgroundColor = .black
 
         // Install the chrome bars first; the scroll view is inserted beneath them (index 0) in ensureChild.
@@ -65,8 +88,16 @@ final class ReaderHostViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        applyDarkTheme(ReaderNativeBridge.shared.isDarkTheme)
         observeReaderScene()
         attachment?.onVisibilityChanged(visible: true)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if presentedViewController != nil {
+            dismiss(animated: false)
+        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -303,6 +334,7 @@ final class ReaderHostViewController: UIViewController {
         // middle is never covered by an overlay (the root cause of the prior dead-scroll / dead-tap bug).
         view.insertSubview(newChild.view, at: 0)
         newChild.didMove(toParent: self)
+        newChild.applyTheme(isDark: isDarkTheme)
         lastFirstURL = nil // force a resume into the freshly-created child
         lastFeedSignature = .min // force re-sending the feed into the freshly-created child
 
@@ -390,6 +422,7 @@ final class ReaderHostViewController: UIViewController {
     private func presentReadingModePicker() {
         guard presentedViewController == nil else { return }
         let sheet = UIAlertController(title: ReaderStrings.readingMode, message: nil, preferredStyle: .actionSheet)
+        sheet.overrideUserInterfaceStyle = isDarkTheme ? .dark : .light
         for name in readingModeNames {
             let selected = name == currentReadingMode
             let label = ReaderStrings.readingModeLabel(name)
@@ -398,8 +431,9 @@ final class ReaderHostViewController: UIViewController {
             })
         }
         sheet.addAction(UIAlertAction(title: ReaderStrings.cancel, style: .cancel))
-        // iPad: anchor the popover so presentation doesn't crash.
-        if let pop = sheet.popoverPresentationController {
+        // iPad only: anchor the popover so presentation doesn't crash on iPad while preserving the
+        // native bottom action sheet (with Cancel button) on iPhone (including iOS 26+).
+        if traitCollection.userInterfaceIdiom == .pad, let pop = sheet.popoverPresentationController {
             pop.sourceView = view
             pop.sourceRect = CGRect(x: view.bounds.midX, y: 72, width: 0, height: 0)
             pop.permittedArrowDirections = .up
@@ -422,6 +456,7 @@ final class ReaderHostViewController: UIViewController {
     private func toast(_ message: String) {
         guard presentedViewController == nil, viewIfLoaded?.window != nil else { return }
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.overrideUserInterfaceStyle = isDarkTheme ? .dark : .light
         present(alert, animated: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak alert] in
             alert?.dismiss(animated: true)

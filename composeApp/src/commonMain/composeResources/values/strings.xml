@@ -43,7 +43,7 @@
     <string name="filter_downloaded">Downloaded</string>
     <string name="filter_unread">Unread</string>
     <string name="filter_started">Started</string>
-    <string name="filter_readed">Readed</string>
+    <string name="filter_readed">Read</string>
     <string name="status_open">Open</string>
 
     <string name="filter_bookmarked">Bookmarked</string>
@@ -105,7 +105,7 @@
     <string name="about">About</string>
     <string name="help">Help</string>
     <string name="adult_filter_removal_header">Content unavailable</string>
-    <string name="adult_filter_removal_title">We’re sorry — this content can’t be shown. Due to Google Play policy and respect for religious and cultural values, we cannot display explicit sexual content. Thank you for your understanding.</string>
+    <string name="adult_filter_removal_title">We’re sorry — this content can’t be shown. Due to store policy and respect for religious and cultural values, we cannot display explicit sexual content. Thank you for your understanding.</string>
 
     //-------------------------------------------------------------------------------------------------------
 

@@ -194,7 +194,7 @@
     <string name="new_chapters">فصل جديد</string>
     <string name="notifications_for_new_manga_chapters">الإشعارات بالفصول الجديدة للمانجا</string>
     <string name="chapter_is_available">الفصل %1$s متاح</string>
-    <string name="select_language">اختار اللغة</string>
+    <string name="select_language">اختر اللغة</string>
     <string name="downloads">التحملات</string>
     //-------------------------------------------------------------------------------------------------------
 
@@ -235,8 +235,8 @@
     <string name="get_started">ابدأ</string>
     <string name="welcome_suptitle">استكشف واقرأ واجمع المانغا بسهولة.</string>
     <string name="welcome_title">مرحبًا بك في كيرا مانجا</string>
-    <string name="system_theme">موضوع النظام</string>
-    <string name="follow_system_theme">اتباع موضوع النظام</string>
+    <string name="system_theme">سمة النظام</string>
+    <string name="follow_system_theme">اتباع سمة النظام</string>
     <string name="unknown">غير معروف</string>
 
 

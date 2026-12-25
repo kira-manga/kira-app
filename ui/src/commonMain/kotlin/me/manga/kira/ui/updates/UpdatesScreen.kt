@@ -675,13 +675,9 @@ private fun UpdatesRowContent(
                 Text(
                     text = entry.mangaTitle,
                     style = MaterialTheme.typography.titleMedium,
-                    // Parity fix (updates-refresh #1 / notifications-center #1): native
-                    // UpdateItem.kt:78-86 pins the title to titleMedium at fontSize = 16.sp and a
-                    // single line (maxLines = 1) with no weight toggle. The rework was wrapping to
-                    // two lines with an unpinned size; match native's single-line 16sp treatment.
                     fontSize = 16.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 // GAP-UPD-06: native parity unread indicator — an 8dp `primary` `CircleShape`

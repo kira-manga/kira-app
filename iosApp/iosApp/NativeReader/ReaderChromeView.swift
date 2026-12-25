@@ -172,12 +172,19 @@ final class ReaderChromeBars {
 
     private func applyAccessibilityLabels() {
         backButton.accessibilityLabel = ReaderStrings.back
+        backButton.accessibilityIdentifier = "kira.reader.back"
         modeButton.accessibilityLabel = ReaderStrings.readingMode
+        modeButton.accessibilityIdentifier = "kira.reader.mode"
         bookmarkButton.accessibilityLabel = ReaderStrings.bookmark
+        bookmarkButton.accessibilityIdentifier = "kira.reader.bookmark"
         prevButton.accessibilityLabel = ReaderStrings.previousChapter
+        prevButton.accessibilityIdentifier = "kira.reader.prev"
         nextButton.accessibilityLabel = ReaderStrings.nextChapter
+        nextButton.accessibilityIdentifier = "kira.reader.next"
         shareButton.accessibilityLabel = ReaderStrings.share
+        shareButton.accessibilityIdentifier = "kira.reader.share"
         slider.accessibilityLabel = ReaderStrings.pageSlider
+        slider.accessibilityIdentifier = "kira.reader.slider"
     }
 
     @objc private func tapBack() { onBack() }

@@ -14,7 +14,7 @@
     <string name="action_downloading">Downloading</string>
 
     <!-- Chapter filter sheet — 5th filter (READED); the other four reuse existing keys. -->
-    <string name="filter_readed">Readed</string>
+    <string name="filter_readed">Read</string>
 
     <!-- Filter top-bar icon content description (native contentDescription_filter). -->
     <string name="contentDescription_filter">Filter</string>

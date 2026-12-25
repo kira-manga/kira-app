@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import me.manga.kira.fixture.UiFixtureRuntime
 import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSError
 import platform.Foundation.NSHTTPCookie
@@ -62,8 +63,15 @@ actual fun WebViewHost(
     }
 
     DisposableEffect(webView, url) {
-        NSURL.URLWithString(url)?.let { nsUrl ->
-            webView.loadRequest(NSURLRequest.requestWithURL(nsUrl))
+        if (UiFixtureRuntime.isActive && url == UiFixtureRuntime.FIXTURE_WEBVIEW_URL) {
+            webView.loadHTMLString(
+                UiFixtureRuntime.FIXTURE_WEBVIEW_HTML,
+                baseURL = NSURL.URLWithString(UiFixtureRuntime.FIXTURE_WEBVIEW_URL),
+            )
+        } else {
+            NSURL.URLWithString(url)?.let { nsUrl ->
+                webView.loadRequest(NSURLRequest.requestWithURL(nsUrl))
+            }
         }
         onDispose {
             webView.stopLoading()
@@ -114,15 +122,15 @@ actual fun WebViewHost(
             }
         }
     }
-
-    UIKitView(
-        factory = { webView },
-        modifier = modifier,
-        // Migrated off the deprecated androidx.compose.ui.interop.UIKitView. The old overload defaulted
-        // accessibilityEnabled=true and interactive=true; isNativeAccessibilityEnabled=true preserves
-        // the former, and the default (Cooperative) interactionMode preserves the latter.
-        properties = UIKitInteropProperties(isNativeAccessibilityEnabled = true),
-    )
+    if (UiFixtureRuntime.isActive && url == UiFixtureRuntime.FIXTURE_WEBVIEW_URL) {
+        FixtureWebViewCard(url = url, modifier = modifier)
+    } else {
+        UIKitView(
+            factory = { webView },
+            modifier = modifier,
+            properties = UIKitInteropProperties(isNativeAccessibilityEnabled = true),
+        )
+    }
 }
 
 @OptIn(ExperimentalForeignApi::class)

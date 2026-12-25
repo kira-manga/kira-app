@@ -67,7 +67,7 @@ class DetailsScreenSelectionTest {
                 showDetails(state, intents)
                 awaitIdle()
                 onNodeWithContentDescription(INCLUSIVE_ACTION_LABEL).assertDoesNotExist()
-                onAllNodesWithContentDescription(RESUME_ACTION_LABEL).assertCountEquals(2)
+                onAllNodesWithContentDescription(RESUME_ACTION_LABEL).assertCountEquals(1)
 
                 runOnIdle { state.value = loaded.copy(selectedChapterUrls = setOf("c/2")) }
                 awaitIdle()
@@ -85,7 +85,7 @@ class DetailsScreenSelectionTest {
                 runOnIdle { state.value = loaded }
                 awaitIdle()
                 onNodeWithContentDescription(INCLUSIVE_ACTION_LABEL).assertDoesNotExist()
-                onAllNodesWithContentDescription(RESUME_ACTION_LABEL).assertCountEquals(2)
+                onAllNodesWithContentDescription(RESUME_ACTION_LABEL).assertCountEquals(1)
                 assertEquals(listOf<DetailsIntent>(DetailsIntent.OnMarkSelectedDownRead), intents)
             }
         } finally {

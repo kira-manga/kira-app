@@ -83,14 +83,14 @@
     <string name="years_ago">منذ %1$d سنوات</string>
 
     <!-- Language picker (reused verbatim from the legacy values-ar catalog). -->
-    <string name="select_language">اختار اللغة</string>
+    <string name="select_language">اختر اللغة</string>
     <string name="request_add_language">طلب إضافة لغة</string>
     <string name="enter_your_language">أدخل لغتك</string>
     <string name="request_submitted_successfully">تم إرسال الطلب بنجاح</string>
     <string name="request_failed">فشل في إرسال الطلب</string>
 
     <!-- Settings hub (reused verbatim from the legacy values-ar catalog). -->
-    <string name="follow_system_theme">اتباع موضوع النظام</string>
+    <string name="follow_system_theme">اتباع سمة النظام</string>
     <string name="help">مساعدة</string>
     <string name="request_feature_bug">الإبلاغ عن خطأ أو طلب ميزة</string>
     <string name="category">الفئة</string>

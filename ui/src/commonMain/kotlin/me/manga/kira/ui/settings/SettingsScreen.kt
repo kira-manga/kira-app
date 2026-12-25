@@ -96,6 +96,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -729,6 +730,7 @@ private fun SettingsList(
                         onIntent(SettingsIntent.OnNavigate(SettingsDestination.SOURCE_MANAGEMENT))
                     },
                     leadingIcon = { RowIcon(Icons.Outlined.AutoStories) },
+                    modifier = Modifier.testTag("kira.settings.sources"),
                 )
                 SectionDivider()
                 NavRow(
@@ -738,6 +740,7 @@ private fun SettingsList(
                         onIntent(SettingsIntent.OnNavigate(SettingsDestination.SOURCE_CATALOG))
                     },
                     leadingIcon = { RowIcon(Icons.Outlined.CloudSync) },
+                    modifier = Modifier.testTag("kira.settings.diagnostics"),
                 )
                 SectionDivider()
                 // GAP-SET-04 — native Navigation group: feedbacks&complaints → default reading
@@ -761,6 +764,7 @@ private fun SettingsList(
                     onClick = { onIntent(SettingsIntent.OnNavigate(SettingsDestination.STATISTICS)) },
                     // SET-PFIX-01 — native Outlined.QueryStats icon (native SettingsScreen.kt:267).
                     leadingIcon = { RowIcon(Icons.Outlined.QueryStats) },
+                    modifier = Modifier.testTag("kira.settings.statistics"),
                 )
                 SectionDivider()
                 NavRow(
@@ -768,6 +772,7 @@ private fun SettingsList(
                     onClick = { onIntent(SettingsIntent.OnNavigate(SettingsDestination.LANGUAGE)) },
                     // SET-PFIX-01 — native Outlined.Language icon (native SettingsScreen.kt:272).
                     leadingIcon = { RowIcon(Icons.Outlined.Language) },
+                    modifier = Modifier.testTag("kira.settings.language"),
                 )
                 SectionDivider()
                 NavRow(
@@ -775,6 +780,7 @@ private fun SettingsList(
                     onClick = { onIntent(SettingsIntent.OnNavigate(SettingsDestination.DOWNLOADS)) },
                     // SET-PFIX-01 — native Outlined.Download icon (native SettingsScreen.kt:276).
                     leadingIcon = { RowIcon(Icons.Outlined.Download) },
+                    modifier = Modifier.testTag("kira.settings.downloads"),
                 )
                 // KMP-EXTRA (GAP-THM-11 / GAP-SET-22) — Theme deep-link + What's-new nav rows are
                 // intentional rework additions (a separate Theme picker + WhatsNew screen exist).
@@ -787,12 +793,14 @@ private fun SettingsList(
                     label = settingsDestinationLabel(SettingsDestination.THEME),
                     onClick = { onIntent(SettingsIntent.OnNavigate(SettingsDestination.THEME)) },
                     leadingIcon = { RowIcon(Icons.Outlined.Palette) },
+                    modifier = Modifier.testTag("kira.settings.theme"),
                 )
                 SectionDivider()
                 NavRow(
                     label = settingsDestinationLabel(SettingsDestination.WHATSNEW),
                     onClick = { onIntent(SettingsIntent.OnNavigate(SettingsDestination.WHATSNEW)) },
                     leadingIcon = { RowIcon(Icons.Outlined.NewReleases) },
+                    modifier = Modifier.testTag("kira.settings.whats_new"),
                 )
             }
         }
@@ -1070,7 +1078,7 @@ private fun CompressExistingRow(
         )
         Button(
             onClick = onCompress,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag("kira.settings.compress_cbz"),
             enabled = !isCompressing,
         ) {
             if (isCompressing) {
@@ -1102,6 +1110,7 @@ private fun NavRow(
     // onBackground alpha 0.8). The request-feature/bug + about rows carry one in native; null =
     // title-only row.
     description: String? = null,
+    modifier: Modifier = Modifier,
 ) {
     val spacing = LocalSpacing.current
     // Phase 7.x.settings.help — nullable `onClick` mirrors the legacy
@@ -1111,7 +1120,7 @@ private fun NavRow(
     // Used by the Help row at the bottom of the Navigation section.
     val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .then(clickModifier)
             .padding(horizontal = spacing.md, vertical = spacing.md),
@@ -1160,6 +1169,7 @@ private fun ReadingModeRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .testTag("kira.settings.reading_mode")
             .clickable(onClick = onClick)
             .padding(horizontal = spacing.md, vertical = spacing.md),
         verticalAlignment = Alignment.CenterVertically,
@@ -1892,6 +1902,7 @@ private fun CbzConversionDialog(
     if (!visible) return
 
     AlertDialog(
+        modifier = Modifier.testTag("kira.settings.cbz_dialog"),
         // Dismissal blocked while converting (matches native); a terminal state routes the
         // back-press / outside-tap to the dismiss intent.
         onDismissRequest = { if (!progress.isConverting) onDismiss() },
@@ -1965,13 +1976,13 @@ private fun CbzConversionDialog(
             when {
                 progress.error != null -> Button(
                     onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("kira.settings.cbz_done"),
                 ) {
                     Text(stringResource(Res.string.close))
                 }
                 progress.successMessage != null -> Button(
                     onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("kira.settings.cbz_done"),
                 ) {
                     Text(stringResource(Res.string.closure_reason_done))
                 }

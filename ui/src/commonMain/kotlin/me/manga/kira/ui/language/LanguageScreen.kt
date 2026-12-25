@@ -516,8 +516,10 @@ private fun LanguageRow(
                 fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.onBackground,
             )
+            // Display modern BCP-47 "id" for legacy JVM code "in" without changing stored preference keys.
+            val displayCode = if (language.code.equals("in", ignoreCase = true)) "id" else language.code
             Text(
-                text = language.code,
+                text = displayCode,
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
             )

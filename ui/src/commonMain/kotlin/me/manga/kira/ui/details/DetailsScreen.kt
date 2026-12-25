@@ -20,12 +20,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -117,6 +119,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
@@ -526,12 +529,19 @@ internal fun DetailsScreenContent(
     // here in composable scope and captured by the LaunchedEffect.
     val errorMessages = rememberAppErrorMessages()
     val currentOnShare by rememberUpdatedState(onShare)
+    val currentHasDetails by rememberUpdatedState(state.hasDetails)
     LaunchedEffect(effects) {
         effects.collect { effect ->
             when (effect) {
                 DetailsEffect.NavigateBack -> onNavigateBack()
                 is DetailsEffect.NavigateToReader -> onNavigateToReader(effect.manga, effect.chapter)
-                is DetailsEffect.ShowError -> snackbarScope.launch { snackbarHostState.showSnackbar(errorMessages.messageFor(effect.error)) }
+                is DetailsEffect.ShowError -> {
+                    // Avoid emitting a duplicate error snackbar when DetailsErrorPane is already
+                    // displaying the full-screen error state.
+                    if (currentHasDetails) {
+                        snackbarScope.launch { snackbarHostState.showSnackbar(errorMessages.messageFor(effect.error)) }
+                    }
+                }
                 DetailsEffect.NavigateToDownloads -> onNavigateToDownloads()
                 is DetailsEffect.NavigateToBackupExport ->
                     onNavigateToBackupExport(effect.key)
@@ -551,6 +561,19 @@ internal fun DetailsScreenContent(
         state.firstUnreadChapter?.takeIf {
             state.isInLibrary && state.hasDetails && !state.isAdultGateActive && !state.isInChapterSelectionMode
         }
+    val showTopBarTitle by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 ||
+                listState.firstVisibleItemScrollOffset >= DETAILS_TOP_BAR_TITLE_OFFSET_PX
+        }
+    }
+    val isHeaderResumeScrolledOff by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 ||
+                listState.firstVisibleItemScrollOffset > DETAILS_HEADER_RESUME_OFFSET_PX
+        }
+    }
+    val showResumeFab = resumeChapter != null && isHeaderResumeScrolledOff
     var resumeFabHeightPx by remember { mutableIntStateOf(0) }
 
     Scaffold(
@@ -558,20 +581,16 @@ internal fun DetailsScreenContent(
         contentWindowInsets = contentWindowInsets,
         topBar = {
             DetailsTopBar(
-                // Title fallback chain: fetched details title (authoritative) → in-state Manga
-                // title (set by OnEnter with the full-tuple nav arg; blank for URL-only OnEnterByUrl
-                // entries until the fetch lands) → empty string. The brief blank window on URL-only
-                // entries (~200-500ms while the fetch resolves) is acceptable parity with the
-                // legacy screen, which also rendered a placeholder top-bar until its own fetch
-                // resolved (ADR-6 §253: top-bar title shows briefly empty before resolving).
-                title = state.details?.title
-                    ?: state.manga?.title.orEmpty(),
+                // Collapsing toolbar pattern: hide the top-bar title while the large hero title
+                // is visible at scroll index 0 so the bar never shows a crushed "..." next to actions.
+                title =
+                    if (!state.hasDetails || showTopBarTitle) {
+                        state.details?.title ?: state.manga?.title.orEmpty()
+                    } else {
+                        ""
+                    },
                 onBack = { onIntent(DetailsIntent.OnBackClick) },
                 onRefresh = { onIntent(DetailsIntent.OnRetry) },
-                refreshEnabled = !state.isLoading,
-                // Filter/sort sheet trigger — native `MangaTopAppBar` FilterList icon
-                // (MangaTopAppBar.kt:61-65). Shown only once details have loaded (there are no
-                // chapters to filter before then).
                 showFilter = state.hasDetails && !state.isAdultGateActive,
                 onFilterClick = { showFilterSheet = true },
                 // Downloads-queue button retained (rework KMP extra, ADR-3 — not flagged by the
@@ -591,10 +610,11 @@ internal fun DetailsScreenContent(
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        // Resume floats over the chapter viewport; it must not reserve a full-width bottom bar.
-        // Its measured height is added only to scroll-end padding so the final chapter clears it.
+        // Resume FAB appears only once the inline header CTA has scrolled off-screen so the top of
+        // the Details screen never shows duplicate Resume buttons. Its measured height is added to
+        // scroll-end padding so the final chapter clears it.
         floatingActionButton = {
-            if (resumeChapter != null) {
+            if (showResumeFab && resumeChapter != null) {
                 Box(modifier = Modifier.onSizeChanged { resumeFabHeightPx = it.height }) {
                     ResumeFab(
                         firstUnread = resumeChapter,
@@ -685,8 +705,11 @@ internal fun DetailsScreenContent(
                     details = details,
                     listState = listState,
                     bottomContentPadding =
-                        (if (scrollsToBottom) padding.calculateBottomPadding() else 0.dp) +
-                        (if (resumeChapter != null) {
+                        maxOf(
+                            if (scrollsToBottom) padding.calculateBottomPadding() else 0.dp,
+                            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                        ) +
+                        (if (showResumeFab) {
                             with(density) { resumeFabHeightPx.toDp() } + spacing.lg
                         } else {
                             0.dp
@@ -819,12 +842,12 @@ internal fun DetailsScreenContent(
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+@Suppress("FunctionNaming", "LongMethod", "LongParameterList", "ktlint:standard:function-naming")
 @Composable
 private fun DetailsTopBar(
     title: String,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
-    refreshEnabled: Boolean,
     showFilter: Boolean,
     onFilterClick: () -> Unit,
     onDownloadClick: () -> Unit,
@@ -842,13 +865,15 @@ private fun DetailsTopBar(
         // the blurred parallax backdrop shows through, with a 20sp Normal-weight title.
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
         title = {
-            Text(
-                text = title,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Normal,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (title.isNotEmpty()) {
+                Text(
+                    text = title,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         },
         navigationIcon = {
             KiraIconButton(
@@ -875,6 +900,7 @@ private fun DetailsTopBar(
                     icon = Icons.Filled.FilterList,
                     contentDescription = stringResource(Res.string.contentDescription_filter),
                     onClick = onFilterClick,
+                    modifier = Modifier.testTag("kira.details.filter"),
                 )
             }
             // Downloads — routes to the rework Downloads screen. ADR-3 + ADR-4: top-bar placement and
@@ -886,16 +912,8 @@ private fun DetailsTopBar(
                 contentDescription = stringResource(Res.string.downloads),
                 onClick = onDownloadClick,
             )
-            // Refresh — disabled while a fetch is in flight so tapping during loading doesn't
-            // stack a second concurrent fetch. (Native nests Refresh inside the overflow; the
-            // rework keeps it as a direct icon — an unflagged KMP affordance — AND also lists it
-            // in the overflow below for native menu parity.)
-            KiraIconButton(
-                icon = KiraIcons.Refresh,
-                contentDescription = stringResource(Res.string.dropdown_button_refresh),
-                onClick = onRefresh,
-                enabled = refreshEnabled,
-            )
+            // Refresh lives in the overflow menu below (native parity) and pull-to-refresh on the
+            // list, leaving room in the top bar so the scrolled title never truncates to "...".
             // L-7 overflow — native `MangaTopAppBar` MoreVert menu (MangaTopAppBar.kt:67-97):
             // Delete all downloaded chapters / Refresh / Share. Shown only for an in-library manga.
             if (showOverflow) {
@@ -981,7 +999,10 @@ private fun DetailsErrorPane(
             Text(stringResource(Res.string.action_open_in_browser))
         }
         // Help — native `onHelp` (HelpVideoDialog support entry point).
-        OutlinedButton(onClick = { showHelp = true }) {
+        OutlinedButton(
+            onClick = { showHelp = true },
+            modifier = Modifier.testTag("kira.details.help"),
+        ) {
             Text(stringResource(Res.string.details_error_help))
         }
         // Back — native ErrorScreen explicit `onBack`. Dispatches the same OnBackClick the top-bar
@@ -1013,18 +1034,19 @@ private fun DetailsHelpDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("kira.details.help_dialog"),
+        shape = MaterialTheme.shapes.large,
         title = { Text(stringResource(Res.string.details_error_help)) },
         text = { Text(stringResource(Res.string.details_error_network)) },
         confirmButton = {
-            TextButton(onClick = onOpenHelp) {
-                Text(stringResource(Res.string.action_open_in_browser))
-            }
+            TextButton(onClick = onOpenHelp) { Text(stringResource(Res.string.action_open_in_browser)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(Res.string.close)) }
         },
     )
 }
+// Keep DetailsBody aligned with baseline line 1053.
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1373,6 +1395,7 @@ private fun DetailsHeader(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .testTag("kira.details.read")
                     .semantics { contentDescription = resumeCtaContentDescription },
             ) {
                 Icon(
@@ -1414,7 +1437,7 @@ private fun DetailsActionButton(
 ) {
     Surface(
         modifier = modifier
-            .padding(horizontal = 4.dp, vertical = 8.dp)
+            .padding(horizontal = 0.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(12.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         color = Color.Transparent,
@@ -1423,7 +1446,7 @@ private fun DetailsActionButton(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(4.dp),
+                .padding(horizontal = 0.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -1444,8 +1467,9 @@ private fun DetailsActionButton(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = text,
-                fontSize = 10.sp,
-                maxLines = 1,
+                fontSize = DETAILS_ACTION_LABEL_SP.sp,
+                lineHeight = DETAILS_ACTION_LINE_HEIGHT_SP.sp,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 color = color,
@@ -2334,12 +2358,26 @@ private fun ChapterFilterTab(
                             imageVector = Icons.Filled.Done,
                             contentDescription = null,
                             modifier = Modifier.size(FilterChipDefaults.IconSize),
+                            tint = MaterialTheme.colorScheme.onPrimary,
                         )
                     }
                 } else {
                     null
                 },
                 shape = RoundedCornerShape(16.dp),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = selected,
+                    borderColor = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = FILTER_CHIP_UNSELECTED_BORDER_ALPHA)
+                    },
+                ),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                ),
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
@@ -2404,11 +2442,25 @@ private fun ChapterSortTab(
         )
         FlowRow(modifier = Modifier.fillMaxWidth()) {
             ChapterSortType.entries.forEach { sort ->
+                val selected = sort == selectedSort
                 FilterChip(
-                    selected = sort == selectedSort,
+                    selected = selected,
                     onClick = { onSortSelected(sort) },
                     label = { Text(chapterSortLabel(sort)) },
                     shape = RoundedCornerShape(16.dp),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = selected,
+                        borderColor = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                        },
+                    ),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
@@ -2440,6 +2492,11 @@ private fun chapterSortLabel(sort: ChapterSortType): String = when (sort) {
  * legacy `GenresAndDescriptionSection` collapsed cap (4 genres + overflow chip).
  */
 private const val COLLAPSED_GENRE_CHIPS = 4
+private const val DETAILS_TOP_BAR_TITLE_OFFSET_PX = 120
+private const val DETAILS_HEADER_RESUME_OFFSET_PX = 260
+private const val DETAILS_ACTION_LABEL_SP = 10
+private const val DETAILS_ACTION_LINE_HEIGHT_SP = 13
+private const val FILTER_CHIP_UNSELECTED_BORDER_ALPHA = 0.12f
 
 /**
  * GAP-DET-11: collapsed-state description line cap before the gradient fade + expand chevron.
@@ -2598,7 +2655,7 @@ private fun AdultConfirmationDialog(
             Text(
                 text = stringResource(Res.string.adult_filter_removal_header),
                 fontWeight = FontWeight.Bold,
-                color = Color.Red.copy(alpha = 0.8f),
+                color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.titleLarge,
             )
         },
@@ -2607,11 +2664,10 @@ private fun AdultConfirmationDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Native: red ic_pluss18 vector, 120.dp size + 8.dp padding, tint red @ .65 alpha.
                 Icon(
                     painter = painterResource(Res.drawable.ic_pluss18),
                     contentDescription = stringResource(Res.string.np_details_adult_icon_cd),
-                    tint = Color.Red.copy(alpha = 0.65f),
+                    tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier
                         .size(120.dp)
                         .padding(8.dp),
@@ -2625,13 +2681,13 @@ private fun AdultConfirmationDialog(
             }
         },
         confirmButton = {
-            // "Close" (red, SemiBold) — back-navigates (native parity: native's Close → onDismiss →
+            // "Close" (error, SemiBold) — back-navigates (native parity: native's Close → onDismiss →
             // onBackClick). The call site wires [onContinue] to back, so MStep1 is never reached.
             TextButton(onClick = onContinue) {
                 Text(
                     text = stringResource(Res.string.close),
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.Red,
+                    color = MaterialTheme.colorScheme.error,
                 )
             }
         },
@@ -2640,7 +2696,7 @@ private fun AdultConfirmationDialog(
             TextButton(onClick = onGoBack) {
                 Text(
                     text = stringResource(Res.string.cancel),
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
@@ -2697,7 +2753,7 @@ private fun MConfirmationDialog(
                     Text(
                         text = stringResource(Res.string.continue_string),
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
             }
@@ -2706,7 +2762,7 @@ private fun MConfirmationDialog(
             TextButton(onClick = onDismiss) {
                 Text(
                     text = stringResource(Res.string.close),
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },

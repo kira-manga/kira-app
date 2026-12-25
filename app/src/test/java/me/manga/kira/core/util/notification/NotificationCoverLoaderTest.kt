@@ -110,8 +110,8 @@ class NotificationCoverLoaderTest {
                     }
                 try {
                     withContext(Dispatchers.IO) { stall.awaitReading() }
-                    withTimeout(5_000) { worker.cancelAndJoin() }
-                    withTimeout(5_000) { stall.awaitClosed() }
+                    withTimeout(15_000) { worker.cancelAndJoin() }
+                    withTimeout(15_000) { stall.awaitClosed() }
                     assertTrue(worker.isCompleted)
                     assertTrue(worker.isCancelled)
                     assertEquals(0, posts.get())

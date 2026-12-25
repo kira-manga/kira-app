@@ -43,6 +43,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.manga.kira.presentation.statistics.StatisticsState
@@ -244,8 +246,8 @@ private fun StatsOverview(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 8.dp, vertical = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             StatsOverviewCell(
                 value = formatCount(inLibrary),
@@ -255,8 +257,9 @@ private fun StatsOverview(
             StatsOverviewCell(
                 // Typed wire (2026-07 backlog L15): the raw minute counter arrives from the domain
                 // model and is rendered here with the locale-specific unit suffixes (native parity,
-                // StatisticsRepository.kt:44-48 — e.g. `7h 27m` → `7時 27分` on Japanese).
-                value = stringResource(Res.string.h_m, readMinutes / 60, readMinutes % 60),
+                // StatisticsRepository.kt:44-48 — e.g. `7h 27m` → `7時 27分` on Japanese). Replace
+                // breaking spaces with NBSP so "2h 25m" never splits across two lines.
+                value = stringResource(Res.string.h_m, readMinutes / 60, readMinutes % 60).replace(' ', '\u00A0'),
                 label = stringResource(Res.string.label_read_duration),
                 // Redesign: the middle overview value is the single coral accent in the card.
                 valueColor = MaterialTheme.colorScheme.primary,
@@ -282,22 +285,29 @@ private fun StatsOverviewCell(
     valueColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     val spacing = LocalSpacing.current
-    // Redesign overview cell: value 24.sp ExtraBold, label 12.sp onSurfaceVariant.
     Column(
-        modifier = modifier.padding(horizontal = 18.dp),
+        modifier = modifier.padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = value,
-            fontSize = 24.sp,
+            fontSize = 20.sp,
             fontWeight = FontWeight.ExtraBold,
             color = valueColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(spacing.xs))
         Text(
             text = label,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

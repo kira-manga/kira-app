@@ -20,8 +20,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -88,6 +90,7 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -552,7 +555,15 @@ internal fun ReaderScreenContent(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier =
+                    Modifier
+                        .navigationBarsPadding()
+                        .padding(bottom = if (state.isUiVisible) 160.dp else 16.dp),
+            )
+        },
         // Full-screen immersive reader (2026-06): zero the Scaffold insets so the page content fills
         // edge-to-edge (under the status bar + home indicator) with NO gaps above/below the image.
         // The chrome overlays re-apply their own insets when shown — the top bar via
@@ -881,7 +892,7 @@ private fun ReaderTopBar(
             // the chapter number (bodySmall, onSurface @ 0.75 alpha, 1 line) with a 2.dp gap.
             // Mirrors native `ControlOverlay.kt:127-147` (titleLarge mangaName + 2.dp Spacer +
             // bodySmall chapterNumber @ 0.75 alpha onBackground). PRESERVED existing fix.
-            Column {
+            Column(modifier = Modifier.padding(end = READER_TOP_BAR_TITLE_END_PADDING_DP.dp)) {
                 Text(
                     text = title,
                     maxLines = 1,
@@ -904,19 +915,25 @@ private fun ReaderTopBar(
                 icon = KiraIcons.Back,
                 contentDescription = stringResource(Res.string.back),
                 onClick = onBack,
+                modifier = Modifier.testTag("kira.reader.back"),
             )
         },
-        // Translucent container (reader-controls #1): theme background at 0.8 alpha so the page
-        // shows faintly through the bar, matching native's `background.copy(alpha = 0.8f)`.
+        // Translucent container: 0.92f opacity keeps the title legible over bright panels.
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.8f),
+            containerColor = MaterialTheme.colorScheme.background.copy(alpha = READER_TOP_BAR_ALPHA),
         ),
-        // Full-bleed reader (2026-06): the page now draws edge-to-edge under the status bar (the
-        // Scaffold no longer insets the content), so the top bar re-applies the status-bar inset
-        // itself to keep the title clear of the status bar / notch.
-        windowInsets = WindowInsets.statusBars,
+        // Full-bleed reader: respect status bar + display cutout, with a minimum 8.dp top inset so
+        // fullscreen mode never pushes title text flush against y=0.
+        windowInsets =
+            WindowInsets.statusBars
+                .union(WindowInsets.displayCutout)
+                .union(WindowInsets(top = READER_TOP_BAR_MIN_TOP_INSET_DP.dp)),
     )
 }
+
+private const val READER_TOP_BAR_TITLE_END_PADDING_DP = 16
+private const val READER_TOP_BAR_ALPHA = 0.92f
+private const val READER_TOP_BAR_MIN_TOP_INSET_DP = 18
 
 /**
  * Bottom action bar — faithful port of native `ControlOverlay.BottomActionBar`
@@ -959,7 +976,7 @@ private fun ReaderBottomActionBar(
             icon = KiraIcons.Tune,
             contentDescription = stringResource(Res.string.reading_mode),
             onClick = onSettings,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).testTag("kira.reader.mode"),
         )
         val bookmarkState =
             stringResource(

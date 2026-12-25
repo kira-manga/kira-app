@@ -73,7 +73,10 @@ final class ReaderPagedCell: UICollectionViewCell, UIScrollViewDelegate {
         self.pageURL = url
         self.pageHeaders = headers
         self.pageTrustedHosts = trustedHosts
-        self.targetWidthPx = widthPt * UIScreen.main.scale * zoomDecodeFactor
+        let safeWidthPt = (widthPt.isFinite && widthPt > 0)
+            ? widthPt
+            : max(bounds.width > 0 ? bounds.width : UIScreen.main.bounds.width, 1)
+        self.targetWidthPx = safeWidthPt * UIScreen.main.scale * zoomDecodeFactor
         scrollView.setZoomScale(1, animated: false)
         load()
     }

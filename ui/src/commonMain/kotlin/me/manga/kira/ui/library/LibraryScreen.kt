@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -94,7 +95,6 @@ import me.manga.kira.ui.components.KiraCoverImage
 import me.manga.kira.ui.components.KiraIconButton
 import me.manga.kira.ui.components.KiraIcons
 import me.manga.kira.ui.util.BackHandler
-import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import me.manga.kira.ui.generated.resources.Res
 import me.manga.kira.ui.generated.resources.backup_export_action
@@ -610,19 +610,27 @@ private fun LibraryTopBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
+                        .padding(
+                            start = LIBRARY_HEADER_START_PADDING_DP.dp,
+                            end = LIBRARY_HEADER_END_PADDING_DP.dp,
+                            top = 10.dp,
+                            bottom = 8.dp,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(Res.string.title_library),
                         color = MaterialTheme.colorScheme.onBackground,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 28.sp,
+                        fontSize = LIBRARY_HEADER_TITLE_SP.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(LIBRARY_HEADER_ACTION_GAP_DP.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         // Library parity fix (audit p1/library finding 3): the Search action
                         // that toggles the search bar on (native LibraryScreen.kt:140-141).
                         LibraryHeaderAction(
@@ -637,6 +645,7 @@ private fun LibraryTopBar(
                             icon = KiraIcons.Tune,
                             contentDescription = stringResource(Res.string.library_options),
                             onClick = onOpenOptions,
+                            modifier = Modifier.testTag("kira.library.options"),
                         )
                         // The active-downloads indicator keeps its bespoke animated progress-ring
                         // treatment (it is a motion cue, not a plain glyph) and stays conditional
@@ -816,12 +825,13 @@ private fun LibraryHeaderAction(
     icon: ImageVector,
     contentDescription: String?,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.size(42.dp),
+        modifier = modifier.size(LIBRARY_HEADER_ACTION_SIZE_DP.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -833,6 +843,12 @@ private fun LibraryHeaderAction(
         }
     }
 }
+
+private const val LIBRARY_HEADER_START_PADDING_DP = 16
+private const val LIBRARY_HEADER_END_PADDING_DP = 12
+private const val LIBRARY_HEADER_TITLE_SP = 24
+private const val LIBRARY_HEADER_ACTION_GAP_DP = 6
+private const val LIBRARY_HEADER_ACTION_SIZE_DP = 40
 
 /**
  * Localized display label for the sort mode. Mirrors the legacy

@@ -91,6 +91,8 @@ private const val FNV_OFFSET_BASIS = -2128831035
 /** FNV-1a 32-bit prime (0x01000193). */
 private const val FNV_PRIME = 16777619
 
+private const val OLIVE_FALLBACK_COLOR: Long = 0xFF827717
+
 /** Mid-saturation hues that keep white badge text readable (all pass the isDark contrast check). */
 private val FALLBACK_PALETTE =
     listOf(
@@ -98,7 +100,7 @@ private val FALLBACK_PALETTE =
         Color(0xFF3949AB),
         Color(0xFF00695C),
         Color(0xFF2E7D32),
-        Color(0xFF827717),
+        Color(OLIVE_FALLBACK_COLOR),
         Color(0xFFB05A00),
         Color(0xFFAD1457),
         Color(0xFF8E24AA),

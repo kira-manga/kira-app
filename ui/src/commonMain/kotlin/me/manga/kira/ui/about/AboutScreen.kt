@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -378,7 +379,7 @@ internal fun AboutScreenContent(
             // after SocialMediaRow and renders NO package-id footer — the package id is read only
             // inline for the Version row value (native AboutScreen.kt:114). The earlier
             // KMP-only `PackageLabel(state.packageName)` footer was a divergence and is removed.
-            Spacer(Modifier.height(spacing.lg))
+            Spacer(Modifier.navigationBarsPadding().height(ABOUT_BOTTOM_INSET_DP.dp))
         }
     }
 }
@@ -506,3 +507,4 @@ private fun AboutRowDivider() {
  * legacy and rework consumers in one pass.
  */
 private const val PRIVACY_POLICY_URL = "https://kiramanga.me/privacy"
+private const val ABOUT_BOTTOM_INSET_DP = 24

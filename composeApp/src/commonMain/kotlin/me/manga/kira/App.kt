@@ -62,11 +62,15 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import me.manga.kira.platform.toast.ToastRelay
+import me.manga.kira.core.platform.SystemBarsEffect
 import me.manga.kira.core.result.AppResult
 import me.manga.kira.core.storage.SharedPrefsHelper
 import me.manga.kira.core.storage.StorageKeys
 import me.manga.kira.di.ComplaintBackendEntrypoint
 import me.manga.kira.di.ComplaintBackendHostOwner
+import me.manga.kira.fixture.UiFixtureRouteEffect
+import me.manga.kira.fixture.UiFixtureRuntime
+import me.manga.kira.semantics.enableTestTagsAsResourceId
 import kotlinx.coroutines.launch
 import me.manga.kira.domain.usecase.downloads.ReconcileDownloadsUseCase
 import me.manga.kira.domain.usecase.language.ObserveSelectedLanguageUseCase
@@ -338,7 +342,9 @@ private fun PostFirstFrameStartupTasks() {
         // Independent one-shot startup tasks. reconcileDownloads() is pure local Room work to
         // un-freeze interrupted downloads; source synchronization has its own lifecycle-aware
         // effect below and never delays this work.
-        launch { reconcileDownloads() }
+        if (!UiFixtureRuntime.isActive) {
+            launch { reconcileDownloads() }
+        }
         // #11: fire app_open once per launch (synchronous, fast, best-effort telemetry).
         logAppOpen()
     }
@@ -498,6 +504,7 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
         },
     ) {
         KiraTheme(darkTheme = effectiveDark, pureBlack = pureBlack) {
+            SystemBarsEffect(darkTheme = effectiveDark)
             MainScreen(crashDiagnosticsEnabled = crashDiagnosticsEnabled, complaintHost = complaintHost)
         }
     }
@@ -507,16 +514,25 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
 // `navigation/push/PushDeepLinkTrust.kt` (extracted 2026-07 so the gate is unit-testable; it now
 // also validates Reader.coverUrl).
 
+internal val LocalOnHomeSearchActiveChanged =
+    androidx.compose.runtime.staticCompositionLocalOf<(Boolean) -> Unit> { {} }
+
 @Composable
 @Suppress("FunctionNaming", "ktlint:standard:function-naming")
 private fun MainScreen(crashDiagnosticsEnabled: Boolean, complaintHost: ComplaintBackendHostOwner) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
+    var isHomeSearching by remember { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(currentDestination?.route) {
+        if (currentDestination?.route != Screen.Home.route) {
+            isHomeSearching = false
+        }
+    }
     val showBottomBar =
         shouldShowBottomBar(
             currentDestination?.hierarchy?.map { it.route } ?: emptySequence(),
-        )
+        ) && !isHomeSearching
     // Reader and Details own their bottom insets: reserve safety around their controls/scroll end,
     // not by shortening the whole viewport above the system navigation area.
     val fullBleed = currentDestination?.route?.contains("ChapterImages") == true ||
@@ -536,6 +552,8 @@ private fun MainScreen(crashDiagnosticsEnabled: Boolean, complaintHost: Complain
     val configHostTrust: ConfigHostTrust = koinInject()
     val pendingDeepLink by notificationRouter.pending.collectAsState()
     val pendingSourceActivation by sourceActivationRouter.pending.collectAsState()
+
+    UiFixtureRouteEffect(navController = navController)
 
     LaunchedEffect(pendingSourceActivation) {
         processSourceActivationRequest(
@@ -625,7 +643,7 @@ private fun MainScreen(crashDiagnosticsEnabled: Boolean, complaintHost: Complain
         // so the last item still clears the capsule at rest (and stays reachable).
         val systemBottom = paddingValues.calculateBottomPadding()
         val contentPadding = PaddingValues(bottom = if (showBottomBar || fullBleed) 0.dp else systemBottom)
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().enableTestTagsAsResourceId()) {
             Box(
                 modifier =
                     Modifier
@@ -640,6 +658,7 @@ private fun MainScreen(crashDiagnosticsEnabled: Boolean, complaintHost: Complain
                 CompositionLocalProvider(
                     LocalBottomBarPadding provides
                         if (showBottomBar) systemBottom + FloatingNavBarSpace else 0.dp,
+                    LocalOnHomeSearchActiveChanged provides { isHomeSearching = it },
                 ) {
                     AppNavHost(
                         complaintHost = complaintHost,

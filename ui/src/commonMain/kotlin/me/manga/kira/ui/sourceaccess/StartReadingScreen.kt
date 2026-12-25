@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.Flow
 import me.manga.kira.presentation.sourceaccess.StartReadingEffect
 import me.manga.kira.presentation.sourceaccess.StartReadingIntent
@@ -132,8 +134,8 @@ private fun StartReadingBody(
             modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(spacing.lg),
-        verticalArrangement = Arrangement.spacedBy(spacing.lg),
+                .padding(horizontal = spacing.lg, vertical = spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(spacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
@@ -178,9 +180,11 @@ private fun StartReadingBody(
             style = MaterialTheme.typography.titleSmall,
         )
         KiraSocialMediaRow(onOpenUrl = actions.onOpenUrl)
-        Spacer(modifier = Modifier.height(spacing.lg))
+        Spacer(modifier = Modifier.navigationBarsPadding().height(START_READING_BOTTOM_INSET_DP.dp))
     }
 }
+
+private const val START_READING_BOTTOM_INSET_DP = 24
 
 @Composable
 private fun ReadingGuideLink(onOpenUrl: (String) -> Unit) {
@@ -194,12 +198,16 @@ private fun ReadingGuideLink(onOpenUrl: (String) -> Unit) {
 
 @Composable
 private fun WebsiteLink(onOpenUrl: (String) -> Unit) {
+    val spacing = LocalSpacing.current
     OutlinedButton(
         onClick = { onOpenUrl(WEBSITE_URL) },
         modifier = Modifier.fillMaxWidth(),
     ) {
         Icon(imageVector = Icons.Outlined.Public, contentDescription = null)
-        Text(stringResource(Res.string.start_reading_website))
+        Text(
+            text = stringResource(Res.string.start_reading_website),
+            modifier = Modifier.padding(start = spacing.sm),
+        )
     }
 }
 
@@ -215,8 +223,8 @@ private fun ActivationCard(
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(
-            modifier = Modifier.padding(spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(spacing.md),
+            modifier = Modifier.padding(spacing.md),
+            verticalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
             OutlinedTextField(
                 value = state.activationLink,

@@ -37,8 +37,14 @@ internal suspend fun ComposeUiTest.assertDeleteRoutesToFinalChapter(
     fixture: DetailsBottomControlsFixture,
     direction: LayoutDirection,
 ) {
-    val expandedBounds = resumeFab.requireFullyVisible().boundsInRoot
+    resumeFab.assertDoesNotExist()
     assertChapterViewportFillsScreen()
+    // Scroll past the inline header CTA so the Resume FAB appears, then step up once so it expands.
+    chapterList.performScrollToIndex(2)
+    awaitIdle()
+    chapterList.performScrollToIndex(1)
+    awaitIdle()
+    val expandedBounds = resumeFab.requireFullyVisible().boundsInRoot
     chapterList.performScrollToIndex(fixture.finalChapterIndex)
     awaitIdle()
     val collapsedFab = resumeFab.requireFullyVisible()

@@ -33,6 +33,7 @@
     <ID>ComplexCondition:ComplaintHistoryTarget.kt$ComplaintHistoryTarget$!candidate.encodedPath.startsWith(url.encodedPath + "/") || !candidate.parameters.isEmpty() || candidate.trailingQuery || '?' in value</ID>
     <ID>ComplexCondition:ComplaintOwnerDeleteHttpRequests.kt$ComplaintOwnerDeleteHttpRequest.Companion$!pending.isDispatchedOwnerDelete() || pending.binding.dataScopeId != deletion.dataScopeId || !pending.request.action.sameAs(deletion.action) || pending.request.key != deletion.key.canonical</ID>
     <ID>ComplexCondition:ComplaintReportPendingPolicy.kt$it.request.action.operation != PendingComplaintOperation.CREATE_REPORT &amp;&amp; it.request.action.operation != PendingComplaintOperation.CREATE_REPLY &amp;&amp; it.request.action.operation != PendingComplaintOperation.EDIT_CONTENT &amp;&amp; it.request.action.operation != PendingComplaintOperation.DELETE_OWNED</ID>
+    <ID>ComplexCondition:FixtureAssets.kt$FixtureAssets$covers != null &amp;&amp; pages != null &amp;&amp; allExist(covers) &amp;&amp; allExist(pages)</ID>
     <ID>ComplexCondition:HomeViewModel.kt$HomeViewModel$s.isLoadingNextPage || s.isFeedLoading || s.isRefreshing || !s.hasMorePages</ID>
     <ID>ComplexCondition:IdentityUrl.kt$host.any { it.code &gt; ASCII_END } || host.startsWith('[') || host.endsWith('.') || host.all { it in '0'..'9' || it == '.' }</ID>
     <ID>ComplexCondition:IosNativeSessionLifetime.kt$IosNativeSessionLifetime$!censusFinished || closing || invalidated || accesses.isNotEmpty() || tasks.values.any { !it.finished }</ID>
@@ -49,6 +50,7 @@
     <ID>CyclomaticComplexMethod:AdminComplaintActionDialog.kt$@Composable private fun EditContent( complaint: ComplaintSummary, isSubmitting: Boolean, onIntent: (AdminComplaintIntent) -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:AdminComplaintViewModel.kt$AdminComplaintViewModel$override suspend fun handle(intent: AdminComplaintIntent)</ID>
     <ID>CyclomaticComplexMethod:AdminComplaintViewModel.kt$AdminComplaintViewModel$private fun applyFilterAndSort( all: List&lt;ComplaintSummary&gt;, query: String, status: ComplaintStatus?, type: ComplaintType?, appVersion: String?, sort: AdminSortMode, ): List&lt;ComplaintSummary&gt;</ID>
+    <ID>CyclomaticComplexMethod:App.kt$@Composable @Suppress("FunctionNaming", "ktlint:standard:function-naming") private fun MainScreen(crashDiagnosticsEnabled: Boolean, complaintHost: ComplaintBackendHostOwner)</ID>
     <ID>CyclomaticComplexMethod:BackgroundUrlSessionDownloadRepository.kt$BackgroundUrlSessionDownloadRepository$private fun scheduleFollowups(followups: ReceiverFollowups)</ID>
     <ID>CyclomaticComplexMethod:BackgroundUrlSessionDownloadRepository.kt$BackgroundUrlSessionDownloadRepository$private suspend fun launchFinalize(chapterId: Long)</ID>
     <ID>CyclomaticComplexMethod:BackgroundUrlSessionDownloadRepository.kt$BackgroundUrlSessionDownloadRepository$private suspend fun launchResolve(entity: ChapterDownloadEntity, claim: ChapterArtifactClaim)</ID>
@@ -194,7 +196,6 @@
     <ID>FunctionNaming:BackupZipWriterTest.kt$BackupZipWriterTest$@Test fun empty_archive_is_still_a_valid_zip()</ID>
     <ID>FunctionNaming:BackupZipWriterTest.kt$BackupZipWriterTest$@Test fun entry_count_overflow_fails_typed_before_corrupting_the_archive()</ID>
     <ID>FunctionNaming:BackupZipWriterTest.kt$BackupZipWriterTest$@Test fun finish_is_single_shot_and_seals_the_writer()</ID>
-    <ID>FunctionNaming:BottomNavigationBar.kt$@Composable fun BottomNavigationBar( navController: NavHostController, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:ByteSizeFormatTest.kt$ByteSizeFormatTest$@Test fun formatsEachUnitBranch_withTwoDecimals()</ID>
     <ID>FunctionNaming:ByteSizeFormatTest.kt$ByteSizeFormatTest$@Test fun unitBoundaries_matchNativeThresholds()</ID>
     <ID>FunctionNaming:ChapterImagesByLegacyArgsReworkScreenRoute.kt$@Composable fun ChapterImagesByLegacyArgsReworkScreenRoute( navController: NavController, backStackEntry: NavBackStackEntry, )</ID>
@@ -243,7 +244,6 @@
     <ID>FunctionNaming:DetailsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun DetailsScreenContent( state: DetailsState, effects: Flow&lt;DetailsEffect&gt;, onIntent: (DetailsIntent) -&gt; Unit, onNavigateBack: () -&gt; Unit, onNavigateToReader: (Manga, Chapter) -&gt; Unit, onNavigateToDownloads: () -&gt; Unit, onNavigateToBackupExport: (WorkLocator) -&gt; Unit, onOpenInWebView: (url: String, api: String) -&gt; Unit, onShare: (title: String, url: String) -&gt; Unit, modifier: Modifier = Modifier, onSolveCloudflareChallenge: (url: String, api: String) -&gt; Unit = onOpenInWebView, contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets, )</ID>
     <ID>FunctionNaming:DetailsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun ChapterFilterSortSheet( selectedFilter: ChapterFilterType, selectedSort: ChapterSortType, sortAscending: Boolean, onFilterSelected: (ChapterFilterType) -&gt; Unit, onSortSelected: (ChapterSortType) -&gt; Unit, onSortDirectionChange: () -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:DetailsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun DetailsBody( details: MangaDetails, listState: LazyListState, bottomContentPadding: Dp, chapters: List&lt;Chapter&gt;, // Redesign 2026-06: the header's prominent reading CTA target + action — the same resume target // (DetailsState.firstUnreadChapter) and click the Resume FAB uses, threaded down to DetailsHeader. firstUnread: Chapter?, onResumeClick: () -&gt; Unit, isRefreshing: Boolean, onRefresh: () -&gt; Unit, shouldBlurCover: Boolean, isInLibrary: Boolean, compressionDeferred: Boolean, sortAscending: Boolean, selectedChapterUrls: Set&lt;String&gt;, chapterDownloads: Map&lt;String, ChapterDownloadProgress&gt;, // Native size display (TotalSizeDisplay): raw total on-disk bytes + completed ledger count, // localized here for the per-manga header above the list. // Null total = nothing downloaded / no sizes known yet (the header line is hidden). totalDownloadedSizeBytes: Long?, downloadedChapterCount: Int, isDownloadingAll: Boolean, onChapterClick: (Chapter) -&gt; Unit, onChapterLongClick: (Chapter) -&gt; Unit, onToggleChapterRead: (Chapter) -&gt; Unit, onToggleChapterBookmark: (Chapter) -&gt; Unit, onDownloadChapter: (Chapter) -&gt; Unit, onCancelChapterDownload: (Chapter) -&gt; Unit, onDeleteChapter: (Chapter) -&gt; Unit, onRequestAddBookmark: () -&gt; Unit, onDownloadAllClick: () -&gt; Unit, onCustomDownloadClick: () -&gt; Unit, onBookmarkClick: () -&gt; Unit, onOpenInWebViewClick: () -&gt; Unit, onToggleSortDirection: () -&gt; Unit, onTitleCopied: () -&gt; Unit, )</ID>
-    <ID>FunctionNaming:DetailsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun DetailsTopBar( title: String, onBack: () -&gt; Unit, onRefresh: () -&gt; Unit, refreshEnabled: Boolean, showFilter: Boolean, onFilterClick: () -&gt; Unit, onDownloadClick: () -&gt; Unit, showOverflow: Boolean, showCancelAll: Boolean, onCancelAllDownloads: () -&gt; Unit, onDeleteAllDownloads: () -&gt; Unit, onExportManga: () -&gt; Unit, onShare: () -&gt; Unit, shareEnabled: Boolean, )</ID>
     <ID>FunctionNaming:DownloadAffordanceVisibilityTest.kt$DownloadAffordanceVisibilityTest$@Test fun queuedSpinner_visiblyRenders_inDarkTheme()</ID>
     <ID>FunctionNaming:DownloadAffordanceVisibilityTest.kt$DownloadAffordanceVisibilityTest$@Test fun queuedSpinner_visiblyRenders_inLightTheme()</ID>
     <ID>FunctionNaming:DownloadAffordanceVisibilityTest.kt$DownloadAffordanceVisibilityTest$@Test fun runningSpinner_visiblyRenders_inLightTheme()</ID>
@@ -254,7 +254,7 @@
     <ID>FunctionNaming:DownloadsScreen.kt$@Composable private fun DownloadCoverPlaceholder( gradientTop: Color, gradientBottom: Color, )</ID>
     <ID>FunctionNaming:DownloadsScreen.kt$@Composable private fun DownloadIconButton( icon: androidx.compose.ui.graphics.vector.ImageVector, contentDescription: String, tint: Color, onClick: () -&gt; Unit, accented: Boolean = false, enabled: Boolean = true, )</ID>
     <ID>FunctionNaming:DownloadsScreen.kt$@Composable private fun DownloadRowAction( item: DownloadedChapter, actionsEnabled: Boolean, onIntent: (DownloadsIntent) -&gt; Unit, )</ID>
-    <ID>FunctionNaming:DownloadsScreen.kt$@Composable private fun DownloadRowCard( coverGradientTop: Color, coverGradientBottom: Color, body: @Composable () -&gt; Unit, trailing: @Composable (() -&gt; Unit)?, )</ID>
+    <ID>FunctionNaming:DownloadsScreen.kt$@Composable private fun DownloadRowCard( coverUrl: String, title: String, coverGradient: Pair&lt;Color, Color&gt;, body: @Composable () -&gt; Unit, trailing: @Composable (() -&gt; Unit)?, )</ID>
     <ID>FunctionNaming:DownloadsScreen.kt$@Composable private fun DownloadStatusChip( label: String, contentColor: Color, containerColor: Color, borderColor: Color, )</ID>
     <ID>FunctionNaming:DownloadsScreen.kt$@Composable private fun DownloadStatusChipFor(item: DownloadedChapter)</ID>
     <ID>FunctionNaming:DownloadsScreen.kt$@Composable private fun RunningDownloadCard( item: DownloadedChapter, actionsEnabled: Boolean, onIntent: (DownloadsIntent) -&gt; Unit, )</ID>
@@ -295,7 +295,7 @@
     <ID>FunctionNaming:HomeFeedRow.kt$@Composable private fun SaveToggle( isSaved: Boolean, isSaving: Boolean, contentDescription: String?, onClick: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:HomeReworkScreenRoute.kt$@Composable fun HomeReworkScreenRoute( navController: NavController, backStackEntry: NavBackStackEntry, )</ID>
     <ID>FunctionNaming:HomeScreen.kt$@Composable fun HomeScreen( viewModel: HomeViewModel, onNavigateToDetails: (HomeEffect.NavigateToDetails) -&gt; Unit, onNavigateToReader: (HomeEffect.NavigateToReader) -&gt; Unit, onOpenWebView: (url: String, api: String) -&gt; Unit, onNavigateToSources: () -&gt; Unit, onHelp: () -&gt; Unit, modifier: Modifier = Modifier, coverModel: ((HomeFeedItem) -&gt; Any?)? = null, )</ID>
-    <ID>FunctionNaming:HomeScreen.kt$@Composable private fun HeaderAction( icon: ImageVector, contentDescription: String?, onClick: () -&gt; Unit, )</ID>
+    <ID>FunctionNaming:HomeScreen.kt$@Composable private fun HeaderAction( icon: ImageVector, contentDescription: String?, onClick: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:HomeScreen.kt$@Composable private fun HomeFeedBody( state: HomeState, onIntent: (HomeIntent) -&gt; Unit, errorMessages: (AppError) -&gt; String, coverModel: ((HomeFeedItem) -&gt; Any?)?, )</ID>
     <ID>FunctionNaming:HomeScreen.kt$@Composable private fun HomeGrid( state: HomeState, onIntent: (HomeIntent) -&gt; Unit, coverModel: ((HomeFeedItem) -&gt; Any?)?, gridState: androidx.compose.foundation.lazy.grid.LazyGridState, )</ID>
     <ID>FunctionNaming:HomeScreen.kt$@Composable private fun HomeHeader( state: HomeState, onIntent: (HomeIntent) -&gt; Unit, )</ID>
@@ -420,7 +420,7 @@
     <ID>FunctionNaming:LibraryScreen.kt$@Composable private fun LibraryCardCover( coverUrl: String, title: String, placeholderTint: Color, model: Any? = null, )</ID>
     <ID>FunctionNaming:LibraryScreen.kt$@Composable private fun LibraryCardDetailBadges( totalChapters: Int, readCount: Int, downloadedCount: Int, bookmarkedCount: Int, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:LibraryScreen.kt$@Composable private fun LibraryGrid( items: List&lt;LibraryManga&gt;, selection: Set&lt;SavedWorkIdentity&gt;, isInSelectionMode: Boolean, gridDensity: GridDensity, itemsPerRow: Int, display: LibraryDisplay, onIntent: (LibraryIntent) -&gt; Unit, coverModel: @Composable ((LibraryManga) -&gt; Any?)? = null, )</ID>
-    <ID>FunctionNaming:LibraryScreen.kt$@Composable private fun LibraryHeaderAction( icon: ImageVector, contentDescription: String?, onClick: () -&gt; Unit, )</ID>
+    <ID>FunctionNaming:LibraryScreen.kt$@Composable private fun LibraryHeaderAction( icon: ImageVector, contentDescription: String?, onClick: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:LibraryScreen.kt$@Composable private fun LibraryOverflowMenu(onIntent: (LibraryIntent) -&gt; Unit)</ID>
     <ID>FunctionNaming:LibraryScreen.kt$@Composable private fun SingleDeleteDialog( onConfirm: () -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:LibraryScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun LibraryScreenContent( state: LibraryState, effects: Flow&lt;LibraryEffect&gt;, onIntent: (LibraryIntent) -&gt; Unit, onNavigateToDetails: (Manga) -&gt; Unit, onNavigateToDownloads: () -&gt; Unit, onNavigateToBackupExport: (List&lt;WorkLocator&gt;) -&gt; Unit, modifier: Modifier = Modifier, // #32: source-aware cover model slot (see [LibraryScreen]). coverModel: @Composable ((LibraryManga) -&gt; Any?)? = null, )</ID>
@@ -504,7 +504,7 @@
     <ID>FunctionNaming:SettingsScreen.kt$@Composable private fun CbzConvertingBody(progress: CbzConversionProgress)</ID>
     <ID>FunctionNaming:SettingsScreen.kt$@Composable private fun CompressExistingRow( isCompressing: Boolean, onCompress: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:SettingsScreen.kt$@Composable private fun NavChevron()</ID>
-    <ID>FunctionNaming:SettingsScreen.kt$@Composable private fun NavRow( label: String, onClick: (() -&gt; Unit)?, // SET-PFIX-01 — native parity: every native SettingsNavigationItem renders a 24.dp leading // Icon + a 16.dp gap (native SettingsNavigationItem.kt:51-60). Optional slot — the Help row // (legacy parity) and the request-feature/bug row pass their icons here; null = no leading // glyph. leadingIcon: (@Composable () -&gt; Unit)? = null, // P2-SET (F5) — native parity: native SettingsNavigationItem renders an optional secondary // description line under the title (native SettingsNavigationItem.kt:32,64-78 — 12.sp at // onBackground alpha 0.8). The request-feature/bug + about rows carry one in native; null = // title-only row. description: String? = null, )</ID>
+    <ID>FunctionNaming:SettingsScreen.kt$@Composable private fun NavRow( label: String, onClick: (() -&gt; Unit)?, // SET-PFIX-01 — native parity: every native SettingsNavigationItem renders a 24.dp leading // Icon + a 16.dp gap (native SettingsNavigationItem.kt:51-60). Optional slot — the Help row // (legacy parity) and the request-feature/bug row pass their icons here; null = no leading // glyph. leadingIcon: (@Composable () -&gt; Unit)? = null, // P2-SET (F5) — native parity: native SettingsNavigationItem renders an optional secondary // description line under the title (native SettingsNavigationItem.kt:32,64-78 — 12.sp at // onBackground alpha 0.8). The request-feature/bug + about rows carry one in native; null = // title-only row. description: String? = null, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:SettingsScreen.kt$@Composable private fun ReadingModeRow( onClick: () -&gt; Unit, // SET-PFIX-01 — native parity: the "Default Reading Mode" nav row carries the ic_reader_setting // 24.dp leading glyph + 16.dp gap (native SettingsScreen.kt:258-263). leadingIcon: (@Composable () -&gt; Unit)? = null, )</ID>
     <ID>FunctionNaming:SettingsScreen.kt$@Composable private fun RowIcon( drawable: DrawableResource, tint: Color = MaterialTheme.colorScheme.primary, )</ID>
     <ID>FunctionNaming:SettingsScreen.kt$@Composable private fun RowIcon( imageVector: ImageVector, tint: Color = MaterialTheme.colorScheme.primary, )</ID>
@@ -526,7 +526,6 @@
     <ID>FunctionNaming:SourceIcons.kt$@Composable fun RemoteSourceIcon( url: String, modifier: Modifier = Modifier, colorFilter: ColorFilter? = null, fallback: @Composable () -&gt; Unit, )</ID>
     <ID>FunctionNaming:SourceImportRecoveryTest.kt$SourceImportRecoveryTest$@Test fun emptySourcesEditor_opensImportFlow()</ID>
     <ID>FunctionNaming:SourceImportRecoveryTest.kt$SourceImportRecoveryTest$@Test fun noEnabledSourcesPrompt_opensImportFlow()</ID>
-    <ID>FunctionNaming:SourceTabsRow.kt$@Composable fun SourceTabsRow( tabs: List&lt;SourceTab&gt;, activeTabIndex: Int, onTabSelected: (Int) -&gt; Unit, onEditSources: () -&gt; Unit, modifier: Modifier = Modifier, showNewBadge: Boolean = false, newBadgeLabel: String? = null, editContentDescription: String? = null, iconForTab: (@Composable (SourceTab, Boolean) -&gt; Unit)? = null, )</ID>
     <ID>FunctionNaming:SourcesScreen.kt$@Composable private fun AnimatedSourcesBackground(modifier: Modifier = Modifier)</ID>
     <ID>FunctionNaming:SourcesScreen.kt$@Composable private fun FinishButton(onClick: () -&gt; Unit)</ID>
     <ID>FunctionNaming:SourcesScreen.kt$@Composable private fun GroupLabel( text: String, paddingHorizontal: androidx.compose.ui.unit.Dp, )</ID>
@@ -632,7 +631,6 @@
     <ID>LongMethod:DetailsScreen.kt$@OptIn(ExperimentalLayoutApi::class) @Composable private fun ChapterSortTab( selectedSort: ChapterSortType, sortAscending: Boolean, onSortSelected: (ChapterSortType) -&gt; Unit, onSortDirectionChange: () -&gt; Unit, )</ID>
     <ID>LongMethod:DetailsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun DetailsScreenContent( state: DetailsState, effects: Flow&lt;DetailsEffect&gt;, onIntent: (DetailsIntent) -&gt; Unit, onNavigateBack: () -&gt; Unit, onNavigateToReader: (Manga, Chapter) -&gt; Unit, onNavigateToDownloads: () -&gt; Unit, onNavigateToBackupExport: (WorkLocator) -&gt; Unit, onOpenInWebView: (url: String, api: String) -&gt; Unit, onShare: (title: String, url: String) -&gt; Unit, modifier: Modifier = Modifier, onSolveCloudflareChallenge: (url: String, api: String) -&gt; Unit = onOpenInWebView, contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets, )</ID>
     <ID>LongMethod:DetailsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun DetailsBody( details: MangaDetails, listState: LazyListState, bottomContentPadding: Dp, chapters: List&lt;Chapter&gt;, // Redesign 2026-06: the header's prominent reading CTA target + action — the same resume target // (DetailsState.firstUnreadChapter) and click the Resume FAB uses, threaded down to DetailsHeader. firstUnread: Chapter?, onResumeClick: () -&gt; Unit, isRefreshing: Boolean, onRefresh: () -&gt; Unit, shouldBlurCover: Boolean, isInLibrary: Boolean, compressionDeferred: Boolean, sortAscending: Boolean, selectedChapterUrls: Set&lt;String&gt;, chapterDownloads: Map&lt;String, ChapterDownloadProgress&gt;, // Native size display (TotalSizeDisplay): raw total on-disk bytes + completed ledger count, // localized here for the per-manga header above the list. // Null total = nothing downloaded / no sizes known yet (the header line is hidden). totalDownloadedSizeBytes: Long?, downloadedChapterCount: Int, isDownloadingAll: Boolean, onChapterClick: (Chapter) -&gt; Unit, onChapterLongClick: (Chapter) -&gt; Unit, onToggleChapterRead: (Chapter) -&gt; Unit, onToggleChapterBookmark: (Chapter) -&gt; Unit, onDownloadChapter: (Chapter) -&gt; Unit, onCancelChapterDownload: (Chapter) -&gt; Unit, onDeleteChapter: (Chapter) -&gt; Unit, onRequestAddBookmark: () -&gt; Unit, onDownloadAllClick: () -&gt; Unit, onCustomDownloadClick: () -&gt; Unit, onBookmarkClick: () -&gt; Unit, onOpenInWebViewClick: () -&gt; Unit, onToggleSortDirection: () -&gt; Unit, onTitleCopied: () -&gt; Unit, )</ID>
-    <ID>LongMethod:DetailsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun DetailsTopBar( title: String, onBack: () -&gt; Unit, onRefresh: () -&gt; Unit, refreshEnabled: Boolean, showFilter: Boolean, onFilterClick: () -&gt; Unit, onDownloadClick: () -&gt; Unit, showOverflow: Boolean, showCancelAll: Boolean, onCancelAllDownloads: () -&gt; Unit, onDeleteAllDownloads: () -&gt; Unit, onExportManga: () -&gt; Unit, onShare: () -&gt; Unit, shareEnabled: Boolean, )</ID>
     <ID>LongMethod:DownloadModule.ios.kt$actual fun downloadModule(): Module</ID>
     <ID>LongMethod:DownloadWorkerCancellationTest.kt$DownloadWorkerCancellationTest$@Test fun capturedAndroidDeleteCannotCancelAdmittedRetryWork()</ID>
     <ID>LongMethod:DownloadWorkerCancellationTest.kt$DownloadWorkerCancellationTest$@Test fun libraryRemovalWaitsForRealWorkerDrainAndFencesLateCompletion()</ID>
@@ -674,7 +672,6 @@
     <ID>LongMethod:SettingsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun SettingsScreenContent( state: SettingsState, effects: Flow&lt;SettingsEffect&gt;, onIntent: (SettingsIntent) -&gt; Unit, onNavigate: (SettingsDestination) -&gt; Unit, modifier: Modifier = Modifier, sourceAccessActivated: Boolean = false, onOpenUrl: (String) -&gt; Unit = {}, lowPowerCompressionToggleVisible: Boolean = false, crashDiagnosticsVisible: Boolean = false, onRequestFeedback: (() -&gt; Unit)? = null, isLegacyFeedbackRetired: () -&gt; Boolean = { state.legacyFeedbackRetired }, onOpenComplaintHistory: (() -&gt; Unit)? = null, )</ID>
     <ID>LongMethod:SettingsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun FeedbackDialog( // P2-SET (F9) — onSubmit carries the localized category display name as `subject` (resolved in // this composable via complaintTypeLabel), matching native's // `submit(it, it.getDisplayName(context), body, ...)`. isSubmitting: Boolean, onSubmit: (type: ComplaintType, subject: String, body: String) -&gt; Unit, onDismiss: () -&gt; Unit, // GAP-SET-12 — social-media row URL-open callback (forwarded to platform IntentLauncher). onOpenUrl: (String) -&gt; Unit, )</ID>
     <ID>LongMethod:SourceRequestHeaderSanitizerTest.kt$SourceRequestHeaderSanitizerTest$@Test fun stripsSensitiveHeadersCaseInsensitivelyForForeignHostsAndUnknownApis()</ID>
-    <ID>LongMethod:SourceTabsRow.kt$@Composable fun SourceTabsRow( tabs: List&lt;SourceTab&gt;, activeTabIndex: Int, onTabSelected: (Int) -&gt; Unit, onEditSources: () -&gt; Unit, modifier: Modifier = Modifier, showNewBadge: Boolean = false, newBadgeLabel: String? = null, editContentDescription: String? = null, iconForTab: (@Composable (SourceTab, Boolean) -&gt; Unit)? = null, )</ID>
     <ID>LongMethod:SourcesScreen.kt$@Composable private fun RequestSourceDialog( isSubmitting: Boolean, onSubmit: (String) -&gt; Unit, onDismiss: () -&gt; Unit, // GAP-SRC-SOCIAL — social-media row URL-open callback (native FeedbackDialog.kt:200 renders // SocialMediaRow in the request dialog footer). Forwarded by the host route adapter to the // platform IntentLauncher.openUrl. onOpenUrl: (String) -&gt; Unit, )</ID>
     <ID>LongMethod:SourcesScreen.kt$@Composable private fun SourcesList( groups: Map&lt;String, List&lt;Source&gt;&gt;, onIntent: (SourcesIntent) -&gt; Unit, onImportFromStorage: () -&gt; Unit, contentPadding: PaddingValues, spacingMd: androidx.compose.ui.unit.Dp, spacingLg: androidx.compose.ui.unit.Dp, showOnboardingHeadline: Boolean = false, )</ID>
     <ID>LongMethod:StatisticsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun StatisticsScreenContent( state: StatisticsState, onBack: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
@@ -718,13 +715,13 @@
     <ID>LongParameterList:DetailsScreen.kt$( selectedFilter: ChapterFilterType, selectedSort: ChapterSortType, sortAscending: Boolean, onFilterSelected: (ChapterFilterType) -&gt; Unit, onSortSelected: (ChapterSortType) -&gt; Unit, onSortDirectionChange: () -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
     <ID>LongParameterList:DetailsScreen.kt$( state: DetailsState, effects: Flow&lt;DetailsEffect&gt;, onIntent: (DetailsIntent) -&gt; Unit, onNavigateBack: () -&gt; Unit, onNavigateToReader: (Manga, Chapter) -&gt; Unit, onNavigateToDownloads: () -&gt; Unit, onNavigateToBackupExport: (WorkLocator) -&gt; Unit, onOpenInWebView: (url: String, api: String) -&gt; Unit, onShare: (title: String, url: String) -&gt; Unit, modifier: Modifier = Modifier, onSolveCloudflareChallenge: (url: String, api: String) -&gt; Unit = onOpenInWebView, contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets, )</ID>
     <ID>LongParameterList:DetailsScreen.kt$( text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, onClick: (() -&gt; Unit)? = null, modifier: Modifier = Modifier, isLoading: Boolean = false, )</ID>
-    <ID>LongParameterList:DetailsScreen.kt$( title: String, onBack: () -&gt; Unit, onRefresh: () -&gt; Unit, refreshEnabled: Boolean, showFilter: Boolean, onFilterClick: () -&gt; Unit, onDownloadClick: () -&gt; Unit, showOverflow: Boolean, showCancelAll: Boolean, onCancelAllDownloads: () -&gt; Unit, onDeleteAllDownloads: () -&gt; Unit, onExportManga: () -&gt; Unit, onShare: () -&gt; Unit, shareEnabled: Boolean, )</ID>
     <ID>LongParameterList:DetailsScreen.kt$( viewModel: DetailsViewModel, api: String, mangaUrl: String, onNavigateBack: () -&gt; Unit, onNavigateToReader: (Manga, Chapter) -&gt; Unit, onNavigateToDownloads: () -&gt; Unit, onNavigateToBackupExport: (WorkLocator) -&gt; Unit, onOpenInWebView: (url: String, api: String) -&gt; Unit, onShare: (title: String, url: String) -&gt; Unit, modifier: Modifier = Modifier, onSolveCloudflareChallenge: (url: String, api: String) -&gt; Unit = onOpenInWebView, )</ID>
     <ID>LongParameterList:DetailsScreen.kt$( viewModel: DetailsViewModel, manga: Manga, onNavigateBack: () -&gt; Unit, onNavigateToReader: (Manga, Chapter) -&gt; Unit, onNavigateToDownloads: () -&gt; Unit, onNavigateToBackupExport: (WorkLocator) -&gt; Unit, onOpenInWebView: (url: String, api: String) -&gt; Unit, onShare: (title: String, url: String) -&gt; Unit, modifier: Modifier = Modifier, onSolveCloudflareChallenge: (url: String, api: String) -&gt; Unit = onOpenInWebView, )</ID>
     <ID>LongParameterList:DetailsScreen.kt$AppErrorMessages$( val network: String, val noConnectivity: String, val timeout: String, val badRequest: String, val unauthorized: String, val forbidden: String, val notFound: String, val requestTimeout: String, val server: String, val badGateway: String, val serviceUnavailable: String, val gatewayTimeout: String, val storage: String, val validation: String, val auth: String, val platform: String, val cancelled: String, val unexpected: String, )</ID>
     <ID>LongParameterList:DetailsViewModel.kt$DetailsViewModel$( private val fetchDetails: FetchMangaDetailsUseCase, private val isAdultContent: IsAdultContentUseCase, private val observeInLibrary: ObserveInLibraryUseCase, private val observeSavedDetails: ObserveSavedMangaDetailsUseCase, private val toggleInLibrary: ToggleInLibraryUseCase, private val enqueueAllChaptersDownload: EnqueueAllChaptersDownloadUseCase, // GAP-LIB-02/03 per-chapter library management (read-toggle/mark-read + download/cancel). private val toggleChapterRead: ToggleChapterReadUseCase, // Per-chapter bookmark toggle (native LibraryChapterItem bookmark icon). private val toggleChapterBookmark: ToggleChapterBookmarkUseCase, private val markChaptersRead: MarkChaptersReadUseCase, private val enqueueDownload: EnqueueDownloadUseCase, private val cancelChapterDownload: CancelChapterDownloadUseCase, // Interrupt the in-flight worker/coroutine for a RUNNING/COMPRESSING chapter (deletes partials // + re-enqueues the rest). The queue-prune cancelChapterDownload above is for QUEUED rows only. private val cancelRunningDownload: CancelRunningDownloadUseCase, // Top-bar "Stop" — bulk-cancel that actually stops the worker (not a per-chapter prune loop). private val cancelAllDownloads: CancelAllDownloadsUseCase, // L-4 / L-7: FULLY delete a chapter's download (clear isDownloaded + delete files + drop the // queue row), native parity with LibraryRepository.deleteDownloadedChapters. Used by the // multi-select delete, top-bar delete-all-downloaded, and per-row delete-chapter actions. // Id-keyed; the VM resolves chapter url → Room id via [resolveChapterId]. private val deleteDownloadedChapter: DeleteDownloadedChapterUseCase, private val observeDownloads: ObserveDownloadsUseCase, private val resolveChapterId: ResolveChapterIdUseCase, // Bumps the manga's last-open timestamp on Details open (native parity), driving the Library // LAST_READ sort. No-op when the manga isn't in the library. private val markMangaOpened: MarkMangaOpenedUseCase, // On a saved-owner refresh, await newly-discovered chapters (isNew=true + fetchedAt=now) // and metadata commit. A missing/replaced owner fails; an unsaved fetch does not call this. private val persistNewChapters: PersistNewChaptersUseCase, // #3: clear a chapter's NEW badge the moment it is opened (without marking it read). private val clearChapterNew: ClearChapterNewUseCase, // Per-chapter "delete from database" button — deletes the saved_chapters row (after its download). private val deleteChapter: DeleteChapterUseCase, // #4: observe device reachability so the download gates can block + give immediate feedback // while offline (native parity: download actions are no-ops without a connection). private val observeConnectivity: ObserveConnectivityUseCase, // #11: native-parity manga_open analytics event, fired once per opened identity. private val logMangaOpen: LogMangaOpenUseCase, // iOS Low Power Mode compression deferral, exposed through a domain use case so the VM stays // independent of the platform signal and settings implementation. private val observeCompressionDeferred: ObserveCompressionDeferredUseCase, )</ID>
     <ID>LongParameterList:DownloadedChapterConversion.kt$DownloadedChapterConversion$( val chapters: ChapterDao, val archives: CbzWriter, val manga: MangaDao, val downloads: ChapterDownloadDao, val files: AppFileSystem, private val artifacts: ChapterArtifacts, private val commits: ChapterArtifactCommitDao, private val operations: DownloadOperationExclusion, )</ID>
     <ID>LongParameterList:DownloadsScreen.kt$( icon: androidx.compose.ui.graphics.vector.ImageVector, contentDescription: String, tint: Color, onClick: () -&gt; Unit, accented: Boolean = false, enabled: Boolean = true, )</ID>
+    <ID>LongParameterList:FixturePngGenerator.kt$FixturePngGenerator$( x: Int, y: Int, left: Int, top: Int, right: Int, bottom: Int, )</ID>
     <ID>LongParameterList:HistoryDao.kt$HistoryDao$( id: Long, chapterUrl: String, chapterTitle: String, isDownloaded: Boolean, localImagePaths: List&lt;String&gt; = listOf(), lastReadDate: LocalDateTime, lastReadPage: Int, totalPages: Int )</ID>
     <ID>LongParameterList:HistoryScreen.kt$( state: HistoryState, effects: Flow&lt;HistoryEffect&gt;, onIntent: (HistoryIntent) -&gt; Unit, onNavigateToDetails: (HistoryEffect.NavigateToDetails) -&gt; Unit, onNavigateToReader: (HistoryEntry) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>LongParameterList:HomeFeedRow.kt$( item: HomeFeedItem, isSaved: Boolean, onMangaClick: (HomeFeedItem) -&gt; Unit, onChapterClick: (HomeFeedItem, HomeChapterRef) -&gt; Unit, onSaveToggle: (HomeFeedItem) -&gt; Unit, modifier: Modifier = Modifier, isSaving: Boolean = false, saveContentDescription: String? = null, savedContentDescription: String? = null, coverModel: ((HomeFeedItem) -&gt; Any?)? = null, )</ID>
@@ -784,7 +781,6 @@
     <ID>LongParameterList:SourceMigrationTestFakes.kt$( name: String, baseUrl: String, imageBaseUrl: String = "", isEnabled: Boolean = true, priority: Int = 0, language: String = "(AR)", baseVersion: Int = 0, imageUrlVersion: Int = 0, )</ID>
     <ID>LongParameterList:SourceSelectionMigrationDao.kt$SelectionMigrationWrites$(id: Long, chapterId: Long, mangaId: Long, api: String, oldUrl: String, newUrl: String)</ID>
     <ID>LongParameterList:SourceSelectionMigrationDao.kt$SelectionMigrationWrites$(id: Long, mangaId: Long, chapterId: Long, api: String, oldUrl: String, newUrl: String)</ID>
-    <ID>LongParameterList:SourceTabsRow.kt$( tabs: List&lt;SourceTab&gt;, activeTabIndex: Int, onTabSelected: (Int) -&gt; Unit, onEditSources: () -&gt; Unit, modifier: Modifier = Modifier, showNewBadge: Boolean = false, newBadgeLabel: String? = null, editContentDescription: String? = null, iconForTab: (@Composable (SourceTab, Boolean) -&gt; Unit)? = null, )</ID>
     <ID>LongParameterList:SourcesScreen.kt$( groups: Map&lt;String, List&lt;Source&gt;&gt;, onIntent: (SourcesIntent) -&gt; Unit, onImportFromStorage: () -&gt; Unit, contentPadding: PaddingValues, spacingMd: androidx.compose.ui.unit.Dp, spacingLg: androidx.compose.ui.unit.Dp, showOnboardingHeadline: Boolean = false, )</ID>
     <ID>LongParameterList:SourcesScreen.kt$( language: String, sources: List&lt;Source&gt;, isOnboarding: Boolean, onToggleLanguage: (Boolean) -&gt; Unit, paddingHorizontal: androidx.compose.ui.unit.Dp, paddingVertical: androidx.compose.ui.unit.Dp, )</ID>
     <ID>LongParameterList:ThemeScreen.kt$( selected: AppTheme, pureBlack: Boolean, onSelect: (AppTheme) -&gt; Unit, onTogglePureBlack: (Boolean) -&gt; Unit, contentPadding: PaddingValues, isOnboarding: Boolean, paddingHorizontal: androidx.compose.ui.unit.Dp, paddingVertical: androidx.compose.ui.unit.Dp, onContinue: (() -&gt; Unit)?, hasNotificationPermission: Boolean, isNotificationPermissionRequired: Boolean, onRequestNotificationPermission: (() -&gt; Unit)?, )</ID>
@@ -1091,6 +1087,7 @@
     <ID>MagicNumber:DataStoreHelper.kt$DataStoreHelper$36</ID>
     <ID>MagicNumber:DateStrategies.kt$DateStrategies$1000</ID>
     <ID>MagicNumber:DefaultSourceConfigValidator.kt$DefaultSourceConfigValidator$16</ID>
+    <ID>MagicNumber:DetailsActionsFixture.kt$15</ID>
     <ID>MagicNumber:DetailsScreen.kt$100</ID>
     <ID>MagicNumber:DetailsScreen.kt$100f</ID>
     <ID>MagicNumber:DetailsScreen.kt$6</ID>
@@ -1140,6 +1137,8 @@
     <ID>MagicNumber:EffectiveSourceSelectionSchemaTest.kt$EffectiveSourceSelectionSchemaTest$17</ID>
     <ID>MagicNumber:FeaturedCarousel.kt$0.42f</ID>
     <ID>MagicNumber:FeaturedCarousel.kt$1.34f</ID>
+    <ID>MagicNumber:FixtureAssets.kt$FixtureAssets.Companion$0xFF</ID>
+    <ID>MagicNumber:FixtureAssets.kt$FixtureAssets.Companion$4</ID>
     <ID>MagicNumber:GenericSourcesDecouplingGuardTest.kt$GenericSourcesDecouplingGuardTest$6</ID>
     <ID>MagicNumber:HeaderRefreshRules.kt$HeaderRefreshRules$403</ID>
     <ID>MagicNumber:HeaderRefreshRules.kt$HeaderRefreshRules$429</ID>
@@ -1226,10 +1225,8 @@
     <ID>MagicNumber:KiraColors.kt$0xFF9AA1AF</ID>
     <ID>MagicNumber:KiraColors.kt$0xFFB23A2A</ID>
     <ID>MagicNumber:KiraColors.kt$0xFFBA1A1A</ID>
-    <ID>MagicNumber:KiraColors.kt$0xFFC25A2E</ID>
     <ID>MagicNumber:KiraColors.kt$0xFFC2C8D2</ID>
     <ID>MagicNumber:KiraColors.kt$0xFFDDE1E9</ID>
-    <ID>MagicNumber:KiraColors.kt$0xFFE0394F</ID>
     <ID>MagicNumber:KiraColors.kt$0xFFE7EAF0</ID>
     <ID>MagicNumber:KiraColors.kt$0xFFE9ECF2</ID>
     <ID>MagicNumber:KiraColors.kt$0xFFF0F2F6</ID>
@@ -1391,13 +1388,6 @@
     <ID>MagicNumber:NotificationSchema14Test.kt$NotificationSchema14Test$11L</ID>
     <ID>MagicNumber:NotificationSchema14Test.kt$NotificationSchema14Test$17L</ID>
     <ID>MagicNumber:NotificationSchema14Test.kt$NotificationSchema14Test$41L</ID>
-    <ID>MagicNumber:PlatformNetworkFetcher.android.kt$15</ID>
-    <ID>MagicNumber:PlatformNetworkFetcher.android.kt$30</ID>
-    <ID>MagicNumber:PlatformNetworkFetcher.android.kt$60</ID>
-    <ID>MagicNumber:PlatformNetworkFetcher.desktop.kt$30_000</ID>
-    <ID>MagicNumber:PlatformNetworkFetcher.desktop.kt$60_000</ID>
-    <ID>MagicNumber:PlatformNetworkFetcher.ios.kt$30_000</ID>
-    <ID>MagicNumber:PlatformNetworkFetcher.ios.kt$60_000</ID>
     <ID>MagicNumber:ReaderFeedItem.kt$4</ID>
     <ID>MagicNumber:ReaderLegacyCleanupTest.kt$ReaderLegacyCleanupTest$7</ID>
     <ID>MagicNumber:ReaderLegacyCleanupTest.kt$ReaderLegacyCleanupTest$9</ID>
@@ -1435,6 +1425,7 @@
     <ID>MagicNumber:ReaderStranglerDataTest.kt$ReaderStranglerDataTest$6</ID>
     <ID>MagicNumber:ReaderStranglerDataTest.kt$ReaderStranglerDataTest$7</ID>
     <ID>MagicNumber:ReaderStranglerDataTest.kt$ReaderStranglerDataTest$8</ID>
+    <ID>MagicNumber:RedirectSanitizingNetworkClientTest.kt$RedirectSanitizingNetworkClientTest$3</ID>
     <ID>MagicNumber:RefreshDiscoveryConcurrencyTest.kt$RefreshDiscoveryConcurrencyTest$10_000</ID>
     <ID>MagicNumber:RefreshDiscoveryConcurrencyTest.kt$RefreshDiscoveryConcurrencyTest$3</ID>
     <ID>MagicNumber:SavedChapterOrderTest.kt$SavedChapterOrderTest$1234</ID>
@@ -1985,7 +1976,6 @@
     <ID>MagicNumber:SourceIcons.kt$0xFF455A64</ID>
     <ID>MagicNumber:SourceIcons.kt$0xFF5D4037</ID>
     <ID>MagicNumber:SourceIcons.kt$0xFF6750A4</ID>
-    <ID>MagicNumber:SourceIcons.kt$0xFF827717</ID>
     <ID>MagicNumber:SourceIcons.kt$0xFF8E24AA</ID>
     <ID>MagicNumber:SourceIcons.kt$0xFFAD1457</ID>
     <ID>MagicNumber:SourceIcons.kt$0xFFB05A00</ID>
@@ -2021,7 +2011,6 @@
     <ID>MagicNumber:WelcomeScreen.kt$1500f</ID>
     <ID>MagicNumber:WelcomeScreen.kt$600</ID>
     <ID>MagicNumber:WhatsNewScreen.kt$0.75f</ID>
-    <ID>MagicNumber:WhatsNewScreen.kt$0.85f</ID>
     <ID>MagicNumber:WhatsNewScreen.kt$250</ID>
     <ID>MagicNumber:WorkSignalRules.kt$WorkSignalRules$100</ID>
     <ID>MatchingDeclarationName:AvifNativeLimitTestSupport.kt$AvifNativeLimitFixture</ID>
@@ -2373,7 +2362,6 @@
     <ID>MaxLineLength:DefaultSourceConfigValidatorTest.kt$DefaultSourceConfigValidatorTest$)</ID>
     <ID>MaxLineLength:DefaultSourceConfigValidatorTest.kt$DefaultSourceConfigValidatorTest$val doc = SourceConfigDocument(schemaVersion = 1, sources = listOf(genericSource(api = "dup"), genericSource(api = "dup")))</ID>
     <ID>MaxLineLength:DefaultSourceConfigValidatorTest.kt$DefaultSourceConfigValidatorTest$val document = (SourceConfigParser.parse(GOLDEN_CONFIG_JSON) as me.manga.kira.core.result.AppResult.Success).value</ID>
-    <ID>MaxLineLength:DetailsScreen.kt$is DetailsEffect.ShowError -&gt; snackbarScope.launch { snackbarHostState.showSnackbar(errorMessages.messageFor(effect.error)) }</ID>
     <ID>MaxLineLength:DetailsScreenBottomControlsTest.kt$DetailsScreenBottomControlsTest$assertTrue(finalRow.bottom &lt;= screenBottom - bottomInset, "Scroll-end padding must protect the last chapter")</ID>
     <ID>MaxLineLength:DetailsShareRouteTest.kt$DetailsShareRouteTest$assertNotEquals(source.seed.title, source.resolved.title, "Keep the previously failing renamed-title route witness")</ID>
     <ID>MaxLineLength:DetailsUrlOnlyRoomFixture.kt$DetailsUrlOnlyRoomFixture$db.chapterArtifactDao()</ID>
@@ -2718,7 +2706,6 @@
     <ID>MaxLineLength:LibraryRepositoryRemoveTest.kt$LibraryRepositoryRemoveTest$assertFalse(f.db.readerProgressDao().savePosition(seed.progress, 8), "the old writer cannot resurrect cleared progress")</ID>
     <ID>MaxLineLength:LibraryRepositoryRemoveTest.kt$LibraryRepositoryRemoveTest$assertTrue(f.repository.removeFromLibrary(seed.owner).isFailure, "active queue is rechecked inside the writer")</ID>
     <ID>MaxLineLength:LibraryRepositoryRemoveTest.kt$LibraryRepositoryRemoveTest$val progress = assertNotNull(f.db.readerProgressDao().findSnapshot(seed.parent.api, seed.parent.url, seed.chapter.url))</ID>
-    <ID>MaxLineLength:LibraryScreen.kt$Row</ID>
     <ID>MaxLineLength:LibraryScreen.kt$is LibraryEffect.ShowError -&gt; scope.launch { snackbarHostState.showSnackbar(errorMessages(effect.error)) }</ID>
     <ID>MaxLineLength:LibraryTestFakes.kt$FakeLibraryPrefsRepository$override suspend fun setShowButtons(showButtons: Boolean)</ID>
     <ID>MaxLineLength:LibraryTestFakes.kt$FakeLibraryPrefsRepository$override suspend fun setShowDetails(showDetails: Boolean)</ID>
@@ -2967,6 +2954,7 @@
     <ID>NestedBlockDepth:IosDownloadedPageStore.kt$IosDownloadedPageStore$private fun pruneAbandonedStaging()</ID>
     <ID>NestedBlockDepth:JsonPath.kt$JsonPath$fun resolve(root: JsonElement, path: String): List&lt;JsonElement&gt;</ID>
     <ID>NestedBlockDepth:RealApplicationLocaleTest.kt$RealApplicationLocaleTest$@After fun restoreLocaleEnvironment()</ID>
+    <ID>NestedBlockDepth:RedirectSanitizingNetworkClient.kt$private fun stripSensitiveNetworkHeaders(headerMap: Map&lt;String, List&lt;String&gt;&gt;): NetworkHeaders</ID>
     <ID>NestedBlockDepth:RestoredDownloadPublisher.kt$RestoredDownloadPublisher$private suspend fun copyArchive(archive: RestoredChapterArchive, target: Path)</ID>
     <ID>NestedBlockDepth:SourceImageHeaders.kt$CoilSourceHeaderInterceptor$private suspend fun Interceptor.Chain.proceedWithSanitizedPrepopulatedHeaders( request: ImageRequest, existingHeaders: Map&lt;String, List&lt;String&gt;&gt;, ): ImageResult</ID>
     <ID>NestedBlockDepth:VerifiedSourceCatalog.kt$SourceCatalogVerifier$private suspend fun historicalSigned( ref: SourceSelectionProofRef, history: HistoricalEvidenceReads, ): VerifiedSourceSelectionProof?</ID>
@@ -3113,6 +3101,9 @@
     <ID>ReturnCount:ReaderViewModel.kt$ReaderViewModel$private fun onPageChanged(pageIndex: Int)</ID>
     <ID>ReturnCount:ReaderViewModel.kt$ReaderViewModel$private fun onPrevChapter()</ID>
     <ID>ReturnCount:ReaderViewModel.kt$ReaderViewModel$private fun onRetry()</ID>
+    <ID>ReturnCount:RedirectSanitizingNetworkClient.kt$RedirectSanitizingNetworkClient$private fun sanitizeRedirectHeaders( previousUrl: String, nextUrl: String, headers: NetworkHeaders, effectiveApi: String?, ): NetworkHeaders</ID>
+    <ID>ReturnCount:RedirectSanitizingNetworkClient.kt$private fun hasExplicitScheme(value: String): Boolean</ID>
+    <ID>ReturnCount:RedirectSanitizingNetworkClient.kt$private fun isSameOrigin( previousUrl: String, nextUrl: String, ): Boolean</ID>
     <ID>ReturnCount:ResolveAheadRules.kt$ResolveAheadRules$fun selectNextPrefetch( queuedInProcessingOrder: List&lt;Long&gt;, window: Int, resolving: Set&lt;Long&gt;, prefetching: Set&lt;Long&gt;, hasManifest: (Long) -&gt; Boolean, ): Long?</ID>
     <ID>ReturnCount:RestoredDownloadFiles.kt$RestoredDownloadFiles$private suspend fun inspectRoster(directory: Path, manifest: DownloadManifest?): Set&lt;Int&gt;?</ID>
     <ID>ReturnCount:RestoredDownloadFiles.kt$RestoredDownloadFiles$suspend fun inspect(snapshot: ArtifactRepairSnapshot, manifest: DownloadManifest?): RestoredDownloadMedia</ID>
@@ -3257,6 +3248,7 @@
     <ID>TooManyFunctions:BackupMergePolicyTest.kt$BackupMergePolicyTest</ID>
     <ID>TooManyFunctions:BackupMergeWriter.kt$BackupMergeWriter</ID>
     <ID>TooManyFunctions:BackupRepositoryEndToEndTest.kt$BackupRepositoryEndToEndTest</ID>
+    <ID>TooManyFunctions:BackupScreen.kt$me.manga.kira.ui.backup.BackupScreen.kt</ID>
     <ID>TooManyFunctions:BoundedBackupZipTest.kt$BoundedBackupZipTest</ID>
     <ID>TooManyFunctions:BoundedPageDownloadTest.kt$BoundedPageDownloadTest</ID>
     <ID>TooManyFunctions:CbzConversionRecoveryTest.kt$CbzConversionRecoveryTest</ID>
@@ -3316,6 +3308,7 @@
     <ID>TooManyFunctions:ReaderProgressDao.kt$ReaderProgressDao</ID>
     <ID>TooManyFunctions:ReaderScreen.kt$me.manga.kira.ui.reader.ReaderScreen.kt</ID>
     <ID>TooManyFunctions:ReaderViewModel.kt$ReaderViewModel : MviViewModel</ID>
+    <ID>TooManyFunctions:RedirectSanitizingNetworkClientTest.kt$RedirectSanitizingNetworkClientTest</ID>
     <ID>TooManyFunctions:RestoredDownloadFixture.kt$RestoredDownloadFixture</ID>
     <ID>TooManyFunctions:RestoredDownloadPublisherTest.kt$RestoredDownloadPublisherTest</ID>
     <ID>TooManyFunctions:RoomSourceCatalogStore.kt$RoomSourceCatalogStore : SourceCatalogStore</ID>

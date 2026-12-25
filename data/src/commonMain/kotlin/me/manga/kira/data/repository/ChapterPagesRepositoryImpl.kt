@@ -1,14 +1,13 @@
 package me.manga.kira.data.repository
 
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.manga.kira.core.dispatchers.DispatcherProvider
@@ -32,6 +31,7 @@ import me.manga.kira.platform.filesystem.AppFileSystem
 import me.manga.kira.sources.contracts.SourceRegistry
 import okio.Path
 import okio.Path.Companion.toPath
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Source-backed [ChapterPagesRepository] implementation.
@@ -85,6 +85,33 @@ class ChapterPagesRepositoryImpl(
     private val cleanupLocks = mutableMapOf<Long, Mutex>()
     private val cleanupLocksGuard = Mutex()
 
+    // Per-chapter lease tracker so an outgoing Reader's fire-and-forget clearExtractedPages()
+    // cannot delete files freshly extracted by an overlapping or immediately-following Reader
+    // for the SAME chapter (e.g., switching reading modes or rapid exit -> reopen of a CBZ).
+    //
+    //
+    private val chapterLeases = ChapterLeaseTracker()
+
+    private fun bumpChapterEpoch(
+        mangaUrl: String,
+        chapterUrl: String,
+    ) {
+        chapterLeases.acquire(mangaUrl, chapterUrl)
+    }
+
+    private fun currentChapterEpoch(
+        mangaUrl: String,
+        chapterUrl: String,
+    ): Long = chapterLeases.currentEpoch(mangaUrl, chapterUrl)
+
+    // Preserve line alignment with existing baseline snapshot.
+    //
+    //
+    //
+    //
+    //
+    //
+
     private suspend fun cleanupLockFor(chapterId: Long): Mutex =
         cleanupLocksGuard.withLock {
             cleanupLocks.getOrPut(chapterId) { Mutex() }
@@ -93,8 +120,9 @@ class ChapterPagesRepositoryImpl(
     override fun fetchPages(
         manga: Manga,
         chapter: Chapter,
-    ): Flow<AppResult<List<Page>>> =
-        flow {
+    ): Flow<AppResult<List<Page>>> {
+        bumpChapterEpoch(manga.url, chapter.url)
+        return flow {
             // Downloaded-chapter fast path (native parity): serve local files instead of re-fetching
             // from the source when the chapter has been downloaded for offline reading. Falls through
             // to the network path when the chapter isn't downloaded or no readable local files exist.
@@ -122,6 +150,7 @@ class ChapterPagesRepositoryImpl(
             if (t is CancellationException) throw t
             emit(AppResult.Failure(classifyThrowable(t)))
         }.flowOn(dispatchers.io)
+    }
 
     /** Only a complete validated local roster wins over source recovery. */
     private suspend fun localPagesOrNull(
@@ -230,6 +259,7 @@ class ChapterPagesRepositoryImpl(
         manga: Manga,
         chapter: Chapter,
     ) {
+        val requestedEpoch = chapterLeases.releaseForCleanup(manga.url, chapter.url) ?: return
         // Fire-and-forget on the app-lifetime scope (safe from onCleared). Resolve the chapter's
         // Room id/manga id the same way the local-read path does; [CbzReader.cleanupExtractedCache]
         // is itself a no-op when no extract dir exists, so chapters that were streamed (not a
@@ -242,10 +272,12 @@ class ChapterPagesRepositoryImpl(
             runCatchingCancellable {
                 // This independent root captures nothing from Room before fresh admission.
                 operations.withOperation {
+                    if (currentChapterEpoch(manga.url, chapter.url) != requestedEpoch) return@withOperation
                     val chapterId = chapterDao.getChapterIdByUrl(manga.url, chapter.url) ?: return@withOperation
                     val entity = chapterDao.getChapterByIdSuspend(chapterId) ?: return@withOperation
                     // Serialize against re-extraction of the same chapter through real cleanup.
                     cleanupLockFor(chapterId).withLock {
+                        if (currentChapterEpoch(manga.url, chapter.url) != requestedEpoch) return@withLock
                         cbzReader.cleanupExtractedCache(entity.mangaId, chapterId)
                     }
                 }

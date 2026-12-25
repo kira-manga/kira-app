@@ -58,7 +58,7 @@ import me.manga.kira.presentation.features.download.data.DownloadingState
  * design lineage; the mapper continues to translate correctly through the
  * legacy retire.
  */
-internal fun ChapterDownloadEntity.toDomain(): DownloadedChapter = DownloadedChapter(
+internal fun ChapterDownloadEntity.toDomain(coverUrl: String = ""): DownloadedChapter = DownloadedChapter(
     chapterId = chapterId,
     mangaId = mangaId,
     number = number,
@@ -68,6 +68,7 @@ internal fun ChapterDownloadEntity.toDomain(): DownloadedChapter = DownloadedCha
     errorMsg = errorMsg,
     url = url,
     sizeBytes = sizeBytes,
+    coverUrl = coverUrl,
 )
 
 internal fun DownloadingState.toDomain(): DownloadState = when (this) {

@@ -93,7 +93,7 @@ fun HomeFeedRow(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 14.dp),
+                    .padding(start = 14.dp, end = HOME_FEED_TITLE_END_PADDING_DP.dp),
             ) {
                 Text(
                     text = item.title,
@@ -156,6 +156,7 @@ fun HomeFeedRow(
  * back to the trimmed original.
  */
 private val TRAILING_NUMBER = Regex("""\d[\d.]*$""")
+private const val HOME_FEED_TITLE_END_PADDING_DP = 12
 internal fun chapterNumberLabel(raw: String): String {
     val trimmed = raw.trim()
     return TRAILING_NUMBER.find(trimmed)?.value ?: trimmed

@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import me.manga.kira.fixture.UiFixtureRuntime
 
 @Suppress("FunctionNaming", "ktlint:standard:function-naming") // Compose UI naming convention.
 @Composable
@@ -75,7 +76,18 @@ private fun ReadyAndroidWebView(
         if (attempt.accepts(owned.view)) userAgent?.let { owned.view.settings.userAgentString = it }
     }
     LaunchedEffect(owned, url) {
-        if (attempt.accepts(owned.view)) owned.view.loadUrl(url)
+        if (!attempt.accepts(owned.view)) return@LaunchedEffect
+        if (UiFixtureRuntime.isActive && url == UiFixtureRuntime.FIXTURE_WEBVIEW_URL) {
+            owned.view.loadDataWithBaseURL(
+                UiFixtureRuntime.FIXTURE_WEBVIEW_URL,
+                UiFixtureRuntime.FIXTURE_WEBVIEW_HTML,
+                "text/html",
+                "UTF-8",
+                null,
+            )
+        } else {
+            owned.view.loadUrl(url)
+        }
     }
     AndroidView(
         factory = { owned.view },

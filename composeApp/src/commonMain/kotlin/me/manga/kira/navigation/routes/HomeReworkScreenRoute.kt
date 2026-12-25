@@ -1,12 +1,15 @@
 package me.manga.kira.navigation.routes
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
+import me.manga.kira.LocalOnHomeSearchActiveChanged
 import me.manga.kira.core.error.AppError
 import me.manga.kira.domain.model.home.HomeFeedItem
 import me.manga.kira.domain.model.sources.SourceAccessState
@@ -94,6 +97,14 @@ fun HomeReworkScreenRoute(
 
     val homeState by homeViewModel.state.collectAsState()
     val sourceAccessState by observeSourceAccess().collectAsState()
+    val onHomeSearchActiveChanged = LocalOnHomeSearchActiveChanged.current
+    val searchOverlayActive = !shouldShowNoSourceFallback(homeState) && homeState.isSearching
+    LaunchedEffect(searchOverlayActive) {
+        onHomeSearchActiveChanged(searchOverlayActive)
+    }
+    DisposableEffect(onHomeSearchActiveChanged) {
+        onDispose { onHomeSearchActiveChanged(false) }
+    }
     // A destination is composed at STARTED while the default NavHost transition is still running.
     // safeNavigate intentionally rejects actions before RESUMED, so keep the CTA disabled for that
     // brief interval instead of accepting a tap that would appear to do nothing.

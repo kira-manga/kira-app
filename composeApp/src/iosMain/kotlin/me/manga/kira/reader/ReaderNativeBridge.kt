@@ -28,6 +28,7 @@ import platform.UIKit.UIViewController
  */
 object ReaderNativeBridge {
     private var factory: ((ReaderNativeSession) -> UIViewController)? = null
+    private var themeApplier: ((UIViewController, Boolean) -> Unit)? = null
 
     /**
      * Called once from Swift at app launch (after Koin bootstrap) to register the native reader VC
@@ -38,10 +39,31 @@ object ReaderNativeBridge {
         this.factory = factory
     }
 
+    /** Registers Swift's theme applier so live Dark/Light switches update the mounted native VC. */
+    fun setThemeApplier(applier: (UIViewController, Boolean) -> Unit) {
+        this.themeApplier = applier
+    }
+
     fun hasFactory(): Boolean = factory != null
 
     /** Builds the native reader VC for [session]; null if Swift never registered a factory. */
     internal fun create(session: ReaderNativeSession): UIViewController? = factory?.invoke(session)
+
+    /** Active Kira dark-theme state read by the native reader VC on launch and live updates. */
+    var isDarkTheme: Boolean = false
+        private set
+
+    fun setDarkTheme(isDark: Boolean) {
+        this.isDarkTheme = isDark
+    }
+
+    internal fun applyTheme(
+        controller: UIViewController,
+        isDark: Boolean,
+    ) {
+        this.isDarkTheme = isDark
+        themeApplier?.invoke(controller, isDark)
+    }
 
     /**
      * Localized strings for the native reader, resolved from compose-resources by [ReaderHostSwitch]

@@ -303,12 +303,14 @@ private fun HistoryRow(
     onDeleteClick: () -> Unit,
 ) {
     val spacing = LocalSpacing.current
+    val cardShape = RoundedCornerShape(20.dp)
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = spacing.lg)
+            .clip(cardShape)
             .clickable(onClick = onChapterClick),
-        shape = RoundedCornerShape(20.dp),
+        shape = cardShape,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface,
         ),

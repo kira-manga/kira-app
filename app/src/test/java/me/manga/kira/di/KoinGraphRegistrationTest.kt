@@ -1,5 +1,7 @@
 package me.manga.kira.di
 
+import me.manga.kira.core.logging.Logger
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 import org.koin.dsl.koinApplication
@@ -32,6 +34,9 @@ class KoinGraphRegistrationTest {
             modules(allSharedModules() + platformModule() + allReworkModules() + appKoinModule)
         }
         val owner = try {
+            val logger = app.koin.get<Logger>()
+            assertNotNull(logger)
+            assertSame(logger, app.koin.get<Logger>())
             app.koin.get<ComplaintBackendHostOwner>().also {
                 assertSame(it, app.koin.get<ComplaintBackendHostOwner>())
             }

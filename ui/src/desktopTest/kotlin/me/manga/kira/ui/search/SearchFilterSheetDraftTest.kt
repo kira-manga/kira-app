@@ -119,7 +119,7 @@ class SearchFilterSheetDraftTest {
             done(0)
             edit(0, "discard")
             edit(1, "99")
-            onNodeWithText(fixture.resetLabel).performScrollTo().performClick()
+            onNodeWithText(fixture.resetLabel).performClick()
             awaitIdle()
             input(0).assertTextEquals("seed")
             input(1).assertTextEquals("4")
@@ -198,7 +198,7 @@ class SearchFilterSheetDraftTest {
     }
 
     private suspend fun ComposeUiTest.apply(fixture: Fixture) {
-        onNodeWithText(fixture.applyLabel).performScrollTo().performClick()
+        onNodeWithText(fixture.applyLabel).performClick()
         awaitIdle()
     }
 
