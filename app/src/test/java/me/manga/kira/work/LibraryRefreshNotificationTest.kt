@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import me.manga.kira.core.util.notification.CHAPTER_NOTIFICATION_CHANNEL
+import me.manga.kira.core.util.notification.ChapterNotificationHelper
 import me.manga.kira.core.util.notification.NotificationCoverLoader
 import me.manga.kira.core.util.notification.NotificationCovers
 import me.manga.kira.core.util.notification.NotificationPostingShadow
@@ -123,7 +124,10 @@ class LibraryRefreshNotificationTest {
                 val rows = room.updates()
                 assertEquals(2, rows.size)
                 room.assertStoredWithRealChapterIds(rows)
-                assertEquals(rows.asReversed().map { it.id.toInt() }, chapterPosts().map { it.first })
+                assertEquals(
+                    rows.asReversed().map { ChapterNotificationHelper.chapterNotificationId(it.id) },
+                    chapterPosts().map { it.first },
+                )
                 assertEquals(1, requests.get())
             } finally {
                 run.close()
@@ -262,7 +266,10 @@ class LibraryRefreshNotificationTest {
         val rows = helper.persistFixtureNotifications(following, room.chapters(following, 1)).notifications
         helper.displayNotifications(rows)
         assertEquals(2, requests.get())
-        assertEquals(rows.map { it.notificationId.toInt() }, chapterPosts().map { it.first })
+        assertEquals(
+            rows.map { ChapterNotificationHelper.chapterNotificationId(it.notificationId) },
+            chapterPosts().map { it.first },
+        )
     }
 
     private suspend fun assertDeadlineSplit(
@@ -288,7 +295,10 @@ class LibraryRefreshNotificationTest {
         assertEquals(35_000L, scheduler.currentTime)
         assertEquals(committed, room.updates())
         assertEquals(1, deadline.attempts.get()) // Exactly one atomic chapter/Updates persistence call.
-        assertEquals(committed.asReversed().map { it.id.toInt() }, chapterPosts().map { it.first })
+        assertEquals(
+            committed.asReversed().map { ChapterNotificationHelper.chapterNotificationId(it.id) },
+            chapterPosts().map { it.first },
+        )
         chapterPosts().forEach { assertNull(it.second.getLargeIcon()) }
     }
 

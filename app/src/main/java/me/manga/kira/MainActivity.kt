@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
     // listener-driven completion. Cancelled old jobs never clear a newer job or consume its guard.
     private var updateFlowJob: Job? = null
     private var initialUpdateAttemptCompleted = false
+    private var updateDownloadCallback: (() -> Unit)? = null
     private var debugFixtureReceiver: BroadcastReceiver? = null
 
     // POST_NOTIFICATIONS runtime-permission launcher (Android 13+). Registered here — not in a
@@ -175,10 +176,14 @@ class MainActivity : ComponentActivity() {
                 debugFixtureReceiver = null
             }
         }
-        try {
-            GlobalContext.get().get<AppUpdateClient>().unregisterUpdateListener()
-        } catch (t: Throwable) {
-            log.e(t) { "unregister in-app update listener failed" }
+        val callback = updateDownloadCallback
+        updateDownloadCallback = null
+        if (callback != null) {
+            try {
+                GlobalContext.get().get<AppUpdateClient>().unregisterUpdateListener(callback)
+            } catch (t: Throwable) {
+                log.e(t) { "unregister in-app update listener failed" }
+            }
         }
         launchFlowScope.cancel()
     }
@@ -220,7 +225,7 @@ class MainActivity : ComponentActivity() {
     private fun registerUpdateInstallListener() {
         try {
             val client = GlobalContext.get().get<AppUpdateClient>()
-            client.registerUpdateListener {
+            val callback: () -> Unit = {
                 launchFlowScope.launch {
                     try {
                         client.completeUpdate()
@@ -229,6 +234,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            client.registerUpdateListener(callback)
+            updateDownloadCallback = callback
         } catch (t: Throwable) {
             log.e(t) { "register in-app update listener failed" }
         }

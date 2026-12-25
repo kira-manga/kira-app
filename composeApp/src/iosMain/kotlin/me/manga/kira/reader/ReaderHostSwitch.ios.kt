@@ -112,19 +112,20 @@ private fun NativeReaderHost(
 ) {
     val scope = rememberCoroutineScope()
     val configHostTrust: ConfigHostTrust = koinInject()
-    val webViewTransition = rememberWebViewTransition(onOpenInWebView)
+    val currentOnNavigateBack by rememberUpdatedState(onNavigateBack)
+    val webViewTransition = rememberWebViewTransition(onOpenInWebView, onSolveCloudflareChallenge)
     val session =
         remember(viewModel, configHostTrust) {
             ReaderNativeSession(
                 viewModel = viewModel,
                 scope = scope,
-                onNavigateBack = onNavigateBack,
+                onNavigateBack = { currentOnNavigateBack() },
                 // A UIKitViewController from the outgoing destination can remain above Compose during
                 // the navigation transition and swallow every touch on the incoming WKWebView screen.
                 // Stage the request in Compose state first; the effect below unmounts the native reader
                 // for a full frame before it asks Navigation to push the WebView.
                 onOpenInWebViewEffect = webViewTransition.requestOpen,
-                onSolveCloudflare = onSolveCloudflareChallenge,
+                onSolveCloudflare = webViewTransition.requestSolveCloudflare,
                 trustedHostsForApi = configHostTrust::trustedHostsForApi,
             )
         }
@@ -158,20 +159,35 @@ private fun NativeReaderHost(
     }
 }
 
+private data class PendingWebViewRequest(
+    val url: String,
+    val api: String,
+    val isCloudflareChallenge: Boolean,
+)
+
 private data class NativeReaderWebViewTransition(
     val readerMounted: Boolean,
     val requestOpen: (url: String, api: String) -> Unit,
+    val requestSolveCloudflare: (url: String, api: String) -> Unit,
 )
 
 @Composable
-private fun rememberWebViewTransition(onOpen: (String, String) -> Unit): NativeReaderWebViewTransition {
+private fun rememberWebViewTransition(
+    onOpen: (String, String) -> Unit,
+    onSolveCloudflare: (String, String) -> Unit,
+): NativeReaderWebViewTransition {
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentOnOpenInWebView by rememberUpdatedState(onOpen)
-    var pendingWebView by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val currentOnSolveCloudflare by rememberUpdatedState(onSolveCloudflare)
+    var pendingWebView by remember { mutableStateOf<PendingWebViewRequest?>(null) }
     var navigationDispatched by remember { mutableStateOf(false) }
     val requestOpen: (String, String) -> Unit =
         remember {
-            { url, api -> pendingWebView = url to api }
+            { url, api -> pendingWebView = PendingWebViewRequest(url, api, isCloudflareChallenge = false) }
+        }
+    val requestSolveCloudflare: (String, String) -> Unit =
+        remember {
+            { url, api -> pendingWebView = PendingWebViewRequest(url, api, isCloudflareChallenge = true) }
         }
 
     DisposableEffect(lifecycleOwner) {
@@ -193,7 +209,11 @@ private fun rememberWebViewTransition(onOpen: (String, String) -> Unit): NativeR
         // WKWebView. This avoids overlapping UIKit interop views during the NavHost transition.
         withFrameNanos { }
         navigationDispatched = true
-        currentOnOpenInWebView(request.first, request.second)
+        if (request.isCloudflareChallenge) {
+            currentOnSolveCloudflare(request.url, request.api)
+        } else {
+            currentOnOpenInWebView(request.url, request.api)
+        }
         withFrameNanos { }
         // Fail open to the reader if Navigation rejected the push (the lifecycle never left
         // RESUMED); the user must never be stranded on the temporary empty interop slot.
@@ -206,6 +226,7 @@ private fun rememberWebViewTransition(onOpen: (String, String) -> Unit): NativeR
     return NativeReaderWebViewTransition(
         readerMounted = pendingWebView == null,
         requestOpen = requestOpen,
+        requestSolveCloudflare = requestSolveCloudflare,
     )
 }
 

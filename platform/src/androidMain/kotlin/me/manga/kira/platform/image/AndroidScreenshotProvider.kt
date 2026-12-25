@@ -70,11 +70,25 @@ class AndroidScreenshotProvider(
         if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
             throw IOException("Could not create the screenshot cache directory")
         }
+        pruneStaleShareFiles(directory)
         val stem = title
             .replace(Regex("[^A-Za-z0-9._ -]"), "_")
             .take(MAX_FILE_STEM_LENGTH)
             .ifBlank { DEFAULT_FILE_STEM }
         return File.createTempFile("$stem-share-", ".png", directory)
+    }
+
+    private fun pruneStaleShareFiles(directory: File) {
+        val files = directory.listFiles { file -> file.isFile && file.name.endsWith(".png") } ?: return
+        val cutoffMillis = System.currentTimeMillis() - MAX_SHARE_FILE_AGE_MS
+        val sortedByNewest = files.sortedByDescending { it.lastModified() }
+        sortedByNewest.forEachIndexed { index, candidate ->
+            if (index >= MAX_RETAINED_SHARE_FILES || candidate.lastModified() < cutoffMillis) {
+                if (!candidate.delete() && candidate.exists()) {
+                    log.w { "Could not prune stale screenshot ${candidate.name}" }
+                }
+            }
+        }
     }
 
     private fun createChooser(file: File, title: String): Intent {
@@ -104,6 +118,8 @@ class AndroidScreenshotProvider(
         const val SHARE_CACHE_SUBDIR = "images"
         const val DEFAULT_FILE_STEM = "screenshot"
         const val MAX_FILE_STEM_LENGTH = 64
+        const val MAX_RETAINED_SHARE_FILES = 10
+        const val MAX_SHARE_FILE_AGE_MS = 86_400_000L
     }
 }
 

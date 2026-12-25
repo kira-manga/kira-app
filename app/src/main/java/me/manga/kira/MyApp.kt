@@ -131,7 +131,7 @@ class MyApp :
         // duplicate-binding guard is KoinGraphRegistrationTest, which loads this exact module set
         // with allowOverride(false).
         initKoin(allReworkModules()) {
-            androidLogger()
+            if (BuildConfig.DEBUG) androidLogger()
             androidContext(this@MyApp)
             workManagerFactory()
             modules(appKoinModule)
@@ -240,7 +240,7 @@ class MyApp :
         get() =
             Configuration
                 .Builder()
-                .setMinimumLoggingLevel(android.util.Log.INFO)
+                .setMinimumLoggingLevel(if (BuildConfig.DEBUG) android.util.Log.INFO else android.util.Log.WARN)
                 .build()
 }
 

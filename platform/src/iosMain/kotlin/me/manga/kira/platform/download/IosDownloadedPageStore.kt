@@ -2,6 +2,7 @@ package me.manga.kira.platform.download
 
 import kotlinx.cinterop.ExperimentalForeignApi
 import me.manga.kira.platform.filesystem.AppFileSystem
+import me.manga.kira.platform.filesystem.excludeIosDirectoryFromBackup
 import me.manga.kira.platform.media.PageBytePolicy
 import me.manga.kira.platform.media.PageMediaInspector
 import me.manga.kira.platform.media.requireValid
@@ -101,6 +102,7 @@ internal class IosDownloadedPageStore(
         requireRegularPage(system, locationPath, "Downloaded page is not a regular file")
         val directory = stagingDirectory
         system.createDirectories(directory)
+        excludeIosDirectoryFromBackup(directory, label = "download-staging")
         val temporary = directory / ".image_${d.pageIndex}-${NSUUID().UUIDString}.partial"
         // moveItem, unlike atomicMove, refuses an existing destination. Ownership begins only
         // after it returns, before URLSession removes the callback-local file.

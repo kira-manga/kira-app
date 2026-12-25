@@ -45,7 +45,7 @@ class IosCbzNativeOwnershipTest {
                         "libwebp's output buffer is gone before the sink callback",
                     )
                     assertEquals(0, native.liveOutputs)
-                    assertEquals(1, native.liveImages)
+                    assertEquals(0, native.liveImages)
                     assertEquals(1, native.liveContexts)
                     assertTrue(inspector.inspect(bytes).requireValid().height in 1..24)
                     emitted++

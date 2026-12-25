@@ -4,4 +4,6 @@
     <string name="webview_unavailable_retry">再試行</string>
     <string name="webview_open_external_browser">ブラウザで開く</string>
     <string name="webview_external_browser_failed">ブラウザを開けませんでした。ブラウザがインストールされ、使用が許可されていることを確認するか、WebView を再試行してください。</string>
+    <string name="webview_error_page_title">ページを読み込めませんでした</string>
+    <string name="webview_error_page_message">接続を確認してもう一度お試しください。</string>
 </resources>

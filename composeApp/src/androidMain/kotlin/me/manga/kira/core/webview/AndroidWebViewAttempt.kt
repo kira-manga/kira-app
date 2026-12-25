@@ -50,6 +50,16 @@ internal class AndroidWebViewAttempt(
         if (accepts(view)) controller?.onProgressChanged(progress, view)
     }
 
+    fun onRenderProcessGone(view: WebView) {
+        if (!accepts(view)) return
+        val released = owned
+        owned = null
+        disposed = true
+        initialization = WebViewInitialization.Unavailable
+        controller?.complete(this, null)
+        released?.release()
+    }
+
     fun dispose() {
         if (disposed) return
         disposed = true

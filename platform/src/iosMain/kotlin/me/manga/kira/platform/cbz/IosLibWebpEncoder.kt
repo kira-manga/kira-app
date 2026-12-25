@@ -23,6 +23,7 @@ import platform.CoreGraphics.CGBitmapContextGetData
 import platform.CoreGraphics.CGBitmapContextGetHeight
 import platform.CoreGraphics.CGBitmapContextGetWidth
 import platform.CoreGraphics.CGColorSpaceCreateDeviceRGB
+import platform.CoreGraphics.CGColorSpaceRef
 import platform.CoreGraphics.CGColorSpaceRelease
 import platform.CoreGraphics.CGContextDrawImage
 import platform.CoreGraphics.CGContextRef
@@ -72,7 +73,29 @@ internal object IosLibWebpEncoder {
         encoding: BandEncoding,
     ): CbzPageEncoding.Encoded {
         val trace = PageEncodingTrace(TimeSource.Monotonic.markNow(), source.size)
-        // Owned CFData avoids an autoreleased NSData copy surviving past the current page.
+        val colorSpace = CGColorSpaceCreateDeviceRGB() ?: throw IOException("CBZ RGB color space creation failed")
+        try {
+            val drawn = decodeAndDraw(source, plan, encoding, colorSpace)
+            try {
+                val decodeMs = trace.mark.elapsedNow().inWholeMilliseconds
+                val result = emitBands(drawn.pixels, plan, encoding)
+                logEncodedPage(plan, trace, result, encoding.quality, decodeMs)
+                return result
+            } finally {
+                encoding.native.releaseContext(drawn.context)
+            }
+        } finally {
+            CGColorSpaceRelease(colorSpace)
+        }
+    }
+
+    private suspend fun decodeAndDraw(
+        source: ByteArray,
+        plan: CbzTranscodePlan,
+        encoding: BandEncoding,
+        colorSpace: CGColorSpaceRef,
+    ): DrawnRgbaContext {
+        // Owned CFData avoids an autoreleased NSData copy surviving past decode.
         val data =
             source.usePinned { CFDataCreate(null, it.addressOf(0).reinterpret(), source.size.toLong()) }
                 ?: throw IOException("CBZ source buffer allocation failed")
@@ -80,7 +103,7 @@ internal object IosLibWebpEncoder {
             val cgSource =
                 CGImageSourceCreateWithData(data, null) ?: throw IOException("CBZ image source creation failed")
             try {
-                return encodeImageSource(cgSource, plan, encoding, trace)
+                return decodeImageIntoContext(cgSource, plan, encoding, colorSpace)
             } finally {
                 CFRelease(cgSource)
             }
@@ -89,17 +112,28 @@ internal object IosLibWebpEncoder {
         }
     }
 
-    private suspend fun encodeImageSource(
+    private suspend fun decodeImageIntoContext(
         source: CGImageSourceRef,
         plan: CbzTranscodePlan,
         encoding: BandEncoding,
-        trace: PageEncodingTrace,
-    ): CbzPageEncoding.Encoded {
+        colorSpace: CGColorSpaceRef,
+    ): DrawnRgbaContext {
         currentCoroutineContext().ensureActive()
         val image = encoding.native.decode(source) ?: throw IOException("CBZ full source decode failed")
-        return try {
+        try {
             requireAdmittedImage(image, plan)
-            encodeImage(image, plan, encoding, trace)
+            currentCoroutineContext().ensureActive()
+            val context =
+                encoding.native.createContext(plan, colorSpace)
+                    ?: throw IOException("CBZ RGBA context allocation failed")
+            var handedOff = false
+            try {
+                val pixels = drawAdmittedImage(context, image, plan)
+                handedOff = true
+                return DrawnRgbaContext(context, pixels)
+            } finally {
+                if (!handedOff) encoding.native.releaseContext(context)
+            }
         } finally {
             encoding.native.releaseImage(image)
         }
@@ -117,32 +151,6 @@ internal object IosLibWebpEncoder {
         val rowBytes = CGImageGetBytesPerRow(image)
         if (rowBytes == 0uL || rowBytes > decodedAllowance.toULong() / plan.height.toULong()) {
             throw IOException("CBZ decoded source exceeds its admitted native allocation")
-        }
-    }
-
-    private suspend fun encodeImage(
-        image: CGImageRef,
-        plan: CbzTranscodePlan,
-        encoding: BandEncoding,
-        trace: PageEncodingTrace,
-    ): CbzPageEncoding.Encoded {
-        currentCoroutineContext().ensureActive()
-        val colorSpace = CGColorSpaceCreateDeviceRGB() ?: throw IOException("CBZ RGB color space creation failed")
-        try {
-            val context =
-                encoding.native.createContext(plan, colorSpace)
-                    ?: throw IOException("CBZ RGBA context allocation failed")
-            try {
-                val pixels = drawAdmittedImage(context, image, plan)
-                val decodeMs = trace.mark.elapsedNow().inWholeMilliseconds
-                val result = emitBands(pixels, plan, encoding)
-                logEncodedPage(plan, trace, result, encoding.quality, decodeMs)
-                return result
-            } finally {
-                encoding.native.releaseContext(context)
-            }
-        } finally {
-            CGColorSpaceRelease(colorSpace)
         }
     }
 
@@ -240,6 +248,11 @@ internal object IosLibWebpEncoder {
                 output.value?.let { encoding.native.freeEncoded(it) }
             }
         }
+
+    private data class DrawnRgbaContext(
+        val context: CGContextRef,
+        val pixels: CPointer<UByteVar>,
+    )
 
     private data class BandEncoding(
         val quality: Int,

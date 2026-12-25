@@ -2,6 +2,7 @@ package me.manga.kira.core.webview
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -58,19 +59,23 @@ internal fun configureAndroidWebView(
         displayZoomControls = false
         userAgent?.let { userAgentString = it }
     }
+    CookieManager.getInstance().apply {
+        setAcceptCookie(true)
+        setAcceptThirdPartyCookies(view, true)
+    }
     view.webViewClient = clients.navigation
     view.webChromeClient = clients.progress
 }
 
 private fun configureWebViewSecurity(settings: WebSettings) {
-    // GAP-WV-06: retain the local-file/content restrictions and native mixed-content posture.
+    // GAP-WV-06: retain the local-file/content restrictions and disallow mixed content.
     settings.allowFileAccess = false
     settings.allowContentAccess = false
     @Suppress("DEPRECATION")
     settings.allowFileAccessFromFileURLs = false
     @Suppress("DEPRECATION")
     settings.allowUniversalAccessFromFileURLs = false
-    settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
     settings.mediaPlaybackRequiresUserGesture = true
     settings.setGeolocationEnabled(false)
     settings.setSupportMultipleWindows(false)

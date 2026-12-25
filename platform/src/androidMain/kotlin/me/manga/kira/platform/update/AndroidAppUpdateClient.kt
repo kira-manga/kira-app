@@ -38,8 +38,9 @@ class AndroidAppUpdateClient(
 ) : AppUpdateClient {
     private val log = Logger.withTag(TAG)
 
-    @Volatile
+    private val listenerLock = Any()
     private var installListener: InstallStateUpdatedListener? = null
+    private var activeCallback: (() -> Unit)? = null
 
     override suspend fun checkForUpdate(): AppUpdateInfo? =
         try {
@@ -101,25 +102,59 @@ class AndroidAppUpdateClient(
         }
 
     override fun registerUpdateListener(onDownloaded: () -> Unit) {
-        // Idempotent: replace any prior listener so repeated registration can't leak one.
-        unregisterUpdateListener()
         val listener =
             InstallStateUpdatedListener { state ->
                 if (state.installStatus() == InstallStatus.DOWNLOADED) {
                     onDownloaded()
                 }
             }
+        val previous =
+            synchronized(listenerLock) {
+                val old = installListener
+                installListener = null
+                activeCallback = null
+                old
+            }
+        previous?.let(::unregisterSafely)
         try {
             manager.registerListener(listener)
-            installListener = listener
+            synchronized(listenerLock) {
+                installListener = listener
+                activeCallback = onDownloaded
+            }
         } catch (e: Exception) {
             log.w(e) { "registerUpdateListener failed" }
         }
     }
 
     override fun unregisterUpdateListener() {
-        val listener = installListener ?: return
-        installListener = null
+        val listener =
+            synchronized(listenerLock) {
+                val current = installListener
+                installListener = null
+                activeCallback = null
+                current
+            } ?: return
+        unregisterSafely(listener)
+    }
+
+    override fun unregisterUpdateListener(onDownloaded: () -> Unit) {
+        val listener =
+            synchronized(listenerLock) {
+                if (activeCallback !== onDownloaded) {
+                    null
+                } else {
+                    val current = installListener
+                    installListener = null
+                    activeCallback = null
+                    current
+                }
+            } ?: return
+        unregisterSafely(listener)
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun unregisterSafely(listener: InstallStateUpdatedListener) {
         try {
             manager.unregisterListener(listener)
         } catch (e: Exception) {

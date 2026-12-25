@@ -4,4 +4,6 @@
     <string name="webview_unavailable_retry">Retry</string>
     <string name="webview_open_external_browser">Open in browser</string>
     <string name="webview_external_browser_failed">No browser could be opened. Check that one is installed and allowed, or retry WebView.</string>
+    <string name="webview_error_page_title">Page failed to load</string>
+    <string name="webview_error_page_message">Check your connection and try again.</string>
 </resources>

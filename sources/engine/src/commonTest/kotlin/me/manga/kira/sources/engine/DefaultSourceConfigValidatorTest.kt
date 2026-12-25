@@ -418,4 +418,35 @@ class DefaultSourceConfigValidatorTest {
         assertFalse(result.isValid)
         assertTrue(result.errors.any { it.contains("icon block is present but empty") })
     }
+
+    @Test
+    fun malformed_base_url_image_base_static_headers_and_regex_patterns_are_rejected() {
+        val badUrl =
+            genericSource(api = "bad-url").copy(
+                baseUrl = "https://user:pass@x.test",
+                imageBase = "https://cdn.test/#frag",
+                headers = mapOf("Bad Header" to "ok", "X-Test" to "line1\r\nline2"),
+                fields =
+                    mapOf(
+                        "item.title" to
+                            FieldSpec(
+                                selector = "h3",
+                                transform =
+                                    listOf(
+                                        TransformSpec(
+                                            fn = "regex-replace",
+                                            args = mapOf("pattern" to "[unclosed"),
+                                        ),
+                                    ),
+                            ),
+                    ),
+            )
+        val result = validator.validate(SourceConfigDocument(schemaVersion = 1, sources = listOf(badUrl)))
+        assertFalse(result.isValid)
+        assertTrue(result.errors.any { it.contains("baseUrl must be an absolute http(s) URL") })
+        assertTrue(result.errors.any { it.contains("imageBase must be an absolute http(s) URL") })
+        assertTrue(result.errors.any { it.contains("headers: header name") })
+        assertTrue(result.errors.any { it.contains("headers: header value") })
+        assertTrue(result.errors.any { it.contains("invalid regex pattern") })
+    }
 }

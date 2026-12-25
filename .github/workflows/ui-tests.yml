@@ -177,6 +177,7 @@ jobs:
               --activation-link "$ACTIVATION_LINK"
             echo "$?" > "$RUNNER_TEMP/agent/exit"
           ) > "$RUNNER_TEMP/agent/agent.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/agent/pid"
 
       - name: Run ui-test-actions Android session
         uses: ui-test-actions/ui-test-actions@9e494aa5b9c696e839c8f62d8c190d3be9f16efd # v5.7.4
@@ -204,6 +205,13 @@ jobs:
         if: ${{ always() && (inputs.mode || 'ci') == 'ci' }}
         run: |
           mkdir -p "$RUNNER_TEMP/ui-evidence-android"
+          agent_pid="$(cat "$RUNNER_TEMP/agent/pid" 2>/dev/null || true)"
+          for _ in $(seq 1 30); do
+            if [[ -f "$RUNNER_TEMP/agent/exit" ]] && { [[ -z "$agent_pid" ]] || ! kill -0 "$agent_pid" 2>/dev/null; }; then
+              break
+            fi
+            sleep 1
+          done
           adb -s emulator-5554 logcat -d -b crash > "$RUNNER_TEMP/ui-evidence-android/crash-logcat.txt" 2>&1 || true
           cat "$RUNNER_TEMP/agent/agent.log" || true
           if [[ -f "$RUNNER_TEMP/ui-evidence-android/report.md" ]]; then
@@ -457,6 +465,7 @@ jobs:
               --activation-link "$ACTIVATION_LINK"
             echo "$?" > "$RUNNER_TEMP/agent/exit"
           ) > "$RUNNER_TEMP/agent/agent.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/agent/pid"
 
       - name: Run ui-test-actions iOS x86sim session on Linux
         uses: ui-test-actions/ui-test-actions@9e494aa5b9c696e839c8f62d8c190d3be9f16efd # v5.7.4
@@ -497,6 +506,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/ui-evidence-ios"
+          agent_pid="$(cat "$RUNNER_TEMP/agent/pid" 2>/dev/null || true)"
+          for _ in $(seq 1 30); do
+            if [[ -f "$RUNNER_TEMP/agent/exit" ]] && { [[ -z "$agent_pid" ]] || ! kill -0 "$agent_pid" 2>/dev/null; }; then
+              break
+            fi
+            sleep 1
+          done
           x86sim --phone "$SIM_NAME" logs me.manga.kira.debug --lines 2000 > "$RUNNER_TEMP/ui-evidence-ios/os_log.txt" 2>&1 || true
           crash_status=0
           bash .darwinkit/skills/ios-build-and-run-on-linux/scripts/collect-x86sim-crashes.sh \
@@ -593,6 +609,7 @@ jobs:
               --app-id kira-desktop
             echo "$?" > "$RUNNER_TEMP/agent/exit"
           ) > "$RUNNER_TEMP/agent/agent.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/agent/pid"
 
       - name: Run ui-test-actions Linux Desktop session
         uses: ui-test-actions/ui-test-actions@9e494aa5b9c696e839c8f62d8c190d3be9f16efd # v5.7.4
@@ -613,6 +630,13 @@ jobs:
       - name: Check Desktop UI test result
         if: ${{ always() && (inputs.mode || 'ci') == 'ci' }}
         run: |
+          agent_pid="$(cat "$RUNNER_TEMP/agent/pid" 2>/dev/null || true)"
+          for _ in $(seq 1 30); do
+            if [[ -f "$RUNNER_TEMP/agent/exit" ]] && { [[ -z "$agent_pid" ]] || ! kill -0 "$agent_pid" 2>/dev/null; }; then
+              break
+            fi
+            sleep 1
+          done
           cat "$RUNNER_TEMP/agent/agent.log" || true
           if [[ -f "$RUNNER_TEMP/ui-evidence-desktop/report.md" ]]; then
             cat "$RUNNER_TEMP/ui-evidence-desktop/report.md" >> "$GITHUB_STEP_SUMMARY"

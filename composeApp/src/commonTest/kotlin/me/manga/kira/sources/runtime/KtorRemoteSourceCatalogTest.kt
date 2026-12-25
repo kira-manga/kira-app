@@ -101,4 +101,35 @@ class KtorRemoteSourceCatalogTest {
                 assertFailsWith<IllegalArgumentException> { remote.fetchSource(entry()) }
             }
         }
+
+    @Test
+    fun rate_limited_and_unavailable_responses_parse_bounded_retry_after() =
+        runTest {
+            withCatalogClient({
+                respond(
+                    "",
+                    HttpStatusCode.TooManyRequests,
+                    Headers.build { set(HttpHeaders.RetryAfter, RETRY_AFTER_SECONDS.toString()) },
+                )
+            }) { client ->
+                val error = assertFailsWith<SourceCatalogRateLimitedException> { catalog(client).fetchManifest(null) }
+                assertEquals(HttpStatusCode.TooManyRequests.value, error.statusCode)
+                assertEquals(RETRY_AFTER_SECONDS, error.retryAfterSeconds)
+            }
+            withCatalogClient({
+                respond(
+                    "",
+                    HttpStatusCode.ServiceUnavailable,
+                    Headers.build { set(HttpHeaders.RetryAfter, "999999") },
+                )
+            }) { client ->
+                val error = assertFailsWith<SourceCatalogRateLimitedException> { catalog(client).fetchSource(entry()) }
+                assertEquals(HttpStatusCode.ServiceUnavailable.value, error.statusCode)
+                assertEquals(null, error.retryAfterSeconds)
+            }
+        }
+
+    private companion object {
+        const val RETRY_AFTER_SECONDS = 120L
+    }
 }

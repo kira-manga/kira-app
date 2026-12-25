@@ -32,10 +32,12 @@ class IosAppFileSystemBackupTest {
     fun createdMangaRootIsExcludedAndChildPublicationPreservesThePolicy() =
         withSandbox { sandbox ->
             assertFalse(system.exists(sandbox.mangaRoot))
+            assertFalse(system.exists(sandbox.stagingRoot))
             val files = IosAppFileSystem(sandbox.documents, sandbox.cache)
             assertEquals(sandbox.documents, files.filesDir)
             assertEquals(sandbox.cache, files.cacheDir)
             assertTrue(isExcludedFromBackup(sandbox.mangaRoot))
+            assertTrue(isExcludedFromBackup(sandbox.documents / ".download-staging"))
 
             val chapter = files.chapterDir(3, 7)
             assertEquals(sandbox.documents / "manga" / "3" / "chapter_7", chapter)
@@ -72,10 +74,13 @@ class IosAppFileSystemBackupTest {
                 )
             writeFiles(media)
             // First upgrade, an already-marked root, then a lost flag: no create-only/sticky repair.
+            system.createDirectories(sandbox.stagingRoot)
             for (initiallyExcluded in listOf(false, true, false)) {
                 setBackupExclusion(sandbox.mangaRoot, initiallyExcluded)
+                setBackupExclusion(sandbox.stagingRoot, initiallyExcluded)
                 IosAppFileSystem(sandbox.documents, sandbox.cache)
                 assertTrue(isExcludedFromBackup(sandbox.mangaRoot))
+                assertTrue(isExcludedFromBackup(sandbox.stagingRoot))
                 assertBytesUnchanged(media)
                 assertUserStateUnchanged(sandbox)
             }
@@ -156,6 +161,7 @@ private class BackupSandbox(val root: Path) {
     val documents = root / "Documents"
     val cache = root / "Caches"
     val mangaRoot = documents / "manga"
+    val stagingRoot = documents / ".download-staging"
     val userState =
         mapOf(
             documents / "kira_manga.db" to "library-history-bookmarks".encodeToByteArray(),

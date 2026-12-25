@@ -4,4 +4,6 @@
     <string name="webview_unavailable_retry">Coba lagi</string>
     <string name="webview_open_external_browser">Buka di browser</string>
     <string name="webview_external_browser_failed">Browser tidak dapat dibuka. Pastikan browser sudah terpasang dan diizinkan, atau coba WebView lagi.</string>
+    <string name="webview_error_page_title">Halaman gagal dimuat</string>
+    <string name="webview_error_page_message">Periksa koneksi Anda lalu coba lagi.</string>
 </resources>

@@ -8,6 +8,7 @@ import me.manga.kira.sources.contracts.model.FilterDefinition
 import me.manga.kira.sources.contracts.model.IconSpec
 import me.manga.kira.sources.contracts.model.SourceConfig
 import me.manga.kira.sources.contracts.model.SourceConfigDocument
+import me.manga.kira.sources.contracts.sourceBaseUrlHost
 import me.manga.kira.sources.engine.internal.HeaderNamePolicy
 import me.manga.kira.source.contracts.StrategyRegistry as SharedStrategyRegistry
 
@@ -142,7 +143,13 @@ class DefaultSourceConfigValidator(
         if (source.api.isBlank()) errors += "a source has a blank api"
         if (!seenApis.add(source.api)) errors += "$tag duplicate api"
         if (source.language.isBlank()) errors += "$tag blank language"
-        if (!source.baseUrl.startsWith("http")) errors += "$tag baseUrl must be an absolute http(s) URL"
+        if (!isValidAbsoluteHttpUrl(source.baseUrl)) {
+            errors += "$tag baseUrl must be an absolute http(s) URL"
+        }
+        if (source.imageBase.isNotEmpty() && !isValidAbsoluteHttpUrl(source.imageBase)) {
+            errors += "$tag imageBase must be an absolute http(s) URL"
+        }
+        validateStaticHeaders(source, tag, errors)
 
         val isGeneric = source.engine == "generic"
         val isLegacy = source.engine == "legacy" || source.engine.startsWith("kotlin:")
@@ -205,7 +212,7 @@ class DefaultSourceConfigValidator(
         if (icon.resourceKey.isNotEmpty() && !icon.resourceKey.matches(ICON_RESOURCE_KEY)) {
             errors += "$tag icon resourceKey '${icon.resourceKey}' must match [a-z0-9_]{1,64}"
         }
-        if (icon.remoteUrl.isNotEmpty() && !icon.remoteUrl.startsWith("https://")) {
+        if (icon.remoteUrl.isNotEmpty() && !isValidAbsoluteHttpUrl(icon.remoteUrl, requireHttps = true)) {
             errors += "$tag icon remoteUrl must be an absolute https URL (no cleartext icons)"
         }
         if (icon.resourceKey.isEmpty() && icon.remoteUrl.isEmpty()) {
@@ -262,6 +269,11 @@ class DefaultSourceConfigValidator(
             for (transform in spec.transform) {
                 if (!strategies.hasTransform(transform.fn)) {
                     errors += "$tag field '$key' references unknown transform '${transform.fn}'"
+                } else if (transform.fn == "regex-replace" || transform.fn == "regex-extract") {
+                    val pattern = transform.args["pattern"].orEmpty()
+                    if (pattern.isNotEmpty() && !isValidRegexPattern(pattern)) {
+                        errors += "$tag field '$key' transform '${transform.fn}' has an invalid regex pattern"
+                    }
                 }
             }
             if (spec.dateStrategy.isNotEmpty() && !strategies.hasDateStrategy(spec.dateStrategy)) {
@@ -386,14 +398,25 @@ class DefaultSourceConfigValidator(
                     }
             }
         }
-        if (filter.required) {
-            val hasUsableDefault =
-                if (filter.type == "multiselect") filter.defaults.isNotEmpty() else filter.default.isNotBlank()
-            if (!hasUsableDefault) {
-                errors += "$ftag required: a required filter needs a usable default (the runtime must always satisfy it)"
-            }
+        if (filter.required && !hasUsableDefault(filter)) {
+            errors += "$ftag required: a required filter needs a usable default (the runtime must always satisfy it)"
         }
     }
+
+    private fun hasUsableDefault(filter: FilterDefinition): Boolean =
+        when (filter.type) {
+            "multiselect" -> filter.defaults.isNotEmpty()
+            "toggle" -> {
+                val defaultWire =
+                    when (filter.default) {
+                        "true" -> filter.request.trueValue
+                        "false" -> filter.request.falseValue
+                        else -> ""
+                    }
+                defaultWire.isNotEmpty()
+            }
+            else -> filter.default.isNotBlank()
+        }
 
     private fun validateFilterRequest(
         source: SourceConfig,
@@ -448,11 +471,13 @@ class DefaultSourceConfigValidator(
             }
         }
         if (request.target == "path") {
-            val guaranteed =
-                if (filter.type == "multiselect") filter.defaults.isNotEmpty() else filter.default.isNotBlank()
-            if (!guaranteed) {
+            if (!hasUsableDefault(filter)) {
                 errors += "$ftag request.target: a path-target filter must declare a non-empty default " +
                     "(a URL placeholder cannot be omitted)"
+            }
+            if (filter.visibleWhen.isNotEmpty()) {
+                errors += "$ftag visibleWhen: not allowed on a path-target filter " +
+                    "(a URL placeholder cannot be conditionally omitted)"
             }
         }
 
@@ -620,6 +645,74 @@ class DefaultSourceConfigValidator(
         }
     }
 
+    private fun isValidAbsoluteHttpUrl(
+        url: String,
+        requireHttps: Boolean = false,
+    ): Boolean {
+        val host = if ('#' in url) null else sourceBaseUrlHost(url)
+        val scheme = url.substringBefore("://").lowercase()
+        val schemeAllowed = !requireHttps || scheme == "https"
+        val hostAllowed = host != null && (':' in host || isValidDomainOrIpv4Host(host))
+        return schemeAllowed && hostAllowed
+    }
+
+    private fun isValidDomainOrIpv4Host(host: String): Boolean {
+        val usableRegName =
+            host.isNotEmpty() &&
+                host.all { it.code >= NON_ASCII_THRESHOLD || isAllowedAsciiHostChar(it) } &&
+                host.removeSuffix(".").split('.').all { label ->
+                    label.isNotEmpty() && label.length <= MAX_DNS_LABEL_LENGTH
+                } &&
+                host.removeSuffix(".").length <= MAX_DNS_NAME_LENGTH
+        val lastLabel = host.removeSuffix(".").substringAfterLast('.')
+        val numericLooking =
+            lastLabel.isNotEmpty() &&
+                (
+                    lastLabel.all { it in '0'..'9' } ||
+                        (lastLabel.startsWith("0x") && lastLabel.drop(2).all(::isAsciiHexChar))
+                )
+        return usableRegName && (!numericLooking || isCanonicalIpv4Host(host))
+    }
+
+    private fun isAllowedAsciiHostChar(ch: Char): Boolean =
+        ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch in "-._~!$&'()*+,;="
+
+    private fun isAsciiHexChar(ch: Char): Boolean = ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F'
+
+    private fun isCanonicalIpv4Host(host: String): Boolean {
+        val octets = if (!host.startsWith('.') && !host.endsWith('.')) host.split('.') else emptyList()
+        return octets.size == IPV4_OCTET_COUNT && octets.all { octet ->
+            octet.length in 1..IPV4_MAX_OCTET_DIGITS &&
+                octet.all { it in '0'..'9' } &&
+                (octet.length == 1 || octet.first() != '0') &&
+                (octet.toIntOrNull() ?: (IPV4_MAX_OCTET + 1)) <= IPV4_MAX_OCTET
+        }
+    }
+
+    private fun validateStaticHeaders(
+        source: SourceConfig,
+        tag: String,
+        errors: MutableList<String>,
+    ) {
+        for ((name, value) in source.headers) {
+            if (!HeaderNamePolicy.isHttpFieldName(name)) {
+                errors += "$tag headers: header name must be a non-empty ASCII HTTP token without whitespace"
+            }
+            if (!HeaderNamePolicy.isValidHeaderValue(value)) {
+                errors += "$tag headers: header value contains invalid control or non-ASCII characters"
+            }
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun isValidRegexPattern(pattern: String): Boolean =
+        try {
+            Regex(pattern)
+            true
+        } catch (_: Exception) {
+            false
+        }
+
     private fun isBareHost(host: String): Boolean {
         if (host.isBlank() || host.contains("://")) return false
         // No port suffix either (2026-07 audit): every consumer (urlHost / ConfigHostTrust) compares
@@ -635,6 +728,12 @@ class DefaultSourceConfigValidator(
         internal const val MAX_COLLECTION_ENTRIES = 256
         internal const val MAX_FILTERS = 128
         internal const val MAX_SOURCE_COMPLEXITY = 20_000L
+        private const val NON_ASCII_THRESHOLD = 0xA0
+        private const val MAX_DNS_LABEL_LENGTH = 63
+        private const val MAX_DNS_NAME_LENGTH = 253
+        private const val IPV4_OCTET_COUNT = 4
+        private const val IPV4_MAX_OCTET_DIGITS = 3
+        private const val IPV4_MAX_OCTET = 255
 
         // Lifecycle metadata whitelists (SourceRegistry retirement §2). SUPPORTED_SITE_STATES
         // mirrors the persisted SourceState enum (:data:local) — the catalog sync maps the string

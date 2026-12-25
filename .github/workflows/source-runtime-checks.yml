@@ -21,7 +21,7 @@ concurrency:
 jobs:
   headers:
     if: ${{ github.ref == 'refs/heads/remediation/app-priority-sources-20261017' && (inputs.scope == 'headers' || inputs.scope == 'coil' || inputs.scope == 'coil-and-ios') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
       run:
@@ -130,7 +130,7 @@ jobs:
 
   wire-version:
     if: ${{ github.ref == 'refs/heads/remediation/app-priority-sources-20261017' && inputs.scope == 'wire-version' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:

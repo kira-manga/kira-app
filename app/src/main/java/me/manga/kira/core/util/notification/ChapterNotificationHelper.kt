@@ -4,7 +4,9 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Build
@@ -16,6 +18,7 @@ import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import me.manga.kira.MainActivity
 import me.manga.kira.R
 import me.manga.kira.core.result.AppResult
 import me.manga.kira.core.result.map
@@ -23,6 +26,7 @@ import me.manga.kira.domain.model.library.LibraryChapterNotification
 import me.manga.kira.domain.model.library.LibraryRefreshReceipt
 import me.manga.kira.domain.model.library.LibraryRefreshRequest
 import me.manga.kira.domain.repository.LibraryRepository
+import me.manga.kira.navigation.push.PushPayloadParser
 import me.manga.kira.platform.locale.localizedResourceSnapshot
 import me.manga.kira.platform.notification.ensureLocalizedChannel
 
@@ -104,7 +108,8 @@ class ChapterNotificationHelper(
         bitmap: Bitmap?,
     ) {
         val built = buildChapterNotification(notification) { bitmap }
-        context.getSystemService<NotificationManager>()?.notify(notification.notificationId.toInt(), built)
+        val postedId = chapterNotificationId(notification.notificationId)
+        context.getSystemService<NotificationManager>()?.notify(postedId, built)
     }
 
     // Inline keeps posting synchronous inside NotificationCovers' bounded bitmap lifetime.
@@ -121,15 +126,62 @@ class ChapterNotificationHelper(
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(notification.manga.title)
                 .setContentText(resources.getString(R.string.chapter_is_available, notification.chapter.number))
+                .setContentIntent(createContentIntent(notification))
                 .setAutoCancel(true)
         if (bitmap != null) builder.setLargeIcon(bitmap)
         return builder.build()
+    }
+
+    internal fun createContentIntent(notification: LibraryChapterNotification): PendingIntent {
+        val postedId = chapterNotificationId(notification.notificationId)
+        val manga = notification.manga
+        val chapter = notification.chapter
+        val canOpenReader =
+            manga.api.isNotBlank() &&
+                manga.language.isNotBlank() &&
+                manga.url.isNotBlank() &&
+                manga.title.isNotBlank() &&
+                manga.coverUrl.isNotBlank() &&
+                chapter.url.isNotBlank() &&
+                chapter.number.isNotBlank()
+        val launchIntent =
+            Intent(context, MainActivity::class.java).apply {
+                action = ACTION_OPEN_CHAPTER_NOTIFICATION
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                if (canOpenReader) {
+                    putExtra(PushPayloadParser.KEY_SCREEN, "reader")
+                    putExtra(PushPayloadParser.KEY_API, manga.api)
+                    putExtra(PushPayloadParser.KEY_LANGUAGE, manga.language)
+                    putExtra(PushPayloadParser.KEY_URL, manga.url)
+                    putExtra(PushPayloadParser.KEY_CHAPTER_URL, chapter.url)
+                    putExtra(PushPayloadParser.KEY_CHAPTER_NUMBER, chapter.number)
+                    putExtra(PushPayloadParser.KEY_TITLE, manga.title)
+                    putExtra(PushPayloadParser.KEY_COVER_URL, manga.coverUrl)
+                    putExtra(PushPayloadParser.KEY_CHAPTER_NAME, chapter.name)
+                } else if (manga.api.isNotBlank() && manga.url.isNotBlank()) {
+                    putExtra(PushPayloadParser.KEY_SCREEN, "manga")
+                    putExtra(PushPayloadParser.KEY_API, manga.api)
+                    putExtra(PushPayloadParser.KEY_URL, manga.url)
+                } else {
+                    putExtra(PushPayloadParser.KEY_SCREEN, "updates")
+                }
+            }
+        return PendingIntent.getActivity(
+            context,
+            postedId,
+            launchIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
     }
 
     internal companion object {
         const val CHANNEL_ID = "me.manga.kira.new_chapters"
         const val TAG = "ChapterNotifHelper"
         const val DISPLAY_LIMIT = 6
+        const val CHAPTER_NOTIF_ID_BASE = 1_000_000
+        const val ACTION_OPEN_CHAPTER_NOTIFICATION = "me.manga.kira.action.OPEN_CHAPTER_NOTIFICATION"
+
+        fun chapterNotificationId(notificationId: Long): Int = CHAPTER_NOTIF_ID_BASE + notificationId.toInt()
     }
 }
 

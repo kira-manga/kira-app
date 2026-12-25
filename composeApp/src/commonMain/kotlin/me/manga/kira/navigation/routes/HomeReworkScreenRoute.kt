@@ -174,7 +174,7 @@ fun HomeReworkScreenRoute(
             },
             onHelp = {
                 navController.safeNavigate(
-                    Screen.WebView(url = "https://kiramanga.me/video/help_video.mp4", api = ""),
+                    Screen.WebView(url = "https://kiramanga.me/tutorials/", api = ""),
                 )
             },
             coverModel = coverModel,
@@ -235,7 +235,7 @@ fun HomeReworkScreenRoute(
                 // cross-platform substitute opens the help video URL in the in-app WebView — same
                 // content, no KMP media stack. `api` is left blank (the help URL is source-agnostic).
                 navController.safeNavigate(
-                    Screen.WebView(url = "https://kiramanga.me/video/help_video.mp4", api = ""),
+                    Screen.WebView(url = "https://kiramanga.me/tutorials/", api = ""),
                 )
             },
             coverModel = coverModel,

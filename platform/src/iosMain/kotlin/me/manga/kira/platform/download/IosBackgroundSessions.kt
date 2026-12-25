@@ -13,7 +13,7 @@ import kotlin.coroutines.resume
 
 /** Serial, same-identifier session generations; a successor cannot overlap unfinished invalidation. */
 @OptIn(ExperimentalForeignApi::class)
-internal class IosBackgroundSessions(
+class IosBackgroundSessions internal constructor(
     private val initialLifetime: IosNativeSessionLifetime,
     private val prepareStaging: () -> Unit,
     private val delegate: (IosNativeSessionLifetime) -> NSURLSessionDelegateProtocol,
@@ -24,7 +24,7 @@ internal class IosBackgroundSessions(
     private var attachmentFailure: Throwable? = null
 
     /** Once per process, independent of source/artifact readiness; an idle completed session stays closed. */
-    suspend fun ensureReady(operation: DownloadOperationExclusion.Operation) {
+    internal suspend fun ensureReady(operation: DownloadOperationExclusion.Operation) {
         val (generation, access) = mutex.withLock {
             initial?.let { return@withLock it to null }
             createGeneration(operation).let { it.generation to it.access }
@@ -36,7 +36,7 @@ internal class IosBackgroundSessions(
         }
     }
 
-    suspend fun <T> withSession(
+    internal suspend fun <T> withSession(
         operation: DownloadOperationExclusion.Operation,
         block: (NSURLSession, IosNativeSessionLifetime) -> T,
     ): T {
@@ -54,7 +54,7 @@ internal class IosBackgroundSessions(
     }
 
     /** Snapshot for cancellation/progress, never a quiescence check; does not await invalidation or ACK. */
-    suspend fun tasks(operation: DownloadOperationExclusion.Operation): List<NSURLSessionTask> {
+    internal suspend fun tasks(operation: DownloadOperationExclusion.Operation): List<NSURLSessionTask> {
         ensureReady(operation)
         val acquired = mutex.withLock {
             val generation = checkNotNull(current)
@@ -138,8 +138,10 @@ internal class IosBackgroundSessions(
         class Draining(val lifetime: IosNativeSessionLifetime) : Acquisition
     }
 
-    private companion object {
-        val SESSION_ID = "${NSBundle.mainBundle.bundleIdentifier ?: "me.manga.kira.debug"}.download.transfers"
-        const val MAX_CONNECTIONS_PER_HOST: Long = 4
+    companion object {
+        val sessionIdentifier: String =
+            "${NSBundle.mainBundle.bundleIdentifier ?: "me.manga.kira.debug"}.download.transfers"
+        private val SESSION_ID = sessionIdentifier
+        private const val MAX_CONNECTIONS_PER_HOST: Long = 4
     }
 }

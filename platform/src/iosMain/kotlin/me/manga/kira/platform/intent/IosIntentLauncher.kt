@@ -5,10 +5,13 @@ import kotlinx.cinterop.BetaInteropApi
 import platform.Foundation.NSBundle
 import platform.Foundation.NSCharacterSet
 import platform.Foundation.NSString
+import platform.Foundation.NSThread
 import platform.Foundation.NSURL
 import platform.Foundation.create
 import platform.Foundation.stringByAddingPercentEncodingWithAllowedCharacters
 import platform.UIKit.UIApplication
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
 
 /**
  * iOS implementation of [IntentLauncher].
@@ -34,7 +37,12 @@ class IosIntentLauncher : IntentLauncher {
             logger.w { "Failed to parse url=$url" }
             return
         }
-        UIApplication.sharedApplication.openURL(nsUrl)
+        val scheme = nsUrl.scheme?.lowercase()
+        if (scheme !in ALLOWED_WEB_SCHEMES) {
+            logger.w { "Refusing to open url with unsupported scheme=$scheme" }
+            return
+        }
+        launchNativeUrl(nsUrl)
     }
 
     override fun openPlayStorePage(packageName: String) {
@@ -44,7 +52,7 @@ class IosIntentLauncher : IntentLauncher {
             openUrl(WEBSITE_FALLBACK_URL)
             return
         }
-        openUrl("itms-apps://apps.apple.com/app/id$appStoreId")
+        openSystemUrl("itms-apps://apps.apple.com/app/id$appStoreId")
     }
 
     override fun openStoreReviewPage(packageName: String) {
@@ -54,7 +62,7 @@ class IosIntentLauncher : IntentLauncher {
             openUrl(WEBSITE_FALLBACK_URL)
             return
         }
-        openUrl("itms-apps://apps.apple.com/app/id$appStoreId?action=write-review")
+        openSystemUrl("itms-apps://apps.apple.com/app/id$appStoreId?action=write-review")
     }
 
     private fun configuredAppStoreId(): String? =
@@ -71,7 +79,34 @@ class IosIntentLauncher : IntentLauncher {
         //  hands the user a Mail compose sheet with the text prefilled.
         val encoded = text.percentEncode()
         val subject = if (title.isNotBlank()) "&subject=${title.percentEncode()}" else ""
-        openUrl("mailto:?body=$encoded$subject")
+        openSystemUrl("mailto:?body=$encoded$subject")
+    }
+
+    private fun openSystemUrl(url: String) {
+        val nsUrl = NSURL.URLWithString(url)
+        if (nsUrl == null) {
+            logger.w { "Failed to parse system url=$url" }
+            return
+        }
+        launchNativeUrl(nsUrl)
+    }
+
+    private fun launchNativeUrl(nsUrl: NSURL) {
+        if (NSThread.isMainThread) {
+            UIApplication.sharedApplication.openURL(
+                nsUrl,
+                options = emptyMap<Any?, Any>(),
+                completionHandler = null,
+            )
+        } else {
+            dispatch_async(dispatch_get_main_queue()) {
+                UIApplication.sharedApplication.openURL(
+                    nsUrl,
+                    options = emptyMap<Any?, Any>(),
+                    completionHandler = null,
+                )
+            }
+        }
     }
 
     private fun String.percentEncode(): String =
@@ -83,6 +118,7 @@ class IosIntentLauncher : IntentLauncher {
     private companion object {
         const val TAG = "IntentLauncher"
         const val WEBSITE_FALLBACK_URL = "https://kiramanga.me"
+        val ALLOWED_WEB_SCHEMES = setOf("http", "https")
     }
 }
 
