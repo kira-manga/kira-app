@@ -17,6 +17,7 @@ final class PagedReaderViewController: UIViewController, UICollectionViewDataSou
     private var pages: [ReaderPageItem] = []
     private var lastReportedPage = -1
     private var pendingResume: Int?
+    private var lastLayoutBoundsSize: CGSize = .zero
 
     /// Set from the host snapshot: whether the shared reader state has a next chapter to advance to.
     var canGoNext: Bool = false
@@ -75,7 +76,20 @@ final class PagedReaderViewController: UIViewController, UICollectionViewDataSou
 
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
+        let newSize = view.bounds.size
+        let sizeChanged = newSize != lastLayoutBoundsSize
         layout.invalidateLayout()
+        if sizeChanged && newSize.width > 0 && newSize.height > 0 {
+            lastLayoutBoundsSize = newSize
+            if lastReportedPage >= 0 && lastReportedPage < pages.count {
+                collectionView.frame = view.bounds
+                collectionView.layoutIfNeeded()
+                let targetOffset: CGPoint = (axis == .horizontal)
+                    ? CGPoint(x: CGFloat(lastReportedPage) * newSize.width, y: 0)
+                    : CGPoint(x: 0, y: CGFloat(lastReportedPage) * newSize.height)
+                collectionView.setContentOffset(targetOffset, animated: false)
+            }
+        }
     }
 
     // Paged modes render the flat page list; the interleaved feed (boundary panels) is continuous-only.

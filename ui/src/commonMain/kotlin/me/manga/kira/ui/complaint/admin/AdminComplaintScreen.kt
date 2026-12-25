@@ -111,7 +111,7 @@ import me.manga.kira.ui.generated.resources.np_admin_active_filter_type
 import me.manga.kira.ui.generated.resources.np_admin_active_filter_version
 import me.manga.kira.ui.generated.resources.np_admin_active_filters_prefix
 import me.manga.kira.ui.generated.resources.np_admin_complaint_management
-import me.manga.kira.ui.generated.resources.np_admin_complaints_found_count
+import me.manga.kira.ui.generated.resources.admin_complaints_found_count
 import me.manga.kira.ui.generated.resources.np_admin_feedback_id_format
 import me.manga.kira.ui.generated.resources.np_complaints_statistics
 import me.manga.kira.ui.generated.resources.np_hide_statistics
@@ -128,11 +128,11 @@ import me.manga.kira.ui.generated.resources.sort_status
 import me.manga.kira.ui.generated.resources.sort_type
 import me.manga.kira.ui.generated.resources.sort_user_id
 import me.manga.kira.ui.theme.LocalSpacing
+import me.manga.kira.ui.util.localizedPlural
 import org.jetbrains.compose.resources.stringResource
 
 /**
  * Admin Complaint Dashboard screen — Compose entry point for the AdminComplaint MVI slice.
- *
  * Phase 7.x.complaint.admin rework. Renders [AdminComplaintState] (loading / error /
  * empty / list with search + 2-axis filter chips) and dispatches [AdminComplaintIntent]. The
  * legacy admin counterpart at `composeApp/.../admin/complaint/AdminComplaintScreen.kt` is a
@@ -587,7 +587,7 @@ private fun SearchAndFilterSection(
         // `complaints_found_count` = "%d complaints found" form (no separate singular/plural
         // strings). Reconciled to the native wording.
         Text(
-            text = stringResource(Res.string.np_admin_complaints_found_count, resultsCount),
+            text = localizedPlural(Res.plurals.admin_complaints_found_count, resultsCount),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

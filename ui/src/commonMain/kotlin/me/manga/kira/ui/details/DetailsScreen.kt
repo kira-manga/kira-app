@@ -168,8 +168,8 @@ import me.manga.kira.ui.generated.resources.continue_string
 import me.manga.kira.ui.generated.resources.action_open_in_browser
 import me.manga.kira.ui.generated.resources.dropdown_button_refresh
 import me.manga.kira.ui.generated.resources.add_library_title
-import me.manga.kira.ui.generated.resources.chapters_count_format
-import me.manga.kira.ui.generated.resources.details_chapter_selection_count
+import me.manga.kira.ui.generated.resources.chapters_count
+import me.manga.kira.ui.generated.resources.selected_count
 import me.manga.kira.ui.generated.resources.details_copy_title
 import me.manga.kira.ui.generated.resources.details_download_chapter
 import me.manga.kira.ui.generated.resources.details_mark_read
@@ -198,9 +198,9 @@ import me.manga.kira.ui.generated.resources.np_details_download_all
 import me.manga.kira.ui.generated.resources.np_details_no_chapter_yet
 import me.manga.kira.ui.generated.resources.np_details_today
 import me.manga.kira.ui.generated.resources.np_details_yesterday
-import me.manga.kira.ui.generated.resources.np_details_days_ago
-// Parity-fix (pfix) Details strings — header action row, chapter filter/sort sheet, Resume FAB,
-// remove-from-library confirm, per-chapter bookmark toggle (strings_pfix_details.xml).
+import me.manga.kira.ui.generated.resources.time_days_ago
+// Parity-fix (pfix) Details strings (strings_pfix_details.xml).
+import me.manga.kira.ui.util.localizedPlural
 import me.manga.kira.ui.generated.resources.action_bookmark
 import me.manga.kira.ui.generated.resources.action_remove
 import me.manga.kira.ui.generated.resources.action_downloading
@@ -262,11 +262,10 @@ import me.manga.kira.ui.generated.resources.pfix_dl_downloading_format
 import me.manga.kira.ui.generated.resources.pfix_dl_paused_low_power
 import me.manga.kira.ui.generated.resources.pfix_dl_queued
 import me.manga.kira.ui.generated.resources.pfix_dlprogress_cancel_chapter_download
-import me.manga.kira.ui.generated.resources.pfix_dlsize_total_format
+import me.manga.kira.ui.generated.resources.adult_filter_removal_header
 // P0-ADULT hard-block gate (native parity). "Content unavailable" header + Play-policy body,
 // reused close/cancel/continue labels, the red ic_pluss18 18+ vector, and the anti_horny meme
 // images (anti_horny_1..13 minus 10) split into the two MStep image pools.
-import me.manga.kira.ui.generated.resources.adult_filter_removal_header
 import me.manga.kira.ui.generated.resources.adult_filter_removal_title
 import me.manga.kira.ui.generated.resources.close
 import me.manga.kira.ui.generated.resources.ic_pluss18
@@ -1137,7 +1136,7 @@ private fun DetailsBody(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = stringResource(Res.string.chapters_count_format, chapters.size),
+                            text = localizedPlural(Res.plurals.chapters_count, chapters.size),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -1159,11 +1158,12 @@ private fun DetailsBody(
                     // when at least one chapter is downloaded with a known size.
                         if (totalDownloadedSizeBytes != null) {
                         Text(
-                            text = stringResource(
-                                Res.string.pfix_dlsize_total_format,
+                            text =
+                                localizedPlural(
+                                    Res.plurals.details_downloaded_header,
+                                    downloadedChapterCount,
                                     formatByteSize(totalDownloadedSizeBytes),
-                                downloadedChapterCount,
-                            ),
+                                ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                         )
@@ -1534,7 +1534,7 @@ private fun lastChapterDateLabel(date: LocalDate?): String {
     return when {
         days == 0L -> stringResource(Res.string.np_details_today)
         days == 1L -> stringResource(Res.string.np_details_yesterday)
-        days in 2..6 -> stringResource(Res.string.np_details_days_ago, days.toInt())
+        days in 2..6 -> localizedPlural(Res.plurals.time_days_ago, days.toInt())
         else -> formatLocalizedDate(date)
     }
 }
@@ -2152,7 +2152,7 @@ private fun ChapterSelectionBar(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = stringResource(Res.string.details_chapter_selection_count, selectedCount),
+                text = localizedPlural(Res.plurals.selected_count, selectedCount),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(end = spacing.sm),

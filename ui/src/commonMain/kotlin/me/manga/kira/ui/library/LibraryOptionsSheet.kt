@@ -57,10 +57,9 @@ import me.manga.kira.presentation.library.LibraryIntent
 import me.manga.kira.ui.components.KiraIcons
 import me.manga.kira.ui.generated.resources.Res
 import me.manga.kira.ui.generated.resources.auto_text
-import me.manga.kira.ui.generated.resources.items_count_format
+import me.manga.kira.ui.generated.resources.items_count
 import me.manga.kira.ui.generated.resources.items_per_row_label
-import me.manga.kira.ui.generated.resources.items_plural
-import me.manga.kira.ui.generated.resources.items_singular
+import me.manga.kira.ui.util.localizedPlural
 import me.manga.kira.ui.generated.resources.library_bottom_sheet_tab_display
 import me.manga.kira.ui.generated.resources.library_bottom_sheet_tab_filter
 import me.manga.kira.ui.generated.resources.library_bottom_sheet_tab_sort
@@ -91,6 +90,7 @@ import org.jetbrains.compose.resources.stringResource
  * `OnGridDensityChange`, `OnToggleShow*`) — no new intents, no behaviour change, every flip still
  * commits synchronously through the reducer. Tab selection lives in sheet-local `remember`
  * (UI ephemera, not MVI state — same posture as the dropdowns it replaces).
+ * Items-per-row captions use CLDR-aware `<plurals>` via [localizedPlural].
  *
  * `ModalBottomSheet` is an experimental Material 3 API; the opt-in is justified here because the
  * whole point of UP-6 is restoring the *bottom sheet* (unlike [DisplayOptionsDialog]'s prior
@@ -415,15 +415,12 @@ private fun ItemsPerRowSlider(
     onCountChange: (Int) -> Unit,
 ) {
     val label = stringResource(Res.string.items_per_row_label)
-    val caption = if (count == 0) {
-        stringResource(Res.string.auto_text)
-    } else {
-        stringResource(
-            Res.string.items_count_format,
-            count,
-            if (count > 1) stringResource(Res.string.items_plural) else stringResource(Res.string.items_singular),
-        )
-    }
+    val caption =
+        if (count == 0) {
+            stringResource(Res.string.auto_text)
+        } else {
+            localizedPlural(Res.plurals.items_count, count)
+        }
     // The existing slider owns the accessible name/value; these visible copies must not repeat them.
     Text(
         text = label,

@@ -18,3 +18,7 @@ fun ImageRequest.Builder.sourceImageApi(api: String?): ImageRequest.Builder =
 /** Source API owning this image request, or null when unspecified. */
 val ImageRequest.sourceImageApi: String?
     get() = getExtra(sourceImageApiKey)
+
+/** Source API owning this request's [Extras], or null when unspecified. */
+val Extras.sourceImageApi: String?
+    get() = this[sourceImageApiKey]

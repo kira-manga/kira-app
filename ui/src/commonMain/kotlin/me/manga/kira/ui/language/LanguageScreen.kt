@@ -87,11 +87,11 @@ import me.manga.kira.ui.generated.resources.submit
 import me.manga.kira.ui.generated.resources.we_d_love_to_hear_from_you
 import me.manga.kira.ui.generated.resources.you_ll_receive_a_prompt_response
 import me.manga.kira.ui.theme.LocalSpacing
+import me.manga.kira.ui.util.localizedPlural
 import org.jetbrains.compose.resources.stringResource
 
 /**
  * Language selection screen — Compose entry point for the Language MVI slice.
- *
  * Phase 7.x.language rework foundation + Phase 7.x.language.request extension. Renders
  * [LanguageState] (the 11 supported languages + the currently-selected IETF code + the
  * Request-Language dialog state) and dispatches [LanguageIntent] variants to mutate the slice.
@@ -688,7 +688,7 @@ private fun LanguageRequestDialog(
                         ) {
                             Text(
                                 text = if (localText.isNotEmpty() && localText.length < MIN_REQUEST_LENGTH) {
-                                    stringResource(Res.string.at_least_n_characters, MIN_REQUEST_LENGTH)
+                                    localizedPlural(Res.plurals.at_least_n_characters, MIN_REQUEST_LENGTH)
                                 } else {
                                     ""
                                 },

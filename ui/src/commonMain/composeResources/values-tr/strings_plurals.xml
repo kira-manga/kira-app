@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="items_count">
+        <item quantity="one">%1$s öğe</item>
+        <item quantity="other">%1$s öğe</item>
+    </plurals>
+
+    <plurals name="time_minutes_ago">
+        <item quantity="one">%1$s dakika önce</item>
+        <item quantity="other">%1$s dakika önce</item>
+    </plurals>
+
+    <plurals name="time_hours_ago">
+        <item quantity="one">%1$s saat önce</item>
+        <item quantity="other">%1$s saat önce</item>
+    </plurals>
+
+    <plurals name="time_days_ago">
+        <item quantity="one">%1$s gün önce</item>
+        <item quantity="other">%1$s gün önce</item>
+    </plurals>
+
+    <plurals name="time_weeks_ago">
+        <item quantity="one">%1$s hafta önce</item>
+        <item quantity="other">%1$s hafta önce</item>
+    </plurals>
+
+    <plurals name="time_months_ago">
+        <item quantity="one">%1$s ay önce</item>
+        <item quantity="other">%1$s ay önce</item>
+    </plurals>
+
+    <plurals name="time_years_ago">
+        <item quantity="one">%1$s yıl önce</item>
+        <item quantity="other">%1$s yıl önce</item>
+    </plurals>
+
+    <plurals name="chapters_count">
+        <item quantity="one">%1$s Bölüm</item>
+        <item quantity="other">%1$s Bölüm</item>
+    </plurals>
+
+    <plurals name="library_bulk_removed">
+        <item quantity="one">%1$s öğe kaldırıldı</item>
+        <item quantity="other">%1$s öğe kaldırıldı</item>
+    </plurals>
+
+    <plurals name="library_delete_selected_title">
+        <item quantity="one">%1$s manga silinsin mi?</item>
+        <item quantity="other">%1$s manga silinsin mi?</item>
+    </plurals>
+
+    <plurals name="selected_count">
+        <item quantity="one">%1$s seçildi</item>
+        <item quantity="other">%1$s seçildi</item>
+    </plurals>
+
+    <plurals name="details_downloaded_header">
+        <item quantity="one">%1$s • %2$s indirildi</item>
+        <item quantity="other">%1$s • %2$s indirildi</item>
+    </plurals>
+
+    <plurals name="user_feedbacks_found_count">
+        <item quantity="one">%1$s geri bildirim bulundu</item>
+        <item quantity="other">%1$s geri bildirim bulundu</item>
+    </plurals>
+
+    <plurals name="admin_complaints_found_count">
+        <item quantity="one">%1$s şikayet bulundu</item>
+        <item quantity="other">%1$s şikayet bulundu</item>
+    </plurals>
+
+    <plurals name="chapters_converted_successfully">
+        <item quantity="one">✓ %1$s bölüm başarıyla dönüştürüldü</item>
+        <item quantity="other">✓ %1$s bölüm başarıyla dönüştürüldü</item>
+    </plurals>
+
+    <plurals name="chapters_remaining">
+        <item quantity="one">⏸ %1$s bölüm kaldı</item>
+        <item quantity="other">⏸ %1$s bölüm kaldı</item>
+    </plurals>
+
+    <plurals name="cbz_chapters_failed">
+        <item quantity="one">%1$s bölüm dönüştürülemedi. Lütfen yeniden deneyin.</item>
+        <item quantity="other">%1$s bölüm dönüştürülemedi. Lütfen yeniden deneyin.</item>
+    </plurals>
+
+    <plurals name="backup_export_skipped_hint">
+        <item quantity="one">%1$s indirilen bölüm atlandı (henüz CBZ arşivi yok). Önce Ayarlar\'dan mevcut indirmeleri sıkıştırmayı çalıştırın.</item>
+        <item quantity="other">%1$s indirilen bölüm atlandı (henüz CBZ arşivi yok). Önce Ayarlar\'dan mevcut indirmeleri sıkıştırmayı çalıştırın.</item>
+    </plurals>
+
+    <plurals name="backup_export_manga_count">
+        <item quantity="one">%1$s manga</item>
+        <item quantity="other">%1$s manga</item>
+    </plurals>
+
+    <plurals name="backup_export_chapter_count">
+        <item quantity="one">%1$s bölüm</item>
+        <item quantity="other">%1$s bölüm</item>
+    </plurals>
+
+    <string name="backup_export_summary_format">%1$s, %2$s kaydedildi.</string>
+
+    <plurals name="at_least_n_characters">
+        <item quantity="one">En az %1$s karakter</item>
+        <item quantity="other">En az %1$s karakter</item>
+    </plurals>
+</resources>

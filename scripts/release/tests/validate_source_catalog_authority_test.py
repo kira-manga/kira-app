@@ -94,6 +94,37 @@ class ValidateSourceCatalogAuthorityTest(unittest.TestCase):
         self.assertEqual(summary.v1_total_sources, 2)
         self.assertEqual(summary.v2_total_sources, 2)
 
+    def test_accepts_v1_omitted_lifecycle_as_active_while_keeping_v2_strict(self):
+        v1 = _make_response(
+            _v1_doc(
+                [
+                    {"api": "Azora", "engine": "generic"},
+                    {"api": "DisabledOne", "engine": "generic", "lifecycle": "disabled"},
+                    {"api": "NullOne", "engine": "generic", "lifecycle": None},
+                ]
+            )
+        )
+        v2 = _make_response(
+            _v2_manifest(
+                [
+                    {"api": "Azora", "engine": "generic", "lifecycle": "active"},
+                    {"api": "DisabledOne", "engine": "generic", "lifecycle": "disabled"},
+                ]
+            )
+        )
+        summary = validator.validate_authority(self.BASE_URL, self.PINNED, fetcher=self._fetcher(v1, v2))
+        self.assertEqual(summary.active_generic_count, 1)
+        self.assertEqual(summary.v1_total_sources, 3)
+        self.assertEqual(summary.v2_total_sources, 2)
+
+        v2_missing_lifecycle = _make_response(_v2_manifest([{"api": "Azora", "engine": "generic"}]))
+        with self.assertRaisesRegex(validator.CatalogAuthorityError, "zero active generic sources"):
+            validator.validate_authority(
+                self.BASE_URL,
+                self.PINNED,
+                fetcher=self._fetcher(v1, v2_missing_lifecycle),
+            )
+
     def test_rejects_empty_or_zero_active_generic_sources(self):
         cases = [
             [],

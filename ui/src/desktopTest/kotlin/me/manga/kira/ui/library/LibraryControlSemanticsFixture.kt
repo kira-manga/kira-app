@@ -16,10 +16,8 @@ import me.manga.kira.domain.model.library.SortDirection
 import me.manga.kira.presentation.library.LibraryIntent
 import me.manga.kira.ui.generated.resources.Res
 import me.manga.kira.ui.generated.resources.auto_text
-import me.manga.kira.ui.generated.resources.items_count_format
+import me.manga.kira.ui.generated.resources.items_count
 import me.manga.kira.ui.generated.resources.items_per_row_label
-import me.manga.kira.ui.generated.resources.items_plural
-import me.manga.kira.ui.generated.resources.items_singular
 import me.manga.kira.ui.generated.resources.library_bottom_sheet_tab_display
 import me.manga.kira.ui.generated.resources.library_bottom_sheet_tab_sort
 import me.manga.kira.ui.generated.resources.show_buttons
@@ -31,6 +29,7 @@ import me.manga.kira.ui.generated.resources.sort_direction_ascending
 import me.manga.kira.ui.generated.resources.sort_direction_descending
 import me.manga.kira.ui.generated.resources.sort_direction_label
 import me.manga.kira.ui.theme.KiraTheme
+import me.manga.kira.ui.util.localizedPlural
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -61,13 +60,7 @@ internal class LibraryControlSemanticsFixture {
                             if (value == 0) {
                                 stringResource(Res.string.auto_text)
                             } else {
-                                stringResource(
-                                    Res.string.items_count_format,
-                                    value,
-                                    stringResource(
-                                        if (value == 1) Res.string.items_singular else Res.string.items_plural,
-                                    ),
-                                )
+                                localizedPlural(Res.plurals.items_count, value)
                             }
                         }
                     LibraryOptionsSheet(

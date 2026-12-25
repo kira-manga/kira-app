@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="items_count">
+        <item quantity="one">%1$s elemento</item>
+        <item quantity="other">%1$s elementi</item>
+    </plurals>
+
+    <plurals name="time_minutes_ago">
+        <item quantity="one">%1$s minuto fa</item>
+        <item quantity="other">%1$s minuti fa</item>
+    </plurals>
+
+    <plurals name="time_hours_ago">
+        <item quantity="one">%1$s ora fa</item>
+        <item quantity="other">%1$s ore fa</item>
+    </plurals>
+
+    <plurals name="time_days_ago">
+        <item quantity="one">%1$s giorno fa</item>
+        <item quantity="other">%1$s giorni fa</item>
+    </plurals>
+
+    <plurals name="time_weeks_ago">
+        <item quantity="one">%1$s settimana fa</item>
+        <item quantity="other">%1$s settimane fa</item>
+    </plurals>
+
+    <plurals name="time_months_ago">
+        <item quantity="one">%1$s mese fa</item>
+        <item quantity="other">%1$s mesi fa</item>
+    </plurals>
+
+    <plurals name="time_years_ago">
+        <item quantity="one">%1$s anno fa</item>
+        <item quantity="other">%1$s anni fa</item>
+    </plurals>
+
+    <plurals name="chapters_count">
+        <item quantity="one">%1$s capitolo</item>
+        <item quantity="other">%1$s capitoli</item>
+    </plurals>
+
+    <plurals name="library_bulk_removed">
+        <item quantity="one">Rimosso %1$s elemento</item>
+        <item quantity="other">Rimossi %1$s elementi</item>
+    </plurals>
+
+    <plurals name="library_delete_selected_title">
+        <item quantity="one">Eliminare %1$s manga?</item>
+        <item quantity="other">Eliminare %1$s manga?</item>
+    </plurals>
+
+    <plurals name="selected_count">
+        <item quantity="one">%1$s selezionato</item>
+        <item quantity="other">%1$s selezionati</item>
+    </plurals>
+
+    <plurals name="details_downloaded_header">
+        <item quantity="one">%1$s • %2$s scaricato</item>
+        <item quantity="other">%1$s • %2$s scaricati</item>
+    </plurals>
+
+    <plurals name="user_feedbacks_found_count">
+        <item quantity="one">%1$s feedback trovato</item>
+        <item quantity="other">%1$s feedback trovati</item>
+    </plurals>
+
+    <plurals name="admin_complaints_found_count">
+        <item quantity="one">%1$s reclamo trovato</item>
+        <item quantity="other">%1$s reclami trovati</item>
+    </plurals>
+
+    <plurals name="chapters_converted_successfully">
+        <item quantity="one">✓ %1$s capitolo convertito con successo</item>
+        <item quantity="other">✓ %1$s capitoli convertiti con successo</item>
+    </plurals>
+
+    <plurals name="chapters_remaining">
+        <item quantity="one">⏸ %1$s capitolo rimanente</item>
+        <item quantity="other">⏸ %1$s capitoli rimanenti</item>
+    </plurals>
+
+    <plurals name="cbz_chapters_failed">
+        <item quantity="one">Impossibile convertire %1$s capitolo. Riprova.</item>
+        <item quantity="other">Impossibile convertire %1$s capitoli. Riprova.</item>
+    </plurals>
+
+    <plurals name="backup_export_skipped_hint">
+        <item quantity="one">%1$s capitolo scaricato è stato ignorato (nessun archivio CBZ ancora). Esegui prima la compressione dei download esistenti nelle Impostazioni.</item>
+        <item quantity="other">%1$s capitoli scaricati sono stati ignorati (nessun archivio CBZ ancora). Esegui prima la compressione dei download esistenti nelle Impostazioni.</item>
+    </plurals>
+
+    <plurals name="backup_export_manga_count">
+        <item quantity="one">%1$s manga</item>
+        <item quantity="other">%1$s manga</item>
+    </plurals>
+
+    <plurals name="backup_export_chapter_count">
+        <item quantity="one">%1$s capitolo</item>
+        <item quantity="other">%1$s capitoli</item>
+    </plurals>
+
+    <string name="backup_export_summary_format">%1$s e %2$s salvati.</string>
+
+    <plurals name="at_least_n_characters">
+        <item quantity="one">Almeno %1$s carattere</item>
+        <item quantity="other">Almeno %1$s caratteri</item>
+    </plurals>
+</resources>

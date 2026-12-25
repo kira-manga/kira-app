@@ -65,18 +65,18 @@ import me.manga.kira.ui.components.KiraLoadingState
 import me.manga.kira.ui.generated.resources.Res
 import me.manga.kira.ui.generated.resources.content_description_clear_history
 import me.manga.kira.ui.generated.resources.content_description_delete
-import me.manga.kira.ui.generated.resources.days_ago
+import me.manga.kira.ui.generated.resources.time_days_ago
 import me.manga.kira.ui.generated.resources.history_title
-import me.manga.kira.ui.generated.resources.months_ago
+import me.manga.kira.ui.generated.resources.time_months_ago
 import me.manga.kira.ui.generated.resources.no_reading_history
 import me.manga.kira.ui.generated.resources.today
-import me.manga.kira.ui.generated.resources.weeks_ago
-import me.manga.kira.ui.generated.resources.years_ago
+import me.manga.kira.ui.generated.resources.time_weeks_ago
+import me.manga.kira.ui.generated.resources.time_years_ago
 import me.manga.kira.ui.generated.resources.yesterday
 import me.manga.kira.ui.theme.LocalBottomBarPadding
 import me.manga.kira.ui.theme.LocalSpacing
 import me.manga.kira.ui.util.formatLocalizedDate
-import me.manga.kira.ui.util.formatLocalizedInt
+import me.manga.kira.ui.util.localizedPlural
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -401,7 +401,7 @@ private fun formatGroupLabel(date: LocalDate): String {
     return when {
         days == 0L -> stringResource(Res.string.today)
         days == 1L -> stringResource(Res.string.yesterday)
-        days in 2..6 -> stringResource(Res.string.days_ago, formatLocalizedInt(days.toInt()))
+        days in 2..6 -> localizedPlural(Res.plurals.time_days_ago, days.toInt())
         else -> formatLocalizedDate(date)
     }
 }
@@ -414,9 +414,9 @@ private fun formatRelativeDate(date: LocalDateTime): String {
     return when {
         days == 0L -> stringResource(Res.string.today)
         days == 1L -> stringResource(Res.string.yesterday)
-        days < 7 -> stringResource(Res.string.days_ago, formatLocalizedInt(days.toInt()))
-        days < 30 -> stringResource(Res.string.weeks_ago, formatLocalizedInt((days / 7).toInt()))
-        days < 365 -> stringResource(Res.string.months_ago, formatLocalizedInt((days / 30).toInt()))
-        else -> stringResource(Res.string.years_ago, formatLocalizedInt((days / 365).toInt()))
+        days < 7 -> localizedPlural(Res.plurals.time_days_ago, days.toInt())
+        days < 30 -> localizedPlural(Res.plurals.time_weeks_ago, (days / 7).toInt())
+        days < 365 -> localizedPlural(Res.plurals.time_months_ago, (days / 30).toInt())
+        else -> localizedPlural(Res.plurals.time_years_ago, (days / 365).toInt())
     }
 }

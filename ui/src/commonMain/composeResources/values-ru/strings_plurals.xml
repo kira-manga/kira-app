@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="items_count">
+        <item quantity="one">%1$s элемент</item>
+        <item quantity="few">%1$s элемента</item>
+        <item quantity="many">%1$s элементов</item>
+        <item quantity="other">%1$s элементов</item>
+    </plurals>
+
+    <plurals name="time_minutes_ago">
+        <item quantity="one">%1$s минуту назад</item>
+        <item quantity="few">%1$s минуты назад</item>
+        <item quantity="many">%1$s минут назад</item>
+        <item quantity="other">%1$s минут назад</item>
+    </plurals>
+
+    <plurals name="time_hours_ago">
+        <item quantity="one">%1$s час назад</item>
+        <item quantity="few">%1$s часа назад</item>
+        <item quantity="many">%1$s часов назад</item>
+        <item quantity="other">%1$s часов назад</item>
+    </plurals>
+
+    <plurals name="time_days_ago">
+        <item quantity="one">%1$s день назад</item>
+        <item quantity="few">%1$s дня назад</item>
+        <item quantity="many">%1$s дней назад</item>
+        <item quantity="other">%1$s дней назад</item>
+    </plurals>
+
+    <plurals name="time_weeks_ago">
+        <item quantity="one">%1$s неделю назад</item>
+        <item quantity="few">%1$s недели назад</item>
+        <item quantity="many">%1$s недель назад</item>
+        <item quantity="other">%1$s недель назад</item>
+    </plurals>
+
+    <plurals name="time_months_ago">
+        <item quantity="one">%1$s месяц назад</item>
+        <item quantity="few">%1$s месяца назад</item>
+        <item quantity="many">%1$s месяцев назад</item>
+        <item quantity="other">%1$s месяцев назад</item>
+    </plurals>
+
+    <plurals name="time_years_ago">
+        <item quantity="one">%1$s год назад</item>
+        <item quantity="few">%1$s года назад</item>
+        <item quantity="many">%1$s лет назад</item>
+        <item quantity="other">%1$s лет назад</item>
+    </plurals>
+
+    <plurals name="chapters_count">
+        <item quantity="one">%1$s глава</item>
+        <item quantity="few">%1$s главы</item>
+        <item quantity="many">%1$s глав</item>
+        <item quantity="other">%1$s глав</item>
+    </plurals>
+
+    <plurals name="library_bulk_removed">
+        <item quantity="one">Удалён %1$s элемент</item>
+        <item quantity="few">Удалено %1$s элемента</item>
+        <item quantity="many">Удалено %1$s элементов</item>
+        <item quantity="other">Удалено %1$s элементов</item>
+    </plurals>
+
+    <plurals name="library_delete_selected_title">
+        <item quantity="one">Удалить %1$s мангу?</item>
+        <item quantity="few">Удалить %1$s манги?</item>
+        <item quantity="many">Удалить %1$s манг?</item>
+        <item quantity="other">Удалить %1$s манг?</item>
+    </plurals>
+
+    <plurals name="selected_count">
+        <item quantity="one">Выбран %1$s</item>
+        <item quantity="few">Выбрано %1$s</item>
+        <item quantity="many">Выбрано %1$s</item>
+        <item quantity="other">Выбрано %1$s</item>
+    </plurals>
+
+    <plurals name="details_downloaded_header">
+        <item quantity="one">%1$s • загружена %2$s</item>
+        <item quantity="few">%1$s • загружено %2$s</item>
+        <item quantity="many">%1$s • загружено %2$s</item>
+        <item quantity="other">%1$s • загружено %2$s</item>
+    </plurals>
+
+    <plurals name="user_feedbacks_found_count">
+        <item quantity="one">Найден %1$s отзыв</item>
+        <item quantity="few">Найдено %1$s отзыва</item>
+        <item quantity="many">Найдено %1$s отзывов</item>
+        <item quantity="other">Найдено %1$s отзывов</item>
+    </plurals>
+
+    <plurals name="admin_complaints_found_count">
+        <item quantity="one">Найдена %1$s жалоба</item>
+        <item quantity="few">Найдено %1$s жалобы</item>
+        <item quantity="many">Найдено %1$s жалоб</item>
+        <item quantity="other">Найдено %1$s жалоб</item>
+    </plurals>
+
+    <plurals name="chapters_converted_successfully">
+        <item quantity="one">✓ %1$s глава успешно преобразована</item>
+        <item quantity="few">✓ %1$s главы успешно преобразованы</item>
+        <item quantity="many">✓ %1$s глав успешно преобразовано</item>
+        <item quantity="other">✓ %1$s глав успешно преобразовано</item>
+    </plurals>
+
+    <plurals name="chapters_remaining">
+        <item quantity="one">⏸ Осталась %1$s глава</item>
+        <item quantity="few">⏸ Осталось %1$s главы</item>
+        <item quantity="many">⏸ Осталось %1$s глав</item>
+        <item quantity="other">⏸ Осталось %1$s глав</item>
+    </plurals>
+
+    <plurals name="cbz_chapters_failed">
+        <item quantity="one">Не удалось преобразовать %1$s главу. Повторите попытку.</item>
+        <item quantity="few">Не удалось преобразовать %1$s главы. Повторите попытку.</item>
+        <item quantity="many">Не удалось преобразовать %1$s глав. Повторите попытку.</item>
+        <item quantity="other">Не удалось преобразовать %1$s глав. Повторите попытку.</item>
+    </plurals>
+
+    <plurals name="backup_export_skipped_hint">
+        <item quantity="one">Пропущена %1$s скачанная глава (ещё нет архива CBZ). Сначала выполните сжатие существующих загрузок в настройках.</item>
+        <item quantity="few">Пропущено %1$s скачанные главы (ещё нет архива CBZ). Сначала выполните сжатие существующих загрузок в настройках.</item>
+        <item quantity="many">Пропущено %1$s скачанных глав (ещё нет архива CBZ). Сначала выполните сжатие существующих загрузок в настройках.</item>
+        <item quantity="other">Пропущено %1$s скачанных глав (ещё нет архива CBZ). Сначала выполните сжатие существующих загрузок в настройках.</item>
+    </plurals>
+
+    <plurals name="backup_export_manga_count">
+        <item quantity="one">%1$s манга</item>
+        <item quantity="few">%1$s манги</item>
+        <item quantity="many">%1$s манг</item>
+        <item quantity="other">%1$s манг</item>
+    </plurals>
+
+    <plurals name="backup_export_chapter_count">
+        <item quantity="one">%1$s глава</item>
+        <item quantity="few">%1$s главы</item>
+        <item quantity="many">%1$s глав</item>
+        <item quantity="other">%1$s глав</item>
+    </plurals>
+
+    <string name="backup_export_summary_format">Сохранено: %1$s, %2$s.</string>
+
+    <plurals name="at_least_n_characters">
+        <item quantity="one">Не менее %1$s символа</item>
+        <item quantity="few">Не менее %1$s символов</item>
+        <item quantity="many">Не менее %1$s символов</item>
+        <item quantity="other">Не менее %1$s символов</item>
+    </plurals>
+</resources>

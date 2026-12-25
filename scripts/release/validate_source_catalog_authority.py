@@ -138,6 +138,8 @@ def _validate_endpoint(
     result: HttpResult,
     pinned_key_ids: frozenset[str],
     revision_field: str,
+    *,
+    default_lifecycle: str | None = None,
 ) -> ParsedEndpoint:
     if result.status != 200:
         raise CatalogAuthorityError(f"{label} returned HTTP {result.status}; expected 200")
@@ -210,7 +212,12 @@ def _validate_endpoint(
         if api in seen_apis:
             raise CatalogAuthorityError(f"{label} contains duplicate source api: {api!r}")
         seen_apis.add(api)
-        if entry.get("engine") == "generic" and entry.get("lifecycle") == "active":
+        lifecycle = (
+            entry.get("lifecycle", default_lifecycle)
+            if default_lifecycle is not None
+            else entry.get("lifecycle")
+        )
+        if entry.get("engine") == "generic" and lifecycle == "active":
             active_generic.add(api)
 
     if not active_generic:
@@ -238,7 +245,13 @@ def validate_authority(
     v1_result = fetcher(f"{normalized_base}{V1_DOCUMENT_PATH}")
     v2_result = fetcher(f"{normalized_base}{V2_MANIFEST_PATH}")
 
-    v1 = _validate_endpoint("v1 document", v1_result, pinned_key_ids, revision_field="revision")
+    v1 = _validate_endpoint(
+        "v1 document",
+        v1_result,
+        pinned_key_ids,
+        revision_field="revision",
+        default_lifecycle="active",
+    )
     v2 = _validate_endpoint("v2 manifest", v2_result, pinned_key_ids, revision_field="catalogRevision")
 
     if v1.revision != v2.revision:

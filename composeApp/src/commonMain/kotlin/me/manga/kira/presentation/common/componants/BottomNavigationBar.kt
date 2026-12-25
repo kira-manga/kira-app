@@ -28,7 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -59,6 +58,7 @@ import org.jetbrains.compose.resources.stringResource
  * save-restore navigation semantics as before — only the chrome changed from the flat M3
  * `NavigationBar` to this capsule.
  */
+@Suppress("FunctionNaming", "ktlint:standard:function-naming")
 @Composable
 fun BottomNavigationBar(
     navController: NavHostController,
@@ -159,12 +159,12 @@ private fun RowScope.BottomNavigationTab(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = Color.White,
+                tint = KiraBrand.OnGradient,
                 modifier = Modifier.size(22.dp),
             )
             Text(
                 text = label,
-                color = Color.White,
+                color = KiraBrand.OnGradient,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,

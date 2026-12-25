@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="items_count">
+        <item quantity="one">%1$s élément</item>
+        <item quantity="other">%1$s éléments</item>
+    </plurals>
+
+    <plurals name="time_minutes_ago">
+        <item quantity="one">il y a %1$s minute</item>
+        <item quantity="other">il y a %1$s minutes</item>
+    </plurals>
+
+    <plurals name="time_hours_ago">
+        <item quantity="one">il y a %1$s heure</item>
+        <item quantity="other">il y a %1$s heures</item>
+    </plurals>
+
+    <plurals name="time_days_ago">
+        <item quantity="one">il y a %1$s jour</item>
+        <item quantity="other">il y a %1$s jours</item>
+    </plurals>
+
+    <plurals name="time_weeks_ago">
+        <item quantity="one">il y a %1$s semaine</item>
+        <item quantity="other">il y a %1$s semaines</item>
+    </plurals>
+
+    <plurals name="time_months_ago">
+        <item quantity="one">il y a %1$s mois</item>
+        <item quantity="other">il y a %1$s mois</item>
+    </plurals>
+
+    <plurals name="time_years_ago">
+        <item quantity="one">il y a %1$s an</item>
+        <item quantity="other">il y a %1$s ans</item>
+    </plurals>
+
+    <plurals name="chapters_count">
+        <item quantity="one">%1$s chapitre</item>
+        <item quantity="other">%1$s chapitres</item>
+    </plurals>
+
+    <plurals name="library_bulk_removed">
+        <item quantity="one">%1$s élément supprimé</item>
+        <item quantity="other">%1$s éléments supprimés</item>
+    </plurals>
+
+    <plurals name="library_delete_selected_title">
+        <item quantity="one">Supprimer %1$s manga ?</item>
+        <item quantity="other">Supprimer %1$s mangas ?</item>
+    </plurals>
+
+    <plurals name="selected_count">
+        <item quantity="one">%1$s sélectionné</item>
+        <item quantity="other">%1$s sélectionnés</item>
+    </plurals>
+
+    <plurals name="details_downloaded_header">
+        <item quantity="one">%1$s • %2$s téléchargé</item>
+        <item quantity="other">%1$s • %2$s téléchargés</item>
+    </plurals>
+
+    <plurals name="user_feedbacks_found_count">
+        <item quantity="one">%1$s retour trouvé</item>
+        <item quantity="other">%1$s retours trouvés</item>
+    </plurals>
+
+    <plurals name="admin_complaints_found_count">
+        <item quantity="one">%1$s plainte trouvée</item>
+        <item quantity="other">%1$s plaintes trouvées</item>
+    </plurals>
+
+    <plurals name="chapters_converted_successfully">
+        <item quantity="one">✓ %1$s chapitre converti avec succès</item>
+        <item quantity="other">✓ %1$s chapitres convertis avec succès</item>
+    </plurals>
+
+    <plurals name="chapters_remaining">
+        <item quantity="one">⏸ %1$s chapitre restant</item>
+        <item quantity="other">⏸ %1$s chapitres restants</item>
+    </plurals>
+
+    <plurals name="cbz_chapters_failed">
+        <item quantity="one">La conversion de %1$s chapitre a échoué. Veuillez réessayer.</item>
+        <item quantity="other">La conversion de %1$s chapitres a échoué. Veuillez réessayer.</item>
+    </plurals>
+
+    <plurals name="backup_export_skipped_hint">
+        <item quantity="one">%1$s chapitre téléchargé a été ignoré (pas encore d\'archive CBZ). Lancez d\'abord la compression des téléchargements existants dans les Réglages.</item>
+        <item quantity="other">%1$s chapitres téléchargés ont été ignorés (pas encore d\'archive CBZ). Lancez d\'abord la compression des téléchargements existants dans les Réglages.</item>
+    </plurals>
+
+    <plurals name="backup_export_manga_count">
+        <item quantity="one">%1$s manga</item>
+        <item quantity="other">%1$s mangas</item>
+    </plurals>
+
+    <plurals name="backup_export_chapter_count">
+        <item quantity="one">%1$s chapitre</item>
+        <item quantity="other">%1$s chapitres</item>
+    </plurals>
+
+    <string name="backup_export_summary_format">%1$s et %2$s enregistrés.</string>
+
+    <plurals name="at_least_n_characters">
+        <item quantity="one">Au moins %1$s caractère</item>
+        <item quantity="other">Au moins %1$s caractères</item>
+    </plurals>
+</resources>

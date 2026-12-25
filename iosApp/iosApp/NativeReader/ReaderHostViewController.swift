@@ -135,18 +135,18 @@ final class ReaderHostViewController: UIViewController {
         view.addSubview(loadingSpinner)
 
         // Localized via the shared compose-resources bridge (ReaderStrings), matching every other
-        // reader string — these two were the last hardcoded-English user-facing literals here.
-        errorLabel.text = ReaderStrings.couldntLoadChapter
+        // reader string — refreshed in applyLocalizedStrings() so late setStrings or live locale
+        // switches never leave stale labels.
         errorLabel.textColor = .lightGray
         errorLabel.font = UIFont.preferredFont(forTextStyle: .subheadline)
         errorLabel.adjustsFontForContentSizeCategory = true
         errorLabel.textAlignment = .center
         errorLabel.numberOfLines = 0
-        retryButton.setTitle(ReaderStrings.retry, for: .normal)
         retryButton.titleLabel?.font = UIFont.preferredFont(forTextStyle: .body)
         retryButton.titleLabel?.adjustsFontForContentSizeCategory = true
         retryButton.tintColor = .white
         retryButton.addTarget(self, action: #selector(retryTapped), for: .touchUpInside)
+        applyLocalizedStrings()
         errorStack.axis = .vertical
         errorStack.spacing = 12
         errorStack.alignment = .center
@@ -253,6 +253,7 @@ final class ReaderHostViewController: UIViewController {
         updateControlsAccessibilityAction(uiVisible: snapshot.isUiVisible)
 
         // Full-screen loading / error state while the chapter has no pages yet (#4).
+        applyLocalizedStrings()
         let initialLoading = snapshot.isInitialLoading
         if initialLoading { loadingSpinner.startAnimating() } else { loadingSpinner.stopAnimating() }
         errorStack.isHidden = !(snapshot.hasError && snapshot.pages.isEmpty)
@@ -366,10 +367,28 @@ final class ReaderHostViewController: UIViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
     }
 
+    private func applyLocalizedStrings() {
+        errorLabel.text = ReaderStrings.couldntLoadChapter
+        retryButton.setTitle(ReaderStrings.retry, for: .normal)
+        refreshVisiblePageErrorViews(in: child?.view)
+    }
+
+    private func refreshVisiblePageErrorViews(in root: UIView?) {
+        guard let root = root else { return }
+        for subview in root.subviews {
+            if let pageError = subview as? ReaderPageErrorView {
+                pageError.applyStrings()
+            } else {
+                refreshVisiblePageErrorViews(in: subview)
+            }
+        }
+    }
+
     /// Reading-mode picker (parity with the Compose `ReadingModeDialog`). Selecting a mode dispatches
     /// `onReadingModeChanged`; the VM persists it, the observer re-emits, and the next snapshot swaps the
     /// child VC (continuous ↔ paged) via `ensureChild`, resuming to the same page.
     private func presentReadingModePicker() {
+        guard presentedViewController == nil else { return }
         let sheet = UIAlertController(title: ReaderStrings.readingMode, message: nil, preferredStyle: .actionSheet)
         for name in readingModeNames {
             let selected = name == currentReadingMode
@@ -390,14 +409,22 @@ final class ReaderHostViewController: UIViewController {
 
     private func shareCurrentPage() {
         guard let image = child?.currentImage() else { return }
+        guard presentedViewController == nil else { return }
         let activity = UIActivityViewController(activityItems: [image], applicationActivities: nil)
-        activity.popoverPresentationController?.sourceView = view
+        if let pop = activity.popoverPresentationController {
+            pop.sourceView = view
+            pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 72, width: 0, height: 0)
+            pop.permittedArrowDirections = .down
+        }
         present(activity, animated: true)
     }
 
     private func toast(_ message: String) {
+        guard presentedViewController == nil, viewIfLoaded?.window != nil else { return }
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         present(alert, animated: true)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { alert.dismiss(animated: true) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak alert] in
+            alert?.dismiss(animated: true)
+        }
     }
 }
