@@ -23,6 +23,7 @@ import me.manga.kira.platform.download.BackgroundScheduler
 import me.manga.kira.platform.download.BackgroundTransport
 import me.manga.kira.platform.download.BackgroundWorkSignal
 import me.manga.kira.platform.download.IosBackgroundScheduler
+import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.platform.download.IosBackgroundTransport
 import me.manga.kira.platform.filesystem.AppFileSystem
 import me.manga.kira.platform.filesystem.FileSizeFormatter
@@ -191,7 +192,14 @@ actual fun platformModule(): Module =
         // DownloadRepository engine-selector) moved to :data:download's downloadModule() (strangler-fig
         // Phase 4). The :platform background facades below stay here and resolve into that module by type.
         // Background-URLSession transport for the iOS engine (durable transfers across suspension).
-        single<BackgroundTransport> { IosBackgroundTransport(get(), get(), recovery = get()) }
+        single<BackgroundTransport> {
+            IosBackgroundTransport(
+                appFileSystem = get(),
+                mediaInspector = get(),
+                recovery = get(),
+                hostTrust = getOrNull<SourceHostTrust>() ?: SourceHostTrust { _, _ -> false },
+            )
+        }
         // M4: BG-task CPU scheduling (BGProcessingTask / BGContinuedProcessingTask via the Swift host) +
         // a synchronous work-state snapshot the host reads to decide submission + drive the progress UI.
         single { IosBackgroundScheduler() }

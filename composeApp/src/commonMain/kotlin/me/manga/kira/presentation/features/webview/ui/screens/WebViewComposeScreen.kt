@@ -123,7 +123,7 @@ import me.manga.kira.ui.util.BackHandler
  *  per-platform UI seams. Original Phase 10.3-era prose preserved
  *  verbatim per the audit-trail-preservation convention.
  */
-@Suppress("FunctionNaming", "ktlint:standard:function-naming") // Compose UI naming convention.
+@Suppress("FunctionNaming", "LongParameterList", "ktlint:standard:function-naming")
 @Composable
 fun WebViewComposeScreen(
     api: String,
@@ -131,14 +131,15 @@ fun WebViewComposeScreen(
     controller: WebViewController,
     callbacks: WebViewScreenCallbacks,
     modifier: Modifier = Modifier,
+    trustedHostPredicate: ((String) -> Boolean)? = null,
 ) {
     val capture = remember { WebViewScreenCapture(initialUrl) }
     val nav by controller.state.collectAsState()
     val actions =
         WebViewScreenActions(
             controller,
-            saveHeaders = { callbacks.onSaveHeaders(capture.headers, api) },
-            close = { callbacks.onClose(capture.headers, api) },
+            saveHeaders = { callbacks.onSaveHeaders(capture.headers, api, capture.currentUrl) },
+            close = { callbacks.onClose(capture.headers, api, capture.currentUrl) },
         )
     WebViewHeaderPersistence(capture.headers, nav.initialization, actions)
     // Both Android system Back and the toolbar use the route's current-outcome close callback.
@@ -147,6 +148,13 @@ fun WebViewComposeScreen(
         modifier = modifier,
         topBar = { WebViewTopBar(capture.currentUrl, nav, capture.headers != null, actions) },
     ) { padding ->
-        WebViewScreenBody(initialUrl, controller, nav, capture, Modifier.fillMaxSize().padding(padding))
+        WebViewScreenBody(
+            initialUrl = initialUrl,
+            controller = controller,
+            nav = nav,
+            capture = capture,
+            modifier = Modifier.fillMaxSize().padding(padding),
+            trustedHostPredicate = trustedHostPredicate,
+        )
     }
 }

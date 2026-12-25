@@ -7,17 +7,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import coil3.PlatformContext
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.maxBitmapSize
 import coil3.size.Dimension
 import coil3.size.Size
-import me.manga.kira.platform.storage.DataStoreHelper
-import me.manga.kira.sources.contracts.SourceRegistry
-import me.manga.kira.sources.runtime.sourceImageHeaders
-import me.manga.kira.sources.runtime.resolvedSourceHeaders
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import me.manga.kira.core.network.SourceHostTrust
+import me.manga.kira.core.network.SourceRequestHeaderSanitizer
+import me.manga.kira.platform.storage.DataStoreHelper
+import me.manga.kira.sources.contracts.SourceRegistry
+import me.manga.kira.sources.runtime.ConfigHostTrust
+import me.manga.kira.sources.runtime.resolvedSourceHeaders
+import me.manga.kira.sources.runtime.sourceImageHeaders
+import me.manga.kira.ui.reader.sourceImageApi
 import org.koin.compose.koinInject
 
 /**
@@ -34,32 +39,54 @@ import org.koin.compose.koinInject
  * Pass `screenWidthPx = 0` (default) to request the natural size (no downscale). Pass a positive
  * value to request a width-clamped image — height is left undefined so Coil preserves aspect.
  */
+internal fun buildSourceImageRequest(
+    context: PlatformContext,
+    url: String,
+    headers: Map<String, String>,
+    api: String? = null,
+    hostTrust: SourceHostTrust = SourceHostTrust { _, _ -> false },
+    screenWidthPx: Int = 0,
+): ImageRequest {
+    val sanitizedHeaders = SourceRequestHeaderSanitizer.sanitizeForApi(api, url, headers, hostTrust)
+    return ImageRequest
+        .Builder(context)
+        .data(url)
+        .sourceImageApi(api)
+        .resolvedSourceHeaders(sanitizedHeaders)
+        // Coil 3 defaults `maxBitmapSize` to `Size(4096, 4096)` and the loader-level override
+        // in `App.kt` doesn't propagate to every request. Webtoon strips are typically
+        // 800×~14000; with the default cap, aspect-preservation collapses width to ~234 px
+        // before the decoder runs, producing a low-resolution bitmap that Compose then has to
+        // upscale at draw time. Setting it per-request to `(Undefined, Undefined)` lets the
+        // `size(...)` hint be the only width constraint; height is left unrestricted so tall
+        // webtoon strips decode at full resolution.
+        .maxBitmapSize(Size(Dimension.Undefined, Dimension.Undefined))
+        .apply {
+            if (screenWidthPx != 0 && shouldConstrainImageSizeToScreen()) {
+                size(Dimension.Pixels(screenWidthPx), Dimension.Undefined)
+            }
+        }.applyPlatformDecoderHints()
+        .build()
+}
+
 @Composable
 fun rememberSourceImageRequest(
     url: String,
     headers: Map<String, String>,
     screenWidthPx: Int = 0,
+    api: String? = null,
 ): ImageRequest {
     val context = LocalPlatformContext.current
-    return remember(url, headers, screenWidthPx) {
-        ImageRequest.Builder(context)
-            .data(url)
-            .resolvedSourceHeaders(headers)
-            // Coil 3 defaults `maxBitmapSize` to `Size(4096, 4096)` and the loader-level override
-            // in `App.kt` doesn't propagate to every request. Webtoon strips are typically
-            // 800×~14000; with the default cap, aspect-preservation collapses width to ~234 px
-            // before the decoder runs, producing a low-resolution bitmap that Compose then has to
-            // upscale at draw time. Setting it per-request to `(Undefined, Undefined)` lets the
-            // `size(...)` hint be the only width constraint; height is left unrestricted so tall
-            // webtoon strips decode at full resolution.
-            .maxBitmapSize(Size(Dimension.Undefined, Dimension.Undefined))
-            .apply {
-                if (screenWidthPx != 0 && shouldConstrainImageSizeToScreen()) {
-                    size(Dimension.Pixels(screenWidthPx), Dimension.Undefined)
-                }
-            }
-            .applyPlatformDecoderHints()
-            .build()
+    val hostTrust: ConfigHostTrust = koinInject()
+    return remember(url, headers, screenWidthPx, api, hostTrust) {
+        buildSourceImageRequest(
+            context = context,
+            url = url,
+            headers = headers,
+            api = api,
+            hostTrust = hostTrust,
+            screenWidthPx = screenWidthPx,
+        )
     }
 }
 
@@ -85,6 +112,7 @@ fun rememberSourceImageRequest(
     val context = LocalPlatformContext.current
     val sourceRegistry: SourceRegistry = koinInject()
     val dataStore: DataStoreHelper = koinInject()
+    val hostTrust: ConfigHostTrust = koinInject()
     val descriptor by remember(sourceRegistry, api) {
         sourceRegistry.catalog.map { snapshot ->
             snapshot.descriptors.firstOrNull { it.api == api && it.siteState == "WORKING" }
@@ -103,25 +131,15 @@ fun rememberSourceImageRequest(
         }
     }
 
-    return remember(requestUrl, headersSnapshot, screenWidthPx) {
-        ImageRequest.Builder(context)
-            .data(requestUrl)
-            .resolvedSourceHeaders(headersSnapshot)
-            // Coil 3 defaults `maxBitmapSize` to `Size(4096, 4096)` and the loader-level override
-            // in `App.kt` doesn't propagate to every request. Webtoon strips are typically
-            // 800×~14000; with the default cap, aspect-preservation collapses width to ~234 px
-            // before the decoder runs, producing a low-resolution bitmap that Compose then has to
-            // upscale at draw time. Setting it per-request to `(Undefined, Undefined)` lets the
-            // `size(...)` hint be the only width constraint; height is left unrestricted so tall
-            // webtoon strips decode at full resolution.
-            .maxBitmapSize(Size(Dimension.Undefined, Dimension.Undefined))
-            .apply {
-                if (screenWidthPx != 0 && shouldConstrainImageSizeToScreen()) {
-                    size(Dimension.Pixels(screenWidthPx), Dimension.Undefined)
-                }
-            }
-            .applyPlatformDecoderHints()
-            .build()
+    return remember(requestUrl, headersSnapshot, screenWidthPx, api, hostTrust) {
+        buildSourceImageRequest(
+            context = context,
+            url = requestUrl,
+            headers = headersSnapshot,
+            api = api,
+            hostTrust = hostTrust,
+            screenWidthPx = screenWidthPx,
+        )
     }
 }
 

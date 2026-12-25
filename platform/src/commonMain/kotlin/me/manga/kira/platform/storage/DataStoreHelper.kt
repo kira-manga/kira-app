@@ -97,6 +97,13 @@ class DataStoreHelper(
     }
 
     suspend fun saveHeadersForApi(api: String, headers: Map<String, String>) {
+        saveHeadersForApiChecked(api, headers)
+    }
+
+    suspend fun saveHeadersForApiChecked(
+        api: String,
+        headers: Map<String, String>,
+    ): Boolean {
         // #12: write ONE small JSON object PER API under a bounded hashed key, instead of re-encoding
         // the whole 41-source aggregate into a single value. On Desktop the backend is
         // java.util.prefs.Preferences, whose putString throws above an 8 KB value cap — the unbounded
@@ -111,11 +118,12 @@ class DataStoreHelper(
             Logger.withTag("Headers").e(t) {
                 "[Headers] saveHeadersForApi api=$api dropped — likely exceeded the Desktop 8KB value cap"
             }
-            return
+            return false
         }
         Logger.withTag("Headers").i {
             "[Headers] DataStoreHelper.saveHeadersForApi api=$api count=${headers.size} keys=${headers.keys}"
         }
+        return true
     }
 
     suspend fun getHeadersForApi(api: String): Map<String, String>? {

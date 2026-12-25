@@ -38,8 +38,10 @@ jobs:
       - name: Check release routing and upload safety
         run: |
           python3 -B scripts/check_transport_policy.py
+          python3 -B scripts/release/tests/validate_source_catalog_authority_test.py
           ruby scripts/release/tests/mobile-testing-workflow-test.rb
           ruby scripts/release/tests/ios-upload-only-workflow-test.rb
+          ruby scripts/release/tests/ios-debug-isolation-test.rb
           ruby scripts/release/tests/google-play-open-testing-test.rb
           python3 -B scripts/release/tests/libffi-source-test.py
       - name: Install verified Java runtime

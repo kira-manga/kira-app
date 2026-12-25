@@ -17,6 +17,7 @@ final class ReaderPageCell: UICollectionViewCell {
     }
     private var pageURL: String?
     private var pageHeaders: [String: String] = [:]
+    private var pageTrustedHosts: Set<String> = []
     private var targetWidthPx: CGFloat = 1170
     private var onAspect: ((CGFloat) -> Void)?
 
@@ -57,10 +58,11 @@ final class ReaderPageCell: UICollectionViewCell {
     ///   - widthPt: the current cell width in points (the zoomed strip width). The image decodes at
     ///     `widthPt * screenScale`, so zooming in re-decodes sharper (no blur) while 1× stays light.
     ///   - onAspect: reports the decoded aspect ratio (height / width) so the layout can size the cell.
-    func configure(url: String, headers: [String: String], widthPt: CGFloat, onAspect: ((CGFloat) -> Void)?) {
-        if pageURL != url || pageHeaders != headers { imageView.image = nil }
+    func configure(url: String, headers: [String: String], trustedHosts: Set<String> = [], widthPt: CGFloat, onAspect: ((CGFloat) -> Void)?) {
+        if pageURL != url || pageHeaders != headers || pageTrustedHosts != trustedHosts { imageView.image = nil }
         self.pageURL = url
         self.pageHeaders = headers
+        self.pageTrustedHosts = trustedHosts
         self.targetWidthPx = widthPt * UIScreen.main.scale
         self.onAspect = onAspect
         load()
@@ -75,7 +77,7 @@ final class ReaderPageCell: UICollectionViewCell {
         if imageView.image == nil { progressView.startIndeterminate() } else { progressView.hide() }
         let loader = imageLoader
         let newToken = loader.load(
-            url: url, headers: pageHeaders, targetWidthPx: targetWidthPx,
+            url: url, headers: pageHeaders, trustedHosts: pageTrustedHosts, targetWidthPx: targetWidthPx,
             onProgress: { [weak self] fraction in
                 guard let self = self, self.loadGeneration == generation, self.pageURL == url,
                       self.imageView.image == nil else { return }
@@ -109,6 +111,7 @@ final class ReaderPageCell: UICollectionViewCell {
         super.prepareForReuse()
         cancelLoad()
         pageURL = nil
+        pageTrustedHosts = []
         onAspect = nil
         onOpenInWebView = nil
         imageView.image = nil

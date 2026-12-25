@@ -8,7 +8,9 @@ import coil3.request.ImageRequest
 import coil3.request.ImageResult
 import io.ktor.http.Url
 import kotlinx.coroutines.CancellationException
+import me.manga.kira.core.network.SourceRequestHeaderSanitizer
 import me.manga.kira.sources.contracts.model.RuntimeSourceDescriptor
+import me.manga.kira.ui.reader.sourceImageApi
 
 /** Honor the same capture opt-out as source requests, including images with no explicit headers. */
 internal suspend fun sourceImageHeaders(
@@ -34,23 +36,81 @@ private val sourceHeadersResolved = Extras.Key(false)
 internal fun ImageRequest.Builder.resolvedSourceHeaders(headers: Map<String, String>): ImageRequest.Builder =
     apply {
         extras[sourceHeadersResolved] = true
-        httpHeaders(NetworkHeaders.Builder().apply {
-            headers.forEach { (name, value) -> add(name, value) }
-        }.build())
+        httpHeaders(
+            NetworkHeaders
+                .Builder()
+                .apply {
+                    headers.forEach { (name, value) -> add(name, value) }
+                }.build(),
+        )
     }
 
-/** Only plain, unresolved image requests may infer their headers from a host. */
+/**
+ * Enforces source host trust before forwarding credential-bearing headers on Coil requests, and
+ * attaches host-matched source headers only for unresolved plain requests.
+ */
 internal class CoilSourceHeaderInterceptor(
+    private val ownsHost: (api: String, host: String) -> Boolean = { _, _ -> false },
     private val headersForHost: suspend (String) -> Map<String, String>,
 ) : Interceptor {
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val request = chain.request
-        if (request.extras[sourceHeadersResolved] == true || request.httpHeaders.asMap().isNotEmpty()) return chain.proceed()
-        val data = request.data as? String ?: request.data.toString()
-        val host = runCatching { Url(data).host.lowercase() }.getOrNull()?.takeIf { it.isNotBlank() }
-            ?: return chain.proceed()
-        val headers = headersForHost(host)
-        if (headers.isEmpty()) return chain.proceed()
-        return chain.withRequest(request.newBuilder().resolvedSourceHeaders(headers).build()).proceed()
+        val existingHeaders = request.httpHeaders.asMap()
+        val hasPrepopulatedHeaders = request.extras[sourceHeadersResolved] == true || existingHeaders.isNotEmpty()
+        return if (hasPrepopulatedHeaders) {
+            chain.proceedWithSanitizedPrepopulatedHeaders(request, existingHeaders)
+        } else {
+            chain.proceedWithInferredHeaders(request)
+        }
+    }
+
+    private suspend fun Interceptor.Chain.proceedWithInferredHeaders(request: ImageRequest): ImageResult {
+        val host = extractRequestHost(request)
+        val sourceApi = request.sourceImageApi
+        val canInfer = host != null && (sourceApi == null || ownsHost(sourceApi, host))
+        val headers = if (canInfer && host != null) headersForHost(host) else emptyMap()
+        return if (headers.isEmpty()) {
+            proceed()
+        } else {
+            val sanitized =
+                if (sourceApi != null) {
+                    SourceRequestHeaderSanitizer.sanitize(requestUrl(request), headers) { ownsHost(sourceApi, it) }
+                } else {
+                    headers
+                }
+            withRequest(request.newBuilder().resolvedSourceHeaders(sanitized).build()).proceed()
+        }
+    }
+
+    private suspend fun Interceptor.Chain.proceedWithSanitizedPrepopulatedHeaders(
+        request: ImageRequest,
+        existingHeaders: Map<String, List<String>>,
+    ): ImageResult {
+        val hasSensitive = existingHeaders.keys.any(SourceRequestHeaderSanitizer::isSensitiveHeader)
+        val sourceApi = request.sourceImageApi
+        val host = if (hasSensitive) extractRequestHost(request) else null
+        val keepOriginal = !hasSensitive || (sourceApi != null && host != null && ownsHost(sourceApi, host))
+        return if (keepOriginal) {
+            proceed()
+        } else {
+            val sanitized =
+                NetworkHeaders
+                    .Builder()
+                    .apply {
+                        existingHeaders.forEach { (name, values) ->
+                            if (!SourceRequestHeaderSanitizer.isSensitiveHeader(name)) {
+                                values.forEach { value -> add(name, value) }
+                            }
+                        }
+                    }.build()
+            withRequest(request.newBuilder().httpHeaders(sanitized).build()).proceed()
+        }
+    }
+
+    private fun requestUrl(request: ImageRequest): String = request.data as? String ?: request.data.toString()
+
+    private fun extractRequestHost(request: ImageRequest): String? {
+        val data = requestUrl(request)
+        return runCatching { Url(data).host.lowercase() }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 }

@@ -1,5 +1,6 @@
 package me.manga.kira.data.download.di
 
+import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.presentation.features.download.domain.ChapterDownloadArchive
 import me.manga.kira.presentation.features.download.domain.ChapterDownloadPersistence
 import me.manga.kira.presentation.features.download.domain.ChapterDownloadService
@@ -18,7 +19,13 @@ actual fun downloadModule(): Module =
     module {
         includes(chapterArtifactModule())
         single { ChapterDownloadPersistence(get(), get(), get(), get()) }
-        factory { PageDownloadTransfer(get(named("chapter-download-http")), get()) }
+        factory {
+            PageDownloadTransfer(
+                httpClient = get(named("chapter-download-http")),
+                mediaInspector = get(),
+                hostTrust = getOrNull<SourceHostTrust>() ?: SourceHostTrust { _, _ -> false },
+            )
+        }
         factory { ChapterDownloadArchive(get(), get()) }
         single {
             ChapterDownloadService(

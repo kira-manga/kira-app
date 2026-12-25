@@ -16,9 +16,8 @@ jobs:
     name: Validate, sign, and upload Android Internal testing
     if: >-
       ${{ github.workflow == 'Internal Testing Release' &&
-          github.ref == 'refs/heads/internal-testing' &&
-          !contains(github.event.head_commit.message || '', '[skip android]') &&
-          !contains(github.event.head_commit.message || '', '[skip both]') }}
+          github.event_name == 'workflow_dispatch' &&
+          github.ref == 'refs/heads/internal-testing' }}
     environment: google-play-internal
     runs-on: ubuntu-24.04
     timeout-minutes: 150
@@ -138,31 +137,7 @@ jobs:
           KIRA_SOURCE_CONFIG_PINNED_KEYS: ${{ vars.KIRA_SOURCE_CONFIG_PINNED_KEYS }}
         run: |
           set +x
-          base_url="${KIRA_SOURCE_CONFIG_BASE_URL%/}"
-          headers="$RUNNER_TEMP/kira-source-document.headers"
-          body="$RUNNER_TEMP/kira-source-document.json"
-          curl --fail-with-body --silent --show-error --location --max-time 30 \
-            --proto '=https' --tlsv1.2 \
-            -D "$headers" -o "$body" \
-            "$base_url/api/v1/source-config/document"
-
-          for header in \
-            x-config-signature-format x-config-signature-algorithm \
-            x-config-signing-key-id x-config-signature \
-            x-config-revision x-config-checksum x-config-created-at; do
-            if ! grep -Eiq "^${header}:[[:space:]]*[^[:space:]].*$" "$headers"; then
-              echo "::error::Source-config response is missing signed header: $header"
-              exit 1
-            fi
-          done
-
-          key_id="$(awk -F': *' 'tolower($1) == "x-config-signing-key-id" { print $2 }' "$headers" | tr -d '\r')"
-          if ! printf '%s\n' "$KIRA_SOURCE_CONFIG_PINNED_KEYS" | tr ',' '\n' |
-            awk -F= -v expected="$key_id" '$1 == expected { found = 1 } END { exit(found ? 0 : 1) }'; then
-            echo "::error::Live source-config signing key id is not present in KIRA_SOURCE_CONFIG_PINNED_KEYS"
-            exit 1
-          fi
-          echo "Verified HTTPS source-config endpoint and pinned signing key id: $key_id"
+          python3 -B scripts/release/validate_source_catalog_authority.py
 
       - name: Verify Google Play Internal testing access
         env:

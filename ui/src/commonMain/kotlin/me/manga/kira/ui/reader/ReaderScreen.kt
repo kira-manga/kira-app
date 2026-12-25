@@ -1296,6 +1296,7 @@ private fun ReaderPageLayout(
             onToggleUi = onToggleUi,
             pageProgress = pageProgress,
             pageProgressHandles = pageProgressHandles,
+            sourceApi = feedState.manga?.api,
         )
         ReadingMode.LEFT_TO_RIGHT -> ReaderHorizontalPager(
             pages = feedState.pages,
@@ -1310,6 +1311,7 @@ private fun ReaderPageLayout(
             onToggleUi = onToggleUi,
             pageProgress = pageProgress,
             pageProgressHandles = pageProgressHandles,
+            sourceApi = feedState.manga?.api,
         )
         // DEFAULT and VERTICAL both render the paged-vertical layout in legacy
         // (`VerticalReadingMode.kt`). Treating `DEFAULT` as a synonym for `VERTICAL` here is
@@ -1329,6 +1331,7 @@ private fun ReaderPageLayout(
             onToggleUi = onToggleUi,
             pageProgress = pageProgress,
             pageProgressHandles = pageProgressHandles,
+            sourceApi = feedState.manga?.api,
         )
         // WEBTOON and CONTINUOUS_VERTICAL both render as free-scroll `LazyColumn` in legacy
         // (`WebToonReadingMode.kt` / `ContinuousVerticalReadingMode.kt`). They're not paged
@@ -1457,11 +1460,13 @@ private fun ReaderVerticalList(
         contentScale = contentScale,
         pageProgress = pageProgress,
         pageProgressHandles = pageProgressHandles,
+        sourceApi = feedState.manga?.api,
     )
 }
 
 @OptIn(ExperimentalZoomableApi::class)
 @Composable
+@Suppress("LongParameterList")
 private fun ReaderVerticalListBody(
     feedItems: List<ReaderFeedItem>,
     listState: LazyListState,
@@ -1472,6 +1477,7 @@ private fun ReaderVerticalListBody(
     contentScale: ContentScale,
     pageProgress: Map<String, PageDownloadProgress>,
     pageProgressHandles: Map<String, PageProgressHandle>,
+    sourceApi: String?,
 ) {
     LazyColumn(
         state = listState,
@@ -1520,6 +1526,7 @@ private fun ReaderVerticalListBody(
                         // WEBTOON = FillWidth (strip fills width, height follows), CONTINUOUS_VERTICAL = Fit
                         // (image fits within its slot, native default). Passed down from ReaderVerticalList.
                         contentScale = contentScale,
+                        sourceApi = sourceApi,
                     )
                 }
                 // Inline chapter boundary AFTER the last image of a chapter (native parity). It is the
@@ -1556,6 +1563,7 @@ private fun ReaderVerticalListBody(
  */
 @OptIn(ExperimentalZoomableApi::class)
 @Composable
+@Suppress("LongParameterList")
 private fun ReaderHorizontalPager(
     pages: List<Page>,
     reverseLayout: Boolean,
@@ -1569,6 +1577,7 @@ private fun ReaderHorizontalPager(
     onToggleUi: () -> Unit,
     pageProgress: Map<String, PageDownloadProgress>,
     pageProgressHandles: Map<String, PageProgressHandle>,
+    sourceApi: String?,
 ) {
     // #14: when a next chapter exists, append ONE dummy "Next Chapter" page after the last image
     // (index == pages.size). The last image is then dwellable — it is no longer the pager's last
@@ -1648,6 +1657,7 @@ private fun ReaderHorizontalPager(
                     progressHandle = pageProgressHandles[pages[index].url],
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Fit,
+                    sourceApi = sourceApi,
                 )
             } else {
                 // Dummy "Next Chapter" page — full-viewport boundary card; tapping it also advances.
@@ -1677,6 +1687,7 @@ private fun ReaderHorizontalPager(
  */
 @OptIn(ExperimentalZoomableApi::class)
 @Composable
+@Suppress("LongParameterList")
 private fun ReaderVerticalPager(
     pages: List<Page>,
     currentPageIndex: Int,
@@ -1689,6 +1700,7 @@ private fun ReaderVerticalPager(
     onToggleUi: () -> Unit,
     pageProgress: Map<String, PageDownloadProgress>,
     pageProgressHandles: Map<String, PageProgressHandle>,
+    sourceApi: String?,
 ) {
     // #14: dummy "Next Chapter" page after the last image — see [ReaderHorizontalPager] for the full
     // rationale. The last image is dwellable and the advance fires only when swiping onto the dummy.
@@ -1749,6 +1761,7 @@ private fun ReaderVerticalPager(
                 progressHandle = pageProgressHandles[pages[index].url],
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit,
+                sourceApi = sourceApi,
             )
         } else {
             // Dummy "Next Chapter" page — full-viewport boundary card; tapping it also advances.

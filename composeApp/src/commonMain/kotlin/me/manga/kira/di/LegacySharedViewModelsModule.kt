@@ -3,6 +3,7 @@ package me.manga.kira.di
 import me.manga.kira.presentation.features.settings.ui.viewmodel.SettingsViewModel
 import me.manga.kira.presentation.features.webview.ui.viewmodel.WebViewViewModel
 import me.manga.kira.presentation.features.whatsnew.viewmodel.WhatsNewViewModel
+import me.manga.kira.sources.runtime.SourceHeaderPersistence
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
@@ -23,7 +24,8 @@ import org.koin.dsl.module
  */
 val legacySharedViewModelsModule: Module =
     module {
-        viewModel { WebViewViewModel(get(), get()) }
+        single { SourceHeaderPersistence(get()) }
+        viewModel { WebViewViewModel(get(), get(), get()) }
         viewModel { SettingsViewModel(get()) }
         viewModel { WhatsNewViewModel(get(), get(), get()) }
     }

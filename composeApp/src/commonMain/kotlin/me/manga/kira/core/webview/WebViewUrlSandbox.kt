@@ -27,9 +27,19 @@ import io.ktor.http.Url
  * for host `lek-manga.net`. Main-frame parse failures fail closed: an address the browser policy
  * cannot identify as HTTP(S) for the pinned host must not replace the visible page.
  */
-class WebViewUrlSandbox(initialUrl: String) {
+class WebViewUrlSandbox(
+    initialUrl: String,
+    private val trustedHostPredicate: ((String) -> Boolean)? = null,
+) {
     private val initialHost: String? =
         runCatching { Url(initialUrl).host.lowercase() }.getOrNull()?.takeIf { it.isNotBlank() }
+
+    /**
+     * Whether [initialUrl] itself passes the main-frame host policy. When a source-bound
+     * [trustedHostPredicate] is supplied, a foreign initial URL is rejected before the browser loads
+     * it.
+     */
+    val isInitialUrlAllowed: Boolean = isAllowed(initialUrl, isMainFrame = true)
 
     /**
      * Returns `true` when the navigation may proceed, `false` when the host should block it. Mirrors
@@ -43,25 +53,33 @@ class WebViewUrlSandbox(initialUrl: String) {
      */
     fun isAllowed(url: String, isMainFrame: Boolean): Boolean {
         val lower = url.trimStart().lowercase()
-
-        if (isMainFrame) {
-            // WKWebView uses about:blank for its own empty/error-document lifecycle. Do not extend
-            // that exception to arbitrary about:* targets: source pages have been observed
-            // redirecting to the invalid about:about pseudo-URL.
-            if (lower == "about:blank") return true
-            val parsed = runCatching { Url(url) }.getOrNull() ?: return false
-            val scheme = parsed.protocol.name.lowercase()
-            if (scheme != "http" && scheme != "https") return false
-            val host = initialHost ?: return false
-            val targetHost = parsed.host.lowercase().takeIf { it.isNotBlank() } ?: return false
-            return targetHost == host || targetHost.endsWith(".$host")
+        return when {
+            isMainFrame -> isMainFrameAllowed(url, lower)
+            lower.startsWith("about:") || lower.startsWith("data:") -> true
+            else -> {
+                val scheme = lower.substringBefore(':', missingDelimiterValue = "")
+                scheme != "javascript" && scheme != "file"
+            }
         }
+    }
 
-        if (lower.startsWith("about:") || lower.startsWith("data:")) return true
-
-        // Sub-frame: block javascript: / file: schemes, allow ordinary resource loads.
-        val scheme = lower.substringBefore(':', missingDelimiterValue = "")
-        if (scheme == "javascript" || scheme == "file") return false
-        return true
+    private fun isMainFrameAllowed(
+        url: String,
+        lower: String,
+    ): Boolean {
+        // WKWebView uses about:blank for its own empty/error-document lifecycle. Do not extend
+        // that exception to arbitrary about:* targets: source pages have been observed
+        // redirecting to the invalid about:about pseudo-URL.
+        if (lower == "about:blank") return true
+        val parsed = runCatching { Url(url) }.getOrNull()
+        val scheme = parsed?.protocol?.name?.lowercase()
+        val targetHost =
+            parsed?.takeIf { scheme == "http" || scheme == "https" }?.host?.lowercase()?.takeIf { it.isNotBlank() }
+        val predicate = trustedHostPredicate
+        return when {
+            targetHost == null -> false
+            predicate != null -> predicate(targetHost)
+            else -> initialHost?.let { host -> targetHost == host || targetHost.endsWith(".$host") } == true
+        }
     }
 }

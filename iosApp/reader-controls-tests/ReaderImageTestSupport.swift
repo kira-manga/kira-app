@@ -41,12 +41,14 @@ final class ReaderFakePageTask: ReaderPageTask {
 final class ReaderFakePageTransport: ReaderPageDownloading {
     final class Transfer {
         let request: URLRequest
+        let trustedHosts: Set<String>
         let task = ReaderFakePageTask()
         var progress: ((Double) -> Void)?
         var completion: ((Result<ReaderPageFile, Error>) -> Void)?
-        init(_ request: URLRequest, progress: @escaping (Double) -> Void,
+        init(_ request: URLRequest, trustedHosts: Set<String>, progress: @escaping (Double) -> Void,
              completion: @escaping (Result<ReaderPageFile, Error>) -> Void) {
             self.request = request
+            self.trustedHosts = trustedHosts
             self.progress = progress
             self.completion = completion
         }
@@ -59,9 +61,9 @@ final class ReaderFakePageTransport: ReaderPageDownloading {
     var invalidateCount: Int { lock.lock(); defer { lock.unlock() }; return invalidations }
     func transfer(_ index: Int) -> Transfer { lock.lock(); defer { lock.unlock() }; return transfers[index] }
 
-    func task(for request: URLRequest, progress: @escaping (Double) -> Void,
+    func task(for request: URLRequest, trustedHosts: Set<String>, progress: @escaping (Double) -> Void,
               completion: @escaping (Result<ReaderPageFile, Error>) -> Void) -> ReaderPageTask? {
-        let transfer = Transfer(request, progress: progress, completion: completion)
+        let transfer = Transfer(request, trustedHosts: trustedHosts, progress: progress, completion: completion)
         lock.lock()
         transfers.append(transfer)
         lock.unlock()
@@ -128,6 +130,7 @@ final class ReaderFakeImageLoader: ReaderImageLoading {
         let token: String
         let url: String
         let headers: [String: String]
+        let trustedHosts: Set<String>
         let width: CGFloat
         let progress: ((Double) -> Void)?
         let completion: (UIImage?) -> Void
@@ -136,10 +139,11 @@ final class ReaderFakeImageLoader: ReaderImageLoading {
     private(set) var cancelled: [String] = []
     var onLoad: ((Request) -> Void)?
 
-    func load(url: String, headers: [String: String], targetWidthPx: CGFloat,
+    func load(url: String, headers: [String: String], trustedHosts: Set<String>, targetWidthPx: CGFloat,
               onProgress: ((Double) -> Void)?, completion: @escaping (UIImage?) -> Void) -> String {
         let request = Request(token: "token-\(requests.count)", url: url, headers: headers,
-                              width: targetWidthPx, progress: onProgress, completion: completion)
+                              trustedHosts: trustedHosts, width: targetWidthPx, progress: onProgress,
+                              completion: completion)
         requests.append(request)
         onLoad?(request)
         return request.token

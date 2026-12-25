@@ -198,11 +198,17 @@ final class ReaderHostViewController: UIViewController {
         let feedSig = Int(snapshot.feedSignature)
         if feedSig != lastFeedSignature {
             lastFeedSignature = feedSig
-            let pages: [ReaderPageItem] = snapshot.pages.map { ReaderPageItem(url: $0.url, headers: $0.headers) }
+            let trustedHosts = snapshot.trustedHosts
+            let pages: [ReaderPageItem] = snapshot.pages.map {
+                ReaderPageItem(url: $0.url, headers: $0.headers, trustedHosts: trustedHosts)
+            }
             let rows: [ReaderFeedRowItem] = snapshot.feedRows.map { row in
                 row.isBoundary
                     ? .boundary(finished: row.finishedLabel, next: row.nextLabel)
-                    : .image(ReaderPageItem(url: row.url, headers: row.headers), pageIndex: Int(row.pageIndex))
+                    : .image(
+                        ReaderPageItem(url: row.url, headers: row.headers, trustedHosts: trustedHosts),
+                        pageIndex: Int(row.pageIndex)
+                    )
             }
             child?.setContent(pages: pages, rows: rows)
             // Resume on first fill AND whenever the chapter changes (next/prev replaces the page set →

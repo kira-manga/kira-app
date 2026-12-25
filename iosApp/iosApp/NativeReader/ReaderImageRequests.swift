@@ -3,10 +3,19 @@ import UIKit
 /// The native cells depend only on request/subscriber ownership, not on URLSession or ImageIO.
 protocol ReaderImageLoading: AnyObject {
     @discardableResult
-    func load(url: String, headers: [String: String], targetWidthPx: CGFloat,
+    func load(url: String, headers: [String: String], trustedHosts: Set<String>, targetWidthPx: CGFloat,
               onProgress: ((Double) -> Void)?, completion: @escaping (UIImage?) -> Void) -> String
     func cancel(token: String)
     func localAspect(_ url: String) -> CGFloat?
+}
+
+extension ReaderImageLoading {
+    @discardableResult
+    func load(url: String, headers: [String: String], targetWidthPx: CGFloat,
+              onProgress: ((Double) -> Void)?, completion: @escaping (UIImage?) -> Void) -> String {
+        load(url: url, headers: headers, trustedHosts: [], targetWidthPx: targetWidthPx,
+             onProgress: onProgress, completion: completion)
+    }
 }
 
 /// Queued work captures a key/generation, never encoded Data or an owned file. Cancelling the last

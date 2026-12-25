@@ -16,9 +16,9 @@ jobs:
     name: Signed iOS archive and TestFlight upload (Linux darwinkit)
     if: >-
       ${{ github.workflow == 'Internal Testing Release' &&
-          github.ref == 'refs/heads/internal-testing' &&
-          !contains(github.event.head_commit.message || '', '[skip ios]') &&
-          !contains(github.event.head_commit.message || '', '[skip both]') }}
+          github.event_name == 'workflow_dispatch' &&
+          github.ref == 'refs/heads/internal-testing' }}
+    environment: testflight-internal
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     defaults:
@@ -102,12 +102,12 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ios-linux/darwinkit
-          ref: ddd57a5d9bfc2f9b426ef509304a3dc921039da7
+          ref: 17d4155f1be9043c0e4f6b07ebeb45ac95ad543d
           path: .darwinkit
           persist-credentials: false
 
       - name: Set up darwinkit toolchain (xtool + x86sim + rcodesign + LLVM 18)
-        uses: ios-linux/darwinkit/actions/setup-toolchain@ddd57a5d9bfc2f9b426ef509304a3dc921039da7 # v1.1.1
+        uses: ios-linux/darwinkit/actions/setup-toolchain@17d4155f1be9043c0e4f6b07ebeb45ac95ad543d # v1.1.11
         with:
           install_xtool: 'true'
           install_x86sim: 'true'
@@ -122,7 +122,7 @@ jobs:
         run: bash scripts/darwinkit/stage-apple-inputs.sh --mode sdk
 
       - name: Set up Apple SDK cross-compilation environment
-        uses: ios-linux/darwinkit/actions/setup-apple-sdk@ddd57a5d9bfc2f9b426ef509304a3dc921039da7 # v1.1.1
+        uses: ios-linux/darwinkit/actions/setup-apple-sdk@17d4155f1be9043c0e4f6b07ebeb45ac95ad543d # v1.1.11
         with:
           platform: ios
           sdk_mode: xcode-archive
@@ -165,35 +165,7 @@ jobs:
       - name: Verify the HTTPS source-config authority is live and signed
         run: |
           set +x
-          base_url="${KIRA_SOURCE_CONFIG_BASE_URL%/}"
-          headers="$RUNNER_TEMP/kira-source-document.headers"
-          body="$RUNNER_TEMP/kira-source-document.json"
-          if [[ -z "$base_url" || -z "$KIRA_SOURCE_CONFIG_PINNED_KEYS" ]]; then
-            echo "Source-config release variables are missing" >&2
-            exit 1
-          fi
-          curl --fail-with-body --silent --show-error --location --max-time 30 \
-            --proto '=https' --tlsv1.2 \
-            -D "$headers" -o "$body" \
-            "$base_url/api/v1/source-config/document"
-
-          for header in \
-            x-config-signature-format x-config-signature-algorithm \
-            x-config-signing-key-id x-config-signature \
-            x-config-revision x-config-checksum x-config-created-at; do
-            if ! grep -Eiq "^${header}:[[:space:]]*[^[:space:]].*$" "$headers"; then
-              echo "Source-config response is missing signed header: $header" >&2
-              exit 1
-            fi
-          done
-
-          key_id="$(awk -F': *' 'tolower($1) == "x-config-signing-key-id" { print $2 }' "$headers" | tr -d '\r')"
-          if ! printf '%s\n' "$KIRA_SOURCE_CONFIG_PINNED_KEYS" | tr ',' '\n' |
-            awk -F= -v expected="$key_id" '$1 == expected { found = 1 } END { exit(found ? 0 : 1) }'; then
-            echo "Live source-config signing key id is not pinned by the iOS release" >&2
-            exit 1
-          fi
-          echo "Verified HTTPS source-config endpoint and pinned signing key id: $key_id"
+          python3 -B scripts/release/validate_source_catalog_authority.py
 
       - name: Decode protected files without logging contents
         env:

@@ -67,7 +67,14 @@ extension URLSessionTask: ReaderPageTask {}
 
 protocol ReaderPageDownloading: AnyObject {
     /// Returns a suspended task. The subscriber registry must own it before it can be resumed.
-    func task(for request: URLRequest, progress: @escaping (Double) -> Void,
+    func task(for request: URLRequest, trustedHosts: Set<String>, progress: @escaping (Double) -> Void,
               completion: @escaping (Result<ReaderPageFile, Error>) -> Void) -> ReaderPageTask?
     func invalidate()
+}
+
+extension ReaderPageDownloading {
+    func task(for request: URLRequest, progress: @escaping (Double) -> Void,
+              completion: @escaping (Result<ReaderPageFile, Error>) -> Void) -> ReaderPageTask? {
+        task(for: request, trustedHosts: [], progress: progress, completion: completion)
+    }
 }

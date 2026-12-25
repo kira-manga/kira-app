@@ -405,16 +405,21 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
                 networkFetcherFactory?.let { add(it) }
                 decoderFactories.forEach { add(it) }
                 add(PageProgressInterceptor(pageProgressRepository))
-                add(CoilSourceHeaderInterceptor { host ->
-                    val api = coilConfigHostTrust.apiForHost(host)
-                    if (api != null && coilSourceRegistry.isConfigBacked(api)) {
-                        sourceImageHeaders(coilSourceRegistry.descriptor(api)) {
-                            coilHeaderStore.getHeadersForApi(api).orEmpty()
-                        }
-                    } else {
-                        emptyMap()
-                    }
-                })
+                add(
+                    CoilSourceHeaderInterceptor(
+                        ownsHost = coilConfigHostTrust::ownsHost,
+                        headersForHost = { host ->
+                            val api = coilConfigHostTrust.apiForHost(host)
+                            if (api != null && coilSourceRegistry.isConfigBacked(api)) {
+                                sourceImageHeaders(coilSourceRegistry.descriptor(api)) {
+                                    coilHeaderStore.getHeadersForApi(api).orEmpty()
+                                }
+                            } else {
+                                emptyMap()
+                            }
+                        },
+                    ),
+                )
             }.diskCache { DiskCache.Builder().directory(imageCacheDir).build() }
             // Disable the default 4096×4096 maxBitmapSize cap. Coil 3.3+ tightened how this cap
             // applies to tall manga / webtoon pages (PR #3259), causing aggressive downsampling

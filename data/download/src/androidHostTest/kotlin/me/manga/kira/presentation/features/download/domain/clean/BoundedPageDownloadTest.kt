@@ -10,6 +10,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.test.runTest
+import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.platform.media.AndroidPageMediaInspector
 import me.manga.kira.platform.media.PageByteLimitExceeded
 import me.manga.kira.platform.media.PageBytePolicy
@@ -174,6 +175,111 @@ class BoundedPageDownloadTest {
                 assertEquals(0, calls)
             } finally {
                 client.close()
+            }
+        }
+
+    @Test
+    fun foreignHostStripsSensitiveHeadersWhileKeepingReferer() =
+        runTest {
+            val hostTrust =
+                SourceHostTrust { api, host ->
+                    api == "source-a" && (host == "trusted.example" || host.endsWith(".trusted.example"))
+                }
+            val headers =
+                mapOf(
+                    "Cookie" to "cf_clearance=secret",
+                    "Authorization" to "Bearer token",
+                    "Referer" to "https://trusted.example/",
+                )
+            val foreignObserved = mutableListOf<Pair<String?, String?>>()
+            val foreignClient =
+                HttpClient(
+                    MockEngine { request ->
+                        foreignObserved += request.headers[HttpHeaders.Cookie] to request.headers[HttpHeaders.Referrer]
+                        respond(ByteReadChannel(png), HttpStatusCode.OK)
+                    },
+                ) { followRedirects = false }
+            try {
+                downloadValidatedPage(
+                    client = foreignClient,
+                    request =
+                        PageDownloadRequest(
+                            "https://evil.example/page.png",
+                            headers,
+                            directory,
+                            0,
+                            api = "source-a",
+                        ),
+                    system = fs,
+                    inspector = inspector,
+                    policy = PageBytePolicy(png.size.toLong()),
+                    hostTrust = hostTrust,
+                )
+                assertEquals(listOf(null to "https://trusted.example/"), foreignObserved)
+            } finally {
+                foreignClient.close()
+            }
+        }
+
+    @Test
+    fun crossOriginRedirectStripsSensitiveHeadersOnUntrustedHop() =
+        runTest {
+            val hostTrust =
+                SourceHostTrust { api, host ->
+                    api == "source-a" && (host == "trusted.example" || host.endsWith(".trusted.example"))
+                }
+            val headers =
+                mapOf(
+                    "Cookie" to "cf_clearance=secret",
+                    "Authorization" to "Bearer token",
+                    "Referer" to "https://trusted.example/",
+                )
+            val redirectObserved = mutableListOf<Triple<String, String?, String?>>()
+            val redirectClient =
+                HttpClient(
+                    MockEngine { request ->
+                        redirectObserved +=
+                            Triple(
+                                request.url.host,
+                                request.headers[HttpHeaders.Cookie],
+                                request.headers[HttpHeaders.Authorization],
+                            )
+                        if (request.url.host == "trusted.example") {
+                            respond(
+                                ByteReadChannel(ByteArray(0)),
+                                HttpStatusCode.Found,
+                                headersOf(HttpHeaders.Location, "https://foreign.example/final.png"),
+                            )
+                        } else {
+                            respond(ByteReadChannel(png), HttpStatusCode.OK)
+                        }
+                    },
+                ) { followRedirects = false }
+            try {
+                downloadValidatedPage(
+                    client = redirectClient,
+                    request =
+                        PageDownloadRequest(
+                            "https://trusted.example/page.png",
+                            headers,
+                            directory,
+                            1,
+                            api = "source-a",
+                        ),
+                    system = fs,
+                    inspector = inspector,
+                    policy = PageBytePolicy(png.size.toLong()),
+                    hostTrust = hostTrust,
+                )
+                assertEquals(
+                    listOf(
+                        Triple("trusted.example", "cf_clearance=secret", "Bearer token"),
+                        Triple("foreign.example", null, null),
+                    ),
+                    redirectObserved,
+                )
+            } finally {
+                redirectClient.close()
             }
         }
 

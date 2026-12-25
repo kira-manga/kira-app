@@ -224,13 +224,24 @@ class ToolchainInputVerifier
   # This one inline branch gate reads no checkout files and receives no secrets.
   # Any changed command or job shape requires review, not a shell-only exemption.
   INLINE_RELEASE_REQUEST_JOB = {
-    "name" => "Validate release request", "runs-on" => "ubuntu-latest",
+    "name" => "Validate release request", "runs-on" => "ubuntu-24.04",
     "steps" => [{
-      "name" => "Require the internal-testing branch",
+      "name" => "Require the internal-testing branch and verified candidate",
+      "env" => { "EXPECTED_SHA" => "${{ inputs.expected_sha }}" },
       "run" => <<~'BASH'
         if [[ "$GITHUB_REF" != "refs/heads/internal-testing" ]]; then
           echo '::error::Select the internal-testing branch before starting a release'
           exit 1
+        fi
+        if [[ -n "${EXPECTED_SHA:-}" ]]; then
+          if [[ ! "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo '::error::expected_sha must be a 40-character lowercase hexadecimal commit SHA'
+            exit 1
+          fi
+          if [[ "$EXPECTED_SHA" != "$GITHUB_SHA" ]]; then
+            echo "::error::Candidate SHA mismatch: expected $EXPECTED_SHA but checked out $GITHUB_SHA"
+            exit 1
+          fi
         fi
       BASH
     }]

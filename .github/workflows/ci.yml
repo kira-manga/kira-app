@@ -106,8 +106,11 @@ jobs:
       - name: Validate release workflow safety contracts
         run: |
           python3 -B scripts/check_transport_policy.py --self-test
+          python3 -B scripts/release/tests/validate_source_catalog_authority_test.py
           ruby scripts/release/tests/toolchain-inputs-test.rb
+          ruby scripts/release/tests/mobile-testing-workflow-test.rb
           ruby scripts/release/tests/ios-upload-only-workflow-test.rb
+          ruby scripts/release/tests/ios-debug-isolation-test.rb
           ruby scripts/release/tests/google-play-open-testing-test.rb
       # Ordinary Debug selects app/src/debug/google-services.json, never the BYO Store client.
       - name: Compile :app + Koin DI-graph registration test
@@ -158,12 +161,12 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ios-linux/darwinkit
-          ref: ddd57a5d9bfc2f9b426ef509304a3dc921039da7
+          ref: 17d4155f1be9043c0e4f6b07ebeb45ac95ad543d
           path: .darwinkit
           persist-credentials: false
 
       - name: Set up darwinkit toolchain (xtool + rcodesign + LLVM 18)
-        uses: ios-linux/darwinkit/actions/setup-toolchain@ddd57a5d9bfc2f9b426ef509304a3dc921039da7 # v1.1.1
+        uses: ios-linux/darwinkit/actions/setup-toolchain@17d4155f1be9043c0e4f6b07ebeb45ac95ad543d # v1.1.11
         with:
           install_xtool: 'true'
           install_x86sim: 'false'
@@ -178,7 +181,7 @@ jobs:
         run: bash scripts/darwinkit/stage-apple-inputs.sh --mode sdk
 
       - name: Set up Apple SDK cross-compilation environment
-        uses: ios-linux/darwinkit/actions/setup-apple-sdk@ddd57a5d9bfc2f9b426ef509304a3dc921039da7 # v1.1.1
+        uses: ios-linux/darwinkit/actions/setup-apple-sdk@17d4155f1be9043c0e4f6b07ebeb45ac95ad543d # v1.1.11
         with:
           platform: all
           sdk_mode: xcode-archive

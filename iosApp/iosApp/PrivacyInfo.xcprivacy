@@ -9,7 +9,8 @@
   packages (Core/Analytics/Crashlytics/Messaging/InAppMessaging) each bundle their OWN
   PrivacyInfo.xcprivacy declaring their data collection, and Apple aggregates app + SDK manifests
   at submission, so their SDK-owned collection is not duplicated here. The entries below cover
-  data the app itself sends when a user submits or manages a complaint through Firestore REST.
+  data the app itself sends when a user submits or manages a complaint through the authenticated
+  complaint backend.
 
   Required-reason APIs used by app/Kotlin code:
   - UserDefaults (CA92.1): multiplatform-settings persists app settings in NSUserDefaults
@@ -33,7 +34,7 @@
     <array>
         <dict>
             <key>NSPrivacyCollectedDataType</key>
-            <string>NSPrivacyCollectedDataTypeOtherUserContent</string>
+            <string>NSPrivacyCollectedDataTypeCustomerSupport</string>
             <key>NSPrivacyCollectedDataTypeLinked</key>
             <true/>
             <key>NSPrivacyCollectedDataTypeTracking</key>

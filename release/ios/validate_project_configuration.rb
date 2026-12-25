@@ -8,6 +8,7 @@ version_name = KiraRelease::Version.selected_name
 project_path = File.join(root, "iosApp/project.yml")
 info_path = File.join(root, "iosApp/iosApp/Info.plist")
 entitlements_path = File.join(root, "iosApp/iosApp/iosApp.entitlements")
+privacy_manifest_path = File.join(root, "iosApp/iosApp/PrivacyInfo.xcprivacy")
 
 project = File.read(project_path)
 specification = YAML.safe_load(project, aliases: false)
@@ -119,6 +120,14 @@ entitlements = KiraRelease::PlistReader.read(entitlements_path)
 abort("Release APNs entitlement is not configuration-driven") unless entitlements["aps-environment"] == "$(APS_ENVIRONMENT)"
 domains = Array(entitlements["com.apple.developer.associated-domains"])
 abort("Associated Domains entitlement is missing kiramanga.me") unless domains.include?("applinks:kiramanga.me")
+
+privacy_manifest = KiraRelease::PlistReader.read(privacy_manifest_path)
+collected_types =
+  Array(privacy_manifest["NSPrivacyCollectedDataTypes"]).map { |entry| entry["NSPrivacyCollectedDataType"] }
+abort("Privacy manifest must not classify complaint data as NSPrivacyCollectedDataTypeOtherUserContent") if
+  collected_types.include?("NSPrivacyCollectedDataTypeOtherUserContent")
+abort("Privacy manifest must declare NSPrivacyCollectedDataTypeCustomerSupport for complaint data") unless
+  collected_types.include?("NSPrivacyCollectedDataTypeCustomerSupport")
 
 KiraRelease::LibwebpNotices.validate_repository!(root)
 

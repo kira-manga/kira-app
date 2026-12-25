@@ -109,7 +109,15 @@ internal class AndroidWebViewNavigationFixture {
             browserEntry = entry
             browserController = controller
         }
-        WebViewRouteContent(navController, entry, controller) { _, _ -> saves++ }
+        WebViewRouteContent(
+            navController,
+            entry,
+            controller,
+            onSaveHeaders = { _, _, _ ->
+                saves++
+                true
+            },
+        )
     }
 
     fun open() {

@@ -14,27 +14,44 @@ class MobileTestingWorkflowTest < Minitest::Test
   def test_both_uploads_require_the_same_successful_checks
     jobs = workflow("internal-testing-release").fetch("jobs")
     assert_equal "./.github/workflows/mobile-release-checks.yml", jobs.fetch("checks").fetch("uses")
+    assert_equal "validate-request", jobs.fetch("checks").fetch("needs")
+    refute jobs.fetch("checks").key?("if")
     %w[android ios].each do |platform|
       job = jobs.fetch(platform)
       assert_equal %w[validate-request checks], job.fetch("needs")
       refute job.key?("continue-on-error")
       refute_match(/always\(|failure\(/, job.fetch("if"))
+      assert_includes job.fetch("if"), "github.event_name == 'workflow_dispatch'"
       assert_includes job.fetch("if"), "inputs.platform == 'both'"
-      assert_includes job.fetch("if"), "[skip both]"
+      refute_includes job.fetch("if"), "[skip"
     end
   end
 
   def test_only_the_parent_can_trigger_store_workflows
-    %w[android-internal-testing testflight].each do |name|
+    expected_environments = {
+      "android-internal-testing" => "google-play-internal",
+      "testflight" => "testflight-internal"
+    }
+    expected_environments.each do |name, environment|
       child = workflow(name)
-      assert_equal ["workflow_call"], (child["on"] || child[true]).keys
-      condition = child.fetch("jobs").fetch("build-and-upload").fetch("if")
+      triggers = child["on"] || child[true]
+      assert_equal ["workflow_call"], triggers.keys
+      refute triggers.key?("push"), "#{name} must never run on push"
+      upload_job = child.fetch("jobs").fetch("build-and-upload")
+      assert_equal environment, upload_job.fetch("environment")
+      condition = upload_job.fetch("if")
       assert_includes condition, "github.workflow == 'Internal Testing Release'"
+      assert_includes condition, "github.event_name == 'workflow_dispatch'"
       assert_includes condition, "github.ref == 'refs/heads/internal-testing'"
+      refute_includes condition, "[skip"
     end
     parent = workflow("internal-testing-release")
-    assert_equal ["internal-testing"], (parent["on"] || parent[true]).dig("push", "branches")
-    assert_equal "both", (parent["on"] || parent[true]).dig("workflow_dispatch", "inputs", "platform", "default")
+    parent_triggers = parent["on"] || parent[true]
+    assert_equal ["workflow_dispatch"], parent_triggers.keys
+    refute parent_triggers.key?("push"), "internal-testing-release must never trigger on push"
+    assert_equal "both", parent_triggers.dig("workflow_dispatch", "inputs", "platform", "default")
+    assert_equal "", parent_triggers.dig("workflow_dispatch", "inputs", "expected_sha", "default")
+    refute_includes File.read(File.join(ROOT, ".github/workflows/internal-testing-release.yml")), "[skip"
   end
 
   def test_test_gate_does_not_have_signing_or_store_credentials_or_ignored_failures

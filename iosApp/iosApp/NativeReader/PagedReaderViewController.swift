@@ -132,7 +132,9 @@ final class PagedReaderViewController: UIViewController, UICollectionViewDataSou
         cell.contentView.transform = (axis == .horizontal && rtl) ? CGAffineTransform(scaleX: -1, y: 1) : .identity
         let page = pages[indexPath.item]
         cell.onOpenInWebView = onOpenInWebView
-        cell.configure(url: page.url, headers: page.headers, widthPt: collectionView.bounds.width)
+        cell.configure(
+            url: page.url, headers: page.headers, trustedHosts: page.trustedHosts, widthPt: collectionView.bounds.width
+        )
         return cell
     }
 

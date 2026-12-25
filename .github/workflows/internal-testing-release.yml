@@ -1,8 +1,6 @@
 name: Internal Testing Release
 
 on:
-  push:
-    branches: [internal-testing]
   workflow_dispatch:
     inputs:
       platform:
@@ -14,6 +12,11 @@ on:
           - android
           - ios
           - both
+      expected_sha:
+        description: Optional 40-char commit SHA to verify against github.sha
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -26,23 +29,30 @@ concurrency:
 jobs:
   validate-request:
     name: Validate release request
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - name: Require the internal-testing branch
+      - name: Require the internal-testing branch and verified candidate
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
         run: |
           if [[ "$GITHUB_REF" != "refs/heads/internal-testing" ]]; then
             echo '::error::Select the internal-testing branch before starting a release'
             exit 1
           fi
+          if [[ -n "${EXPECTED_SHA:-}" ]]; then
+            if [[ ! "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              echo '::error::expected_sha must be a 40-character lowercase hexadecimal commit SHA'
+              exit 1
+            fi
+            if [[ "$EXPECTED_SHA" != "$GITHUB_SHA" ]]; then
+              echo "::error::Candidate SHA mismatch: expected $EXPECTED_SHA but checked out $GITHUB_SHA"
+              exit 1
+            fi
+          fi
 
   checks:
     name: Shared app tests before either Store upload
     needs: validate-request
-    if: >-
-      ${{ github.event_name == 'workflow_dispatch' ||
-          (!contains(github.event.head_commit.message || '', '[skip both]') &&
-           (!contains(github.event.head_commit.message || '', '[skip android]') ||
-            !contains(github.event.head_commit.message || '', '[skip ios]'))) }}
     uses: ./.github/workflows/mobile-release-checks.yml
     secrets: inherit
 
@@ -50,11 +60,8 @@ jobs:
     name: Android Internal Testing
     needs: [validate-request, checks]
     if: >-
-      ${{ (github.event_name == 'workflow_dispatch' &&
-           (inputs.platform == 'android' || inputs.platform == 'both')) ||
-          (github.event_name == 'push' &&
-           !contains(github.event.head_commit.message || '', '[skip android]') &&
-           !contains(github.event.head_commit.message || '', '[skip both]')) }}
+      ${{ github.event_name == 'workflow_dispatch' &&
+          (inputs.platform == 'android' || inputs.platform == 'both') }}
     uses: ./.github/workflows/android-internal-testing.yml
     secrets: inherit
 
@@ -62,10 +69,7 @@ jobs:
     name: iOS TestFlight
     needs: [validate-request, checks]
     if: >-
-      ${{ (github.event_name == 'workflow_dispatch' &&
-           (inputs.platform == 'ios' || inputs.platform == 'both')) ||
-          (github.event_name == 'push' &&
-           !contains(github.event.head_commit.message || '', '[skip ios]') &&
-           !contains(github.event.head_commit.message || '', '[skip both]')) }}
+      ${{ github.event_name == 'workflow_dispatch' &&
+          (inputs.platform == 'ios' || inputs.platform == 'both') }}
     uses: ./.github/workflows/testflight.yml
     secrets: inherit

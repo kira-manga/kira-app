@@ -1,8 +1,8 @@
 name: UI Tests & Live Sessions (Linux)
 
 # 100% Linux (ubuntu-24.04) cross-platform UI testing powered by:
-#   - ui-test-actions/ui-test-actions v5.4.3 (Android KVM, iOS x86sim, Linux Desktop, group@v5, Live View)
-#   - ios-linux/darwinkit v1.1.1 (Linux iOS build + x86sim runtime; zero macOS runners)
+#   - ui-test-actions/ui-test-actions v5.7.4 (Android KVM, iOS x86sim, Linux Desktop, group@v5, Live View)
+#   - ios-linux/darwinkit v1.1.11 (Linux iOS build + x86sim runtime; zero macOS runners)
 #
 # Owner trigger policy: never runs automatically on pushes to `main`.
 # Runs on pushes to `testing` / `release` (automated CI mode) or via manual `workflow_dispatch`
@@ -105,7 +105,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ui-test-actions/ui-test-actions
-          ref: dd95dbc3753afdef667c9d6ca12ef0b45ba66c88
+          ref: 9e494aa5b9c696e839c8f62d8c190d3be9f16efd
           path: .uita
           persist-credentials: false
 
@@ -168,7 +168,7 @@ jobs:
           ) > "$RUNNER_TEMP/agent/agent.log" 2>&1 &
 
       - name: Run ui-test-actions Android session
-        uses: ui-test-actions/ui-test-actions@dd95dbc3753afdef667c9d6ca12ef0b45ba66c88 # v5.4.3
+        uses: ui-test-actions/ui-test-actions@9e494aa5b9c696e839c8f62d8c190d3be9f16efd # v5.7.4
         with:
           target: android
           device: emulator-5554
@@ -250,12 +250,12 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ios-linux/darwinkit
-          ref: ddd57a5d9bfc2f9b426ef509304a3dc921039da7
+          ref: 17d4155f1be9043c0e4f6b07ebeb45ac95ad543d
           path: .darwinkit
           persist-credentials: false
 
       - name: Set up darwinkit toolchain (xtool + rcodesign + LLVM 18)
-        uses: ios-linux/darwinkit/actions/setup-toolchain@ddd57a5d9bfc2f9b426ef509304a3dc921039da7 # v1.1.1
+        uses: ios-linux/darwinkit/actions/setup-toolchain@17d4155f1be9043c0e4f6b07ebeb45ac95ad543d # v1.1.11
         with:
           install_xtool: 'true'
           install_x86sim: 'false'
@@ -270,7 +270,7 @@ jobs:
         run: bash scripts/darwinkit/stage-apple-inputs.sh --mode sdk
 
       - name: Set up Apple SDK cross-compilation environment
-        uses: ios-linux/darwinkit/actions/setup-apple-sdk@ddd57a5d9bfc2f9b426ef509304a3dc921039da7 # v1.1.1
+        uses: ios-linux/darwinkit/actions/setup-apple-sdk@17d4155f1be9043c0e4f6b07ebeb45ac95ad543d # v1.1.11
         with:
           platform: ios-simulator
           sdk_mode: xcode-archive
@@ -349,7 +349,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ios-linux/darwinkit
-          ref: ddd57a5d9bfc2f9b426ef509304a3dc921039da7
+          ref: 17d4155f1be9043c0e4f6b07ebeb45ac95ad543d
           path: .darwinkit
           persist-credentials: false
 
@@ -357,7 +357,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ui-test-actions/ui-test-actions
-          ref: dd95dbc3753afdef667c9d6ca12ef0b45ba66c88
+          ref: 9e494aa5b9c696e839c8f62d8c190d3be9f16efd
           path: .uita
           persist-credentials: false
 
@@ -386,7 +386,7 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Set up darwinkit x86sim
-        uses: ios-linux/darwinkit/actions/setup-toolchain@ddd57a5d9bfc2f9b426ef509304a3dc921039da7 # v1.1.1
+        uses: ios-linux/darwinkit/actions/setup-toolchain@17d4155f1be9043c0e4f6b07ebeb45ac95ad543d # v1.1.11
         with:
           install_xtool: 'false'
           install_x86sim: 'true'
@@ -442,7 +442,7 @@ jobs:
           ) > "$RUNNER_TEMP/agent/agent.log" 2>&1 &
 
       - name: Run ui-test-actions iOS x86sim session on Linux
-        uses: ui-test-actions/ui-test-actions@dd95dbc3753afdef667c9d6ca12ef0b45ba66c88 # v5.4.3
+        uses: ui-test-actions/ui-test-actions@9e494aa5b9c696e839c8f62d8c190d3be9f16efd # v5.7.4
         with:
           target: ios
           ios-backend: x86sim
@@ -522,7 +522,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ui-test-actions/ui-test-actions
-          ref: dd95dbc3753afdef667c9d6ca12ef0b45ba66c88
+          ref: 9e494aa5b9c696e839c8f62d8c190d3be9f16efd
           path: .uita
           persist-credentials: false
 
@@ -564,7 +564,7 @@ jobs:
           ) > "$RUNNER_TEMP/agent/agent.log" 2>&1 &
 
       - name: Run ui-test-actions Linux Desktop session
-        uses: ui-test-actions/ui-test-actions@dd95dbc3753afdef667c9d6ca12ef0b45ba66c88 # v5.4.3
+        uses: ui-test-actions/ui-test-actions@9e494aa5b9c696e839c8f62d8c190d3be9f16efd # v5.7.4
         with:
           target: linux
           display-size: 1280x800
@@ -639,7 +639,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ios-linux/darwinkit
-          ref: ddd57a5d9bfc2f9b426ef509304a3dc921039da7
+          ref: 17d4155f1be9043c0e4f6b07ebeb45ac95ad543d
           path: .darwinkit
           persist-credentials: false
 
@@ -647,7 +647,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ui-test-actions/ui-test-actions
-          ref: dd95dbc3753afdef667c9d6ca12ef0b45ba66c88
+          ref: 9e494aa5b9c696e839c8f62d8c190d3be9f16efd
           path: .uita
           persist-credentials: false
 
@@ -685,7 +685,7 @@ jobs:
           sudo chmod a+rw /dev/kvm
 
       - name: Set up darwinkit x86sim
-        uses: ios-linux/darwinkit/actions/setup-toolchain@ddd57a5d9bfc2f9b426ef509304a3dc921039da7 # v1.1.1
+        uses: ios-linux/darwinkit/actions/setup-toolchain@17d4155f1be9043c0e4f6b07ebeb45ac95ad543d # v1.1.11
         with:
           install_xtool: 'false'
           install_x86sim: 'true'
@@ -731,7 +731,7 @@ jobs:
           x86sim --phone "$SIM_NAME" launch me.manga.kira.debug
 
       - name: Run two-seat Android + iOS session group parity checks
-        uses: ui-test-actions/ui-test-actions/group@dd95dbc3753afdef667c9d6ca12ef0b45ba66c88 # v5.4.3
+        uses: ui-test-actions/ui-test-actions/group@9e494aa5b9c696e839c8f62d8c190d3be9f16efd # v5.7.4
         with:
           transport: local
           duration-minutes: '30'

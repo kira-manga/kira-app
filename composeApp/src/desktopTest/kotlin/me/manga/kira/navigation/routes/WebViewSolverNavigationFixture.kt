@@ -48,6 +48,7 @@ internal class WebViewSolverNavigationFixture {
     var available = true
     var nextInitialization = WebViewInitialization.Ready
     var afterRetry: (NavBackStackEntry) -> Unit = {}
+    var persistHandler: suspend (Map<String, String>?, String, String) -> Boolean = { _, _, _ -> true }
     var mounted by mutableStateOf(true)
     var redraw by mutableIntStateOf(0)
     var renderedTick = -1
@@ -110,7 +111,12 @@ internal class WebViewSolverNavigationFixture {
         val browser = remember { StubController(nextInitialization) }
         SideEffect { currentBrowser = entry }
         // No KCEF initialization: the untouched Desktop actual renders its startup placeholder.
-        WebViewRouteContent(controller, entry, browser) { _, _ -> }
+        WebViewRouteContent(
+            controller,
+            entry,
+            browser,
+            onSaveHeaders = { headers, api, sourceUrl -> persistHandler(headers, api, sourceUrl) },
+        )
     }
 
     fun solve(owner: NavBackStackEntry = currentOwner) {

@@ -1,6 +1,8 @@
 package me.manga.kira.platform.download
 
 import kotlinx.cinterop.ExperimentalForeignApi
+import me.manga.kira.core.network.SourceHostTrust
+import me.manga.kira.core.network.SourceRequestHeaderSanitizer
 import me.manga.kira.platform.filesystem.AppFileSystem
 import me.manga.kira.platform.media.PageBytePolicy
 import me.manga.kira.platform.media.PageMediaInspector
@@ -8,9 +10,12 @@ import platform.Foundation.NSError
 import platform.Foundation.NSHTTPURLResponse
 import platform.Foundation.NSMutableURLRequest
 import platform.Foundation.NSURL
+import platform.Foundation.NSURLRequest
 import platform.Foundation.NSURLSession
 import platform.Foundation.NSURLSessionDownloadTask
 import platform.Foundation.NSURLSessionTask
+import platform.Foundation.allHTTPHeaderFields
+import platform.Foundation.setHTTPShouldHandleCookies
 import platform.Foundation.setValue
 
 /**
@@ -26,6 +31,7 @@ class IosBackgroundTransport(
     mediaInspector: PageMediaInspector,
     recovery: DownloadOperationExclusion.Recovery,
     pageBytePolicy: PageBytePolicy = PageBytePolicy(),
+    private val hostTrust: SourceHostTrust = SourceHostTrust { _, _ -> false },
 ) : BackgroundTransport {
     private val operations = recovery.exclusion
     private val initialLifetime = IosNativeSessionLifetime(recovery.takeOperation())
@@ -75,7 +81,11 @@ class IosBackgroundTransport(
         operation: DownloadOperationExclusion.Operation,
     ) {
         val request = NSMutableURLRequest.requestWithURL(url)
-        req.headers.forEach { (name, value) -> request.setValue(value, forHTTPHeaderField = name) }
+        val sanitizedHeaders = SourceRequestHeaderSanitizer.sanitizeForApi(req.api, req.url, req.headers, hostTrust)
+        if (!isHostTrustedForApi(req.api, req.url)) {
+            request.setHTTPShouldHandleCookies(false)
+        }
+        sanitizedHeaders.forEach { (name, value) -> request.setValue(value, forHTTPHeaderField = name) }
         val nativeOwnership = operation.retain() // Before native task creation, not merely before resume.
         val task = try {
             session.downloadTaskWithRequest(request)
@@ -85,7 +95,8 @@ class IosBackgroundTransport(
         }
         lifetime.registerCreatedTask(task, nativeOwnership)
         try {
-            task.taskDescription = IosTransferIdentity(req.mangaId, req.chapterId, req.pageIndex, req.attemptToken).encode()
+            task.taskDescription =
+                IosTransferIdentity(req.mangaId, req.chapterId, req.pageIndex, req.attemptToken, req.api).encode()
             logEnqueued(req, task)
             task.resume()
         } catch (failure: Throwable) {
@@ -195,8 +206,51 @@ class IosBackgroundTransport(
         }
     }
 
+    internal fun handleRedirect(
+        task: NSURLSessionTask,
+        newRequest: NSURLRequest,
+        completionHandler: (NSURLRequest?) -> Unit,
+    ) {
+        val api = IosTransferIdentity.decode(task.taskDescription)?.api
+        val targetUrl = newRequest.URL?.absoluteString
+        if (targetUrl != null && isHostTrustedForApi(api, targetUrl)) {
+            completionHandler(newRequest)
+            return
+        }
+        val sanitized = newRequest.mutableCopy() as? NSMutableURLRequest
+        if (sanitized == null) {
+            completionHandler(null)
+            return
+        }
+        newRequest.allHTTPHeaderFields?.keys?.forEach { key ->
+            val name = key as? String ?: return@forEach
+            if (SourceRequestHeaderSanitizer.isSensitiveHeader(name)) {
+                sanitized.setValue(null, forHTTPHeaderField = name)
+            }
+        }
+        SENSITIVE_REDIRECT_HEADER_FIELDS.forEach { field ->
+            sanitized.setValue(null, forHTTPHeaderField = field)
+        }
+        sanitized.setHTTPShouldHandleCookies(false)
+        completionHandler(sanitized)
+    }
+
+    private fun isHostTrustedForApi(
+        api: String?,
+        url: String,
+    ): Boolean =
+        api?.takeIf { it.isNotBlank() }?.let { normalizedApi ->
+            SourceRequestHeaderSanitizer.extractHost(url)?.let { host ->
+                hostTrust.ownsHost(normalizedApi, host)
+            }
+        } ?: false
+
     internal fun handleFinishedEvents() {
         BgDownloadLog.log("session.didFinishEvents")
         eventDrain.finishEvents()
+    }
+
+    private companion object {
+        val SENSITIVE_REDIRECT_HEADER_FIELDS = listOf("Cookie", "Authorization", "Proxy-Authorization")
     }
 }

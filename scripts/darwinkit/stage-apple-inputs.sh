@@ -78,9 +78,10 @@ install_pinned_oras() {
 
 pull_encrypted_oci_bundle() {
   local dest=$1
+  local ghcr_token="${GH_TOKEN:-${DARWINKIT_GHCR_TOKEN:-}}"
   [[ -n "${PACKAGE_REGISTRY_REF:-}" ]] || { echo "::error::PACKAGE_REGISTRY_REF is not set" >&2; exit 1; }
   [[ -n "${PACKAGE_AGE_IDENTITY:-}" ]] || { echo "::error::PACKAGE_AGE_IDENTITY is not set" >&2; exit 1; }
-  [[ -n "${GH_TOKEN:-}" ]] || { echo "::error::GH_TOKEN (IOS_LINUX_GHCR_TOKEN) is not set" >&2; exit 1; }
+  [[ -n "$ghcr_token" ]] || { echo "::error::GH_TOKEN (IOS_LINUX_GHCR_TOKEN / DARWINKIT_GHCR_TOKEN) is not set" >&2; exit 1; }
 
   local work
   work=$(mktemp -d "$stage_root/oci.XXXXXX")
@@ -93,9 +94,9 @@ pull_encrypted_oci_bundle() {
   chmod 600 "$work/identity.txt"
   unset PACKAGE_AGE_IDENTITY
 
-  printf '%s' "$GH_TOKEN" | oras login --registry-config "$work/registry.json" \
+  printf '%s' "$ghcr_token" | oras login --registry-config "$work/registry.json" \
     --username "${GITHUB_ACTOR:-x-access-token}" --password-stdin ghcr.io >/dev/null
-  unset GH_TOKEN
+  unset GH_TOKEN DARWINKIT_GHCR_TOKEN ghcr_token
 
   oras pull --registry-config "$work/registry.json" --output "$work" "$PACKAGE_REGISTRY_REF" >/dev/null
   "$work/age-tools/age/age" --decrypt --identity "$work/identity.txt" \

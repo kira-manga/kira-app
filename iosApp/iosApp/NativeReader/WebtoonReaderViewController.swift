@@ -4,6 +4,13 @@ import UIKit
 struct ReaderPageItem: Equatable {
     let url: String
     let headers: [String: String]
+    let trustedHosts: Set<String>
+
+    init(url: String, headers: [String: String], trustedHosts: Set<String> = []) {
+        self.url = url
+        self.headers = headers
+        self.trustedHosts = trustedHosts
+    }
 }
 
 /// One row of the continuous feed: an image (with its absolute page index) or a chapter boundary panel.
@@ -263,7 +270,7 @@ final class WebtoonReaderViewController: UIViewController,
             let pos = indexPath.item
             cell.imageLoader = imageLoader
             cell.onOpenInWebView = onOpenInWebView
-            cell.configure(url: page.url, headers: page.headers, widthPt: contentWidth) { [weak self] aspect in
+            cell.configure(url: page.url, headers: page.headers, trustedHosts: page.trustedHosts, widthPt: contentWidth) { [weak self] aspect in
                 self?.updateAspect(pos, aspect)
             }
             return cell
@@ -356,7 +363,10 @@ final class WebtoonReaderViewController: UIViewController,
             if case .image(let page, _) = rows[ip.item] {
                 // Keep the per-request token so cancelPrefetching cancels only THIS prefetch — never a
                 // visible cell coalesced onto the same URL (dropping its callback left the cell black).
-                let t = imageLoader.load(url: page.url, headers: page.headers, targetWidthPx: target, onProgress: nil) { _ in }
+                let t = imageLoader.load(
+                    url: page.url, headers: page.headers, trustedHosts: page.trustedHosts,
+                    targetWidthPx: target, onProgress: nil
+                ) { _ in }
                 if !t.isEmpty { prefetchTokens[ip] = t }
             }
         }
@@ -448,7 +458,7 @@ final class WebtoonReaderViewController: UIViewController,
         for cell in collectionView.visibleCells {
             guard let pc = cell as? ReaderPageCell, let ip = collectionView.indexPath(for: cell) else { continue }
             if case .image(let page, _) = rows[ip.item] {
-                pc.configure(url: page.url, headers: page.headers, widthPt: cw) { [weak self] aspect in
+                pc.configure(url: page.url, headers: page.headers, trustedHosts: page.trustedHosts, widthPt: cw) { [weak self] aspect in
                     self?.updateAspect(ip.item, aspect)
                 }
             }

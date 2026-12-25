@@ -13,6 +13,7 @@ data class TransferRequest(
     val url: String,
     val headers: Map<String, String>,
     val attemptToken: String,
+    val api: String = "",
 )
 
 /**

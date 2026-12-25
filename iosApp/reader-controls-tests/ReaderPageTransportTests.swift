@@ -119,6 +119,34 @@ final class ReaderPageTransportTests: XCTestCase {
         XCTAssertTrue(fixture.files.exists(original))
         XCTAssertEqual(try Data(contentsOf: prior), Data([9]))
     }
+
+    func testRedirectToUntrustedHostStripsSensitiveHeadersAndDisablesCookieJar() throws {
+        let fixture = try NativeReaderTransferFixture(limit: 4)
+        let transfer = try fixture.register(trustedHosts: ["trusted.test"])
+        var foreignRedirect = URLRequest(url: URL(string: "https://evil.test/page.jpg")!)
+        foreignRedirect.setValue("cf_clearance=secret", forHTTPHeaderField: "Cookie")
+        foreignRedirect.setValue("Bearer token", forHTTPHeaderField: "Authorization")
+        foreignRedirect.setValue("Basic proxy", forHTTPHeaderField: "Proxy-Authorization")
+        foreignRedirect.setValue("https://trusted.test/", forHTTPHeaderField: "Referer")
+        var observedForeign: URLRequest?
+        fixture.transport.urlSession(.shared, task: transfer.task,
+                                     willPerformHTTPRedirection: fixture.response(status: 302),
+                                     newRequest: foreignRedirect) { observedForeign = $0 }
+        let sanitized = try XCTUnwrap(observedForeign)
+        XCTAssertNil(sanitized.value(forHTTPHeaderField: "Cookie"))
+        XCTAssertNil(sanitized.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertNil(sanitized.value(forHTTPHeaderField: "Proxy-Authorization"))
+        XCTAssertFalse(sanitized.httpShouldHandleCookies)
+        XCTAssertEqual(sanitized.value(forHTTPHeaderField: "Referer"), "https://trusted.test/")
+
+        var trustedRedirect = URLRequest(url: URL(string: "https://cdn.trusted.test/page.jpg")!)
+        trustedRedirect.setValue("cf_clearance=secret", forHTTPHeaderField: "Cookie")
+        var observedTrusted: URLRequest?
+        fixture.transport.urlSession(.shared, task: transfer.task,
+                                     willPerformHTTPRedirection: fixture.response(status: 302),
+                                     newRequest: trustedRedirect) { observedTrusted = $0 }
+        XCTAssertEqual(observedTrusted?.value(forHTTPHeaderField: "Cookie"), "cf_clearance=secret")
+    }
 }
 
 private final class NativeReaderTransferFixture {
@@ -135,10 +163,13 @@ private final class NativeReaderTransferFixture {
     }
     deinit { transport.invalidate() }
 
-    func register() throws -> NativeReaderTransfer {
+    func register(trustedHosts: Set<String> = []) throws -> NativeReaderTransfer {
         let outcome = NativeReaderTransferOutcome()
         let request = URLRequest(url: URL(string: "https://reader.invalid/test-only-suspended-task")!)
-        let task = try XCTUnwrap(transport.task(for: request, progress: { _ in }, completion: outcome.append) as? URLSessionDownloadTask)
+        let task = try XCTUnwrap(
+            transport.task(for: request, trustedHosts: trustedHosts, progress: { _ in }, completion: outcome.append)
+                as? URLSessionDownloadTask
+        )
         return NativeReaderTransfer(task: task, outcome: outcome)
     }
 
