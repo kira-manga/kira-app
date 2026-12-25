@@ -9,15 +9,7 @@ package me.manga.kira.sources.contracts
  * override a valid immutable descriptor or be mistaken for a user-configured mirror.
  */
 fun sourceBaseUrlHost(value: String): String? {
-    val hasUnsafeChars =
-        value.isEmpty() ||
-            value.any {
-                it.isWhitespace() ||
-                    it.code <= ASCII_SPACE ||
-                    it.code in ASCII_DEL..C1_CONTROL_MAX ||
-                    it == '\\'
-            }
-    if (hasUnsafeChars) return null
+    if (hasUnsafeUrlChars(value)) return null
     val schemeEnd = value.indexOf("://")
     val hasScheme = schemeEnd > 0
     val scheme = if (hasScheme) value.substring(0, schemeEnd).lowercase() else ""
@@ -33,14 +25,22 @@ fun sourceBaseUrlHost(value: String): String? {
         }
     val host =
         when {
-            !hasScheme -> null
-            scheme != "http" && scheme != "https" -> null
+            !hasScheme || (scheme != "http" && scheme != "https") -> null
             authority.isEmpty() || '@' in authority || '%' in authority -> null
             authority.startsWith('[') -> bracketedHost(authority)
             else -> domainHost(authority)
         }
     return host?.lowercase()?.takeIf { it.isNotBlank() }
 }
+
+private fun hasUnsafeUrlChars(value: String): Boolean =
+    value.isEmpty() ||
+        value.any {
+            it.isWhitespace() ||
+                it.code <= ASCII_SPACE ||
+                it.code in ASCII_DEL..C1_CONTROL_MAX ||
+                it == '\\'
+        }
 
 fun isValidSourceBaseUrl(value: String): Boolean = sourceBaseUrlHost(value) != null
 
@@ -76,7 +76,8 @@ private fun isCanonicalIpv4(host: String): Boolean {
             !host.endsWith('.') &&
             host.count { it == '.' } == IPV4_DOT_COUNT
     val octets = if (dotCountValid) host.split('.') else emptyList()
-    return octets.size == IPV4_OCTET_COUNT && octets.all { octet ->
+    if (octets.size != IPV4_OCTET_COUNT) return false
+    return octets.all { octet ->
         octet.length in 1..IPV4_MAX_OCTET_DIGITS &&
             octet.all { it in '0'..'9' } &&
             (octet.length == 1 || octet.first() != '0') &&
@@ -108,23 +109,19 @@ private fun isValidIpv6Groups(
     compressed: Boolean,
 ): Boolean {
     var width = 0
-    var valid = true
-    for ((index, group) in groups.withIndex()) {
-        if ('.' in group) {
-            if (index != groups.lastIndex || !literal.endsWith(group) || !isCanonicalIpv4(group)) {
-                valid = false
-                break
+    val allValid =
+        groups.withIndex().all { (index, group) ->
+            if ('.' in group) {
+                val ok = index == groups.lastIndex && literal.endsWith(group) && isCanonicalIpv4(group)
+                if (ok) width += 2
+                ok
+            } else {
+                val ok = group.length in 1..IPV6_MAX_GROUP_LENGTH && group.all { it.isAsciiHex() }
+                if (ok) width++
+                ok
             }
-            width += 2
-        } else {
-            if (group.length !in 1..IPV6_MAX_GROUP_LENGTH || group.any { !it.isAsciiHex() }) {
-                valid = false
-                break
-            }
-            width++
         }
-    }
-    return valid && if (compressed) width < IPV6_MAX_GROUPS else width == IPV6_MAX_GROUPS
+    return allValid && if (compressed) width < IPV6_MAX_GROUPS else width == IPV6_MAX_GROUPS
 }
 
 private fun Char.isAsciiHex(): Boolean = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
