@@ -134,7 +134,10 @@ class AboutViewModel(
                 emit(
                     AboutEffect.OpenPlayStorePage(packageName = state.value.packageName),
                 )
-            AboutIntent.OnRequestReview -> emit(AboutEffect.RequestReview)
+            AboutIntent.OnRequestReview ->
+                emit(
+                    AboutEffect.OpenStoreReviewPage(packageName = state.value.packageName),
+                )
             is AboutIntent.OnOpenUrl -> emit(AboutEffect.OpenUrl(url = intent.url))
             AboutIntent.OnOpenWhatsNew -> emit(AboutEffect.NavigateToWhatsNew)
         }

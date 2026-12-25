@@ -2,6 +2,7 @@ package me.manga.kira.ui.complaint
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -9,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.manga.kira.domain.model.complaint.ComplaintStatus
@@ -93,23 +95,25 @@ import me.manga.kira.domain.model.complaint.ComplaintStatus
  * record of the design lineage; the chip continues to render correctly
  * through the legacy retire.
  */
+internal fun complaintChipColors(
+    status: ComplaintStatus,
+    colorScheme: ColorScheme,
+): Pair<Color, Color> =
+    when (status) {
+        ComplaintStatus.OPEN -> colorScheme.primaryContainer to colorScheme.onPrimaryContainer
+        ComplaintStatus.IN_PROGRESS -> colorScheme.tertiaryContainer to colorScheme.onTertiaryContainer
+        ComplaintStatus.RESOLVED -> colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
+        ComplaintStatus.CLOSED -> colorScheme.errorContainer to colorScheme.onErrorContainer
+        ComplaintStatus.PLANNED -> colorScheme.surfaceVariant to colorScheme.onSurfaceVariant
+        ComplaintStatus.PINNED -> Color.Black to Color.White
+        ComplaintStatus.UNKNOWN -> Color.Black to Color.White
+        ComplaintStatus.NOT_PLANNED -> Color(NOT_PLANNED_NEUTRAL_HEX) to Color.White
+    }
+
 @Composable
 @ReadOnlyComposable
-internal fun chipColors(status: ComplaintStatus): Pair<Color, Color> = when (status) {
-    ComplaintStatus.OPEN ->
-        MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-    ComplaintStatus.IN_PROGRESS ->
-        MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
-    ComplaintStatus.RESOLVED ->
-        MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-    ComplaintStatus.CLOSED ->
-        MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
-    ComplaintStatus.PLANNED ->
-        MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
-    ComplaintStatus.PINNED -> Color.Black to Color.White
-    ComplaintStatus.UNKNOWN -> Color.Black to Color.White
-    ComplaintStatus.NOT_PLANNED -> Color.Gray to Color.White
-}
+internal fun chipColors(status: ComplaintStatus): Pair<Color, Color> =
+    complaintChipColors(status, MaterialTheme.colorScheme)
 
 @Composable
 internal fun ComplaintStatusChip(
@@ -142,16 +146,39 @@ internal fun ComplaintStatusChip(
  * distinct from the list card's M3-container [chipColors]. This keeps the dialog preview badge
  * visually louder than the list chip. Values copied verbatim from native.
  */
-private fun statusContrastColors(status: ComplaintStatus): Pair<Color, Color> = when (status) {
-    ComplaintStatus.OPEN -> Color(0xFF00BCD4) to Color.White
-    ComplaintStatus.IN_PROGRESS -> Color(0xFF2196F3) to Color.White
-    ComplaintStatus.RESOLVED -> Color(0xFF4CAF50) to Color.White
-    ComplaintStatus.CLOSED -> Color(0xFF607D8B) to Color.White
-    ComplaintStatus.PLANNED -> Color(0xFF9C27B0) to Color.White
-    ComplaintStatus.PINNED -> Color(0xFFFF9800) to Color.White
-    ComplaintStatus.UNKNOWN -> Color(0xFFF44336) to Color.White
-    ComplaintStatus.NOT_PLANNED -> Color(0xFF8BC34A) to Color.White
+internal fun statusContrastColors(status: ComplaintStatus): Pair<Color, Color> {
+    val background =
+        when (status) {
+            ComplaintStatus.OPEN -> Color(BADGE_OPEN_HEX)
+            ComplaintStatus.IN_PROGRESS -> Color(BADGE_IN_PROGRESS_HEX)
+            ComplaintStatus.RESOLVED -> Color(BADGE_RESOLVED_HEX)
+            ComplaintStatus.CLOSED -> Color(BADGE_CLOSED_HEX)
+            ComplaintStatus.PLANNED -> Color(BADGE_PLANNED_HEX)
+            ComplaintStatus.PINNED -> Color(BADGE_PINNED_HEX)
+            ComplaintStatus.UNKNOWN -> Color(BADGE_UNKNOWN_HEX)
+            ComplaintStatus.NOT_PLANNED -> Color(BADGE_NOT_PLANNED_HEX)
+        }
+    return background to accessibleBadgeContentColor(background)
 }
+
+private fun accessibleBadgeContentColor(background: Color): Color {
+    val relativeLuminance = background.luminance().toDouble()
+    val blackContrast = (relativeLuminance + WCAG_LUMINANCE_OFFSET) / WCAG_LUMINANCE_OFFSET
+    val whiteContrast = WCAG_WHITE_LUMINANCE_WITH_OFFSET / (relativeLuminance + WCAG_LUMINANCE_OFFSET)
+    return if (blackContrast >= whiteContrast) Color.Black else Color.White
+}
+
+private const val NOT_PLANNED_NEUTRAL_HEX = 0xFF5A5F66L
+private const val BADGE_OPEN_HEX = 0xFF00BCD4L
+private const val BADGE_IN_PROGRESS_HEX = 0xFF2196F3L
+private const val BADGE_RESOLVED_HEX = 0xFF4CAF50L
+private const val BADGE_CLOSED_HEX = 0xFF607D8BL
+private const val BADGE_PLANNED_HEX = 0xFF9C27B0L
+private const val BADGE_PINNED_HEX = 0xFFFF9800L
+private const val BADGE_UNKNOWN_HEX = 0xFFF44336L
+private const val BADGE_NOT_PLANNED_HEX = 0xFF8BC34AL
+private const val WCAG_LUMINANCE_OFFSET: Double = 0.05
+private const val WCAG_WHITE_LUMINANCE_WITH_OFFSET: Double = 1.05
 
 /**
  * Vivid status badge for the action-dialog preview cards — port of native

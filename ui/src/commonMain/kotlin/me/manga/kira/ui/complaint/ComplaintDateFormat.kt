@@ -1,14 +1,8 @@
 package me.manga.kira.ui.complaint
 
+import me.manga.kira.ui.util.formatLocalizedDateTime
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.format.MonthNames
-import kotlinx.datetime.format.Padding
-import kotlinx.datetime.format.char
-import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.toLocalDateTime
-import kotlinx.datetime.format
 
 /**
  * Absolute-format complaint-row timestamp formatter.
@@ -86,20 +80,4 @@ import kotlinx.datetime.format
  * correctly through the legacy retire.
  */
 @OptIn(ExperimentalTime::class)
-private val formatter = LocalDateTime.Format {
-    monthName(MonthNames.ENGLISH_ABBREVIATED)
-    char(' ')
-    day(Padding.ZERO)
-    chars(", ")
-    year()
-    char(' ')
-    hour(Padding.ZERO)
-    char(':')
-    minute(Padding.ZERO)
-}
-
-@OptIn(ExperimentalTime::class)
-internal fun formatComplaintTimestamp(instant: Instant): String {
-    val ldt = instant.toLocalDateTime(TimeZone.currentSystemDefault())
-    return formatter.format(ldt)
-}
+internal fun formatComplaintTimestamp(instant: Instant): String = formatLocalizedDateTime(instant)

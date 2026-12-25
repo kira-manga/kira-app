@@ -449,7 +449,7 @@
     <ID>FunctionNaming:ReaderScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun NextChapterBoundaryCard( finishedChapter: Chapter?, nextChapter: Chapter?, isTerminal: Boolean, screenHeightDb: Dp, onGoToNext: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:ReaderScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun NextChapterOverlay( currentChapter: Chapter, nextChapter: Chapter?, isLoadingNext: Boolean, onGoToNext: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
     <ID>FunctionNaming:ReaderScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun ReaderTopBar( title: String, chapterSubtitle: String, onBack: () -&gt; Unit, )</ID>
-    <ID>FunctionNaming:ReaderScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun ReadingModeDialog( currentMode: ReadingMode, onApply: (ReadingMode) -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
+    <ID>FunctionNaming:ReaderScreen.kt$@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable private fun ReadingModeDialog( currentMode: ReadingMode, onApply: (ReadingMode) -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:ReaderScreen.kt$@OptIn(ExperimentalZoomableApi::class) @Composable @Suppress("LongParameterList") private fun ReaderHorizontalPager( pages: List&lt;Page&gt;, reverseLayout: Boolean, currentPageIndex: Int, screenHeightDb: Dp, onPageChanged: (Int) -&gt; Unit, onReachedEnd: () -&gt; Unit, activeChapter: Chapter, nextChapter: Chapter?, onOpenInWebView: () -&gt; Unit, onToggleUi: () -&gt; Unit, pageProgress: Map&lt;String, PageDownloadProgress&gt;, pageProgressHandles: Map&lt;String, PageProgressHandle&gt;, sourceApi: String?, )</ID>
     <ID>FunctionNaming:ReaderScreen.kt$@OptIn(ExperimentalZoomableApi::class) @Composable @Suppress("LongParameterList") private fun ReaderVerticalListBody( feedItems: List&lt;ReaderFeedItem&gt;, listState: LazyListState, screenHeightDb: Dp, onOpenInWebView: () -&gt; Unit, onToggleUi: () -&gt; Unit, onAppendNext: () -&gt; Unit, contentScale: ContentScale, pageProgress: Map&lt;String, PageDownloadProgress&gt;, pageProgressHandles: Map&lt;String, PageProgressHandle&gt;, sourceApi: String?, )</ID>
     <ID>FunctionNaming:ReaderScreen.kt$@OptIn(ExperimentalZoomableApi::class) @Composable @Suppress("LongParameterList") private fun ReaderVerticalPager( pages: List&lt;Page&gt;, currentPageIndex: Int, screenHeightDb: Dp, onPageChanged: (Int) -&gt; Unit, onReachedEnd: () -&gt; Unit, activeChapter: Chapter, nextChapter: Chapter?, onOpenInWebView: () -&gt; Unit, onToggleUi: () -&gt; Unit, pageProgress: Map&lt;String, PageDownloadProgress&gt;, pageProgressHandles: Map&lt;String, PageProgressHandle&gt;, sourceApi: String?, )</ID>
@@ -614,7 +614,6 @@
     <ID>LongMethod:BackgroundUrlSessionDownloadRepository.kt$BackgroundUrlSessionDownloadRepository$private suspend fun reconcileChapterLocked( entity: ChapterDownloadEntity, manifest: DownloadManifest, )</ID>
     <ID>LongMethod:BackupScreen.kt$@Composable private fun BackupProgressDialog( state: BackupState, onIntent: (BackupIntent) -&gt; Unit, )</ID>
     <ID>LongMethod:BackupScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun BackupScreenContent( state: BackupState, effects: Flow&lt;BackupEffect&gt;, onIntent: (BackupIntent) -&gt; Unit, onNavigateBack: () -&gt; Unit, onLaunchExportPicker: (String, String) -&gt; Unit, onLaunchImportPicker: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
-    <ID>LongMethod:BottomNavigationBar.kt$@Composable fun BottomNavigationBar( navController: NavHostController, modifier: Modifier = Modifier, )</ID>
     <ID>LongMethod:CbzManager.kt$CbzManager$suspend fun createCbzFromFilesWithSplitting( imageFiles: List&lt;String&gt;, mangaId: Long, chapterId: Long, quality: Int = 75, maxHeight: Int = 10000, maxMemoryBytes: Long = 100_000_000, ): String</ID>
     <ID>LongMethod:ChapterArtifactConsumerTest.kt$ChapterArtifactConsumerTest$@Test fun closingParentSkipsBlockedWorkAndResumesOriginalQueuedAttemptWithoutExternalWake()</ID>
     <ID>LongMethod:ClosureReason.kt$@Composable fun ClosureReasonCard(reason: String, modifier: Modifier = Modifier)</ID>
@@ -658,11 +657,12 @@
     <ID>LongMethod:LibraryScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun LibraryScreenContent( state: LibraryState, effects: Flow&lt;LibraryEffect&gt;, onIntent: (LibraryIntent) -&gt; Unit, onNavigateToDetails: (Manga) -&gt; Unit, onNavigateToDownloads: () -&gt; Unit, onNavigateToBackupExport: (List&lt;WorkLocator&gt;) -&gt; Unit, modifier: Modifier = Modifier, // #32: source-aware cover model slot (see [LibraryScreen]). coverModel: @Composable ((LibraryManga) -&gt; Any?)? = null, )</ID>
     <ID>LongMethod:LibraryScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun LibraryTopBar( state: LibraryState, onIntent: (LibraryIntent) -&gt; Unit, onOpenOptions: () -&gt; Unit, onNavigateToDownloads: () -&gt; Unit, )</ID>
     <ID>LongMethod:LibraryScreen.kt$@OptIn(ExperimentalTime::class, ExperimentalFoundationApi::class) @Composable private fun LibraryCard( item: LibraryManga, isSelected: Boolean, isInSelectionMode: Boolean, display: LibraryDisplay, onIntent: (LibraryIntent) -&gt; Unit, coverModel: @Composable ((LibraryManga) -&gt; Any?)? = null, )</ID>
+    <ID>LongMethod:LockedHomeSourcePrompt.kt$@Composable private fun HomeSourcePrompt( title: String, body: String, actionLabel: String, onAction: () -&gt; Unit, secondaryActionLabel: String? = null, onSecondaryAction: (() -&gt; Unit)? = null, actionEnabled: Boolean = true, modifier: Modifier = Modifier, )</ID>
     <ID>LongMethod:Main.kt$fun main()</ID>
     <ID>LongMethod:Migrations.kt$&lt;no name provided&gt;$override fun migrate(connection: SQLiteConnection)</ID>
     <ID>LongMethod:ReaderScreen.kt$@Composable private fun ReaderPageLayout( feedState: ReaderState, readingMode: ReadingMode, currentPageIndex: Int, screenHeightDb: Dp, onPageChanged: (Int) -&gt; Unit, onReachedEnd: () -&gt; Unit, onAppendNext: () -&gt; Unit, activeChapter: Chapter, nextChapter: Chapter?, onOpenInWebView: () -&gt; Unit, onToggleUi: () -&gt; Unit, pageProgress: Map&lt;String, PageDownloadProgress&gt;, pageProgressHandles: Map&lt;String, PageProgressHandle&gt;, )</ID>
     <ID>LongMethod:ReaderScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun ReaderScreenContent( state: ReaderState, effects: Flow&lt;ReaderEffect&gt;, manga: Manga, chapter: Chapter, onIntent: (ReaderIntent) -&gt; Unit, onNavigateBack: () -&gt; Unit, onOpenInWebView: (url: String, api: String) -&gt; Unit, onSharePage: (capture: suspend () -&gt; ImageBitmap?) -&gt; Unit, isSharing: Boolean = false, onSolveCloudflareChallenge: (url: String, api: String) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
-    <ID>LongMethod:ReaderScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun ReadingModeDialog( currentMode: ReadingMode, onApply: (ReadingMode) -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
+    <ID>LongMethod:ReaderScreen.kt$@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable private fun ReadingModeDialog( currentMode: ReadingMode, onApply: (ReadingMode) -&gt; Unit, onDismiss: () -&gt; Unit, )</ID>
     <ID>LongMethod:ReaderScreen.kt$@OptIn(ExperimentalZoomableApi::class) @Composable @Suppress("LongParameterList") private fun ReaderHorizontalPager( pages: List&lt;Page&gt;, reverseLayout: Boolean, currentPageIndex: Int, screenHeightDb: Dp, onPageChanged: (Int) -&gt; Unit, onReachedEnd: () -&gt; Unit, activeChapter: Chapter, nextChapter: Chapter?, onOpenInWebView: () -&gt; Unit, onToggleUi: () -&gt; Unit, pageProgress: Map&lt;String, PageDownloadProgress&gt;, pageProgressHandles: Map&lt;String, PageProgressHandle&gt;, sourceApi: String?, )</ID>
     <ID>LongMethod:SearchScreen.kt$@Composable private fun SearchTopBar( query: String, onSearch: (String) -&gt; Unit, onClose: () -&gt; Unit, onOpenFilters: () -&gt; Unit, )</ID>
     <ID>LongMethod:SearchScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun SearchScreenContent( state: SearchState, effects: Flow&lt;SearchEffect&gt;, onIntent: (SearchIntent) -&gt; Unit, onNavigateToDetails: (SearchEffect.NavigateToDetails) -&gt; Unit, onClose: () -&gt; Unit, modifier: Modifier = Modifier, coverModel: ((HomeFeedItem) -&gt; Any?)? = null, onOpenInWebView: () -&gt; Unit = {}, onHelp: () -&gt; Unit = {}, )</ID>
@@ -967,12 +967,6 @@
     <ID>MagicNumber:ChapterDao.kt$ChapterDao$500</ID>
     <ID>MagicNumber:ChapterPagesRepositoryImpl.kt$ChapterPagesRepositoryImpl$0xFF</ID>
     <ID>MagicNumber:ChapterPagesRepositoryImpl.kt$ChapterPagesRepositoryImpl$4</ID>
-    <ID>MagicNumber:ClosureReason.kt$0xFF000000</ID>
-    <ID>MagicNumber:ClosureReason.kt$0xFF1565C0</ID>
-    <ID>MagicNumber:ClosureReason.kt$0xFF2196F3</ID>
-    <ID>MagicNumber:ClosureReason.kt$0xFF2E7D32</ID>
-    <ID>MagicNumber:ClosureReason.kt$0xFF4CAF50</ID>
-    <ID>MagicNumber:ClosureReason.kt$0xFFFFFFFF</ID>
     <ID>MagicNumber:CloudflareRecovery.kt$403</ID>
     <ID>MagicNumber:CloudflareRecovery.kt$429</ID>
     <ID>MagicNumber:CloudflareRecovery.kt$503</ID>
@@ -1075,14 +1069,6 @@
     <ID>MagicNumber:ComplaintScreen.kt$33</ID>
     <ID>MagicNumber:ComplaintScreen.kt$34</ID>
     <ID>MagicNumber:ComplaintScreen.kt$8</ID>
-    <ID>MagicNumber:ComplaintStatusChip.kt$0xFF00BCD4</ID>
-    <ID>MagicNumber:ComplaintStatusChip.kt$0xFF2196F3</ID>
-    <ID>MagicNumber:ComplaintStatusChip.kt$0xFF4CAF50</ID>
-    <ID>MagicNumber:ComplaintStatusChip.kt$0xFF607D8B</ID>
-    <ID>MagicNumber:ComplaintStatusChip.kt$0xFF8BC34A</ID>
-    <ID>MagicNumber:ComplaintStatusChip.kt$0xFF9C27B0</ID>
-    <ID>MagicNumber:ComplaintStatusChip.kt$0xFFF44336</ID>
-    <ID>MagicNumber:ComplaintStatusChip.kt$0xFFFF9800</ID>
     <ID>MagicNumber:CompressExistingDownloadsSizeRefreshTest.kt$CompressExistingDownloadsSizeRefreshTest$11_111</ID>
     <ID>MagicNumber:CompressExistingDownloadsSizeRefreshTest.kt$CompressExistingDownloadsSizeRefreshTest$11_111L</ID>
     <ID>MagicNumber:CompressExistingDownloadsSizeRefreshTest.kt$CompressExistingDownloadsSizeRefreshTest$12_345</ID>
@@ -1105,18 +1091,9 @@
     <ID>MagicNumber:DataStoreHelper.kt$DataStoreHelper$36</ID>
     <ID>MagicNumber:DateStrategies.kt$DateStrategies$1000</ID>
     <ID>MagicNumber:DefaultSourceConfigValidator.kt$DefaultSourceConfigValidator$16</ID>
-    <ID>MagicNumber:DetailsScreen.kt$10</ID>
     <ID>MagicNumber:DetailsScreen.kt$100</ID>
     <ID>MagicNumber:DetailsScreen.kt$100f</ID>
-    <ID>MagicNumber:DetailsScreen.kt$11</ID>
-    <ID>MagicNumber:DetailsScreen.kt$12</ID>
-    <ID>MagicNumber:DetailsScreen.kt$3</ID>
-    <ID>MagicNumber:DetailsScreen.kt$4</ID>
-    <ID>MagicNumber:DetailsScreen.kt$5</ID>
     <ID>MagicNumber:DetailsScreen.kt$6</ID>
-    <ID>MagicNumber:DetailsScreen.kt$7</ID>
-    <ID>MagicNumber:DetailsScreen.kt$8</ID>
-    <ID>MagicNumber:DetailsScreen.kt$9</ID>
     <ID>MagicNumber:DetailsScreen.kt$AppErrorMessages$400</ID>
     <ID>MagicNumber:DetailsScreen.kt$AppErrorMessages$401</ID>
     <ID>MagicNumber:DetailsScreen.kt$AppErrorMessages$403</ID>
@@ -1144,7 +1121,6 @@
     <ID>MagicNumber:DownloadWorkerV2.kt$DownloadWorkerV2$0xFFFF</ID>
     <ID>MagicNumber:DownloadWorkerV2.kt$DownloadWorkerV2$100</ID>
     <ID>MagicNumber:DownloadsOperationExclusionTest.kt$DownloadsOperationExclusionTest$3</ID>
-    <ID>MagicNumber:DownloadsScreen.kt$0xFF46D6A6</ID>
     <ID>MagicNumber:DownloadsScreen.kt$100</ID>
     <ID>MagicNumber:DownloadsScreen.kt$100f</ID>
     <ID>MagicNumber:EffectiveSourceSelectionCodec.kt$EffectiveSourceSelectionCodec$16</ID>
@@ -1178,18 +1154,10 @@
     <ID>MagicNumber:HighQualitySkiaImageDecoderTest.kt$HighQualitySkiaImageDecoderTest$120</ID>
     <ID>MagicNumber:HighQualitySkiaImageDecoderTest.kt$HighQualitySkiaImageDecoderTest$200</ID>
     <ID>MagicNumber:HighQualitySkiaImageDecoderTest.kt$HighQualitySkiaImageDecoderTest$64</ID>
-    <ID>MagicNumber:HistoryScreen.kt$10</ID>
-    <ID>MagicNumber:HistoryScreen.kt$11</ID>
-    <ID>MagicNumber:HistoryScreen.kt$12</ID>
-    <ID>MagicNumber:HistoryScreen.kt$3</ID>
     <ID>MagicNumber:HistoryScreen.kt$30</ID>
     <ID>MagicNumber:HistoryScreen.kt$365</ID>
-    <ID>MagicNumber:HistoryScreen.kt$4</ID>
-    <ID>MagicNumber:HistoryScreen.kt$5</ID>
     <ID>MagicNumber:HistoryScreen.kt$6</ID>
     <ID>MagicNumber:HistoryScreen.kt$7</ID>
-    <ID>MagicNumber:HistoryScreen.kt$8</ID>
-    <ID>MagicNumber:HistoryScreen.kt$9</ID>
     <ID>MagicNumber:HomeFeedGridCard.kt$0.68f</ID>
     <ID>MagicNumber:HomeFeedGridCard.kt$50</ID>
     <ID>MagicNumber:HomeFeedRow.kt$3</ID>
@@ -1315,7 +1283,6 @@
     <ID>MagicNumber:LibraryRepositoryRemoveTest.kt$LibraryRepositoryRemoveTest$8</ID>
     <ID>MagicNumber:LibraryRepositoryRemoveTest.kt$LibraryRepositoryRemoveTest$9</ID>
     <ID>MagicNumber:LibraryRepositoryRemoveTest.kt$LibraryRepositoryRemoveTest$999L</ID>
-    <ID>MagicNumber:LibraryScreen.kt$0.22f</ID>
     <ID>MagicNumber:LibraryScreen.kt$0.55f</ID>
     <ID>MagicNumber:LibraryScreen.kt$24</ID>
     <ID>MagicNumber:LibraryScreen.kt$30</ID>
@@ -2062,7 +2029,6 @@
     <ID>MatchingDeclarationName:BackupReworkScreenRoute.kt$BackupScopeKey</ID>
     <ID>MatchingDeclarationName:BackupZip32Names.kt$Zip32Names</ID>
     <ID>MatchingDeclarationName:CbzConversionCommitFault.kt$ConversionCommitFault : ChapterArtifactCommitDao</ID>
-    <ID>MatchingDeclarationName:ClosureReason.kt$ClosureReasonType</ID>
     <ID>MatchingDeclarationName:CrashDiagnosticsScreen.kt$CrashDiagnosticsScenario</ID>
     <ID>MatchingDeclarationName:DownloadNotificationTestFixtures.kt$DownloadLocaleTestApplication : ApplicationAndroidLocaleOwner</ID>
     <ID>MatchingDeclarationName:LocalAppLocale.android.kt$LocalAppLocale</ID>
@@ -2620,7 +2586,6 @@
     <ID>MaxLineLength:IosCbzConversionTest.kt$IosCbzConversionTest$original.pages.forEach { (path, bytes) -&gt; assertContentEquals(bytes, f.system.read(path) { readByteArray() }) }</ID>
     <ID>MaxLineLength:IosCbzConversionTest.kt$IosCbzConversionTest$private suspend</ID>
     <ID>MaxLineLength:IosCbzFinalizationFixture.kt$IosCbzFinalizationFixture$artifactRuntime = ArtifactTestRuntime(db.chapterArtifactDao(), commits, appFileSystem, IosPageMediaInspector(system = system))</ID>
-    <ID>MaxLineLength:IosDownloadNotifier.kt$IosDownloadNotifier$post(key, title, body = "Chapter ready — compression paused (Low Power Mode)", category = CATEGORY_PROGRESS, alerting = false)</ID>
     <ID>MaxLineLength:IosGenericSingleHopTest.kt$IosGenericSingleHopTest$private suspend</ID>
     <ID>MaxLineLength:IosGenericSingleHopTest.kt$IosGenericSingleHopTest.Companion$fun setting(name: String): String</ID>
     <ID>MaxLineLength:IosManifestPersistenceTest.kt$IosManifestPersistenceTest$assertEquals(0, fixture.manifest(chapter).pages.single().attempts, "Only explicit Retry resets the durable budget")</ID>
@@ -3012,7 +2977,6 @@
     <ID>PackageNaming:SourceState.kt$package me.manga.kira.presentation.features.repo_settings.domain</ID>
     <ID>PackageNaming:SourcesRepository.kt$package me.manga.kira.presentation.features.repo_settings.domain</ID>
     <ID>RethrowCaughtException:OwnedBackupDirectory.kt$OwnedBackupDirectory.Companion$throw failure</ID>
-    <ID>ReturnCount:AdminComplaintActionDialog.kt$private fun stripReasonTypePrefix(reason: String?, type: ClosureReasonType): String</ID>
     <ID>ReturnCount:AdminComplaintViewModel.kt$AdminComplaintViewModel$private fun handleSelectAction(mode: AdminActionDialogMode)</ID>
     <ID>ReturnCount:AndroidBackgroundJobScheduler.kt$AndroidBackgroundJobScheduler$override fun observeJobState(jobId: String): Flow&lt;JobState&gt;</ID>
     <ID>ReturnCount:AppFileSystem.kt$fun AppFileSystem.folderSize(dir: Path): Long</ID>

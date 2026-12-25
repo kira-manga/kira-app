@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general">Generali</string>
+    <string name="settings_section_downloads">Download</string>
+    <string name="settings_section_navigation">Navigazione</string>
+    <string name="settings_section_other">Altro</string>
+</resources>

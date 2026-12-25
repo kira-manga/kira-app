@@ -13,6 +13,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import me.manga.kira.presentation.reader.ReaderIntent
 import me.manga.kira.presentation.reader.ReaderState
@@ -20,6 +24,8 @@ import me.manga.kira.ui.components.KiraIconButton
 import me.manga.kira.ui.components.KiraIcons
 import me.manga.kira.ui.generated.resources.Res
 import me.manga.kira.ui.generated.resources.reader_next_chapter
+import me.manga.kira.ui.generated.resources.reader_page_slider_label
+import me.manga.kira.ui.generated.resources.reader_page_slider_state
 import me.manga.kira.ui.generated.resources.reader_previous_chapter
 import me.manga.kira.ui.theme.LocalSpacing
 import org.jetbrains.compose.resources.stringResource
@@ -150,6 +156,8 @@ private fun ChapterSlider(
     onSeek: (Int) -> Unit,
 ) {
     val lastIndex = (pageCount - 1).coerceAtLeast(0)
+    val sliderLabel = stringResource(Res.string.reader_page_slider_label)
+    val sliderState = stringResource(Res.string.reader_page_slider_state, position + 1, pageCount)
     Slider(
         value = position.toFloat().coerceIn(0f, lastIndex.toFloat()),
         onValueChange = { newValue ->
@@ -158,7 +166,11 @@ private fun ChapterSlider(
         },
         valueRange = 0f..lastIndex.toFloat(),
         steps = (pageCount - 2).coerceAtLeast(0),
-        modifier = modifier,
+        modifier =
+            modifier.semantics {
+                contentDescription = sliderLabel
+                stateDescription = sliderState
+            },
     )
 }
 
@@ -174,7 +186,7 @@ private fun ChapterPageNumber(
         style = MaterialTheme.typography.bodySmall,
         textAlign = TextAlign.Center,
         color = MaterialTheme.colorScheme.onBackground,
-        modifier = modifier,
+        modifier = modifier.clearAndSetSemantics {},
     )
 }
 

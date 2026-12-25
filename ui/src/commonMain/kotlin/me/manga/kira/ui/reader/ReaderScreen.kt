@@ -15,8 +15,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
@@ -89,7 +92,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -116,6 +121,8 @@ import me.manga.kira.ui.generated.resources.reading_mode_ltr
 import me.manga.kira.ui.generated.resources.reading_mode_vertical
 import me.manga.kira.ui.generated.resources.reading_mode_webtoon
 import me.manga.kira.ui.generated.resources.reading_mode_continuous
+import me.manga.kira.ui.generated.resources.reader_bookmark_selected
+import me.manga.kira.ui.generated.resources.reader_bookmark_unselected
 import me.manga.kira.ui.generated.resources.reader_toggle_bookmark
 import me.manga.kira.ui.generated.resources.reader_show_controls
 import me.manga.kira.ui.generated.resources.np_reader_bookmark_not_in_library
@@ -954,11 +961,25 @@ private fun ReaderBottomActionBar(
             onClick = onSettings,
             modifier = Modifier.weight(1f),
         )
+        val bookmarkState =
+            stringResource(
+                if (isBookmarked) {
+                    Res.string.reader_bookmark_selected
+                } else {
+                    Res.string.reader_bookmark_unselected
+                },
+            )
         KiraIconButton(
             icon = if (isBookmarked) KiraIcons.Bookmark else KiraIcons.BookmarkOutline,
             contentDescription = stringResource(Res.string.reader_toggle_bookmark),
             onClick = onToggleBookmark,
-            modifier = Modifier.weight(1f),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .semantics {
+                        selected = isBookmarked
+                        stateDescription = bookmarkState
+                    },
         )
         if (canShare) {
             KiraIconButton(
@@ -995,7 +1016,7 @@ private fun ReaderBottomActionBar(
  * settings icon, not the top bar). The staged mode is local to this composable, seeded from
  * [currentMode] so reopening starts from the live choice.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ReadingModeDialog(
     currentMode: ReadingMode,
@@ -1030,6 +1051,7 @@ private fun ReadingModeDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(spacing.xs),
@@ -1090,22 +1112,18 @@ private fun ReadingModeDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
-                                .height(40.dp),
+                                .defaultMinSize(minHeight = 48.dp),
                         )
                     }
                 }
-                // Footer parity (reader-controls finding #3 / reader-core finding #3): native
-                // `ReadingModeDialog.kt:98-148` — a 16/12 dp-padded Row, End-aligned, with a
-                // Revert OutlinedButton (RoundedCornerShape(8.dp), 1.dp onBackground border,
-                // bold onBackground label) + a 12.dp Spacer + an Apply filled Button
-                // (RoundedCornerShape(8.dp), `onBackground` container, a 18.dp Check icon tinted
-                // `background` + a 4.dp Spacer + a bold `background`-colored label).
-                Row(
+                // Footer parity (reader-controls finding #3 / reader-core finding #3): wraps
+                // cleanly on compact screens with large text so Revert and Apply stay reachable.
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
@@ -1119,7 +1137,6 @@ private fun ReadingModeDialog(
                             fontWeight = FontWeight.Bold,
                         )
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
                     Button(
                         onClick = { onApply(staged) },
                         shape = RoundedCornerShape(8.dp),

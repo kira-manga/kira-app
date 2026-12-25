@@ -56,6 +56,7 @@ object ReaderNativeBridge {
 }
 
 /** Localized native-reader strings (resolved from compose-resources). See [ReaderNativeBridge.strings]. */
+@Suppress("LongParameterList")
 data class IosReaderStrings(
     val readingMode: String,
     val modeDefault: String,
@@ -72,6 +73,17 @@ data class IosReaderStrings(
     val finishedPrefix: String,
     val couldntLoadChapter: String,
     val addToLibraryFirst: String,
+    val cancel: String,
+    val back: String,
+    val bookmark: String,
+    val bookmarkSaved: String,
+    val bookmarkUnsaved: String,
+    val previousChapter: String,
+    val share: String,
+    val pageSlider: String,
+    val pageSliderValueTemplate: String,
+    val showControls: String,
+    val hideControls: String,
 )
 
 /** Flat, Swift-friendly page DTO — only stdlib types cross the boundary. `url` may be `https://` (use

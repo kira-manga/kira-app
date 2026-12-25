@@ -62,6 +62,10 @@ class AndroidIntentLauncher(
         }
     }
 
+    override fun openStoreReviewPage(packageName: String) {
+        openPlayStorePage(packageName)
+    }
+
     override fun shareText(text: String, title: String) {
         try {
             val send = Intent(Intent.ACTION_SEND).apply {

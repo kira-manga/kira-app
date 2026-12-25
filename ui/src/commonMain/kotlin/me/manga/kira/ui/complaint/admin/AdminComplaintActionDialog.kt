@@ -277,7 +277,7 @@ private fun ActionSelectionContent(
 ) {
     val spacing = LocalSpacing.current
     Column(
-        modifier = Modifier.padding(24.dp),
+        modifier = Modifier.padding(24.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(spacing.md),
     ) {
         Row(
@@ -289,6 +289,7 @@ private fun ActionSelectionContent(
                 text = stringResource(Res.string.admin_actions),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
             )
             TextButton(
                 onClick = { onIntent(AdminComplaintIntent.OnDismissActionDialog) },
@@ -437,10 +438,9 @@ private fun ClosureReasonContent(
     // for non-OTHER types; strip it for the editable field so re-submitting doesn't double-prefix
     // (native left the prefix in, which double-prefixed on edit — fixed here without behaviour loss
     // since `fromString` still resolves the same type from the stripped text + the type chip).
-    val existingType = ClosureReasonType.fromString(complaint.reason)
-    val existingReasonStripped = stripReasonTypePrefix(complaint.reason, existingType)
-    var reasonText by rememberSaveable(complaint.id) { mutableStateOf(existingReasonStripped) }
-    var selectedType by rememberSaveable(complaint.id) { mutableStateOf(existingType) }
+    val parsedReason = ClosureReasonType.parse(complaint.reason)
+    var reasonText by rememberSaveable(complaint.id) { mutableStateOf(parsedReason.body) }
+    var selectedType by rememberSaveable(complaint.id) { mutableStateOf(parsedReason.type) }
     var showTypeDropdown by rememberSaveable(complaint.id) { mutableStateOf(false) }
 
     Column(
@@ -586,23 +586,6 @@ private fun ClosureReasonContent(
                 Text(stringResource(Res.string.add_reason))
             }
         }
-    }
-}
-
-/**
- * Strips a leading `"${type.key}: "` prefix from a stored closure reason so the admin dialog's
- * editable text field shows the raw human reason while the dropdown shows the parsed type
- * (GAP-CMP-23). No-op for [ClosureReasonType.OTHER] (no prefix stored) and for reasons that don't
- * actually carry the prefix.
- */
-private fun stripReasonTypePrefix(reason: String?, type: ClosureReasonType): String {
-    if (reason.isNullOrBlank()) return ""
-    if (type == ClosureReasonType.OTHER) return reason
-    val colon = reason.indexOf(':')
-    return if (colon in 0 until reason.length - 1) {
-        reason.substring(colon + 1).trim()
-    } else {
-        reason
     }
 }
 

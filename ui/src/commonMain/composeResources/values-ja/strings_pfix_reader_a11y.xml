@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_page_slider_label">ページ</string>
+    <string name="reader_page_slider_state">%2$dページ中%1$dページ目</string>
+    <string name="reader_bookmark_selected">ブックマーク済み</string>
+    <string name="reader_bookmark_unselected">ブックマーク未登録</string>
+</resources>

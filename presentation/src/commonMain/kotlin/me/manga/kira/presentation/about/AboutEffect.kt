@@ -92,8 +92,10 @@ sealed interface AboutEffect : MviEffect {
         val packageName: String,
     ) : AboutEffect
 
-    /** Route adapter should request the platform-native in-app review flow. */
-    data object RequestReview : AboutEffect
+    /** Route adapter should invoke `IntentLauncher.openStoreReviewPage(packageName)`. */
+    data class OpenStoreReviewPage(
+        val packageName: String,
+    ) : AboutEffect
 
     /** Route adapter should invoke `IntentLauncher.openUrl(url)`. */
     data class OpenUrl(

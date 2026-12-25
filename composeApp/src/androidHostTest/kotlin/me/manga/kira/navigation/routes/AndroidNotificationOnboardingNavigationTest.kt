@@ -262,6 +262,8 @@ private class OnboardingRouteFixture(
 
         override fun openPlayStorePage(packageName: String) = error("No external intent expected")
 
+        override fun openStoreReviewPage(packageName: String) = error("No external intent expected")
+
         override fun shareText(
             text: String,
             title: String,

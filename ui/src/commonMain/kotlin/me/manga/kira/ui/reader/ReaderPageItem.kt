@@ -3,11 +3,12 @@ package me.manga.kira.ui.reader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -124,6 +125,7 @@ private fun ReaderPageLoading(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 @Suppress("FunctionNaming", "ktlint:standard:function-naming")
 private fun ReaderPageError(
@@ -137,11 +139,15 @@ private fun ReaderPageError(
         contentAlignment = Alignment.Center,
     ) {
         Column(
+            modifier = Modifier.padding(horizontal = spacing.lg),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(spacing.md),
         ) {
             Text(stringResource(Res.string.failed_to_load_image), style = MaterialTheme.typography.bodyMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 ReaderBorderedPrimaryButton(stringResource(Res.string.retry), onRetry)
                 ReaderBorderedPrimaryButton(stringResource(Res.string.action_open_in_browser), onOpenInWebView)
             }
@@ -149,7 +155,7 @@ private fun ReaderPageError(
     }
 }
 
-/** Existing native-parity error-button geometry, unchanged by progress ownership. */
+/** Accessible primary action button in the per-page error state. */
 @Composable
 @Suppress("FunctionNaming", "ktlint:standard:function-naming")
 private fun ReaderBorderedPrimaryButton(
@@ -158,7 +164,7 @@ private fun ReaderBorderedPrimaryButton(
 ) {
     Button(
         onClick = onClick,
-        modifier = Modifier.height(38.dp).defaultMinSize(minHeight = 0.dp),
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
         shape = RoundedCornerShape(16.dp),
         colors =
             ButtonDefaults.buttonColors(

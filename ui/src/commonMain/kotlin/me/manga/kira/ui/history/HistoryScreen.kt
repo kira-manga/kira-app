@@ -67,18 +67,6 @@ import me.manga.kira.ui.generated.resources.content_description_clear_history
 import me.manga.kira.ui.generated.resources.content_description_delete
 import me.manga.kira.ui.generated.resources.days_ago
 import me.manga.kira.ui.generated.resources.history_title
-import me.manga.kira.ui.generated.resources.month_abbrev_apr
-import me.manga.kira.ui.generated.resources.month_abbrev_aug
-import me.manga.kira.ui.generated.resources.month_abbrev_dec
-import me.manga.kira.ui.generated.resources.month_abbrev_feb
-import me.manga.kira.ui.generated.resources.month_abbrev_jan
-import me.manga.kira.ui.generated.resources.month_abbrev_jul
-import me.manga.kira.ui.generated.resources.month_abbrev_jun
-import me.manga.kira.ui.generated.resources.month_abbrev_mar
-import me.manga.kira.ui.generated.resources.month_abbrev_may
-import me.manga.kira.ui.generated.resources.month_abbrev_nov
-import me.manga.kira.ui.generated.resources.month_abbrev_oct
-import me.manga.kira.ui.generated.resources.month_abbrev_sep
 import me.manga.kira.ui.generated.resources.months_ago
 import me.manga.kira.ui.generated.resources.no_reading_history
 import me.manga.kira.ui.generated.resources.today
@@ -87,6 +75,7 @@ import me.manga.kira.ui.generated.resources.years_ago
 import me.manga.kira.ui.generated.resources.yesterday
 import me.manga.kira.ui.theme.LocalBottomBarPadding
 import me.manga.kira.ui.theme.LocalSpacing
+import me.manga.kira.ui.util.formatLocalizedDate
 import me.manga.kira.ui.util.formatLocalizedInt
 import org.jetbrains.compose.resources.stringResource
 
@@ -413,10 +402,7 @@ private fun formatGroupLabel(date: LocalDate): String {
         days == 0L -> stringResource(Res.string.today)
         days == 1L -> stringResource(Res.string.yesterday)
         days in 2..6 -> stringResource(Res.string.days_ago, formatLocalizedInt(days.toInt()))
-        // GAP-HIST-07 / P3-HIST: absolute-date fallback (>6 days) renders a localized month name
-        // via the per-month string resources; Arabic values now ship in the P3 history pfix
-        // catalog so the header localizes under RTL, matching native's locale-aware formatter.
-        else -> "${monthAbbrev(date.month.number)} ${date.day}, ${date.year}"
+        else -> formatLocalizedDate(date)
     }
 }
 
@@ -433,27 +419,4 @@ private fun formatRelativeDate(date: LocalDateTime): String {
         days < 365 -> stringResource(Res.string.months_ago, formatLocalizedInt((days / 30).toInt()))
         else -> stringResource(Res.string.years_ago, formatLocalizedInt((days / 365).toInt()))
     }
-}
-
-/**
- * GAP-HIST-07: localized month abbreviation. Resolves a per-month string resource
- * (`month_abbrev_*`) so the absolute-date group header renders Arabic month names under RTL
- * instead of a hard-coded English array. en and ar values both ship (ar in the P3 history pfix
- * catalog), so the header localizes like native's locale-aware date formatter.
- */
-@Composable
-private fun monthAbbrev(month: Int): String = when (month) {
-    1 -> stringResource(Res.string.month_abbrev_jan)
-    2 -> stringResource(Res.string.month_abbrev_feb)
-    3 -> stringResource(Res.string.month_abbrev_mar)
-    4 -> stringResource(Res.string.month_abbrev_apr)
-    5 -> stringResource(Res.string.month_abbrev_may)
-    6 -> stringResource(Res.string.month_abbrev_jun)
-    7 -> stringResource(Res.string.month_abbrev_jul)
-    8 -> stringResource(Res.string.month_abbrev_aug)
-    9 -> stringResource(Res.string.month_abbrev_sep)
-    10 -> stringResource(Res.string.month_abbrev_oct)
-    11 -> stringResource(Res.string.month_abbrev_nov)
-    12 -> stringResource(Res.string.month_abbrev_dec)
-    else -> month.toString()
 }

@@ -2,6 +2,7 @@ package me.manga.kira.data.download.di
 
 import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.platform.download.BgDownloadLog
+import me.manga.kira.platform.notification.DownloadNotificationStrings
 import me.manga.kira.presentation.features.download.DownloadEngineFlags
 import me.manga.kira.presentation.features.download.domain.clean.BackgroundDownloadHost
 import me.manga.kira.presentation.features.download.domain.clean.BackgroundDownloadStorage
@@ -48,10 +49,25 @@ actual fun downloadModule(): Module =
                 hostTrust = getOrNull<SourceHostTrust>() ?: SourceHostTrust { _, _ -> false },
             )
         }
-        factory { CoroutineDownloadHost(get(), get(), get()) }
+        factory {
+            CoroutineDownloadHost(
+                applicationScope = get(),
+                backgroundGuard = get(),
+                downloadNotifier = get(),
+                notificationStrings = getOrNull<DownloadNotificationStrings>() ?: DownloadNotificationStrings.English,
+            )
+        }
         factory { BackgroundDownloadStorage(get(), get(), get()) }
         factory { BackgroundPageTransfer(get(), get()) }
-        factory { BackgroundDownloadHost(get(), get(), get(), get()) }
+        factory {
+            BackgroundDownloadHost(
+                applicationScope = get(),
+                scheduler = get(),
+                workSignal = get(),
+                downloadNotifier = get(),
+                notificationStrings = getOrNull<DownloadNotificationStrings>() ?: DownloadNotificationStrings.English,
+            )
+        }
         single<DownloadRepository> {
             val engine =
                 if (DownloadEngineFlags.IOS_BACKGROUND_ENGINE_ENABLED) {

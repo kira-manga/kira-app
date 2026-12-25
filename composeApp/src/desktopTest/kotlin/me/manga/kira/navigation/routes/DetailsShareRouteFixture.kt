@@ -47,6 +47,8 @@ internal class DetailsShareRouteFixture(
 
             override fun openPlayStorePage(packageName: String): Unit = error("Share must use shareText")
 
+            override fun openStoreReviewPage(packageName: String): Unit = error("Share must use shareText")
+
             override fun shareText(
                 text: String,
                 title: String,

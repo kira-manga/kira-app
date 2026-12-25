@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general">عام</string>
+    <string name="settings_section_downloads">التنزيلات</string>
+    <string name="settings_section_navigation">التنقل</string>
+    <string name="settings_section_other">أخرى</string>
+</resources>

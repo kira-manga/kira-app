@@ -93,7 +93,7 @@ class AboutViewModelTest {
 
             assertEquals(
                 listOf(
-                    AboutEffect.RequestReview,
+                    AboutEffect.OpenStoreReviewPage(packageName = "me.manga.kira"),
                     AboutEffect.OpenUrl("https://example.com/help"),
                     AboutEffect.NavigateToWhatsNew,
                 ),

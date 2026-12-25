@@ -1,16 +1,17 @@
 package me.manga.kira.presentation.common.componants
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
@@ -29,7 +30,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavHostController
@@ -61,90 +66,136 @@ fun BottomNavigationBar(
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
+    val selectedScreen =
+        bottomNavItems
+            .firstOrNull { (screen, _, _) ->
+                currentDestination?.hierarchy?.any { it.route == screen.route } == true
+            }?.first
 
-    val items: List<Triple<Screen, ImageVector, StringResource>> = listOf(
-        Triple(Screen.Library, Icons.AutoMirrored.Filled.LibraryBooks, Res.string.title_library),
-        Triple(Screen.Updates, Icons.Default.Notifications, Res.string.title_notifications),
-        Triple(Screen.Home, Icons.Default.Home, Res.string.title_home),
-        Triple(Screen.History, Icons.Default.History, Res.string.title_history),
-        Triple(Screen.Setting, Icons.Default.Settings, Res.string.title_settings),
+    BottomNavigationBarContent(
+        selectedScreen = selectedScreen,
+        onSelect = { screen ->
+            // Re-tapping the selected tab is a launchSingleTop no-op. popUpTo(Library)
+            // keeps a flat single-entry-per-tab stack (Library is the tab root in every
+            // session — see git history for why findStartDestination() is wrong on first run).
+            navController.navigate(screen) {
+                popUpTo(Screen.Library) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        },
+        modifier = modifier,
     )
+}
 
+@Suppress("FunctionNaming", "ktlint:standard:function-naming")
+@Composable
+internal fun BottomNavigationBarContent(
+    selectedScreen: Screen?,
+    onSelect: (Screen) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
     ) {
         Surface(
             shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 3.dp,
             shadowElevation = 12.dp,
-            modifier = Modifier.fillMaxWidth().height(66.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 64.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .selectableGroup()
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceAround,
+                horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
-                items.forEach { (screen, icon, labelRes) ->
-                    val selected = currentDestination
-                        ?.hierarchy
-                        ?.any { it.route == screen.route } == true
-
-                    val onClick: () -> Unit = {
-                        // Re-tapping the selected tab is a launchSingleTop no-op. popUpTo(Library)
-                        // keeps a flat single-entry-per-tab stack (Library is the tab root in every
-                        // session — see git history for why findStartDestination() is wrong on first run).
-                        navController.navigate(screen) {
-                            popUpTo(Screen.Library) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    }
-
-                    if (selected) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(KiraBrand.Gradient)
-                                .clickable(onClick = onClick)
-                                .padding(horizontal = 16.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Text(
-                                text = stringResource(labelRes),
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable(onClick = onClick),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = stringResource(labelRes),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                    }
+                bottomNavItems.forEach { (screen, icon, labelRes) ->
+                    BottomNavigationTab(
+                        icon = icon,
+                        label = stringResource(labelRes),
+                        selected = selectedScreen == screen,
+                        onClick = { onSelect(screen) },
+                    )
                 }
             }
         }
     }
 }
+
+@Suppress("FunctionNaming", "ktlint:standard:function-naming")
+@Composable
+private fun RowScope.BottomNavigationTab(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    if (selected) {
+        Row(
+            modifier =
+                Modifier
+                    .weight(1f, fill = false)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(KiraBrand.Gradient)
+                    .semantics { contentDescription = label }
+                    .selectable(selected = true, role = Role.Tab, onClick = onClick)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                text = label,
+                color = Color.White,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    } else {
+        Box(
+            modifier =
+                Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .selectable(selected = false, role = Role.Tab, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+    }
+}
+
+private val bottomNavItems: List<Triple<Screen, ImageVector, StringResource>> =
+    listOf(
+        Triple(Screen.Library, Icons.AutoMirrored.Filled.LibraryBooks, Res.string.title_library),
+        Triple(Screen.Updates, Icons.Default.Notifications, Res.string.title_notifications),
+        Triple(Screen.Home, Icons.Default.Home, Res.string.title_home),
+        Triple(Screen.History, Icons.Default.History, Res.string.title_history),
+        Triple(Screen.Setting, Icons.Default.Settings, Res.string.title_settings),
+    )

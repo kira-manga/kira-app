@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -25,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +52,14 @@ import org.jetbrains.compose.resources.stringResource
  * the colour scheme + display text + icon are Compose/Material types, and the reason string
  * itself round-trips through `:domain` as a plain `String?`. No banned `Any`, no platform reach.
  */
+/**
+ * Result of parsing a stored complaint closure reason into its [ClosureReasonType] and body text.
+ */
+data class ParsedClosureReason(
+    val type: ClosureReasonType,
+    val body: String,
+)
+
 enum class ClosureReasonType(val key: String) {
     DONE("done"),
     DONE_WAIT_UPDATE("done_and_wait_update"),
@@ -58,23 +68,43 @@ enum class ClosureReasonType(val key: String) {
     ;
 
     companion object {
+        private val PREFIX_PATTERN =
+            Regex(
+                pattern =
+                    "^(done_and_wait_update|done\\s+and\\s+wait\\s+update|done|pinned|other)" +
+                        "(?:\\s*:\\s*|\\s+-\\s+|$)(.*)$",
+                options = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+            )
+
         /**
-         * Heuristic parse mirroring the native `ClosureReasonType.fromString`. Matches the stored
-         * reason text (which may carry a `"${key}: "` prefix) by substring, so a reason like
-         * `"pinned : …"` resolves to [PINNED] and `"done_and_wait_update: …"` to [DONE_WAIT_UPDATE].
+         * Parses a stored closure reason from its anchored leading token (`done_and_wait_update`,
+         * `done and wait update`, `done`, `pinned`, or `other`) followed by `:`, ` - `, or
+         * end-of-string (exact single-token legacy forms). Any free-form text whose body happens to
+         * contain those words without an anchored prefix resolves to [OTHER].
          */
-        fun fromString(reason: String?): ClosureReasonType {
-            if (reason.isNullOrBlank()) return OTHER
-            val done = reason.contains("done", ignoreCase = true)
-            val wait = reason.contains("wait", ignoreCase = true)
-            val update = reason.contains("update", ignoreCase = true)
-            return when {
-                done && wait && update -> DONE_WAIT_UPDATE
-                done -> DONE
-                reason.contains("pinned", ignoreCase = true) -> PINNED
-                else -> OTHER
+        fun parse(reason: String?): ParsedClosureReason {
+            val trimmed = reason?.trim().orEmpty()
+            val match = if (trimmed.isEmpty()) null else PREFIX_PATTERN.matchEntire(trimmed)
+            return if (match == null) {
+                ParsedClosureReason(OTHER, trimmed)
+            } else {
+                val token = match.groupValues[1].lowercase().replace(Regex("\\s+"), "_")
+                val body = match.groupValues[2].trim()
+                val type =
+                    when (token) {
+                        DONE_WAIT_UPDATE.key -> DONE_WAIT_UPDATE
+                        DONE.key -> DONE
+                        PINNED.key -> PINNED
+                        else -> OTHER
+                    }
+                ParsedClosureReason(type = type, body = body)
             }
         }
+
+        /**
+         * Resolves [ClosureReasonType] from a stored closure reason string via [parse].
+         */
+        fun fromString(reason: String?): ClosureReasonType = parse(reason).type
     }
 }
 
@@ -90,18 +120,70 @@ fun ClosureReasonType.displayText(): String = when (this) {
 }
 
 /**
- * Container + content colour pair for a [ClosureReasonType] — mirrors the native `getColorScheme()`
- * (green DONE / blue DONE_WAIT_UPDATE / white-on-black PINNED / errorContainer OTHER).
+ * Luminance-aware container + content colour pair for a [ClosureReasonType] that preserves
+ * WCAG AA (>= 4.5:1) contrast for both the card surface and its inner type pill across light,
+ * dark, and pure-black surfaces.
+ */
+internal fun ClosureReasonType.colorScheme(
+    surface: Color,
+    colorScheme: ColorScheme,
+): Pair<Color, Color> {
+    val isLightSurface = surface.luminance() > LIGHT_SURFACE_LUMINANCE_THRESHOLD
+    return if (isLightSurface) {
+        when (this) {
+            ClosureReasonType.DONE ->
+                Color(LIGHT_DONE_TINT_HEX).copy(alpha = TINT_ALPHA_LIGHT) to Color(LIGHT_DONE_CONTENT_HEX)
+            ClosureReasonType.DONE_WAIT_UPDATE ->
+                Color(LIGHT_WAIT_TINT_HEX).copy(alpha = TINT_ALPHA_LIGHT) to Color(LIGHT_WAIT_CONTENT_HEX)
+            ClosureReasonType.PINNED ->
+                Color(LIGHT_PINNED_TINT_HEX).copy(alpha = PINNED_ALPHA_LIGHT) to Color(LIGHT_PINNED_CONTENT_HEX)
+            ClosureReasonType.OTHER ->
+                colorScheme.errorContainer.copy(alpha = OTHER_ALPHA) to colorScheme.onErrorContainer
+        }
+    } else {
+        when (this) {
+            ClosureReasonType.DONE ->
+                Color(DARK_DONE_TINT_HEX).copy(alpha = TINT_ALPHA_DARK) to Color(DARK_DONE_CONTENT_HEX)
+            ClosureReasonType.DONE_WAIT_UPDATE ->
+                Color(DARK_WAIT_TINT_HEX).copy(alpha = TINT_ALPHA_DARK) to Color(DARK_WAIT_CONTENT_HEX)
+            ClosureReasonType.PINNED ->
+                Color.White.copy(alpha = PINNED_ALPHA_DARK) to Color(DARK_PINNED_CONTENT_HEX)
+            ClosureReasonType.OTHER ->
+                colorScheme.errorContainer.copy(alpha = OTHER_ALPHA) to colorScheme.onErrorContainer
+        }
+    }
+}
+
+/**
+ * Container + content colour pair for a [ClosureReasonType] resolved against the active theme's
+ * [MaterialTheme.colorScheme] surface.
  */
 @Composable
-fun ClosureReasonType.colorScheme(): Pair<Color, Color> = when (this) {
-    ClosureReasonType.DONE -> Color(0xFF4CAF50).copy(alpha = 0.2f) to Color(0xFF2E7D32)
-    ClosureReasonType.DONE_WAIT_UPDATE -> Color(0xFF2196F3).copy(alpha = 0.2f) to Color(0xFF1565C0)
-    ClosureReasonType.OTHER ->
-        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f) to
-            MaterialTheme.colorScheme.onErrorContainer
-    ClosureReasonType.PINNED -> Color(0xFFFFFFFF).copy(alpha = 0.8f) to Color(0xFF000000)
-}
+fun ClosureReasonType.colorScheme(): Pair<Color, Color> =
+    colorScheme(
+        surface = MaterialTheme.colorScheme.surface,
+        colorScheme = MaterialTheme.colorScheme,
+    )
+
+private const val LIGHT_SURFACE_LUMINANCE_THRESHOLD = 0.5f
+private const val TINT_ALPHA_LIGHT = 0.12f
+private const val TINT_ALPHA_DARK = 0.16f
+private const val PINNED_ALPHA_LIGHT = 0.08f
+private const val PINNED_ALPHA_DARK = 0.85f
+private const val OTHER_ALPHA = 0.35f
+
+private const val LIGHT_DONE_TINT_HEX = 0xFF2E7D32L
+private const val LIGHT_DONE_CONTENT_HEX = 0xFF145218L
+private const val LIGHT_WAIT_TINT_HEX = 0xFF1565C0L
+private const val LIGHT_WAIT_CONTENT_HEX = 0xFF0D47A1L
+private const val LIGHT_PINNED_TINT_HEX = 0xFF15171CL
+private const val LIGHT_PINNED_CONTENT_HEX = 0xFF15171CL
+
+private const val DARK_DONE_TINT_HEX = 0xFF4CAF50L
+private const val DARK_DONE_CONTENT_HEX = 0xFF9BE7A0L
+private const val DARK_WAIT_TINT_HEX = 0xFF2196F3L
+private const val DARK_WAIT_CONTENT_HEX = 0xFF9CD4FFL
+private const val DARK_PINNED_CONTENT_HEX = 0xFF111318L
 
 /**
  * Closure-reason card — port of the native `ComplaintComponents.kt` `ClosureReasonCard`
@@ -115,7 +197,9 @@ fun ClosureReasonType.colorScheme(): Pair<Color, Color> = when (this) {
  */
 @Composable
 fun ClosureReasonCard(reason: String, modifier: Modifier = Modifier) {
-    val type = ClosureReasonType.fromString(reason)
+    val parsed = ClosureReasonType.parse(reason)
+    val type = parsed.type
+    val displayReason = parsed.body.ifBlank { reason.trim() }
     val (containerColor, contentColor) = type.colorScheme()
     val icon: ImageVector = when (type) {
         ClosureReasonType.DONE -> Icons.Default.CheckCircle
@@ -168,7 +252,7 @@ fun ClosureReasonCard(reason: String, modifier: Modifier = Modifier) {
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = reason,
+                    text = displayReason,
                     style = MaterialTheme.typography.bodySmall,
                     color = contentColor,
                     maxLines = 10,

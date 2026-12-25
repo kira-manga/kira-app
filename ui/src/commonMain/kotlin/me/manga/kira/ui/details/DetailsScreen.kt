@@ -137,7 +137,6 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
-import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import me.manga.kira.core.error.AppError
 import me.manga.kira.domain.model.Chapter
@@ -177,18 +176,6 @@ import me.manga.kira.ui.generated.resources.details_mark_read
 import me.manga.kira.ui.generated.resources.details_mark_unread
 import me.manga.kira.ui.generated.resources.download
 import me.manga.kira.ui.generated.resources.mark_read
-import me.manga.kira.ui.generated.resources.month_abbrev_apr
-import me.manga.kira.ui.generated.resources.month_abbrev_aug
-import me.manga.kira.ui.generated.resources.month_abbrev_dec
-import me.manga.kira.ui.generated.resources.month_abbrev_feb
-import me.manga.kira.ui.generated.resources.month_abbrev_jan
-import me.manga.kira.ui.generated.resources.month_abbrev_jul
-import me.manga.kira.ui.generated.resources.month_abbrev_jun
-import me.manga.kira.ui.generated.resources.month_abbrev_mar
-import me.manga.kira.ui.generated.resources.month_abbrev_may
-import me.manga.kira.ui.generated.resources.month_abbrev_nov
-import me.manga.kira.ui.generated.resources.month_abbrev_oct
-import me.manga.kira.ui.generated.resources.month_abbrev_sep
 import me.manga.kira.ui.generated.resources.error_occurred
 import me.manga.kira.ui.generated.resources.details_error_network
 import me.manga.kira.ui.generated.resources.error_network_bad_gateway
@@ -254,8 +241,8 @@ import me.manga.kira.ui.generated.resources.details_add_library_message
 import me.manga.kira.ui.generated.resources.details_confirm_add_to_library
 import me.manga.kira.ui.generated.resources.details_chapter_date_today
 import me.manga.kira.ui.generated.resources.details_chapter_date_yesterday
-import me.manga.kira.ui.generated.resources.details_chapter_date_full
 import me.manga.kira.ui.generated.resources.details_error_help
+import me.manga.kira.ui.util.formatLocalizedDate
 import me.manga.kira.ui.generated.resources.details_bookmark_all
 import me.manga.kira.ui.generated.resources.details_mark_all_down_read
 import me.manga.kira.ui.generated.resources.details_delete_downloaded
@@ -1548,7 +1535,7 @@ private fun lastChapterDateLabel(date: LocalDate?): String {
         days == 0L -> stringResource(Res.string.np_details_today)
         days == 1L -> stringResource(Res.string.np_details_yesterday)
         days in 2..6 -> stringResource(Res.string.np_details_days_ago, days.toInt())
-        else -> date.toString()
+        else -> formatLocalizedDate(date)
     }
 }
 
@@ -2492,36 +2479,8 @@ private fun chapterRelativeDate(date: LocalDate): String {
     return when (days) {
         0L -> stringResource(Res.string.details_chapter_date_today)
         1L -> stringResource(Res.string.details_chapter_date_yesterday)
-        else -> stringResource(
-            Res.string.details_chapter_date_full,
-            detailsMonthAbbrev(date.month.number),
-            date.day,
-            date.year,
-        )
+        else -> formatLocalizedDate(date)
     }
-}
-
-/**
- * GAP-DET-MONTHLOC: localized month abbreviation for [chapterRelativeDate]. Resolves a per-month
- * `month_abbrev_*` string resource (the same GAP-HIST-07 catalog HistoryScreen uses) so the
- * absolute chapter date renders Arabic month names under the locale override instead of the fixed
- * English table native's default-locale `MMM` formatter would otherwise localize.
- */
-@Composable
-private fun detailsMonthAbbrev(month: Int): String = when (month) {
-    1 -> stringResource(Res.string.month_abbrev_jan)
-    2 -> stringResource(Res.string.month_abbrev_feb)
-    3 -> stringResource(Res.string.month_abbrev_mar)
-    4 -> stringResource(Res.string.month_abbrev_apr)
-    5 -> stringResource(Res.string.month_abbrev_may)
-    6 -> stringResource(Res.string.month_abbrev_jun)
-    7 -> stringResource(Res.string.month_abbrev_jul)
-    8 -> stringResource(Res.string.month_abbrev_aug)
-    9 -> stringResource(Res.string.month_abbrev_sep)
-    10 -> stringResource(Res.string.month_abbrev_oct)
-    11 -> stringResource(Res.string.month_abbrev_nov)
-    12 -> stringResource(Res.string.month_abbrev_dec)
-    else -> month.toString()
 }
 
 /**

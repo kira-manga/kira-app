@@ -3,11 +3,13 @@
 package me.manga.kira.ui.sourceaccess
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material3.Button
@@ -79,16 +81,20 @@ private fun HomeSourcePrompt(
     modifier: Modifier = Modifier,
 ) {
     val spacing = LocalSpacing.current
-    Box(
+    Column(
         modifier =
             modifier
                 .fillMaxSize()
+                .statusBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(
                     start = spacing.lg,
+                    top = spacing.lg,
                     end = spacing.lg,
-                    bottom = LocalBottomBarPadding.current,
+                    bottom = spacing.lg + LocalBottomBarPadding.current,
                 ),
-        contentAlignment = Alignment.Center,
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),

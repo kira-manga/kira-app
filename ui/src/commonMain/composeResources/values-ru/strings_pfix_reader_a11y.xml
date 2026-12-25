@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_page_slider_label">Страница</string>
+    <string name="reader_page_slider_state">Страница %1$d из %2$d</string>
+    <string name="reader_bookmark_selected">В закладках</string>
+    <string name="reader_bookmark_unselected">Не в закладках</string>
+</resources>

@@ -8,4 +8,13 @@
     <string name="reader_native_finished_prefix">Selesai:</string>
     <string name="reader_native_couldnt_load_chapter">Tidak dapat memuat bab ini</string>
     <string name="reader_native_add_to_library_first">Tambahkan manga ini ke perpustakaan Anda terlebih dahulu</string>
+    <string name="reader_native_bookmark">Markah</string>
+    <string name="reader_native_bookmark_saved">Ditandai</string>
+    <string name="reader_native_bookmark_unsaved">Tidak ditandai</string>
+    <string name="reader_native_previous_chapter">Bab sebelumnya</string>
+    <string name="reader_native_share">Bagikan</string>
+    <string name="reader_native_page_slider">Halaman</string>
+    <string name="reader_native_page_slider_value">Halaman %1$d dari %2$d</string>
+    <string name="reader_native_show_controls">Tampilkan kontrol pembaca</string>
+    <string name="reader_native_hide_controls">Sembunyikan kontrol pembaca</string>
 </resources>

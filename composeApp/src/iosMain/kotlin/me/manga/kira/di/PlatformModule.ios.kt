@@ -48,7 +48,9 @@ import me.manga.kira.platform.locale.IosLocaleSwitcher
 import me.manga.kira.platform.locale.LocaleSwitcher
 import me.manga.kira.platform.media.IosPageMediaInspector
 import me.manga.kira.platform.media.PageMediaInspector
+import me.manga.kira.platform.notification.DownloadNotificationStrings
 import me.manga.kira.platform.notification.DownloadNotifier
+import me.manga.kira.platform.notification.IosDownloadNotificationStrings
 import me.manga.kira.platform.notification.IosDownloadNotifier
 import me.manga.kira.platform.notification.IosNotificationPresenter
 import me.manga.kira.platform.notification.NotificationPresenter
@@ -107,7 +109,8 @@ actual fun platformModule(): Module =
         // Download-progress notifications (silent per-page progress + banner/sound on done) and the
         // background-execution grace period for an in-flight chapter; consumed by the shared
         // CoroutineDownloadRepositoryImpl below.
-        single<DownloadNotifier> { IosDownloadNotifier() }
+        single<DownloadNotificationStrings> { IosDownloadNotificationStrings() }
+        single<DownloadNotifier> { IosDownloadNotifier(strings = get()) }
         single<BackgroundExecutionGuard> { IosBackgroundExecutionGuard() }
 
         // ---- Filesystem / CBZ (Phase 8.5; PC-6 cutover to :platform) ----

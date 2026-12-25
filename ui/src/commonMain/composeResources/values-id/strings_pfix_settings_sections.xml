@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general">Umum</string>
+    <string name="settings_section_downloads">Unduhan</string>
+    <string name="settings_section_navigation">Navigasi</string>
+    <string name="settings_section_other">Lainnya</string>
+</resources>

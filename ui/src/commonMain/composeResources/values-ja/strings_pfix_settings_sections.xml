@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general">一般</string>
+    <string name="settings_section_downloads">ダウンロード</string>
+    <string name="settings_section_navigation">ナビゲーション</string>
+    <string name="settings_section_other">その他</string>
+</resources>

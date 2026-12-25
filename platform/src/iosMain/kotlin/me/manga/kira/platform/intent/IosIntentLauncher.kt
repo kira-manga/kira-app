@@ -38,17 +38,29 @@ class IosIntentLauncher : IntentLauncher {
     }
 
     override fun openPlayStorePage(packageName: String) {
-        val appStoreId =
-            (NSBundle.mainBundle.infoDictionary?.get("KiraAppStoreID") as? String)
-                ?.trim()
-                ?.takeIf { id -> id.isNotEmpty() && id.all(Char::isDigit) }
+        val appStoreId = configuredAppStoreId()
         if (appStoreId == null) {
             logger.w { "App Store listing ID is not configured; opening the Kira website" }
-            openUrl("https://kiramanga.me")
+            openUrl(WEBSITE_FALLBACK_URL)
             return
         }
         openUrl("itms-apps://apps.apple.com/app/id$appStoreId")
     }
+
+    override fun openStoreReviewPage(packageName: String) {
+        val appStoreId = configuredAppStoreId()
+        if (appStoreId == null) {
+            logger.w { "App Store listing ID is not configured; opening the Kira website" }
+            openUrl(WEBSITE_FALLBACK_URL)
+            return
+        }
+        openUrl("itms-apps://apps.apple.com/app/id$appStoreId?action=write-review")
+    }
+
+    private fun configuredAppStoreId(): String? =
+        (NSBundle.mainBundle.infoDictionary?.get("KiraAppStoreID") as? String)
+            ?.trim()
+            ?.takeIf { id -> id.isNotEmpty() && id.all(Char::isDigit) }
 
     override fun shareText(
         text: String,
@@ -70,6 +82,7 @@ class IosIntentLauncher : IntentLauncher {
 
     private companion object {
         const val TAG = "IntentLauncher"
+        const val WEBSITE_FALLBACK_URL = "https://kiramanga.me"
     }
 }
 

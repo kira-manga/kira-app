@@ -8,4 +8,13 @@
     <string name="reader_native_finished_prefix">Completato:</string>
     <string name="reader_native_couldnt_load_chapter">Impossibile caricare questo capitolo</string>
     <string name="reader_native_add_to_library_first">Aggiungi prima questo manga alla tua libreria</string>
+    <string name="reader_native_bookmark">Segnalibro</string>
+    <string name="reader_native_bookmark_saved">Nei segnalibri</string>
+    <string name="reader_native_bookmark_unsaved">Non nei segnalibri</string>
+    <string name="reader_native_previous_chapter">Capitolo precedente</string>
+    <string name="reader_native_share">Condividi</string>
+    <string name="reader_native_page_slider">Pagina</string>
+    <string name="reader_native_page_slider_value">Pagina %1$d di %2$d</string>
+    <string name="reader_native_show_controls">Mostra controlli del lettore</string>
+    <string name="reader_native_hide_controls">Nascondi controlli del lettore</string>
 </resources>

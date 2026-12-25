@@ -32,7 +32,8 @@ final class ReaderPageProgressView: UIView {
         progressLayer.strokeEnd = 0
         progressLayer.actions = ["strokeEnd": NSNull()] // no implicit animation per update
 
-        percentLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        percentLabel.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .systemFont(ofSize: 12, weight: .medium))
+        percentLabel.adjustsFontForContentSizeCategory = true
         percentLabel.textColor = .white
         percentLabel.textAlignment = .center
         percentLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -103,13 +104,18 @@ final class ReaderPageErrorView: UIView {
         super.init(frame: frame)
         label.text = ReaderStrings.failedToLoadImage
         label.textColor = .lightGray
-        label.font = .systemFont(ofSize: 14)
+        label.font = UIFont.preferredFont(forTextStyle: .subheadline)
+        label.adjustsFontForContentSizeCategory = true
         label.numberOfLines = 0
         label.textAlignment = .center
         retryButton.setTitle(ReaderStrings.retry, for: .normal)
+        retryButton.titleLabel?.font = UIFont.preferredFont(forTextStyle: .body)
+        retryButton.titleLabel?.adjustsFontForContentSizeCategory = true
         retryButton.tintColor = .white
         retryButton.addTarget(self, action: #selector(retry), for: .touchUpInside)
         webButton.setTitle(ReaderStrings.openInWebView, for: .normal)
+        webButton.titleLabel?.font = UIFont.preferredFont(forTextStyle: .body)
+        webButton.titleLabel?.adjustsFontForContentSizeCategory = true
         webButton.tintColor = .white
         webButton.addTarget(self, action: #selector(web), for: .touchUpInside)
         let stack = UIStackView(arrangedSubviews: [label, retryButton, webButton])

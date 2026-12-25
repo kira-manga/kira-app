@@ -8,4 +8,13 @@
     <string name="reader_native_finished_prefix">読了:</string>
     <string name="reader_native_couldnt_load_chapter">この章を読み込めませんでした</string>
     <string name="reader_native_add_to_library_first">先にこのマンガをライブラリに追加してください</string>
+    <string name="reader_native_bookmark">ブックマーク</string>
+    <string name="reader_native_bookmark_saved">ブックマーク済み</string>
+    <string name="reader_native_bookmark_unsaved">ブックマーク未登録</string>
+    <string name="reader_native_previous_chapter">前のチャプター</string>
+    <string name="reader_native_share">共有</string>
+    <string name="reader_native_page_slider">ページ</string>
+    <string name="reader_native_page_slider_value">%2$dページ中%1$dページ目</string>
+    <string name="reader_native_show_controls">リーダーコントロールを表示</string>
+    <string name="reader_native_hide_controls">リーダーコントロールを非表示</string>
 </resources>

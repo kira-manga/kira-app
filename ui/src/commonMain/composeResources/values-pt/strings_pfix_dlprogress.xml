@@ -4,5 +4,5 @@
   text duplicated here so the locale-key-parity gate passes; the owner will translate later.
 -->
 <resources>
-    <string name="details_delete_chapter">Delete chapter</string>
+    <string name="details_delete_chapter">Excluir capítulo</string>
 </resources>

@@ -8,4 +8,13 @@
     <string name="reader_native_finished_prefix">Завершено:</string>
     <string name="reader_native_couldnt_load_chapter">Не удалось загрузить эту главу</string>
     <string name="reader_native_add_to_library_first">Сначала добавьте эту мангу в свою библиотеку</string>
+    <string name="reader_native_bookmark">Закладка</string>
+    <string name="reader_native_bookmark_saved">В закладках</string>
+    <string name="reader_native_bookmark_unsaved">Не в закладках</string>
+    <string name="reader_native_previous_chapter">Предыдущая глава</string>
+    <string name="reader_native_share">Поделиться</string>
+    <string name="reader_native_page_slider">Страница</string>
+    <string name="reader_native_page_slider_value">Страница %1$d из %2$d</string>
+    <string name="reader_native_show_controls">Показать элементы управления читалки</string>
+    <string name="reader_native_hide_controls">Скрыть элементы управления читалки</string>
 </resources>

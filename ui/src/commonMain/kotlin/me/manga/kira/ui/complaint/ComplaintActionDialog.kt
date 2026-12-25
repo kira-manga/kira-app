@@ -287,7 +287,7 @@ private fun ActionSelectionContent(
 ) {
     val spacing = LocalSpacing.current
     Column(
-        modifier = Modifier.padding(24.dp),
+        modifier = Modifier.padding(24.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(spacing.md),
     ) {
         Row(
@@ -299,6 +299,7 @@ private fun ActionSelectionContent(
                 text = stringResource(Res.string.complaint_actions_title),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
             )
             TextButton(
                 onClick = { onIntent(ComplaintIntent.OnDismissActionDialog) },

@@ -22,12 +22,23 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.cinterop.ExperimentalForeignApi
 import me.manga.kira.composeapp.generated.resources.Res
 import me.manga.kira.composeapp.generated.resources.action_open_in_browser
+import me.manga.kira.composeapp.generated.resources.back
+import me.manga.kira.composeapp.generated.resources.cancel
 import me.manga.kira.composeapp.generated.resources.failed_to_load_image
 import me.manga.kira.composeapp.generated.resources.reader_native_add_to_library_first
+import me.manga.kira.composeapp.generated.resources.reader_native_bookmark
+import me.manga.kira.composeapp.generated.resources.reader_native_bookmark_saved
+import me.manga.kira.composeapp.generated.resources.reader_native_bookmark_unsaved
 import me.manga.kira.composeapp.generated.resources.reader_native_couldnt_load_chapter
 import me.manga.kira.composeapp.generated.resources.reader_native_finished_prefix
+import me.manga.kira.composeapp.generated.resources.reader_native_hide_controls
 import me.manga.kira.composeapp.generated.resources.reader_native_last_chapter
 import me.manga.kira.composeapp.generated.resources.reader_native_next_chapter
+import me.manga.kira.composeapp.generated.resources.reader_native_page_slider
+import me.manga.kira.composeapp.generated.resources.reader_native_page_slider_value
+import me.manga.kira.composeapp.generated.resources.reader_native_previous_chapter
+import me.manga.kira.composeapp.generated.resources.reader_native_share
+import me.manga.kira.composeapp.generated.resources.reader_native_show_controls
 import me.manga.kira.composeapp.generated.resources.reading_mode
 import me.manga.kira.composeapp.generated.resources.reading_mode_continuous
 import me.manga.kira.composeapp.generated.resources.reading_mode_default
@@ -215,6 +226,17 @@ private fun syncReaderNativeStrings() {
             finishedPrefix = stringResource(Res.string.reader_native_finished_prefix),
             couldntLoadChapter = stringResource(Res.string.reader_native_couldnt_load_chapter),
             addToLibraryFirst = stringResource(Res.string.reader_native_add_to_library_first),
+            cancel = stringResource(Res.string.cancel),
+            back = stringResource(Res.string.back),
+            bookmark = stringResource(Res.string.reader_native_bookmark),
+            bookmarkSaved = stringResource(Res.string.reader_native_bookmark_saved),
+            bookmarkUnsaved = stringResource(Res.string.reader_native_bookmark_unsaved),
+            previousChapter = stringResource(Res.string.reader_native_previous_chapter),
+            share = stringResource(Res.string.reader_native_share),
+            pageSlider = stringResource(Res.string.reader_native_page_slider),
+            pageSliderValueTemplate = stringResource(Res.string.reader_native_page_slider_value),
+            showControls = stringResource(Res.string.reader_native_show_controls),
+            hideControls = stringResource(Res.string.reader_native_hide_controls),
         ),
     )
 }

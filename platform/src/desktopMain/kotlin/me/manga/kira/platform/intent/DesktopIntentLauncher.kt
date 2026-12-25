@@ -43,6 +43,10 @@ class DesktopIntentLauncher : IntentLauncher {
         openUrl("https://play.google.com/store/apps/details?id=$packageName")
     }
 
+    override fun openStoreReviewPage(packageName: String) {
+        openPlayStorePage(packageName)
+    }
+
     override fun shareText(text: String, title: String) {
         val d = desktop
         if (d != null && d.isSupported(Desktop.Action.MAIL)) {
