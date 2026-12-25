@@ -1076,6 +1076,25 @@ def run_full_visual_qa(
             if rm_clicked
             else None
         )
+        if rm_clicked and rm_marker is None:
+            # Row may have been partially obscured by the floating bottom nav bar; scroll once and retry.
+            scroll_down_once(ui, args.platform, args.device, commands, screen_size, log)
+            rm_clicked = click_control(
+                ui,
+                args.platform,
+                args.device,
+                commands,
+                screen_size,
+                log,
+                ids=["kira.settings.reading_mode"],
+                labels=["Default Reading Mode", "Reading Mode", "وضع القراءة"],
+                scroll_attempts=3,
+            )
+            rm_marker = (
+                wait_for_any_label(ui, ["Apply", "Revert", "Webtoon", "Cancel", "تطبيق"], timeout_s=3.5)
+                if rm_clicked
+                else None
+            )
         rm_opened = rm_clicked and rm_marker is not None
         settle_quietly(ui, sleep_s=0.5)
         record("ui_13_settings_reading_mode_dialog_opened", rm_opened, f"clicked={rm_clicked}, marker={rm_marker}")
@@ -1112,7 +1131,7 @@ def run_full_visual_qa(
             log,
             ids=["kira.settings.compress_cbz"],
             labels=["Start Conversion", "Compress Existing Downloads", "بدء التحويل"],
-            scroll_attempts=8,
+            scroll_attempts=12,
         )
         if not cbz_clicked:
             try:
@@ -1135,6 +1154,29 @@ def run_full_visual_qa(
             if cbz_clicked
             else None
         )
+        if cbz_clicked and cbz_marker is None:
+            scroll_down_once(ui, args.platform, args.device, commands, screen_size, log)
+            cbz_clicked = click_control(
+                ui,
+                args.platform,
+                args.device,
+                commands,
+                screen_size,
+                log,
+                ids=["kira.settings.compress_cbz"],
+                labels=["Start Conversion", "Compress Existing Downloads", "بدء التحويل"],
+                scroll_attempts=3,
+            )
+            cbz_marker = (
+                wait_for_any_control(
+                    ui,
+                    ids=["kira.settings.cbz_dialog"],
+                    labels=["Converting", "converted", "Done", "Stop", "Compression", "تم"],
+                    timeout_s=4.0,
+                )
+                if cbz_clicked
+                else None
+            )
         cbz_opened = cbz_clicked and cbz_marker is not None
         settle_quietly(ui, sleep_s=0.6)
         record("ui_14_settings_cbz_dialog_opened", cbz_opened, f"clicked={cbz_clicked}, marker={cbz_marker}")

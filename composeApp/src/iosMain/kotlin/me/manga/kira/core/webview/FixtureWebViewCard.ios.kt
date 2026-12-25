@@ -53,57 +53,62 @@ internal fun FixtureWebViewCard(
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
-                Column(
-                    modifier = Modifier.padding(FIXTURE_CARD_PADDING_DP.dp),
-                    verticalArrangement = Arrangement.spacedBy(FIXTURE_SPACING_SM_DP.dp),
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(FIXTURE_PILL_RADIUS_DP.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = FIXTURE_PILL_BG_ALPHA),
-                    ) {
-                        Text(
-                            text = "OFFLINE FIXTURE",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier =
-                                Modifier.padding(
-                                    horizontal = FIXTURE_SPACING_MD_DP.dp,
-                                    vertical = FIXTURE_SPACING_XS_DP.dp,
-                                ),
-                        )
-                    }
-                    Text(
-                        text = "Kira Source WebView",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text =
-                            "Sandboxed same-host verification page rendered locally for offline " +
-                                "visual QA.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(FIXTURE_SPACING_XS_DP.dp))
-                    Text(
-                        text = "Source: Kira Fixture EN",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "URL: $url",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "Status: Ready & Sandboxed",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                FixtureWebViewCardBody(url = url)
             }
         }
+    }
+}
+
+@Composable
+@Suppress("FunctionNaming", "ktlint:standard:function-naming")
+private fun FixtureWebViewCardBody(url: String) {
+    Column(
+        modifier = Modifier.padding(FIXTURE_CARD_PADDING_DP.dp),
+        verticalArrangement = Arrangement.spacedBy(FIXTURE_SPACING_SM_DP.dp),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(FIXTURE_PILL_RADIUS_DP.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = FIXTURE_PILL_BG_ALPHA),
+        ) {
+            Text(
+                text = "OFFLINE FIXTURE",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier =
+                    Modifier.padding(
+                        horizontal = FIXTURE_SPACING_MD_DP.dp,
+                        vertical = FIXTURE_SPACING_XS_DP.dp,
+                    ),
+            )
+        }
+        Text(
+            text = "Kira Source WebView",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text =
+                "Sandboxed same-host verification page rendered locally for offline visual QA.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(FIXTURE_SPACING_XS_DP.dp))
+        Text(
+            text = "Source: Kira Fixture EN",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = "URL: $url",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = "Status: Ready & Sandboxed",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
