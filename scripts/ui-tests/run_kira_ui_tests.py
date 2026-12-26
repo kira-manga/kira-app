@@ -490,6 +490,60 @@ def scroll_down_once(
         pass
 
 
+def scroll_up_once(
+    ui: LiveUI,
+    platform: str,
+    device: str,
+    commands: set[str],
+    screen_size: tuple[int, int],
+    log: list[dict[str, Any]],
+) -> None:
+    w, h = screen_size
+    cx = w // 2
+    y_start = int(h * 0.35)
+    y_end = int(h * 0.72)
+    if platform == "android":
+        proc = subprocess.run(
+            ["adb", "-s", device, "shell", "input", "swipe", str(cx), str(y_start), str(cx), str(y_end), "600"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        log.append(
+            {
+                "command": "android.input_swipe_up",
+                "ok": proc.returncode == 0,
+                "from": [cx, y_start],
+                "to": [cx, y_end],
+            }
+        )
+        time.sleep(0.6)
+        return
+    try:
+        if "scroll.by" in commands:
+            safe_action(ui, "scroll.by", {"x": cx, "y": h // 2, "dx": 0, "dy": int(h * 0.32)}, log)
+            time.sleep(0.6)
+            return
+    except Exception:
+        pass
+    try:
+        if "pointer.swipe" in commands:
+            safe_action(
+                ui,
+                "pointer.swipe",
+                {"x": cx, "y": y_start, "end_x": cx, "end_y": y_end, "duration_ms": 400},
+                log,
+            )
+            time.sleep(0.6)
+            return
+        if "pointer.scroll" in commands:
+            safe_action(ui, "pointer.scroll", {"x": cx, "y": h // 2, "dy": 260}, log)
+            time.sleep(0.6)
+    except Exception:
+        pass
+
+
 def tap_screen_center(
     ui: LiveUI,
     platform: str,
@@ -1133,10 +1187,11 @@ def run_full_visual_qa(
             labels=["Revert", "Cancel", "Close", "إلغاء"],
         )
 
-        # 14: Settings CbzConversionDialog (bounce via home so LazyColumn resets to scroll offset 0)
-        driver.send(route="home", wait_s=0.6)
-        driver.send(route="settings", wait_s=1.2 if args.platform == "ios" else 0.9)
+        # 14: Settings CbzConversionDialog (re-seed Settings and search both directions in case LazyListState was preserved)
+        driver.send(profile="full_catalog", theme="dark", locale="en", route="settings", wait_s=1.2 if args.platform == "ios" else 1.0)
         settle_quietly(ui, sleep_s=0.6)
+        cbz_ids = ["kira.settings.compress_cbz"]
+        cbz_labels = ["Start Conversion", "Compress Existing Downloads", "بدء التحويل"]
         cbz_clicked = click_control(
             ui,
             args.platform,
@@ -1144,10 +1199,17 @@ def run_full_visual_qa(
             commands,
             screen_size,
             log,
-            ids=["kira.settings.compress_cbz"],
-            labels=["Start Conversion", "Compress Existing Downloads", "بدء التحويل"],
-            scroll_attempts=12,
+            ids=cbz_ids,
+            labels=cbz_labels,
+            scroll_attempts=8,
         )
+        if not cbz_clicked:
+            cbz_selectors = build_selectors(cbz_ids, cbz_labels)
+            for _ in range(10):
+                scroll_up_once(ui, args.platform, args.device, commands, screen_size, log)
+                if try_click_selectors(ui, cbz_selectors, log) is not None:
+                    cbz_clicked = True
+                    break
         if not cbz_clicked:
             try:
                 debug_tree = unwrap(ui.inspect(format="compact"))
