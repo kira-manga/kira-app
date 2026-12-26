@@ -43,7 +43,8 @@ internal object DilarEciesV16TestFixture {
             headers = emptyMap(),
             endpoints =
                 mapOf(
-                    "home" to EndpointSpec(url = "{baseUrl}/api/mangas?page={page}", root = "data"),
+                    "home" to EndpointSpec(url = "{baseUrl}/api/mangas?page={page}", format = "json", root = "data"),
+                    "details" to EndpointSpec(url = "{baseUrl}/api/mangas/{id}", format = "json"),
                     "pages" to
                         EndpointSpec(
                             url = "{baseUrl}/api/chapters/{chapterId}",
@@ -51,7 +52,16 @@ internal object DilarEciesV16TestFixture {
                             root = "pages",
                         ),
                 ),
-            fields = mapOf("page.url" to FieldSpec(path = "url")),
+            fields =
+                mapOf(
+                    "item.title" to FieldSpec(path = "title"),
+                    "item.url" to FieldSpec(path = "url"),
+                    "detail.title" to FieldSpec(path = "title"),
+                    "chapter.number" to FieldSpec(path = "chapter"),
+                    "chapter.url" to FieldSpec(path = "url"),
+                    "page.image" to FieldSpec(path = "url"),
+                    "page.order" to FieldSpec(path = "order"),
+                ),
         )
 
     fun manga(): Manga =

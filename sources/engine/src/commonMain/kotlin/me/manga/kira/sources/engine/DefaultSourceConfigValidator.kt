@@ -6,6 +6,7 @@ import me.manga.kira.sources.contracts.ValidationResult
 import me.manga.kira.sources.contracts.model.FilterDefinition
 import me.manga.kira.sources.contracts.model.SourceConfig
 import me.manga.kira.sources.contracts.model.SourceConfigDocument
+import me.manga.kira.sources.contracts.model.TransformSpec
 import me.manga.kira.sources.contracts.sourceBaseUrlHost
 import me.manga.kira.source.contracts.StrategyRegistry as SharedStrategyRegistry
 import me.manga.kira.source.engine.DefaultSourceConfigValidator as SharedSourceConfigValidator
@@ -86,13 +87,21 @@ class DefaultSourceConfigValidator(
         errors: MutableList<String>,
     ) {
         for ((key, spec) in source.fields) {
-            for (transform in spec.transform) {
-                if (transform.fn == "regex-replace" || transform.fn == "regex-extract") {
-                    val pattern = transform.args["pattern"].orEmpty()
-                    if (pattern.isNotEmpty() && !isValidRegexPattern(pattern)) {
-                        errors += "$tag field '$key' transform '${transform.fn}' has an invalid regex pattern"
-                    }
-                }
+            validateFieldRegexTransforms(key, spec.transform, tag, errors)
+        }
+    }
+
+    private fun validateFieldRegexTransforms(
+        key: String,
+        transforms: List<TransformSpec>,
+        tag: String,
+        errors: MutableList<String>,
+    ) {
+        for (transform in transforms) {
+            if (transform.fn != "regex-replace" && transform.fn != "regex-extract") continue
+            val pattern = transform.args["pattern"].orEmpty()
+            if (pattern.isNotEmpty() && !isValidRegexPattern(pattern)) {
+                errors += "$tag field '$key' transform '${transform.fn}' has an invalid regex pattern"
             }
         }
     }
@@ -194,7 +203,9 @@ class DefaultSourceConfigValidator(
                     char in HTTP_TOKEN_PUNCTUATION
             }
 
-    private fun isValidHeaderValue(value: String): Boolean = value.all { char -> char.code in MIN_PRINTABLE_ASCII..MAX_PRINTABLE_ASCII }
+    private fun isValidHeaderValue(value: String): Boolean {
+        return value.all { char -> char.code in MIN_PRINTABLE_ASCII..MAX_PRINTABLE_ASCII }
+    }
 
     @Suppress("TooGenericExceptionCaught")
     private fun isValidRegexPattern(pattern: String): Boolean =

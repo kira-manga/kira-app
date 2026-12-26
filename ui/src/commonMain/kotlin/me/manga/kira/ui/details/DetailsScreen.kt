@@ -22,14 +22,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -645,16 +643,14 @@ internal fun DetailsScreenContent(
             }
         },
     ) { padding ->
-        // A scrolling Details page may draw behind the system bottom area. Keep that inset at
-        // the scroll end instead of clipping every chapter above a permanently empty strip.
-        // Selection chrome and non-scrolling loading/error/gated content keep their safe bounds.
-        val scrollsToBottom = state.hasDetails && !state.isAdultGateActive && !state.isInChapterSelectionMode
+        // Keep the bottom system navigation-bar inset applied to the body container so
+        // scrolling synopsis and chapter copy never collides with the gesture navigation pill.
         val layoutDirection = LocalLayoutDirection.current
         val bodyPadding = PaddingValues(
             start = padding.calculateStartPadding(layoutDirection),
             top = padding.calculateTopPadding(),
             end = padding.calculateEndPadding(layoutDirection),
-            bottom = if (scrollsToBottom) 0.dp else padding.calculateBottomPadding(),
+            bottom = padding.calculateBottomPadding(),
         )
         // Native parity (DetailsContent.kt:116-123 / LibraryMangaScreen.kt:251-259): the whole
         // screen is a Box; the 250dp blurred parallax backdrop is painted FIRST (behind everything,
@@ -709,15 +705,11 @@ internal fun DetailsScreenContent(
                     details = details,
                     listState = listState,
                     bottomContentPadding =
-                        maxOf(
-                            if (scrollsToBottom) padding.calculateBottomPadding() else 0.dp,
-                            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-                        ) +
-                        (if (showResumeFab) {
+                        if (showResumeFab) {
                             with(density) { resumeFabHeightPx.toDp() } + spacing.lg
                         } else {
                             0.dp
-                        }),
+                        },
                     chapters = state.displayChapters,
                     // Redesign 2026-06: header CTA target + action — identical to the Resume FAB
                     // (same firstUnreadChapter, same OnChapterClick dispatch). When finished

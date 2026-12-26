@@ -525,8 +525,8 @@ private fun DownloadCard(
                 Text(
                     text = stringResource(
                         Res.string.np_download_chapter_title,
-                        item.number,
-                        item.mangaTitle,
+                        "\u2068${item.number}\u2069",
+                        "\u2068${item.mangaTitle}\u2069",
                     ),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
@@ -735,8 +735,8 @@ private fun RunningDownloadCard(
                 Text(
                     text = stringResource(
                         Res.string.np_download_chapter_title,
-                        item.number,
-                        item.mangaTitle,
+                        "\u2068${item.number}\u2069",
+                        "\u2068${item.mangaTitle}\u2069",
                     ),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,

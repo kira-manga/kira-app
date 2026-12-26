@@ -1701,6 +1701,28 @@ def run_activation_deeplink_check(
         time.sleep(1.8 if args.platform == "ios" else 1.4)
         settle_quietly(ui, mode="fast", timeout_ms=5000, sleep_s=0.5)
 
+        if args.platform == "ios":
+            pre_tree = unwrap(ui.inspect(format="summary"))
+            pre_text = (pre_tree.get("text") or json.dumps(pre_tree)).lower()
+            if "com.apple.springboard" in pre_text or ('"open"' in pre_text and '"cancel"' in pre_text):
+                confirmed = try_click_selectors(
+                    ui,
+                    [{"label": "Open", "visible": True}],
+                    log,
+                ) is not None
+                if not confirmed and "alert.present" in commands:
+                    try:
+                        alert = unwrap(ui.alert_present())
+                        if alert.get("present"):
+                            ui.alert_accept()
+                            confirmed = True
+                            log.append({"command": "deeplink.ios_springboard_alert_accept", "ok": True})
+                    except Exception as exc:
+                        log.append({"command": "deeplink.ios_springboard_alert_accept", "ok": False, "error": str(exc)})
+                log.append({"command": "deeplink.ios_springboard_open", "confirmed": confirmed})
+                time.sleep(2.0)
+                settle_quietly(ui, mode="fast", timeout_ms=5000, sleep_s=0.6)
+
         fg_ok, fg_detail = verify_app_foreground(args.platform, args.device, args.app_id, evidence, log)
         tree = unwrap(ui.inspect(format="summary"))
         tree_text = tree.get("text") or json.dumps(tree)
@@ -1708,7 +1730,14 @@ def run_activation_deeplink_check(
         shot_ok, _, _ = capture_shot(ui, evidence / "54-activation-deeplink.png", log)
 
         lower = tree_text.lower()
+        springboard_blocked = (
+            args.platform == "ios"
+            and ("com.apple.springboard" in lower or ('"open"' in lower and '"cancel"' in lower))
+        )
+        left_start_reading = "continue to library" not in lower
         activated_markers = (
+            "request adding source",
+            "enable/disable all",
             "source",
             "sources",
             "repo",
@@ -1719,10 +1748,16 @@ def run_activation_deeplink_check(
             "edit sources",
             "settings",
         )
-        has_expected_surface = bool(tree_text.strip()) and any(marker in lower for marker in activated_markers)
+        has_expected_surface = (
+            bool(tree_text.strip())
+            and not springboard_blocked
+            and left_start_reading
+            and any(marker in lower for marker in activated_markers)
+        )
         passed = delivered and fg_ok and shot_ok and has_expected_surface
         detail = (
             f"link={link_label}, {delivery_detail}, fg={fg_ok}, shot={shot_ok}, "
+            f"springboard_blocked={springboard_blocked}, left_start_reading={left_start_reading}, "
             f"surface_ok={has_expected_surface}"
             + ("" if fg_ok else f" ({fg_detail})")
         )
