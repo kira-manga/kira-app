@@ -246,8 +246,7 @@ private fun SourceP256Session.toSharedSession(): SharedP256Session {
         override val publicKey: ByteArray
             get() = delegate.publicKey
 
-        override suspend fun sharedSecret(peerPublicKey: ByteArray): ByteArray =
-            delegate.sharedSecret(peerPublicKey)
+        override suspend fun sharedSecret(peerPublicKey: ByteArray): ByteArray = delegate.sharedSecret(peerPublicKey)
 
         override fun close() = delegate.close()
     }

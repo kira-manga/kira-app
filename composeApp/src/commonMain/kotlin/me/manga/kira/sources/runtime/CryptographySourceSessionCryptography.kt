@@ -35,11 +35,9 @@ class CryptographySourceSessionCryptography(
         )
     }
 
-    override suspend fun sha256(input: ByteArray): ByteArray =
-        provider.get(SHA256).hasher().hash(input)
+    override suspend fun sha256(input: ByteArray): ByteArray = provider.get(SHA256).hasher().hash(input)
 
-    override suspend fun sha384(input: ByteArray): ByteArray =
-        provider.get(SHA384).hasher().hash(input)
+    override suspend fun sha384(input: ByteArray): ByteArray = provider.get(SHA384).hasher().hash(input)
 
     override suspend fun hmacSha384(
         key: ByteArray,

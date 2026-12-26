@@ -194,8 +194,7 @@ class DefaultSourceConfigValidator(
                     char in HTTP_TOKEN_PUNCTUATION
             }
 
-    private fun isValidHeaderValue(value: String): Boolean =
-        value.all { char -> char.code in MIN_PRINTABLE_ASCII..MAX_PRINTABLE_ASCII }
+    private fun isValidHeaderValue(value: String): Boolean = value.all { char -> char.code in MIN_PRINTABLE_ASCII..MAX_PRINTABLE_ASCII }
 
     @Suppress("TooGenericExceptionCaught")
     private fun isValidRegexPattern(pattern: String): Boolean =

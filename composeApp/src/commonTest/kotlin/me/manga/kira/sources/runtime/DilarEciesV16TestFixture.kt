@@ -61,6 +61,8 @@ internal object DilarEciesV16TestFixture {
             title = "Fixture Manga",
             url = "https://dilar.tube/api/mangas/7",
             coverUrl = "https://dilar.tube/cover.webp",
+            rating = null,
+            genres = emptyList(),
         )
 
     fun chapter(): Chapter =
