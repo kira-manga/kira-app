@@ -11,6 +11,7 @@
                     android:scheme="https"
                     android:host="kiramanga.me"
                     android:pathPrefix="/activate" />
+                <data android:pathPrefix="/ar/activate" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

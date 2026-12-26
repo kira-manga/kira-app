@@ -59,19 +59,17 @@ install_pinned_oras() {
   fi
   local dir=$1
   local version="1.4.0"
+  local checksum="d8e1dce2fd8ce996f1d901845b688eb0cf505a6082897606f053825bb47935d1"
   local archive="oras_${version}_linux_amd64.tar.gz"
   mkdir -p "$dir"
   (
     cd "$dir"
-    trap 'rm -f "$archive" oras_checksums.txt' EXIT
+    trap 'rm -f "$archive"' EXIT
     curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
       --retry 3 --max-time 60 -o "$archive" \
       "https://github.com/oras-project/oras/releases/download/v${version}/${archive}"
-    curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-      --retry 3 --max-time 60 -o oras_checksums.txt \
-      "https://github.com/oras-project/oras/releases/download/v${version}/oras_${version}_checksums.txt"
-    grep -E "[[:space:]]${archive}\$" oras_checksums.txt | sha256sum --check -
-    tar -xzf "$archive" oras
+    printf '%s  %s\n' "$checksum" "$archive" | sha256sum --check -
+    tar --no-same-owner --no-same-permissions -xzf "$archive" oras
   )
   export PATH="$dir:$PATH"
 }
