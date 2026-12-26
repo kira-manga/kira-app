@@ -88,7 +88,7 @@ internal class AndroidChallengeCase(
         PageDownloadTransfer(
             client,
             AndroidPageMediaInspector(),
-            hostTrust = SourceHostTrust { _, host -> host == "images.example" },
+            hostTrust = SourceHostTrust { _, host -> host == "images.example" || host == "example.test" },
         ),
         ChapterDownloadArchive(OptimizedCbzManager(storage.context, deviceTierProbe), storage.settings),
         artifacts = rows.artifacts,

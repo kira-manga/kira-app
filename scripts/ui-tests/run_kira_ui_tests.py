@@ -1085,7 +1085,9 @@ def run_full_visual_qa(
             else None
         )
         if not rm_clicked or rm_marker is None:
-            # Row may have been partially obscured by the floating bottom nav bar; scroll once and retry.
+            # Re-open Settings in case an earlier scroll gesture tapped a row (e.g. Downloads), then retry.
+            driver.send(profile="full_catalog", theme="dark", locale="en", route="settings", wait_s=1.2)
+            settle_quietly(ui, sleep_s=0.4)
             scroll_down_once(ui, args.platform, args.device, commands, screen_size, log)
             rm_clicked = click_control(
                 ui,
