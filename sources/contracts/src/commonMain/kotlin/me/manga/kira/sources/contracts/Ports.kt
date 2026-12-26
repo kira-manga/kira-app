@@ -86,3 +86,53 @@ fun interface CloudflareChallengeSignal {
 fun interface SourceBaseUrlProvider {
     suspend fun baseUrlFor(api: String): String?
 }
+
+/**
+ * Explicit host admission for sensitive source protocols (for example `dilar-ecies-v16`).
+ * Implementations must use an isolated single-hop client with no automatic redirects, cookies,
+ * retries, HTTP logging, or persistent response cache, and must enforce [maxResponseBytes] while
+ * reading before decoding text.
+ */
+fun interface SensitiveHttpExecutor {
+    suspend fun execute(
+        request: SourceRequest,
+        maxResponseBytes: Int,
+    ): SourceResponse
+}
+
+/**
+ * Host-supplied standard cryptographic primitives for compiled, authenticated source protocols.
+ * Implementations must use maintained platform providers and never perform network I/O or log inputs.
+ */
+interface SourceSessionCryptography {
+    suspend fun createP256Session(): SourceP256Session
+
+    suspend fun sha256(input: ByteArray): ByteArray
+
+    suspend fun sha384(input: ByteArray): ByteArray
+
+    suspend fun hmacSha384(
+        key: ByteArray,
+        input: ByteArray,
+    ): ByteArray
+
+    /** IETF ChaCha20-Poly1305: 32-byte key, 12-byte nonce, ciphertext followed by a 16-byte tag. */
+    suspend fun decryptChaCha20Poly1305(
+        key: ByteArray,
+        nonce: ByteArray,
+        ciphertextAndTag: ByteArray,
+        associatedData: ByteArray,
+    ): ByteArray
+}
+
+/** Ephemeral, request-owned P-256 ECDH key pair. Never shared across logical operations. */
+interface SourceP256Session {
+    /** Copy of the 65-byte SEC1 uncompressed P-256 public point (`0x04 || X || Y`). */
+    val publicKey: ByteArray
+
+    /** Validate/import the peer P-256 public point and derive the 32-byte ECDH shared secret. */
+    suspend fun sharedSecret(peerPublicKey: ByteArray): ByteArray
+
+    /** Release private-key references without throwing. */
+    fun close()
+}

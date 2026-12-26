@@ -119,6 +119,16 @@ def write_auth_config(response, destination):
         stream.write('header = "Authorization: Bearer ' + token + '"\n')
 
 
+def write_step_up_config(response, destination):
+    value = strict_json(read_bytes(response, AUTH_LIMIT))
+    require(type(value) is dict and type(value.get("token")) is str, "invalid admin step-up response")
+    token = value["token"]
+    require(0 < len(token) <= RECEIPT_LIMIT and re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", token) is not None,
+            "invalid step-up token; curl configuration was not written")
+    with os.fdopen(os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as stream:
+        stream.write('header = "X-Kira-Admin-Step-Up: ' + token + '"\n')
+
+
 def copy_responses(process, header_fd, body_file, header_file, body_limit):
     deadline = time.monotonic() + REQUEST_TIMEOUT
     with selectors.DefaultSelector() as selector:
@@ -172,15 +182,18 @@ def request(kind, root, url, name):
     require(re.fullmatch(r"[a-z0-9-]+", name) is not None, "invalid local response name")
     arguments = [url]
     limit = MAX_BYTES
-    if kind in ("login", "bootstrap"):
-        source = "login.json" if kind == "login" else "document.input.json"
+    if kind in ("login", "step-up", "bootstrap"):
+        source = {"login": "login.json", "step-up": "step-up.json", "bootstrap": "document.input.json"}[kind]
         arguments += ["--request", "POST", "--header", "Content-Type: application/json", "--header", "Expect:",
                       "--data-binary", "@" + str(root / source)]
-        limit = AUTH_LIMIT if kind == "login" else RECEIPT_LIMIT
+        limit = AUTH_LIMIT if kind in ("login", "step-up") else RECEIPT_LIMIT
     else:
         require(kind == "public", "unsupported backend request")
-    if kind == "bootstrap":
-        arguments += ["--config", str(root / "curl.conf"), "--header", CONFIRMATION]
+    if kind == "step-up":
+        arguments += ["--config", str(root / "curl.conf")]
+    elif kind == "bootstrap":
+        arguments += ["--config", str(root / "curl.conf"), "--config", str(root / "step-up.conf"),
+                      "--header", CONFIRMATION]
     capture_curl(arguments, root / (name + ".json"), root / (name + ".headers"), limit)
 
 
@@ -193,6 +206,8 @@ def main(arguments):
         read_pins(arguments[1])
     elif len(arguments) == 3 and arguments[0] == "auth-config":
         write_auth_config(arguments[1], arguments[2])
+    elif len(arguments) == 3 and arguments[0] == "step-up-config":
+        write_step_up_config(arguments[1], arguments[2])
     elif len(arguments) == 2 and arguments[0] == "plan":
         write_plan(Path(arguments[1]))
     elif len(arguments) == 2 and arguments[0] == "verify":

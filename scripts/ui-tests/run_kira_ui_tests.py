@@ -28,7 +28,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from agent import ClientError
 from ui_sdk import LiveUI
@@ -1563,7 +1563,322 @@ def run_full_visual_qa(
         f"{len(MANDATORY_53_SCREENS) - len(missing_or_failed)}/{len(MANDATORY_53_SCREENS)} passed"
         + (f" (failed/missing: {', '.join(missing_or_failed[:8])})" if missing_or_failed else ""),
     )
+
+    # ── 9. Activation Deep-Link E2E Verification ─────────────────────────────────
+    run_activation_deeplink_check(
+        ui=ui,
+        args=args,
+        driver=driver,
+        commands=commands,
+        evidence=evidence,
+        log=log,
+        record=record,
+    )
+
+    # ── 10. Android Process-Death & State Restoration Resilience Check ───────────
+    if args.platform == "android":
+        run_android_process_death_check(
+            ui=ui,
+            args=args,
+            driver=driver,
+            commands=commands,
+            evidence=evidence,
+            log=log,
+            record=record,
+        )
+
     return manifest
+
+
+def redact_link_for_log(link: str) -> str:
+    """Return a non-sensitive scheme/host label so raw custom activation links are never logged."""
+    parsed = urlsplit(link.strip())
+    if parsed.scheme and parsed.netloc:
+        return f"{parsed.scheme}://{parsed.netloc}/<redacted>"
+    if parsed.scheme:
+        return f"{parsed.scheme}://<redacted>"
+    return "<redacted>"
+
+
+def deliver_deeplink(
+    ui: LiveUI,
+    platform: str,
+    device: str,
+    app_id: str,
+    commands: set[str],
+    link: str,
+    log: list[dict[str, Any]],
+) -> tuple[bool, str]:
+    """Deliver a deep link to the app under test without logging the raw URL value."""
+    redacted = redact_link_for_log(link)
+    if platform == "android":
+        proc = subprocess.run(
+            [
+                "adb",
+                "-s",
+                device,
+                "shell",
+                "am",
+                "start",
+                "-W",
+                "-a",
+                "android.intent.action.VIEW",
+                "-n",
+                f"{app_id}/me.manga.kira.MainActivity",
+                "-d",
+                link,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+        ok = proc.returncode == 0
+        log.append({"command": "deeplink.android_am_start", "target": redacted, "ok": ok})
+        return ok, f"adb am start ({redacted}) rc={proc.returncode}"
+
+    if platform == "ios":
+        if "app.deeplink" in commands:
+            try:
+                safe_action(ui, "app.deeplink", {"url": link}, log)
+                return True, f"app.deeplink ({redacted})"
+            except Exception as exc:
+                log.append({"command": "deeplink.ios_action_fallback", "target": redacted, "error": str(exc)})
+        proc = subprocess.run(
+            ["x86sim", "--phone", device, "openurl", link],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+        ok = proc.returncode == 0
+        log.append({"command": "deeplink.ios_openurl", "target": redacted, "ok": ok})
+        return ok, f"x86sim openurl ({redacted}) rc={proc.returncode}"
+
+    if "app.deeplink" in commands:
+        safe_action(ui, "app.deeplink", {"url": link}, log)
+        return True, f"app.deeplink ({redacted})"
+    return False, f"no deeplink mechanism for platform={platform}"
+
+
+def run_activation_deeplink_check(
+    *,
+    ui: LiveUI,
+    args: argparse.Namespace,
+    driver: Any | None,
+    commands: set[str],
+    evidence: Path,
+    log: list[dict[str, Any]],
+    record: Any,
+) -> None:
+    """Verify source activation deep-link handling without ever printing raw link tokens."""
+    raw_link = (args.activation_link or "").strip()
+    effective_link = raw_link or ("kiramanga://activate" if driver is not None else "")
+    if not effective_link:
+        return
+    link_label = "default kiramanga://activate" if not raw_link else redact_link_for_log(effective_link)
+
+    try:
+        if driver is not None:
+            driver.send(
+                profile="locked",
+                theme="dark",
+                locale="en",
+                route="start_reading",
+                wait_s=1.8 if args.platform == "ios" else 1.4,
+            )
+            settle_quietly(ui, mode="fast", timeout_ms=4000, sleep_s=0.4)
+
+        delivered, delivery_detail = deliver_deeplink(
+            ui,
+            args.platform,
+            args.device,
+            args.app_id,
+            commands,
+            effective_link,
+            log,
+        )
+        time.sleep(1.8 if args.platform == "ios" else 1.4)
+        settle_quietly(ui, mode="fast", timeout_ms=5000, sleep_s=0.5)
+
+        fg_ok, fg_detail = verify_app_foreground(args.platform, args.device, args.app_id, evidence, log)
+        tree = unwrap(ui.inspect(format="summary"))
+        tree_text = tree.get("text") or json.dumps(tree)
+        (evidence / "54-activation-deeplink.txt").write_text(tree_text, encoding="utf-8")
+        shot_ok, _, _ = capture_shot(ui, evidence / "54-activation-deeplink.png", log)
+
+        lower = tree_text.lower()
+        activated_markers = (
+            "source",
+            "sources",
+            "repo",
+            "catalog",
+            "active",
+            "home",
+            "library",
+            "edit sources",
+            "settings",
+        )
+        has_expected_surface = bool(tree_text.strip()) and any(marker in lower for marker in activated_markers)
+        passed = delivered and fg_ok and shot_ok and has_expected_surface
+        detail = (
+            f"link={link_label}, {delivery_detail}, fg={fg_ok}, shot={shot_ok}, "
+            f"surface_ok={has_expected_surface}"
+            + ("" if fg_ok else f" ({fg_detail})")
+        )
+        record("activation_deeplink", passed, detail)
+    except Exception as exc:
+        record("activation_deeplink", False, f"link={link_label}, error={exc}")
+
+
+def android_pidof(device: str, app_id: str) -> str:
+    proc = subprocess.run(
+        ["adb", "-s", device, "shell", "pidof", app_id],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    return (proc.stdout or "").strip()
+
+
+def run_android_process_death_check(
+    *,
+    ui: LiveUI,
+    args: argparse.Namespace,
+    driver: Any | None,
+    commands: set[str],
+    evidence: Path,
+    log: list[dict[str, Any]],
+    record: Any,
+) -> None:
+    """Exercise Android process death (am kill / terminate) + relaunch & state restoration."""
+    try:
+        if driver is not None:
+            driver.send(profile="full_catalog", theme="dark", locale="en", route="home", wait_s=1.5)
+            settle_quietly(ui, mode="fast", timeout_ms=4000, sleep_s=0.4)
+
+        pid_before = android_pidof(args.device, args.app_id)
+        if "app.background" in commands:
+            safe_action(ui, "app.background", {"id": args.app_id}, log)
+        else:
+            subprocess.run(
+                ["adb", "-s", args.device, "shell", "input", "keyevent", "KEYCODE_HOME"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+        time.sleep(1.0)
+
+        # Request OS background process kill first; escalate to terminate/force-stop if cached/debuggable.
+        kill_proc = subprocess.run(
+            ["adb", "-s", args.device, "shell", "am", "kill", args.app_id],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        time.sleep(0.8)
+        pid_after_kill = android_pidof(args.device, args.app_id)
+        kill_mode = "am_kill"
+        if pid_after_kill and (not pid_before or pid_after_kill == pid_before):
+            if "app.terminate" in commands:
+                try:
+                    safe_action(ui, "app.terminate", {"id": args.app_id}, log)
+                    kill_mode = "app.terminate"
+                except Exception:
+                    subprocess.run(
+                        ["adb", "-s", args.device, "shell", "am", "force-stop", args.app_id],
+                        capture_output=True,
+                        text=True,
+                        timeout=15,
+                        check=False,
+                    )
+                    kill_mode = "am_force_stop"
+            else:
+                subprocess.run(
+                    ["adb", "-s", args.device, "shell", "am", "force-stop", args.app_id],
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    check=False,
+                )
+                kill_mode = "am_force_stop"
+            time.sleep(0.8)
+
+        log.append(
+            {
+                "command": "lifecycle.android_process_death",
+                "mode": kill_mode,
+                "am_kill_rc": kill_proc.returncode,
+                "pid_before": pid_before,
+            }
+        )
+
+        # Relaunch app after process death and verify clean restoration.
+        if "app.launch" in commands:
+            try:
+                safe_action(ui, "app.launch", {"id": args.app_id}, log)
+            except Exception:
+                subprocess.run(
+                    [
+                        "adb",
+                        "-s",
+                        args.device,
+                        "shell",
+                        "am",
+                        "start",
+                        "-W",
+                        "-n",
+                        f"{args.app_id}/me.manga.kira.MainActivity",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=20,
+                    check=False,
+                )
+        else:
+            subprocess.run(
+                [
+                    "adb",
+                    "-s",
+                    args.device,
+                    "shell",
+                    "am",
+                    "start",
+                    "-W",
+                    "-n",
+                    f"{args.app_id}/me.manga.kira.MainActivity",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=20,
+                check=False,
+            )
+
+        if "app.wait_ready" in commands:
+            ui.wait_ready(args.app_id, timeout_ms=30000, require_tree=True)
+        settle_quietly(ui, mode="normal", timeout_ms=6000, sleep_s=1.0)
+
+        pid_after = android_pidof(args.device, args.app_id)
+        fg_ok, fg_detail = verify_app_foreground(args.platform, args.device, args.app_id, evidence, log)
+        after_tree = unwrap(ui.inspect(format="summary"))
+        after_text = after_tree.get("text") or json.dumps(after_tree)
+        (evidence / "55-after-process-death.txt").write_text(after_text, encoding="utf-8")
+        shot_ok, _, _ = capture_shot(ui, evidence / "55-after-process-death.png", log)
+
+        pid_rotated = bool(pid_after) and (not pid_before or pid_after != pid_before)
+        tree_ok = len(after_text.strip()) > 10
+        passed = fg_ok and shot_ok and pid_rotated and tree_ok
+        detail = (
+            f"mode={kill_mode}, pid={pid_before or '?'}->{pid_after or '?'}, "
+            f"fg={fg_ok}, shot={shot_ok}, tree_chars={len(after_text)}"
+            + ("" if fg_ok else f" ({fg_detail})")
+        )
+        record("lifecycle_android_process_death", passed, detail)
+    except Exception as exc:
+        record("lifecycle_android_process_death", False, str(exc))
 
 
 def run_smoke_suite(
@@ -1630,6 +1945,16 @@ def run_smoke_suite(
             settle_quietly(ui, mode="fast", timeout_ms=5000, sleep_s=0.2)
             capture_shot(ui, evidence / f"0{idx}-nav-{slug}.png", log)
     record("navigation_exploration", True, f"visited={visited}")
+    if (args.activation_link or "").strip():
+        run_activation_deeplink_check(
+            ui=ui,
+            args=args,
+            driver=None,
+            commands=commands,
+            evidence=evidence,
+            log=log,
+            record=record,
+        )
     capture_shot(ui, evidence / "99-final.png", log)
     return []
 

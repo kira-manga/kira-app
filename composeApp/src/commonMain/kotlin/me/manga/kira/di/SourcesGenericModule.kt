@@ -6,6 +6,7 @@ import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.data.local.dao.SourceCatalogDao
 import me.manga.kira.data.local.dao.SourcesDao
 import me.manga.kira.data.remote.ktor.createHttpClient
+import me.manga.kira.data.remote.ktor.createSensitiveHttpClient
 import me.manga.kira.platform.storage.DataStoreHelper
 import me.manga.kira.presentation.features.download.domain.clean.ChapterPageProvider
 import me.manga.kira.sources.config.IncrementalSourceCatalogManager
@@ -13,12 +14,14 @@ import me.manga.kira.sources.contracts.CloudflareChallengeSignal
 import me.manga.kira.sources.contracts.HeaderStore
 import me.manga.kira.sources.contracts.HttpExecutor
 import me.manga.kira.sources.contracts.RemoteSourceCatalog
+import me.manga.kira.sources.contracts.SensitiveHttpExecutor
 import me.manga.kira.sources.contracts.SourceBaseUrlProvider
 import me.manga.kira.sources.contracts.SourceCatalogDiagnosticsProvider
 import me.manga.kira.sources.contracts.SourceCatalogSignatureVerifier
 import me.manga.kira.sources.contracts.SourceCatalogStore
 import me.manga.kira.sources.contracts.SourceConfigValidator
 import me.manga.kira.sources.contracts.SourceRegistry
+import me.manga.kira.sources.contracts.SourceSessionCryptography
 import me.manga.kira.sources.contracts.SourceUpdateManager
 import me.manga.kira.sources.contracts.StrategyRegistry
 import me.manga.kira.sources.engine.DefaultSourceConfigValidator
@@ -26,12 +29,14 @@ import me.manga.kira.sources.engine.DefaultStrategyRegistry
 import me.manga.kira.sources.engine.GenericSourceClient
 import me.manga.kira.sources.runtime.CONFIG_BACKED_SOURCES_JSON
 import me.manga.kira.sources.runtime.ConfigHostTrust
+import me.manga.kira.sources.runtime.CryptographySourceSessionCryptography
 import me.manga.kira.sources.runtime.DataStoreHeaderStore
 import me.manga.kira.sources.runtime.DbSourceBaseUrlProvider
 import me.manga.kira.sources.runtime.DefaultSourceRegistry
 import me.manga.kira.sources.runtime.Ed25519ConfigSignatureVerifier
 import me.manga.kira.sources.runtime.KtorHttpExecutor
 import me.manga.kira.sources.runtime.KtorRemoteSourceCatalog
+import me.manga.kira.sources.runtime.KtorSensitiveHttpExecutor
 import me.manga.kira.sources.runtime.RegistryChapterPageProvider
 import me.manga.kira.sources.runtime.RoomSourceCatalogStore
 import me.manga.kira.sources.runtime.SourceRemoteConfiguration
@@ -41,6 +46,7 @@ import org.koin.dsl.onClose
 
 internal val sourceCatalogHttpClientQualifier = named("source-catalog-http")
 internal val genericSourceHttpClientQualifier = named("generic-source-http")
+internal val sensitiveSourceHttpClientQualifier = named("sensitive-source-http")
 
 /**
  * Assembles the generic-sources subsystem at the composition root and binds the
@@ -89,6 +95,13 @@ val sourcesGenericModule =
         single<HttpClient>(genericSourceHttpClientQualifier) {
             createHttpClient(cacheResponses = false, followRedirects = false)
         } onClose { it?.close() }
+        single<HttpClient>(sensitiveSourceHttpClientQualifier) {
+            createSensitiveHttpClient()
+        } onClose { it?.close() }
+        single<SensitiveHttpExecutor> {
+            KtorSensitiveHttpExecutor(get<HttpClient>(sensitiveSourceHttpClientQualifier))
+        }
+        single<SourceSessionCryptography> { CryptographySourceSessionCryptography() }
         single<RemoteSourceCatalog> {
             KtorRemoteSourceCatalog(get<HttpClient>(sourceCatalogHttpClientQualifier), get())
         }
@@ -137,6 +150,8 @@ val sourcesGenericModule =
             val headerStore = get<HeaderStore>()
             val cloudflare = get<CloudflareChallengeSignal>()
             val baseUrlProvider = get<SourceBaseUrlProvider>()
+            val sensitiveHttp = get<SensitiveHttpExecutor>()
+            val sessionCryptography = get<SourceSessionCryptography>()
             DefaultSourceRegistry(
                 updateManager = get(),
                 genericClientFactory = { config ->
@@ -146,6 +161,8 @@ val sourcesGenericModule =
                         headerStore = headerStore,
                         cloudflare = cloudflare,
                         baseUrlProvider = baseUrlProvider,
+                        sensitiveHttp = sensitiveHttp,
+                        sessionCryptography = sessionCryptography,
                     )
                 },
             )

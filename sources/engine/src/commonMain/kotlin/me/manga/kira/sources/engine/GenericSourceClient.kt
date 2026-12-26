@@ -13,24 +13,32 @@ import me.manga.kira.domain.model.home.FeaturedManga
 import me.manga.kira.domain.model.home.HomeChapterRef
 import me.manga.kira.domain.model.home.HomeFeedItem
 import me.manga.kira.domain.model.reader.Page
-import me.manga.kira.source.contracts.SourceChapter as SharedChapter
 import me.manga.kira.source.contracts.SourceEngineError
 import me.manga.kira.source.contracts.SourceEngineResult
-import me.manga.kira.source.contracts.SourceFilterSelections as SharedFilterSelections
-import me.manga.kira.source.contracts.SourceHttpMethod as SharedHttpMethod
 import me.manga.kira.source.contracts.SourceMangaRef
-import me.manga.kira.source.contracts.SourceRequest as SharedRequest
-import me.manga.kira.source.contracts.SourceResponse as SharedResponse
-import me.manga.kira.source.contracts.model.SourceConfig as SharedSourceConfig
 import me.manga.kira.source.engine.GenericSourceEngine
 import me.manga.kira.sources.contracts.CloudflareChallengeSignal
 import me.manga.kira.sources.contracts.HeaderStore
 import me.manga.kira.sources.contracts.HttpExecutor
 import me.manga.kira.sources.contracts.MangaSourceClient
+import me.manga.kira.sources.contracts.SensitiveHttpExecutor
 import me.manga.kira.sources.contracts.SourceBaseUrlProvider
 import me.manga.kira.sources.contracts.SourceHttpMethod
+import me.manga.kira.sources.contracts.SourceP256Session
 import me.manga.kira.sources.contracts.SourceRequest
+import me.manga.kira.sources.contracts.SourceSessionCryptography
 import me.manga.kira.sources.contracts.model.SourceConfig
+import me.manga.kira.sources.contracts.model.SourceConfigDocument
+import me.manga.kira.source.contracts.SourceChapter as SharedChapter
+import me.manga.kira.source.contracts.SourceFilterSelections as SharedFilterSelections
+import me.manga.kira.source.contracts.SourceHttpMethod as SharedHttpMethod
+import me.manga.kira.source.contracts.SourceP256Session as SharedP256Session
+import me.manga.kira.source.contracts.SourceRequest as SharedRequest
+import me.manga.kira.source.contracts.SourceResponse as SharedResponse
+import me.manga.kira.source.contracts.SourceSensitiveTransport as SharedSensitiveTransport
+import me.manga.kira.source.contracts.SourceSessionCryptography as SharedSessionCryptography
+import me.manga.kira.source.contracts.model.SourceConfig as SharedSourceConfig
+import me.manga.kira.source.contracts.model.SourceConfigDocument as SharedSourceConfigDocument
 
 /**
  * App-domain adapter for the shared config-driven engine.
@@ -42,14 +50,16 @@ import me.manga.kira.sources.contracts.model.SourceConfig
  * A configuration failure or runtime failure is returned to the caller. No legacy source adapter
  * is inferred, and an absent catalog source cannot become executable through this class.
  */
+@Suppress("LongParameterList")
 class GenericSourceClient(
     config: SourceConfig,
     http: HttpExecutor,
     headerStore: HeaderStore,
     cloudflare: CloudflareChallengeSignal? = null,
     baseUrlProvider: SourceBaseUrlProvider? = null,
+    sensitiveHttp: SensitiveHttpExecutor? = null,
+    sessionCryptography: SourceSessionCryptography? = null,
 ) : MangaSourceClient {
-
     private val engine =
         GenericSourceEngine(
             config = config.toSharedConfig(),
@@ -57,6 +67,13 @@ class GenericSourceClient(
             headerStore = { api -> headerStore.headersFor(api) },
             cloudflare = cloudflare?.let { signal -> { api, url -> signal.onChallenge(api, url) } },
             baseUrlProvider = baseUrlProvider?.let { provider -> { api -> provider.baseUrlFor(api) } },
+            sensitiveHttp =
+                sensitiveHttp?.let { transport ->
+                    SharedSensitiveTransport { request, maxResponseBytes ->
+                        transport.execute(request.toAppRequest(), maxResponseBytes).toSharedResponse()
+                    }
+                },
+            sessionCryptography = sessionCryptography?.toSharedCryptography(),
         )
 
     override val api: String = engine.api
@@ -193,6 +210,47 @@ private val configBridgeJson =
 internal fun SourceConfig.toSharedConfig(): SharedSourceConfig {
     val raw = configBridgeJson.encodeToString(SourceConfig.serializer(), this)
     return configBridgeJson.decodeFromString(SharedSourceConfig.serializer(), raw)
+}
+
+internal fun SourceConfigDocument.toSharedDocument(): SharedSourceConfigDocument {
+    val raw = configBridgeJson.encodeToString(SourceConfigDocument.serializer(), this)
+    return configBridgeJson.decodeFromString(SharedSourceConfigDocument.serializer(), raw)
+}
+
+private fun SourceSessionCryptography.toSharedCryptography(): SharedSessionCryptography {
+    val delegate = this
+    return object : SharedSessionCryptography {
+        override suspend fun createP256Session(): SharedP256Session = delegate.createP256Session().toSharedSession()
+
+        override suspend fun sha256(input: ByteArray): ByteArray = delegate.sha256(input)
+
+        override suspend fun sha384(input: ByteArray): ByteArray = delegate.sha384(input)
+
+        override suspend fun hmacSha384(
+            key: ByteArray,
+            input: ByteArray,
+        ): ByteArray = delegate.hmacSha384(key, input)
+
+        override suspend fun decryptChaCha20Poly1305(
+            key: ByteArray,
+            nonce: ByteArray,
+            ciphertextAndTag: ByteArray,
+            associatedData: ByteArray,
+        ): ByteArray = delegate.decryptChaCha20Poly1305(key, nonce, ciphertextAndTag, associatedData)
+    }
+}
+
+private fun SourceP256Session.toSharedSession(): SharedP256Session {
+    val delegate = this
+    return object : SharedP256Session {
+        override val publicKey: ByteArray
+            get() = delegate.publicKey
+
+        override suspend fun sharedSecret(peerPublicKey: ByteArray): ByteArray =
+            delegate.sharedSecret(peerPublicKey)
+
+        override fun close() = delegate.close()
+    }
 }
 
 private fun SharedRequest.toAppRequest(): SourceRequest =

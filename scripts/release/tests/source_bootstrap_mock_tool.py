@@ -9,7 +9,9 @@ from urllib.parse import unquote, urlsplit
 
 MARKER = "SYNTHETIC_PROVIDER_SECRET_MUST_NOT_APPEAR"
 TOKEN = "synthetic.access-token-123"
+STEP_UP_TOKEN = "synthetic.step-up-token-456"
 CONFIRMATION = "X-Kira-Bootstrap-Confirmation: WITHHOLD_33_LEGACY_SOURCES"
+STEP_UP = "/api/v1/admin/step-up"
 BOOTSTRAP = "/api/v1/admin/source-catalog-v2/cutover/import-bundled"
 
 
@@ -45,6 +47,9 @@ def main():
     def option(name):
         return arguments[arguments.index(name) + 1]
 
+    def options(name):
+        return [arguments[index + 1] for index, item in enumerate(arguments) if item == name]
+
     url = next(argument for argument in arguments if argument.startswith("https://"))
     parsed = urlsplit(url)
     assert parsed.netloc == "backend.test" and not parsed.query and not parsed.fragment
@@ -54,19 +59,37 @@ def main():
     if scenario.get("fail_tool") == "curl":
         return 73
     assert option("--proto") == "=https" and option("--max-time") == "60"
-    headers = [arguments[index + 1] for index, item in enumerate(arguments) if item == "--header"]
+    headers = options("--header")
     fixtures = state / "signed"
     if path == "/api/v1/auth/login":
         name = "login-response"
         assert method == "POST" and "--config" not in arguments
         body = json.dumps({"accessToken": scenario.get("token", TOKEN)}).encode()
         head = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n"
+    elif path == STEP_UP:
+        name = "step-up-response"
+        assert method == "POST"
+        configs = [Path(item) for item in options("--config")]
+        assert len(configs) == 1 and configs[0].stat().st_mode & 0o777 == 0o600
+        assert configs[0].read_text() == 'header = "Authorization: Bearer ' + TOKEN + '"\n'
+        payload = option("--data-binary")
+        assert payload.startswith("@")
+        step_up_body = json.loads(Path(payload[1:]).read_bytes())
+        assert isinstance(step_up_body.get("password"), str) and len(step_up_body["password"]) > 0
+        body = json.dumps({
+            "token": scenario.get("step_up_token", STEP_UP_TOKEN),
+            "expiresAt": "2026-12-26T06:00:00Z",
+            "scope": "source-admin-mutation",
+        }).encode()
+        head = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n"
     elif path == BOOTSTRAP:
         name = "receipt"
         assert method == "POST" and headers.count(CONFIRMATION) == 1
-        auth = Path(option("--config"))
-        assert auth.stat().st_mode & 0o777 == 0o600
-        assert auth.read_text() == 'header = "Authorization: Bearer ' + TOKEN + '"\n'
+        configs = [Path(item) for item in options("--config")]
+        assert len(configs) == 2
+        assert all(cfg.stat().st_mode & 0o777 == 0o600 for cfg in configs)
+        assert configs[0].read_text() == 'header = "Authorization: Bearer ' + TOKEN + '"\n'
+        assert configs[1].read_text() == 'header = "X-Kira-Admin-Step-Up: ' + STEP_UP_TOKEN + '"\n'
         payload = option("--data-binary")
         assert payload.startswith("@")
         frozen = Path(payload[1:])
@@ -97,7 +120,9 @@ def main():
             head = ("HTTP/1.1 " + str(scenario["status"]) + " Mock\r\nLocation: https://other.test\r\n\r\n").encode()
             body = json.dumps({"error": MARKER}).encode()
         if scenario.get("overflow") == "body":
-            limit = {"login-response": 64 * 1024, "receipt": 16 * 1024}.get(name, 5 * 1024 * 1024)
+            limit = {"login-response": 64 * 1024, "step-up-response": 64 * 1024, "receipt": 16 * 1024}.get(
+                name, 5 * 1024 * 1024
+            )
             body = b"x" * (limit + 1)
         elif scenario.get("overflow") == "headers":
             head = b"HTTP/1.1 200 OK\r\nX-Filler: " + b"x" * (64 * 1024) + b"\r\n\r\n"

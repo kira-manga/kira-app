@@ -24,7 +24,6 @@ class ReaderRouteMappingTest {
                 mangaImgUrl = "https://history.example/covers/13.webp",
                 chapterNumber = "History chapter 2.5",
                 chapterUrl = "https://history.example/chapter/17?part=1",
-                paths = null,
                 isDownload = true,
             )
 
@@ -51,7 +50,6 @@ class ReaderRouteMappingTest {
                 mangaImgUrl = "https://updates.example/covers/41.webp",
                 chapterNumber = "7.25",
                 chapterUrl = "https://updates.example/chapter/53?part=2",
-                paths = null,
                 isDownload = true,
             )
 

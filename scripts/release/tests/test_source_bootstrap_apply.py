@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 from source_bootstrap_fixtures import ApplyFixture, encoded, load_verifier
-from source_bootstrap_mock_tool import BOOTSTRAP, MARKER, TOKEN
+from source_bootstrap_mock_tool import BOOTSTRAP, MARKER, STEP_UP, STEP_UP_TOKEN, TOKEN
 from source_bootstrap_data import VerificationError
 
 
@@ -22,7 +22,7 @@ class BootstrapApplyTest(unittest.TestCase):
         self.fixture = ApplyFixture(self.root)
 
     def no_secrets(self, result):
-        for hidden in (MARKER, TOKEN, "synthetic-admin-password", "synthetic-store-password",
+        for hidden in (MARKER, TOKEN, STEP_UP_TOKEN, "synthetic-admin-password", "synthetic-store-password",
                        str(self.root), self.fixture.signed.private.with_suffix(".b64").read_text()):
             self.assertNotIn(hidden, result.stdout)
         self.assertNotIn("Traceback", result.stdout)
@@ -73,9 +73,10 @@ class BootstrapApplyTest(unittest.TestCase):
         self.assertNotEqual(original, self.fixture.original.read_bytes())
         self.assertEqual(self.fixture.signed.pins, (self.root / "applied-pins.txt").read_text())
         paths = self.requests()
+        self.assertEqual(1, paths.count(STEP_UP))
         self.assertEqual(1, paths.count(BOOTSTRAP))
         self.assertEqual(12, sum("/sources/" in path for path in paths))
-        self.assertEqual(16, len(paths))  # Login, bootstrap, manifest, twelve members, v1.
+        self.assertEqual(17, len(paths))  # Login, step-up, bootstrap, manifest, twelve members, v1.
         self.assertIn("Immutable bootstrap origin verified", result.stdout)
         self.assertNotIn("/api/v1/admin/sources/import-bundled", paths)
         self.no_secrets(result)
@@ -112,7 +113,10 @@ class BootstrapApplyTest(unittest.TestCase):
                 self.refused(result)
                 self.assertEqual(3, result.returncode)
                 self.assertIn("delivery proof unavailable; no reimport performed", result.stdout)
-                self.assertEqual(["/api/v1/auth/login", BOOTSTRAP, "/api/v2/source-config/manifest"], self.requests())
+                self.assertEqual(
+                    ["/api/v1/auth/login", STEP_UP, BOOTSTRAP, "/api/v2/source-config/manifest"],
+                    self.requests(),
+                )
                 self.assertEqual(receipt, (self.fixture.signed.root / "receipt.json").read_bytes())
 
     def test_receipt_payload_mismatch_prevents_member_delivery_verification(self):
@@ -134,7 +138,13 @@ class BootstrapApplyTest(unittest.TestCase):
         self.assertEqual(1, self.requests().count(BOOTSTRAP))
 
     def test_http_errors_and_redirects_are_never_followed_or_retried(self):
-        for name, status in (("login-response", 302), ("receipt", 307), ("manifest", 301), ("member-0", 500)):
+        for name, status in (
+            ("login-response", 302),
+            ("step-up-response", 401),
+            ("receipt", 307),
+            ("manifest", 301),
+            ("member-0", 500),
+        ):
             with self.subTest(name=name, status=status):
                 self.fixture.scenario(response_name=name, status=status)
                 result = self.fixture.run()
@@ -152,6 +162,15 @@ class BootstrapApplyTest(unittest.TestCase):
                 self.assertIn("invalid bearer token", result.stdout)
                 self.assertEqual(["/api/v1/auth/login"], self.requests())
 
+    def test_step_up_config_injection_and_invalid_tokens_stop_before_bootstrap(self):
+        for token in ('bad"token', "bad\r\nurl = https://other.test", "bad\\token", "two words", "", "a=b"):
+            with self.subTest(token=repr(token)):
+                self.fixture.scenario(step_up_token=token)
+                result = self.fixture.run()
+                self.refused(result)
+                self.assertIn("invalid step-up token", result.stdout)
+                self.assertEqual(["/api/v1/auth/login", STEP_UP], self.requests())
+
     def test_provider_failure_output_is_suppressed(self):
         for tool in ("gh", "install-github-secret.sh", "curl"):
             with self.subTest(tool=tool):
@@ -163,11 +182,15 @@ class BootstrapApplyTest(unittest.TestCase):
         wire = self.root / "wire"
         wire.mkdir()
         (wire / "login.json").write_text("{}")
+        (wire / "step-up.json").write_text('{"password":"synthetic-admin-password"}')
         (wire / "document.input.json").write_bytes(self.fixture.original.read_bytes())
         (wire / "document.input.json").chmod(0o400)
         (wire / "curl.conf").write_text('header = "Authorization: Bearer ' + TOKEN + '"\n')
         (wire / "curl.conf").chmod(0o600)
+        (wire / "step-up.conf").write_text('header = "X-Kira-Admin-Step-Up: ' + STEP_UP_TOKEN + '"\n')
+        (wire / "step-up.conf").chmod(0o600)
         cases = [("login", "login-response", "/api/v1/auth/login", 64 * 1024),
+                 ("step-up", "step-up-response", STEP_UP, 64 * 1024),
                  ("bootstrap", "receipt", BOOTSTRAP, 16 * 1024),
                  ("public", "manifest", "/api/v2/source-config/manifest", 5 * 1024 * 1024)]
         for kind, name, path, limit in cases:

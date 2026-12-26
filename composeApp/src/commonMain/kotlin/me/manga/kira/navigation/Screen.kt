@@ -70,7 +70,6 @@ sealed class Screen(val route: String) {
         val mangaImgUrl: String,
         val chapterNumber: String,
         val chapterUrl: String,
-        val paths: List<String>?,
         val isDownload: Boolean,
     ) : Screen("me.manga.kira.navigation.Screen.ChapterImagesFragment")
 
