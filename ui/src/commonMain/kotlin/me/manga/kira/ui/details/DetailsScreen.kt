@@ -776,22 +776,22 @@ internal fun DetailsScreenContent(
                 )
                 else -> Unit
             }
+            val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val navBarHeight = maxOf(padding.calculateBottomPadding(), navInset)
+            if (scrollsToBottom && navBarHeight > 0.dp) {
+                val bg = MaterialTheme.colorScheme.background
+                val scrim = Brush.verticalGradient(listOf(Color.Transparent, bg, bg))
+                Spacer(
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(navBarHeight)
+                            .background(scrim),
+                )
+            }
 
-            // P0-ADULT hard-block gate dialog chain (native parity). Driven by `state.adultGateStep`
-            // (MVI state). NO path here reveals the content — every path either back-navigates or
-            // advances to another non-revealing gate step that itself only ever back-navigates:
-            //  - AdultWarning → "Content unavailable" dialog (red ic_pluss18 + Play-policy apology).
-            //    Matches native EXACTLY: BOTH "Close" (confirm) AND "Cancel" (dismiss) AND outside-tap
-            //    back-navigate (OnAdultGateBack). Native wires the warning's onConfirm to MStep1 but
-            //    the dialog's "Close" button calls onDismiss (→ onBackClick), so onConfirm is never
-            //    invoked; the only reachable warning outcome is back-navigation. We mirror that by
-            //    wiring "Close" (onContinue) to OnAdultGateBack too, leaving OnAdultWarningContinue /
-            //    MStep1 / MStep2 as native-parallel dead code (kept, never reached from the warning).
-            //  - MStep1 → meme dialog (imgs1, showContinue = true). Continue → MStep2; Close → back.
-            //    UNREACHABLE (native-parallel dead code): retained but never entered from the warning.
-            //  - MStep2 → meme dialog (imgs2, showContinue = false, no Continue). Any dismiss → back.
-            //    UNREACHABLE (native-parallel dead code): retained but never entered from the warning.
-            //  - None → no dialog (non-adult manga).
+            // P0-ADULT hard-block gate dialog chain (native parity): AdultWarning back-navigates.
             when (state.adultGateStep) {
                 AdultGateStep.AdultWarning -> AdultConfirmationDialog(
                     // Native parity: "Close" back-navigates (native's Close → onDismiss → onBackClick),

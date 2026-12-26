@@ -82,7 +82,7 @@ import me.manga.kira.ui.generated.resources.no_failed_downloads
 import me.manga.kira.ui.generated.resources.np_back
 import me.manga.kira.ui.generated.resources.np_cancel_download
 import me.manga.kira.ui.generated.resources.np_delete_download
-import me.manga.kira.ui.generated.resources.np_download_chapter_title
+import me.manga.kira.ui.generated.resources.chapter_number
 import me.manga.kira.ui.generated.resources.np_download_complete
 import me.manga.kira.ui.generated.resources.np_download_unknown_error
 import me.manga.kira.ui.generated.resources.pfix_download_cancelled_by_user
@@ -523,15 +523,18 @@ private fun DownloadCard(
         body = {
             Column {
                 Text(
-                    text = stringResource(
-                        Res.string.np_download_chapter_title,
-                        item.number,
-                        item.mangaTitle,
-                    ),
+                    text = item.mangaTitle,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(Res.string.chapter_number, item.number),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (item.state == DownloadState.FAILED) {
@@ -733,15 +736,18 @@ private fun RunningDownloadCard(
         body = {
             Column {
                 Text(
-                    text = stringResource(
-                        Res.string.np_download_chapter_title,
-                        item.number,
-                        item.mangaTitle,
-                    ),
+                    text = item.mangaTitle,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(Res.string.chapter_number, item.number),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(spacing.xs))

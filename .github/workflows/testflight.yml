@@ -102,16 +102,17 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ios-linux/darwinkit
-          ref: 17d4155f1be9043c0e4f6b07ebeb45ac95ad543d
+          ref: 8eff66f98f3f122127773d86699d004a95bf9f54
           path: .darwinkit
           persist-credentials: false
 
       - name: Set up darwinkit toolchain (xtool + x86sim + rcodesign + LLVM 18)
-        uses: ios-linux/darwinkit/actions/setup-toolchain@17d4155f1be9043c0e4f6b07ebeb45ac95ad543d # v1.1.11
+        uses: ios-linux/darwinkit/actions/setup-toolchain@8eff66f98f3f122127773d86699d004a95bf9f54 # v1.2.3
         with:
           install_xtool: 'true'
           install_x86sim: 'true'
           install_rcodesign: 'true'
+          darwinkit_sha256: '714c3a6a4c4fd2932c50b710a339e6a6727550a2ea706e24c31311ab9068a2a7'
 
       - name: Stage private Apple SDK inputs
         env:
@@ -122,7 +123,7 @@ jobs:
         run: bash scripts/darwinkit/stage-apple-inputs.sh --mode sdk
 
       - name: Set up Apple SDK cross-compilation environment
-        uses: ios-linux/darwinkit/actions/setup-apple-sdk@17d4155f1be9043c0e4f6b07ebeb45ac95ad543d # v1.1.11
+        uses: ios-linux/darwinkit/actions/setup-apple-sdk@8eff66f98f3f122127773d86699d004a95bf9f54 # v1.2.3
         with:
           platform: ios
           sdk_mode: xcode-archive

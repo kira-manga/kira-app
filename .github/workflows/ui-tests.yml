@@ -1,8 +1,8 @@
 name: UI Tests & Live Sessions (Linux)
 
 # 100% Linux (ubuntu-24.04) cross-platform UI testing powered by:
-#   - ui-test-actions/ui-test-actions v5.7.4 (Android KVM, iOS x86sim, Linux Desktop, group@v5, Live View)
-#   - ios-linux/darwinkit v1.1.11 (Linux iOS build + x86sim runtime; zero macOS runners)
+#   - ui-test-actions/ui-test-actions v5.9.0 (Android KVM, iOS x86sim, Linux Desktop, group@v5, Live View)
+#   - ios-linux/darwinkit v1.2.3 (Linux iOS build + x86sim runtime; zero macOS runners)
 #
 # Owner trigger policy: never runs automatically on pushes to `main`.
 # Runs on pushes to `testing` / `release` (automated CI mode) or via manual `workflow_dispatch`
@@ -112,7 +112,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ui-test-actions/ui-test-actions
-          ref: 9e494aa5b9c696e839c8f62d8c190d3be9f16efd
+          ref: 08b217d7d09cf1504d99a7dc920212b2a0a669c5
           path: .uita
           persist-credentials: false
 
@@ -180,7 +180,7 @@ jobs:
           echo "$!" > "$RUNNER_TEMP/agent/pid"
 
       - name: Run ui-test-actions Android session
-        uses: ui-test-actions/ui-test-actions@9e494aa5b9c696e839c8f62d8c190d3be9f16efd # v5.7.4
+        uses: ui-test-actions/ui-test-actions@08b217d7d09cf1504d99a7dc920212b2a0a669c5 # v5.9.0
         with:
           target: android
           device: emulator-5554
@@ -272,16 +272,17 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ios-linux/darwinkit
-          ref: 17d4155f1be9043c0e4f6b07ebeb45ac95ad543d
+          ref: 8eff66f98f3f122127773d86699d004a95bf9f54
           path: .darwinkit
           persist-credentials: false
 
       - name: Set up darwinkit toolchain (xtool + rcodesign + LLVM 18)
-        uses: ios-linux/darwinkit/actions/setup-toolchain@17d4155f1be9043c0e4f6b07ebeb45ac95ad543d # v1.1.11
+        uses: ios-linux/darwinkit/actions/setup-toolchain@8eff66f98f3f122127773d86699d004a95bf9f54 # v1.2.3
         with:
           install_xtool: 'true'
           install_x86sim: 'false'
           install_rcodesign: 'true'
+          darwinkit_sha256: '714c3a6a4c4fd2932c50b710a339e6a6727550a2ea706e24c31311ab9068a2a7'
 
       - name: Stage private Apple SDK inputs
         env:
@@ -292,7 +293,7 @@ jobs:
         run: bash scripts/darwinkit/stage-apple-inputs.sh --mode sdk
 
       - name: Set up Apple SDK cross-compilation environment
-        uses: ios-linux/darwinkit/actions/setup-apple-sdk@17d4155f1be9043c0e4f6b07ebeb45ac95ad543d # v1.1.11
+        uses: ios-linux/darwinkit/actions/setup-apple-sdk@8eff66f98f3f122127773d86699d004a95bf9f54 # v1.2.3
         with:
           platform: ios-simulator
           sdk_mode: xcode-archive
@@ -371,7 +372,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ios-linux/darwinkit
-          ref: 17d4155f1be9043c0e4f6b07ebeb45ac95ad543d
+          ref: 8eff66f98f3f122127773d86699d004a95bf9f54
           path: .darwinkit
           persist-credentials: false
 
@@ -379,7 +380,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ui-test-actions/ui-test-actions
-          ref: 9e494aa5b9c696e839c8f62d8c190d3be9f16efd
+          ref: 08b217d7d09cf1504d99a7dc920212b2a0a669c5
           path: .uita
           persist-credentials: false
 
@@ -408,11 +409,12 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Set up darwinkit x86sim
-        uses: ios-linux/darwinkit/actions/setup-toolchain@17d4155f1be9043c0e4f6b07ebeb45ac95ad543d # v1.1.11
+        uses: ios-linux/darwinkit/actions/setup-toolchain@8eff66f98f3f122127773d86699d004a95bf9f54 # v1.2.3
         with:
           install_xtool: 'false'
           install_x86sim: 'true'
           install_rcodesign: 'false'
+          darwinkit_sha256: '714c3a6a4c4fd2932c50b710a339e6a6727550a2ea706e24c31311ab9068a2a7'
 
       - name: Stage Apple simulator support and fetch iOS 27.2 runtime
         env:
@@ -468,7 +470,7 @@ jobs:
           echo "$!" > "$RUNNER_TEMP/agent/pid"
 
       - name: Run ui-test-actions iOS x86sim session on Linux
-        uses: ui-test-actions/ui-test-actions@9e494aa5b9c696e839c8f62d8c190d3be9f16efd # v5.7.4
+        uses: ui-test-actions/ui-test-actions@08b217d7d09cf1504d99a7dc920212b2a0a669c5 # v5.9.0
         with:
           target: ios
           ios-backend: x86sim
@@ -569,7 +571,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ui-test-actions/ui-test-actions
-          ref: 9e494aa5b9c696e839c8f62d8c190d3be9f16efd
+          ref: 08b217d7d09cf1504d99a7dc920212b2a0a669c5
           path: .uita
           persist-credentials: false
 
@@ -612,7 +614,7 @@ jobs:
           echo "$!" > "$RUNNER_TEMP/agent/pid"
 
       - name: Run ui-test-actions Linux Desktop session
-        uses: ui-test-actions/ui-test-actions@9e494aa5b9c696e839c8f62d8c190d3be9f16efd # v5.7.4
+        uses: ui-test-actions/ui-test-actions@08b217d7d09cf1504d99a7dc920212b2a0a669c5 # v5.9.0
         with:
           target: linux
           display-size: 1280x800
@@ -694,7 +696,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ios-linux/darwinkit
-          ref: 17d4155f1be9043c0e4f6b07ebeb45ac95ad543d
+          ref: 8eff66f98f3f122127773d86699d004a95bf9f54
           path: .darwinkit
           persist-credentials: false
 
@@ -702,7 +704,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ui-test-actions/ui-test-actions
-          ref: 9e494aa5b9c696e839c8f62d8c190d3be9f16efd
+          ref: 08b217d7d09cf1504d99a7dc920212b2a0a669c5
           path: .uita
           persist-credentials: false
 
@@ -740,11 +742,12 @@ jobs:
           sudo chmod a+rw /dev/kvm
 
       - name: Set up darwinkit x86sim
-        uses: ios-linux/darwinkit/actions/setup-toolchain@17d4155f1be9043c0e4f6b07ebeb45ac95ad543d # v1.1.11
+        uses: ios-linux/darwinkit/actions/setup-toolchain@8eff66f98f3f122127773d86699d004a95bf9f54 # v1.2.3
         with:
           install_xtool: 'false'
           install_x86sim: 'true'
           install_rcodesign: 'false'
+          darwinkit_sha256: '714c3a6a4c4fd2932c50b710a339e6a6727550a2ea706e24c31311ab9068a2a7'
 
       - name: Boot both Android KVM emulator and iOS x86sim device
         env:
@@ -773,7 +776,8 @@ jobs:
           adb -s emulator-5554 shell wm dismiss-keyguard
           adb -s emulator-5554 shell settings put secure immersive_mode_confirmations confirmed
           adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
-          adb -s emulator-5554 shell am start -W -n me.manga.kira.debug/me.manga.kira.MainActivity
+          adb -s emulator-5554 shell am start -W -n me.manga.kira.debug/me.manga.kira.MainActivity \
+            --es kira_ui_fixture full_catalog --es kira_ui_theme dark --es kira_ui_locale en
 
           # iOS x86sim
           mkdir -p "$X86SIM_DATA" "$X86SIM_CACHE"
@@ -784,10 +788,27 @@ jobs:
           x86sim start "$SIM_NAME" > "$RUNNER_TEMP/sim-boot.log" 2>&1
           x86sim --phone "$SIM_NAME" wait home 600
           x86sim --phone "$SIM_NAME" install "$RUNNER_TEMP/ios-app/Kira.app"
+          python3 - <<'PY' || true
+          import json, os, plistlib
+          from pathlib import Path
+          sim_data = Path(os.environ.get("X86SIM_DATA", "/mnt/x86sim/data"))
+          for meta in sim_data.glob("**/Containers/Data/Application/*/.com.apple.mobile_container_manager.metadata.plist"):
+              try:
+                  if plistlib.loads(meta.read_bytes()).get("MCMMetadataIdentifier") == "me.manga.kira.debug":
+                      d = meta.parent / "Library" / "Caches" / "ui_fixtures"
+                      d.mkdir(parents=True, exist_ok=True)
+                      (d / "launch.json").write_text(
+                          json.dumps({"profile": "full_catalog", "theme": "dark", "locale": "en", "route": ""}),
+                          encoding="utf-8",
+                      )
+                      break
+              except Exception:
+                  pass
+          PY
           x86sim --phone "$SIM_NAME" launch me.manga.kira.debug
 
       - name: Run two-seat Android + iOS session group parity checks
-        uses: ui-test-actions/ui-test-actions/group@9e494aa5b9c696e839c8f62d8c190d3be9f16efd # v5.7.4
+        uses: ui-test-actions/ui-test-actions/group@08b217d7d09cf1504d99a7dc920212b2a0a669c5 # v5.9.0
         with:
           transport: local
           duration-minutes: '30'

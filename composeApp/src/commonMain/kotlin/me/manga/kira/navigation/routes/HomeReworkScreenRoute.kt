@@ -213,7 +213,6 @@ fun HomeReworkScreenRoute(
                         mangaImgUrl = reader.coverUrl,
                         chapterNumber = reader.chapterNumber,
                         chapterUrl = reader.chapterUrl,
-                        paths = null,
                         isDownload = reader.isDownloaded,
                     ),
                 )

@@ -186,6 +186,7 @@ private suspend fun sessionResponseBytes(channel: ByteReadChannel): ByteArray {
         if (read < 0) break
         if (read == 0) yield() else count += read
     }
+    channel.closedCause?.let { throw it }
     check(count <= ComplaintSessionReceiveBudget.MAX_BYTES)
     return bytes.copyOf(count)
 }

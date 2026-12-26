@@ -145,6 +145,5 @@ internal fun UpdateEntry.toReaderRoute(): Screen.ChapterImagesFragment =
         mangaImgUrl = mangaImageUrl,
         chapterNumber = chapterNumber,
         chapterUrl = chapterUrl,
-        paths = null,
         isDownload = isDownloaded,
     )

@@ -215,7 +215,7 @@ class BoundedPageDownloadTest {
                     policy = PageBytePolicy(png.size.toLong()),
                     hostTrust = hostTrust,
                 )
-                assertEquals(listOf(null to "https://trusted.example/"), foreignObserved)
+                assertEquals(listOf<Pair<String?, String?>>(null to "https://trusted.example/"), foreignObserved)
             } finally {
                 foreignClient.close()
             }

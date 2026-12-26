@@ -150,6 +150,12 @@ if [[ "$publish_source" == true ]]; then
   python3 -B "$bootstrap_verifier" auth-config "$tmp_dir/login-response.json" "$tmp_dir/curl.conf"
   printf 'Backend admin authentication succeeded.\n'
 
+  ADMIN_PASSWORD="$admin_password" jq -n \
+    '{password: env.ADMIN_PASSWORD}' > "$tmp_dir/step-up.json"
+  python3 -B "$bootstrap_verifier" request step-up "$tmp_dir" "$base_url/api/v1/admin/step-up" step-up-response
+  python3 -B "$bootstrap_verifier" step-up-config "$tmp_dir/step-up-response.json" "$tmp_dir/step-up.conf"
+  printf 'Backend admin step-up verification succeeded.\n'
+
   python3 -B "$bootstrap_verifier" request bootstrap "$tmp_dir" \
     "$base_url/api/v1/admin/source-catalog-v2/cutover/import-bundled" receipt
   printf 'Atomic bootstrap returned its origin receipt; delivery is not yet verified.\n'

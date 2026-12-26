@@ -1250,7 +1250,7 @@ private fun ReaderPageIndicatorHud(text: String) {
         modifier = Modifier.padding(bottom = spacing.lg),
     ) {
         Text(
-            text = text,
+            text = "\u2066$text\u2069",
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(
                 horizontal = spacing.md,

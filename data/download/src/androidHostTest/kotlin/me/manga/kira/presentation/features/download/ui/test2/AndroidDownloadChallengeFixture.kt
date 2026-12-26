@@ -12,6 +12,7 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.toList
 import me.manga.kira.core.cbz.OptimizedCbzManager
+import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.core.util.heap.DeviceTier
 import me.manga.kira.data.download.selection.DownloadCatalogAdmission
 import me.manga.kira.data.local.dao.ChapterDownloadDao
@@ -84,7 +85,11 @@ internal class AndroidChallengeCase(
     val service = ChapterDownloadService(
         storage.context,
         ChapterDownloadPersistence(library, rows.db.notificationDao(), rows.realDao, files),
-        PageDownloadTransfer(client, AndroidPageMediaInspector()),
+        PageDownloadTransfer(
+            client,
+            AndroidPageMediaInspector(),
+            hostTrust = SourceHostTrust { _, host -> host == "images.example" || host == "example.test" },
+        ),
         ChapterDownloadArchive(OptimizedCbzManager(storage.context, deviceTierProbe), storage.settings),
         artifacts = rows.artifacts,
     )

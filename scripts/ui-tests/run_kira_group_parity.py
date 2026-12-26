@@ -2,17 +2,33 @@
 """Multi-device parity UI test driver for Kira Manga using ui-test-actions SessionGroup.
 
 Drives concurrent Android (KVM emulator) and iOS (Linux x86sim) seats held in one
-ubuntu-24.04 GitHub Actions job via `ui-test-actions/ui-test-actions/group`.
+ubuntu-24.04 GitHub Actions job via `ui-test-actions/ui-test-actions/group`, verifying
+side-by-side navigation across core tabs, manga details, settings, and the chapter reader.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import plistlib
+import subprocess
+import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 from ui_sdk import SessionGroup
+
+PARITY_SURFACES: list[tuple[str, tuple[str, ...], tuple[str, ...]]] = [
+    ("home", ("Home", "Browse"), ("home", "discover", "popular", "crimson", "edit sources", "kira")),
+    ("library", ("Library",), ("library", "crimson", "manga", "options", "filter")),
+    ("updates", ("Updates",), ("updates", "chapter", "today", "recent")),
+    ("history", ("History",), ("history", "chapter", "continue", "read")),
+    ("settings", ("Settings", "More"), ("settings", "theme", "language", "about", "downloads", "backup")),
+    ("details", (), ("chapter", "read", "library", "crimson", "bookmark", "description", "synopsis")),
+    ("reader_webtoon", (), ("page", "chapter", "webtoon", "reader", "mode", "1")),
+]
 
 
 def unwrap(reply: dict[str, Any] | None) -> dict[str, Any]:
@@ -21,21 +37,141 @@ def unwrap(reply: dict[str, Any] | None) -> dict[str, Any]:
     return reply.get("result") if isinstance(reply.get("result"), dict) else reply
 
 
+def find_ios_app_container(app_id: str) -> Path | None:
+    sim_data = Path(os.environ.get("X86SIM_DATA", "/mnt/x86sim/data"))
+    if not sim_data.is_dir():
+        return None
+    for meta in sim_data.glob(
+        "**/Containers/Data/Application/*/.com.apple.mobile_container_manager.metadata.plist"
+    ):
+        try:
+            if plistlib.loads(meta.read_bytes()).get("MCMMetadataIdentifier") == app_id:
+                return meta.parent
+        except Exception:
+            continue
+    return None
+
+
+def wait_ios_ack(ack_path: Path, target_seq: int, timeout_s: float = 15.0) -> bool:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        if ack_path.is_file():
+            try:
+                data = json.loads(ack_path.read_text(encoding="utf-8"))
+                if int(data.get("seq", 0)) >= target_seq:
+                    return True
+            except Exception:
+                pass
+        time.sleep(0.25)
+    return False
+
+
+def navigate_surface(
+    *,
+    ui: Any,
+    seat_name: str,
+    commands: set[str],
+    app_id: str,
+    android_device: str,
+    route: str,
+    tab_labels: tuple[str, ...],
+    seq: int,
+) -> tuple[bool, str]:
+    """Navigate one seat to `route` via the debug fixture channel, falling back to UI tab clicks."""
+    is_android = "android" in seat_name.lower()
+    is_ios = "ios" in seat_name.lower()
+
+    if is_android:
+        cmd = [
+            "adb",
+            "-s",
+            android_device,
+            "shell",
+            "am",
+            "broadcast",
+            "-a",
+            f"{app_id}.UI_FIXTURE",
+            "-p",
+            app_id,
+            "--ei",
+            "seq",
+            str(seq),
+            "--es",
+            "profile",
+            "full_catalog",
+            "--es",
+            "theme",
+            "dark",
+            "--es",
+            "locale",
+            "en",
+            "--es",
+            "route",
+            route,
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=20, check=False)
+        if proc.returncode == 0:
+            time.sleep(1.3)
+            return True, "android_fixture_broadcast"
+
+    if is_ios:
+        container = find_ios_app_container(app_id)
+        if container is not None:
+            fixture_dir = container / "Library" / "Caches" / "ui_fixtures"
+            fixture_dir.mkdir(parents=True, exist_ok=True)
+            payload = {
+                "seq": seq,
+                "profile": "full_catalog",
+                "theme": "dark",
+                "locale": "en",
+                "route": route,
+            }
+            tmp_path = fixture_dir / "command.json.tmp"
+            tmp_path.write_text(json.dumps(payload), encoding="utf-8")
+            tmp_path.replace(fixture_dir / "command.json")
+            acked = wait_ios_ack(fixture_dir / "ack.json", seq, timeout_s=15.0)
+            time.sleep(1.5)
+            return acked, "ios_fixture_command_file"
+        if "app.deeplink" in commands:
+            params = urlencode(
+                {"seq": str(seq), "profile": "full_catalog", "theme": "dark", "locale": "en", "route": route}
+            )
+            ui.action("app.deeplink", {"url": f"kiramanga://debug-qa?{params}"})
+            time.sleep(1.5)
+            return True, "ios_fixture_deeplink"
+
+    for label in tab_labels:
+        for selector in ({"label": label, "visible": True}, {"text": label, "visible": True}):
+            try:
+                found = unwrap(ui.find(selector))
+                if found.get("matched", 0) > 0:
+                    ui.action("element.click", {"selector": selector, "settle": "fast"})
+                    time.sleep(1.0)
+                    return True, f"click:{label}"
+            except Exception:
+                continue
+
+    return False, "navigation_unavailable"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run Android + iOS side-by-side Kira parity checks.")
     parser.add_argument("manifest", help="Path to UI_TEST_SESSIONS_MANIFEST JSON")
     parser.add_argument("evidence_dir", help="Directory for side-by-side parity artifacts")
     parser.add_argument("--app-id", default="me.manga.kira.debug")
+    parser.add_argument("--android-device", default="emulator-5554")
     args = parser.parse_args()
 
     evidence = Path(args.evidence_dir)
     evidence.mkdir(parents=True, exist_ok=True)
 
-    summary: dict[str, Any] = {"seats": {}}
+    summary: dict[str, Any] = {"seats": {}, "surfaces": [s[0] for s in PARITY_SURFACES]}
     failures: list[str] = []
 
-    with SessionGroup.open(Path(args.manifest)) as group:
-        for seat_name in group.sessions():
+    group = SessionGroup.open(Path(args.manifest))
+    try:
+        seat_names = sorted(group.clients.keys())
+        for seat_name in seat_names:
             ui = group.device(seat_name)
             seat_dir = evidence / seat_name
             seat_dir.mkdir(parents=True, exist_ok=True)
@@ -53,22 +189,80 @@ def main() -> int:
             except Exception:
                 pass
 
-            tree = unwrap(ui.inspect(format="compact", interactive_only=False))
-            tree_text = tree.get("text") or json.dumps(tree)
-            (seat_dir / "tree.txt").write_text(tree_text, encoding="utf-8")
+            initial_tree = unwrap(ui.inspect(format="compact", interactive_only=False))
+            initial_text = initial_tree.get("text") or json.dumps(initial_tree)
+            (seat_dir / "tree.txt").write_text(initial_text, encoding="utf-8")
 
-            raw_shot = ui.screenshot(wait_stable_ms=300)
-            shot = raw_shot["png"] if isinstance(raw_shot, dict) else raw_shot
-            (seat_dir / "screen.png").write_bytes(shot)
+            raw_initial = ui.screenshot(wait_stable_ms=300)
+            initial_shot = raw_initial["png"] if isinstance(raw_initial, dict) else raw_initial
+            (seat_dir / "screen.png").write_bytes(initial_shot)
 
-            if not tree_text.strip() or len(shot) == 0:
-                failures.append(f"{seat_name}: empty accessibility tree or screenshot")
+            if not initial_text.strip() or len(initial_shot) == 0:
+                failures.append(f"{seat_name}: empty initial accessibility tree or screenshot")
+
+            surface_results: dict[str, Any] = {}
+            for seq, (surface, tab_labels, markers) in enumerate(PARITY_SURFACES, start=1):
+                nav_ok, nav_mode = navigate_surface(
+                    ui=ui,
+                    seat_name=seat_name,
+                    commands=commands,
+                    app_id=args.app_id,
+                    android_device=args.android_device,
+                    route=surface,
+                    tab_labels=tab_labels,
+                    seq=seq,
+                )
+                try:
+                    ui.settle(mode="fast", timeout_ms=5000)
+                except Exception:
+                    pass
+
+                surface_dir = seat_dir / surface
+                surface_dir.mkdir(parents=True, exist_ok=True)
+                tree = unwrap(ui.inspect(format="compact", interactive_only=False))
+                tree_text = tree.get("text") or json.dumps(tree)
+                (surface_dir / "tree.txt").write_text(tree_text, encoding="utf-8")
+
+                raw_shot = ui.screenshot(wait_stable_ms=300)
+                shot = raw_shot["png"] if isinstance(raw_shot, dict) else raw_shot
+                (surface_dir / "screen.png").write_bytes(shot)
+
+                lower = tree_text.lower()
+                matched_markers = [marker for marker in markers if marker in lower]
+                surface_ok = nav_ok and bool(tree_text.strip()) and len(shot) > 0
+                if not surface_ok:
+                    failures.append(
+                        f"{seat_name}/{surface}: parity capture failed "
+                        f"(nav_ok={nav_ok}, mode={nav_mode}, tree={len(tree_text)}, png={len(shot)})"
+                    )
+
+                surface_results[surface] = {
+                    "ok": surface_ok,
+                    "nav_mode": nav_mode,
+                    "tree_chars": len(tree_text),
+                    "screenshot_bytes": len(shot),
+                    "matched_markers": matched_markers,
+                }
 
             summary["seats"][seat_name] = {
                 "command_count": len(commands),
-                "tree_chars": len(tree_text),
-                "screenshot_bytes": len(shot),
+                "tree_chars": len(initial_text),
+                "screenshot_bytes": len(initial_shot),
+                "surfaces": surface_results,
             }
+    finally:
+        close_fn = getattr(group, "close", None)
+        if callable(close_fn):
+            close_fn()
+
+    if len(summary["seats"]) >= 2:
+        for surface, _, _ in PARITY_SURFACES:
+            seat_states = {
+                seat: bool(info["surfaces"].get(surface, {}).get("ok"))
+                for seat, info in summary["seats"].items()
+            }
+            if len(set(seat_states.values())) > 1:
+                failures.append(f"parity divergence on surface '{surface}': {seat_states}")
 
     summary["passed"] = len(failures) == 0
     summary["failures"] = failures
@@ -77,13 +271,26 @@ def main() -> int:
     lines = [
         "# Kira Multi-Device UI Parity Report (Android + iOS on Linux)",
         "",
-        "| Seat | Commands | Tree Chars | Screenshot Bytes |",
-        "|---|---|---|---|",
+        "| Seat | Commands | Initial Tree Chars | Initial Screenshot Bytes | Surfaces Passed |",
+        "|---|---:|---:|---:|---|",
     ]
     for seat, info in summary["seats"].items():
+        passed_surfaces = sum(1 for item in info["surfaces"].values() if item["ok"])
+        total_surfaces = len(info["surfaces"])
         lines.append(
-            f"| `{seat}` | {info['command_count']} | {info['tree_chars']} | {info['screenshot_bytes']} |"
+            f"| `{seat}` | {info['command_count']} | {info['tree_chars']} | "
+            f"{info['screenshot_bytes']} | {passed_surfaces}/{total_surfaces} |"
         )
+    lines.extend(["", "## Per-Surface Parity Matrix", "", "| Surface | Seat | Mode | Tree Chars | PNG Bytes | Markers | Status |", "|---|---|---|---:|---:|---|---|"])
+    for surface, _, _ in PARITY_SURFACES:
+        for seat, info in summary["seats"].items():
+            surf = info["surfaces"].get(surface, {})
+            markers_str = ", ".join(surf.get("matched_markers", [])) or "-"
+            lines.append(
+                f"| `{surface}` | `{seat}` | `{surf.get('nav_mode', '-')}` | "
+                f"{surf.get('tree_chars', 0)} | {surf.get('screenshot_bytes', 0)} | "
+                f"{markers_str} | {'PASS' if surf.get('ok') else 'FAIL'} |"
+            )
     if failures:
         lines.extend(["", "## Failures"] + [f"- {f}" for f in failures])
     (evidence / "parity-report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

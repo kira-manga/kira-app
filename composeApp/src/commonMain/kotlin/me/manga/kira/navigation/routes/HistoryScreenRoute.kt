@@ -207,6 +207,5 @@ internal fun HistoryEntry.toReaderRoute(): Screen.ChapterImagesFragment =
         mangaImgUrl = mangaImageUrl,
         chapterNumber = chapterTitle,
         chapterUrl = chapterUrl,
-        paths = null,
         isDownload = isDownloaded,
     )

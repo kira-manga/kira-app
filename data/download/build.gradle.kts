@@ -142,9 +142,15 @@ val app75HostSdkInput by configurations.creating {
     isCanBeConsumed = false
     isTransitive = false
 }
+val app75HostSdk32Input by configurations.creating {
+    isCanBeResolved = true
+    isCanBeConsumed = false
+    isTransitive = false
+}
 dependencies {
     add(app75HostNativeInput.name, libs.sqlite.host.jni.input)
     add(app75HostSdkInput.name, libs.robolectric.sdk35)
+    add(app75HostSdk32Input.name, libs.robolectric.sdk32)
 }
 
 val app75HostRuntime = layout.buildDirectory.dir("app75-android-host-runtime")
@@ -155,6 +161,7 @@ val prepareApp75AndroidHostRuntime by tasks.registering(Sync::class) {
         includeEmptyDirs = false
     }
     from(app75HostSdkInput) { into("sdk") }
+    from(app75HostSdk32Input) { into("sdk") }
     into(app75HostRuntime)
 }
 
@@ -190,6 +197,12 @@ tasks
                     .get()
                     .file("sdk/android-all-instrumented-15-robolectric-13954326-i7.jar")
                     .asFile
+            val sdk32 =
+                app75HostRuntime
+                    .get()
+                    .file("sdk/android-all-instrumented-12.1-robolectric-8229987-i7.jar")
+                    .asFile
             check(sdk.isFile) { "Pinned offline Robolectric SDK35 input was not staged" }
+            check(sdk32.isFile) { "Pinned offline Robolectric SDK32 input was not staged" }
         }
     }
