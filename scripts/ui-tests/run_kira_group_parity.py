@@ -170,7 +170,11 @@ def main() -> int:
 
     group = SessionGroup.open(Path(args.manifest))
     try:
-        seat_names = list(group.sessions())
+        raw_sessions = group.sessions()
+        seat_names = [
+            seat["name"] if isinstance(seat, dict) and "name" in seat else str(seat)
+            for seat in raw_sessions
+        ]
         for seat_name in seat_names:
             ui = group.device(seat_name)
             seat_dir = evidence / seat_name

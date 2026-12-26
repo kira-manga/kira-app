@@ -16895,21 +16895,19 @@
         <error line="488" column="13" source="standard:function-naming" />
         <error line="495" column="20" source="standard:multiline-expression-wrapping" />
         <error line="513" column="13" source="standard:function-naming" />
-        <error line="526" column="28" source="standard:multiline-expression-wrapping" />
-        <error line="561" column="13" source="standard:function-naming" />
-        <error line="563" column="33" source="standard:multiline-expression-wrapping" />
-        <error line="582" column="33" source="standard:multiline-expression-wrapping" />
-        <error line="602" column="13" source="standard:function-naming" />
-        <error line="678" column="13" source="standard:function-naming" />
-        <error line="686" column="21" source="standard:multiline-expression-wrapping" />
-        <error line="691" column="23" source="standard:multiline-expression-wrapping" />
-        <error line="699" column="20" source="standard:multiline-expression-wrapping" />
-        <error line="715" column="13" source="standard:function-naming" />
-        <error line="736" column="28" source="standard:multiline-expression-wrapping" />
-        <error line="759" column="32" source="standard:multiline-expression-wrapping" />
-        <error line="794" column="60" source="standard:function-signature" />
-        <error line="794" column="60" source="standard:multiline-expression-wrapping" />
-        <error line="812" column="19" source="standard:multiline-expression-wrapping" />
+        <error line="564" column="13" source="standard:function-naming" />
+        <error line="566" column="33" source="standard:multiline-expression-wrapping" />
+        <error line="585" column="33" source="standard:multiline-expression-wrapping" />
+        <error line="605" column="13" source="standard:function-naming" />
+        <error line="681" column="13" source="standard:function-naming" />
+        <error line="689" column="21" source="standard:multiline-expression-wrapping" />
+        <error line="694" column="23" source="standard:multiline-expression-wrapping" />
+        <error line="702" column="20" source="standard:multiline-expression-wrapping" />
+        <error line="718" column="13" source="standard:function-naming" />
+        <error line="765" column="32" source="standard:multiline-expression-wrapping" />
+        <error line="800" column="60" source="standard:function-signature" />
+        <error line="800" column="60" source="standard:multiline-expression-wrapping" />
+        <error line="818" column="19" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="ui/src/commonMain/kotlin/me/manga/kira/ui/history/HistoryScreen.kt">
         <error line="3" column="1" source="standard:import-ordering" />
