@@ -1084,7 +1084,7 @@ def run_full_visual_qa(
             if rm_clicked
             else None
         )
-        if rm_clicked and rm_marker is None:
+        if not rm_clicked or rm_marker is None:
             # Row may have been partially obscured by the floating bottom nav bar; scroll once and retry.
             scroll_down_once(ui, args.platform, args.device, commands, screen_size, log)
             rm_clicked = click_control(
@@ -1095,8 +1095,8 @@ def run_full_visual_qa(
                 screen_size,
                 log,
                 ids=["kira.settings.reading_mode"],
-                labels=["Default Reading Mode", "Reading Mode", "وضع القراءة"],
-                scroll_attempts=3,
+                labels=["Default Reading Mode", "Reading Mode", "Reading mode", "وضع القراءة"],
+                scroll_attempts=4,
             )
             rm_marker = (
                 wait_for_any_label(ui, ["Apply", "Revert", "Webtoon", "Cancel", "تطبيق"], timeout_s=3.5)
@@ -1732,7 +1732,7 @@ def run_activation_deeplink_check(
         lower = tree_text.lower()
         springboard_blocked = (
             args.platform == "ios"
-            and ("com.apple.springboard" in lower or ('"open"' in lower and '"cancel"' in lower))
+            and ('"open"' in lower and '"cancel"' in lower)
         )
         left_start_reading = "continue to library" not in lower
         activated_markers = (

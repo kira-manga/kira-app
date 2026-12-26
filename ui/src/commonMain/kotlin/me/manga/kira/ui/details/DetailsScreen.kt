@@ -779,7 +779,8 @@ internal fun DetailsScreenContent(
             val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val navBarHeight = maxOf(padding.calculateBottomPadding(), navInset)
             if (scrollsToBottom && navBarHeight > 0.dp) {
-                val scrim = Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))
+                val bg = MaterialTheme.colorScheme.background
+                val scrim = Brush.verticalGradient(listOf(Color.Transparent, bg, bg))
                 Spacer(
                     modifier =
                         Modifier
@@ -790,8 +791,7 @@ internal fun DetailsScreenContent(
                 )
             }
 
-            // P0-ADULT hard-block gate dialog chain (native parity, MVI-driven): AdultWarning back-
-            // navigates on Close/Cancel/outside-tap; MStep1/MStep2 remain unreachable dead code.
+            // P0-ADULT hard-block gate dialog chain (native parity): AdultWarning back-navigates.
             when (state.adultGateStep) {
                 AdultGateStep.AdultWarning -> AdultConfirmationDialog(
                     // Native parity: "Close" back-navigates (native's Close → onDismiss → onBackClick),

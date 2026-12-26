@@ -3147,16 +3147,16 @@
         <error line="61" column="1" source="standard:no-consecutive-blank-lines" />
     </file>
     <file name="data/download/src/androidHostTest/kotlin/me/manga/kira/presentation/features/download/ui/test2/AndroidDownloadChallengeFixture.kt">
-        <error line="60" column="26" source="standard:multiline-expression-wrapping" />
-        <error line="74" column="35" source="standard:multiline-expression-wrapping" />
-        <error line="77" column="27" source="standard:multiline-expression-wrapping" />
-        <error line="84" column="19" source="standard:multiline-expression-wrapping" />
-        <error line="91" column="29" source="standard:multiline-expression-wrapping" />
-        <error line="134" column="26" source="standard:multiline-expression-wrapping" />
-        <error line="145" column="66" source="standard:function-signature" />
-        <error line="145" column="66" source="standard:multiline-expression-wrapping" />
-        <error line="157" column="63" source="standard:function-signature" />
-        <error line="157" column="63" source="standard:multiline-expression-wrapping" />
+        <error line="61" column="26" source="standard:multiline-expression-wrapping" />
+        <error line="75" column="35" source="standard:multiline-expression-wrapping" />
+        <error line="78" column="27" source="standard:multiline-expression-wrapping" />
+        <error line="85" column="19" source="standard:multiline-expression-wrapping" />
+        <error line="96" column="29" source="standard:multiline-expression-wrapping" />
+        <error line="139" column="26" source="standard:multiline-expression-wrapping" />
+        <error line="150" column="66" source="standard:function-signature" />
+        <error line="150" column="66" source="standard:multiline-expression-wrapping" />
+        <error line="162" column="63" source="standard:function-signature" />
+        <error line="162" column="63" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="data/download/src/androidHostTest/kotlin/me/manga/kira/presentation/features/download/ui/test2/AndroidDownloadChallengeTest.kt">
         <error line="31" column="68" source="standard:function-signature" />

@@ -168,7 +168,8 @@ def main() -> int:
     summary: dict[str, Any] = {"seats": {}, "surfaces": [s[0] for s in PARITY_SURFACES]}
     failures: list[str] = []
 
-    with SessionGroup.open(Path(args.manifest)) as group:
+    group = SessionGroup.open(Path(args.manifest))
+    try:
         seat_names = list(group.sessions())
         for seat_name in seat_names:
             ui = group.device(seat_name)
@@ -249,6 +250,10 @@ def main() -> int:
                 "screenshot_bytes": len(initial_shot),
                 "surfaces": surface_results,
             }
+    finally:
+        close_fn = getattr(group, "close", None)
+        if callable(close_fn):
+            close_fn()
 
     if len(summary["seats"]) >= 2:
         for surface, _, _ in PARITY_SURFACES:
