@@ -142,10 +142,15 @@ val app75HostSdkInput by configurations.creating {
     isCanBeConsumed = false
     isTransitive = false
 }
+val app75HostSdk32Input by configurations.creating {
+    isCanBeResolved = true
+    isCanBeConsumed = false
+    isTransitive = false
+}
 dependencies {
     add(app75HostNativeInput.name, libs.sqlite.host.jni.input)
     add(app75HostSdkInput.name, libs.robolectric.sdk35)
-    add(app75HostSdkInput.name, libs.robolectric.sdk32)
+    add(app75HostSdk32Input.name, libs.robolectric.sdk32)
 }
 
 val app75HostRuntime = layout.buildDirectory.dir("app75-android-host-runtime")
@@ -156,6 +161,7 @@ val prepareApp75AndroidHostRuntime by tasks.registering(Sync::class) {
         includeEmptyDirs = false
     }
     from(app75HostSdkInput) { into("sdk") }
+    from(app75HostSdk32Input) { into("sdk") }
     into(app75HostRuntime)
 }
 
