@@ -758,28 +758,8 @@ jobs:
           FIDELITY: ${{ inputs.ios_fidelity || '1x' }}
         run: |
           set -euo pipefail
-          # Android emulator
-          image='system-images;android-35;google_apis;x86_64'
-          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
-          yes | "$tools/sdkmanager" --licenses >/dev/null 2>&1 || true
-          "$tools/sdkmanager" emulator "$image" 'platforms;android-35' 'build-tools;35.0.0'
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
-          mkdir -p "$ANDROID_AVD_HOME"
-          adb start-server
-          echo no | "$tools/avdmanager" create avd --force --name ci --package "$image" --path "$ANDROID_AVD_HOME/ci.avd"
-          "$ANDROID_HOME/emulator/emulator" -avd ci -port 5554 -no-window -no-audio -no-snapshot \
-            -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          timeout 360 bash -c 'until [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 2; done'
-          adb -s emulator-5554 shell input keyevent KEYCODE_WAKEUP
-          adb -s emulator-5554 shell wm dismiss-keyguard
-          adb -s emulator-5554 shell settings put secure immersive_mode_confirmations confirmed
-          adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
-          adb -s emulator-5554 shell am start -W -n me.manga.kira.debug/me.manga.kira.MainActivity \
-            --es kira_ui_fixture full_catalog --es kira_ui_theme dark --es kira_ui_locale en
-
-          # iOS x86sim
+          # 1. Boot iOS x86sim first so runtime fetch/decrypt/boot runs before Android KVM starts
+          #    (prevents emulator-5554 from starving/going offline during the ~10 min x86sim setup).
           mkdir -p "$X86SIM_DATA" "$X86SIM_CACHE"
           bash scripts/darwinkit/stage-apple-inputs.sh --mode applesim
           x86sim runtime fetch 24B8117
@@ -805,6 +785,28 @@ jobs:
               except Exception:
                   pass
           PY
+
+          # 2. Boot Android KVM emulator fresh right before launching the two-seat session group.
+          image='system-images;android-35;google_apis;x86_64'
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$tools/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$tools/sdkmanager" emulator "$image" 'platforms;android-35' 'build-tools;35.0.0'
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          adb start-server
+          echo no | "$tools/avdmanager" create avd --force --name ci --package "$image" --path "$ANDROID_AVD_HOME/ci.avd"
+          "$ANDROID_HOME/emulator/emulator" -avd ci -port 5554 -no-window -no-audio -no-snapshot \
+            -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 360 bash -c 'until [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          adb -s emulator-5554 shell input keyevent KEYCODE_WAKEUP
+          adb -s emulator-5554 shell wm dismiss-keyguard
+          adb -s emulator-5554 shell settings put secure immersive_mode_confirmations confirmed
+          adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
+          adb -s emulator-5554 shell am start -W -n me.manga.kira.debug/me.manga.kira.MainActivity \
+            --es kira_ui_fixture full_catalog --es kira_ui_theme dark --es kira_ui_locale en
+          adb devices
           x86sim --phone "$SIM_NAME" launch me.manga.kira.debug
 
       - name: Run two-seat Android + iOS session group parity checks
