@@ -22,12 +22,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -643,14 +645,16 @@ internal fun DetailsScreenContent(
             }
         },
     ) { padding ->
-        // Keep the bottom system navigation-bar inset applied to the body container so
-        // scrolling synopsis and chapter copy never collides with the gesture navigation pill.
+        // A scrolling Details page may draw behind the system bottom area. Keep that inset at
+        // the scroll end instead of clipping every chapter above a permanently empty strip.
+        // Selection chrome and non-scrolling loading/error/gated content keep their safe bounds.
+        val scrollsToBottom = state.hasDetails && !state.isAdultGateActive && !state.isInChapterSelectionMode
         val layoutDirection = LocalLayoutDirection.current
         val bodyPadding = PaddingValues(
             start = padding.calculateStartPadding(layoutDirection),
             top = padding.calculateTopPadding(),
             end = padding.calculateEndPadding(layoutDirection),
-            bottom = padding.calculateBottomPadding(),
+            bottom = if (scrollsToBottom) 0.dp else padding.calculateBottomPadding(),
         )
         // Native parity (DetailsContent.kt:116-123 / LibraryMangaScreen.kt:251-259): the whole
         // screen is a Box; the 250dp blurred parallax backdrop is painted FIRST (behind everything,
@@ -705,11 +709,15 @@ internal fun DetailsScreenContent(
                     details = details,
                     listState = listState,
                     bottomContentPadding =
-                        if (showResumeFab) {
+                        maxOf(
+                            if (scrollsToBottom) padding.calculateBottomPadding() else 0.dp,
+                            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                        ) +
+                        (if (showResumeFab) {
                             with(density) { resumeFabHeightPx.toDp() } + spacing.lg
                         } else {
                             0.dp
-                        },
+                        }),
                     chapters = state.displayChapters,
                     // Redesign 2026-06: header CTA target + action — identical to the Resume FAB
                     // (same firstUnreadChapter, same OnChapterClick dispatch). When finished
@@ -768,22 +776,22 @@ internal fun DetailsScreenContent(
                 )
                 else -> Unit
             }
+            val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val navBarHeight = maxOf(padding.calculateBottomPadding(), navInset)
+            if (scrollsToBottom && navBarHeight > 0.dp) {
+                val scrim = Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))
+                Spacer(
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(navBarHeight)
+                            .background(scrim),
+                )
+            }
 
-            // P0-ADULT hard-block gate dialog chain (native parity). Driven by `state.adultGateStep`
-            // (MVI state). NO path here reveals the content — every path either back-navigates or
-            // advances to another non-revealing gate step that itself only ever back-navigates:
-            //  - AdultWarning → "Content unavailable" dialog (red ic_pluss18 + Play-policy apology).
-            //    Matches native EXACTLY: BOTH "Close" (confirm) AND "Cancel" (dismiss) AND outside-tap
-            //    back-navigate (OnAdultGateBack). Native wires the warning's onConfirm to MStep1 but
-            //    the dialog's "Close" button calls onDismiss (→ onBackClick), so onConfirm is never
-            //    invoked; the only reachable warning outcome is back-navigation. We mirror that by
-            //    wiring "Close" (onContinue) to OnAdultGateBack too, leaving OnAdultWarningContinue /
-            //    MStep1 / MStep2 as native-parallel dead code (kept, never reached from the warning).
-            //  - MStep1 → meme dialog (imgs1, showContinue = true). Continue → MStep2; Close → back.
-            //    UNREACHABLE (native-parallel dead code): retained but never entered from the warning.
-            //  - MStep2 → meme dialog (imgs2, showContinue = false, no Continue). Any dismiss → back.
-            //    UNREACHABLE (native-parallel dead code): retained but never entered from the warning.
-            //  - None → no dialog (non-adult manga).
+            // P0-ADULT hard-block gate dialog chain (native parity, MVI-driven): AdultWarning back-
+            // navigates on Close/Cancel/outside-tap; MStep1/MStep2 remain unreachable dead code.
             when (state.adultGateStep) {
                 AdultGateStep.AdultWarning -> AdultConfirmationDialog(
                     // Native parity: "Close" back-navigates (native's Close → onDismiss → onBackClick),

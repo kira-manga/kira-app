@@ -1249,16 +1249,14 @@ private fun ReaderPageIndicatorHud(text: String) {
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(bottom = spacing.lg),
     ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(
-                    horizontal = spacing.md,
-                    vertical = spacing.xs,
-                ),
-            )
-        }
+        Text(
+            text = "\u2066$text\u2069",
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(
+                horizontal = spacing.md,
+                vertical = spacing.xs,
+            ),
+        )
     }
 }
 

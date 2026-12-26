@@ -203,9 +203,7 @@ class DefaultSourceConfigValidator(
                     char in HTTP_TOKEN_PUNCTUATION
             }
 
-    private fun isValidHeaderValue(value: String): Boolean {
-        return value.all { char -> char.code in MIN_PRINTABLE_ASCII..MAX_PRINTABLE_ASCII }
-    }
+    private fun isValidHeaderValue(value: String): Boolean = value.all { it.code in PRINTABLE_ASCII }
 
     @Suppress("TooGenericExceptionCaught")
     private fun isValidRegexPattern(pattern: String): Boolean =
@@ -228,6 +226,7 @@ class DefaultSourceConfigValidator(
         private const val IPV4_MAX_OCTET = 255
         private const val MIN_PRINTABLE_ASCII = 0x20
         private const val MAX_PRINTABLE_ASCII = 0x7E
+        private val PRINTABLE_ASCII = MIN_PRINTABLE_ASCII..MAX_PRINTABLE_ASCII
         private const val HTTP_TOKEN_PUNCTUATION = "!#\$%&'*+-.^_`|~"
     }
 }
