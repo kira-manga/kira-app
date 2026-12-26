@@ -30,6 +30,7 @@ jobs:
   validate-request:
     name: Validate release request
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - name: Require the internal-testing branch and verified candidate
         env:

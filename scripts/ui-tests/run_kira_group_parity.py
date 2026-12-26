@@ -90,10 +90,10 @@ def navigate_surface(
             "am",
             "broadcast",
             "-a",
-            f"{app_id}.UI_FIXTURE",
+            f"{app_id}.UI_QA_NAVIGATE",
             "-p",
             app_id,
-            "--ei",
+            "--es",
             "seq",
             str(seq),
             "--es",
@@ -110,7 +110,7 @@ def navigate_surface(
             route,
         ]
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=20, check=False)
-        if proc.returncode == 0:
+        if proc.returncode == 0 and "broadcast completed" in (proc.stdout or "").lower():
             time.sleep(1.3)
             return True, "android_fixture_broadcast"
 
@@ -171,6 +171,8 @@ def main() -> int:
     group = SessionGroup.open(Path(args.manifest))
     try:
         seat_names = sorted(group.clients.keys())
+        if len(seat_names) < 2:
+            failures.append(f"expected at least 2 parity seats, got {len(seat_names)}: {seat_names}")
         for seat_name in seat_names:
             ui = group.device(seat_name)
             seat_dir = evidence / seat_name
@@ -229,11 +231,13 @@ def main() -> int:
 
                 lower = tree_text.lower()
                 matched_markers = [marker for marker in markers if marker in lower]
-                surface_ok = nav_ok and bool(tree_text.strip()) and len(shot) > 0
+                markers_ok = bool(matched_markers) if markers else True
+                surface_ok = nav_ok and bool(tree_text.strip()) and len(shot) > 0 and markers_ok
                 if not surface_ok:
                     failures.append(
                         f"{seat_name}/{surface}: parity capture failed "
-                        f"(nav_ok={nav_ok}, mode={nav_mode}, tree={len(tree_text)}, png={len(shot)})"
+                        f"(nav_ok={nav_ok}, mode={nav_mode}, tree={len(tree_text)}, "
+                        f"png={len(shot)}, markers={len(matched_markers)}/{len(markers)})"
                     )
 
                 surface_results[surface] = {

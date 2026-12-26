@@ -221,10 +221,21 @@ class ToolchainInputVerifier
     gradle/wrapper/gradle-wrapper.properties
   ].freeze
   WORKFLOWS = %w[ci.yml android-internal-testing.yml testflight.yml internal-testing-release.yml mobile-release-checks.yml].freeze
+  PINNED_CHECKOUT_REPOS = {
+    "ios-linux/darwinkit" => %w[
+      ios-linux/darwinkit/actions/setup-toolchain
+      ios-linux/darwinkit/actions/setup-apple-sdk
+    ],
+    "ui-test-actions/ui-test-actions" => %w[
+      ui-test-actions/ui-test-actions
+      ui-test-actions/ui-test-actions/group
+    ]
+  }.freeze
   # This one inline branch gate reads no checkout files and receives no secrets.
   # Any changed command or job shape requires review, not a shell-only exemption.
   INLINE_RELEASE_REQUEST_JOB = {
     "name" => "Validate release request", "runs-on" => "ubuntu-24.04",
+    "timeout-minutes" => 15,
     "steps" => [{
       "name" => "Require the internal-testing branch and verified candidate",
       "env" => { "EXPECTED_SHA" => "${{ inputs.expected_sha }}" },
@@ -258,12 +269,17 @@ class ToolchainInputVerifier
       check!(action.match?(%r{\A[\w.-]+/[\w.-]+(?:/[\w.-]+)*\z}) &&
         commit.match?(/\A[0-9a-f]{40}\z/), "Action pins must be full commit IDs")
     end
+    PINNED_CHECKOUT_REPOS.each do |repo, actions|
+      commits = actions.map { |action| @pins.fetch("actions").fetch(action) }.uniq
+      check!(commits.length == 1, "action pins for #{repo} must agree on one commit ID")
+    end
     verify_gradle!
     verify_xcodegen_pin!
     verify_swiftpm_pin!
     verify_gradle_graph!
     verify_runtime_selections!
     verify_runtime_archives!
+    @darwinkit_sha256_seen = nil
     workflows = Dir.glob(File.join(@root, ".github/workflows/*.{yml,yaml}")).sort
     check!((WORKFLOWS - workflows.map { |file| File.basename(file) }).empty?, "a guarded workflow is missing")
     workflows.each do |file|
@@ -716,6 +732,31 @@ class ToolchainInputVerifier
       "unreviewed or floating Action reference: #{reference}")
   end
 
+  def verify_external_checkout_and_darwinkit_sha!(job_name, steps)
+    steps.each do |step|
+      uses = step["uses"].to_s
+      if uses.start_with?("actions/checkout@")
+        repo = step.dig("with", "repository")
+        if (actions = PINNED_CHECKOUT_REPOS[repo])
+          expected = @pins.fetch("actions").fetch(actions.first)
+          ref = step.dig("with", "ref")
+          check!(ref.is_a?(String) && ref == expected,
+            "checkout ref for #{repo} must match pinned action commit: #{job_name}")
+        end
+      elsif uses.start_with?("ios-linux/darwinkit/actions/setup-toolchain@")
+        digest = step.dig("with", "darwinkit_sha256")
+        check!(sha256?(digest),
+          "darwinkit setup-toolchain must pin a non-empty 64-hex darwinkit_sha256: #{job_name}")
+        if @darwinkit_sha256_seen.nil?
+          @darwinkit_sha256_seen = digest
+        else
+          check!(digest == @darwinkit_sha256_seen,
+            "darwinkit_sha256 must be uniform across all setup-toolchain steps: #{job_name}")
+        end
+      end
+    end
+  end
+
   def verify_workflow!(file)
     workflow = YAML.safe_load(File.read(file), aliases: false)
     check!(!secrets_in?(workflow.reject { |key, _| key == "jobs" }), "workflow-wide secrets precede bootstrap verification")
@@ -747,6 +788,7 @@ class ToolchainInputVerifier
       check!(guard.keys.sort == %w[name run] && guard.fetch("run").strip == COMMAND,
         "mandatory bootstrap verification must immediately follow checkout: #{name}")
       steps.each { |step| verify_use!(step.fetch("uses")) if step.key?("uses") }
+      verify_external_checkout_and_darwinkit_sha!(name, steps)
       darwinkit_index = nil
       if File.basename(file) == "testflight.yml"
         kmp_indices = steps.each_index.select { |index| steps[index]["run"].to_s.strip == "bash scripts/darwinkit/prepare-kmp-linux.sh ios_arm64" }

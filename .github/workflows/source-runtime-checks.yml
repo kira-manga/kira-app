@@ -251,16 +251,16 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ios-linux/darwinkit
-          ref: 8eff66f98f3f122127773d86699d004a95bf9f54
+          ref: d2a54a0b2b9c3f6f09b22bc6617dc8d45e6e9a79
           path: .darwinkit
           persist-credentials: false
       - name: Set up darwinkit toolchain
-        uses: ios-linux/darwinkit/actions/setup-toolchain@8eff66f98f3f122127773d86699d004a95bf9f54 # v1.2.3
+        uses: ios-linux/darwinkit/actions/setup-toolchain@d2a54a0b2b9c3f6f09b22bc6617dc8d45e6e9a79 # v1.2.5
         with:
           install_xtool: 'true'
           install_x86sim: 'false'
           install_rcodesign: 'false'
-          darwinkit_sha256: '714c3a6a4c4fd2932c50b710a339e6a6727550a2ea706e24c31311ab9068a2a7'
+          darwinkit_sha256: 'e959171066bbfffe7a0ea17cd55b9203ee25df4be5dcdd5e360addd1b7df3015'
       - name: Stage private Apple SDK inputs
         env:
           XCODE_SDK_TAR_ZST_URL: ${{ secrets.XCODE_SDK_TAR_ZST_URL }}
@@ -269,7 +269,7 @@ jobs:
           GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
         run: bash scripts/darwinkit/stage-apple-inputs.sh --mode sdk
       - name: Set up Apple SDK cross-compilation environment
-        uses: ios-linux/darwinkit/actions/setup-apple-sdk@8eff66f98f3f122127773d86699d004a95bf9f54 # v1.2.3
+        uses: ios-linux/darwinkit/actions/setup-apple-sdk@d2a54a0b2b9c3f6f09b22bc6617dc8d45e6e9a79 # v1.2.5
         with:
           platform: ios-simulator
           sdk_mode: xcode-archive

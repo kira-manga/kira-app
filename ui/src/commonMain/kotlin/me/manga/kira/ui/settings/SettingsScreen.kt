@@ -2056,7 +2056,7 @@ private fun CbzConvertingBody(progress: CbzConversionProgress) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = "${progress.convertedChapters} / ${progress.totalChapters}",
+                text = "\u2066${progress.convertedChapters} / ${progress.totalChapters}\u2069",
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,

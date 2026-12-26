@@ -10,6 +10,7 @@ import dev.whyoleg.cryptography.algorithms.SHA256
 import dev.whyoleg.cryptography.algorithms.SHA384
 import me.manga.kira.sources.contracts.SourceP256Session
 import me.manga.kira.sources.contracts.SourceSessionCryptography
+import kotlin.concurrent.Volatile
 
 /**
  * Multiplatform [SourceSessionCryptography] backed by `dev.whyoleg.cryptography`
@@ -71,6 +72,7 @@ class CryptographySourceSessionCryptography(
         private val rawPublicKey: ByteArray,
         initialPrivateKey: ECDH.PrivateKey,
     ) : SourceP256Session {
+        @Volatile
         private var privateKey: ECDH.PrivateKey? = initialPrivateKey
 
         override val publicKey: ByteArray

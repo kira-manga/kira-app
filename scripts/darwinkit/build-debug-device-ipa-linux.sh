@@ -77,6 +77,7 @@ overrides["CFBundleShortVersionString"] = version_name
 overrides["CFBundleVersion"] = build_number
 overrides["KiraCrashDiagnosticsEnabled"] = "NO"
 overrides["KiraFirebaseServicesEnabled"] = False
+overrides.pop("CFBundleURLTypes", None)
 for fw in data.get("frameworks", []):
     fw["bundleID"] = "me.manga.kira.debug.ComposeApp"
 
@@ -125,6 +126,8 @@ info = plistlib.loads(p.read_bytes())
 info["CFBundleIdentifier"] = "me.manga.kira.debug"
 info["CFBundleDisplayName"] = "Kira Debug"
 info["KiraFirebaseServicesEnabled"] = False
+info.pop("CFBundleURLTypes", None)
+assert "CFBundleURLTypes" not in info, "Debug IPA must not register CFBundleURLTypes"
 p.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
 PY
 

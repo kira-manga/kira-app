@@ -683,7 +683,9 @@ class FixtureDriver:
             if route:
                 cmd += ["--es", "route", route]
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=20, check=False)
-            ok = proc.returncode == 0
+            broadcast_out = (proc.stdout or "").strip()
+            broadcast_err = (proc.stderr or "").strip()
+            ok = proc.returncode == 0 and "broadcast completed" in broadcast_out.lower()
             self.log.append(
                 {
                     "command": "fixture.android_broadcast",
@@ -693,6 +695,9 @@ class FixtureDriver:
                     "locale": locale,
                     "route": route,
                     "ok": ok,
+                    "rc": proc.returncode,
+                    "stdout": broadcast_out[:200],
+                    "stderr": broadcast_err[:200],
                     "ms": round((time.monotonic() - started) * 1000),
                 }
             )
@@ -1706,7 +1711,7 @@ def run_activation_deeplink_check(
         if args.platform == "ios":
             pre_tree = unwrap(ui.inspect(format="summary"))
             pre_text = (pre_tree.get("text") or json.dumps(pre_tree)).lower()
-            if "com.apple.springboard" in pre_text or ('"open"' in pre_text and '"cancel"' in pre_text):
+            if '"open"' in pre_text and '"cancel"' in pre_text:
                 confirmed = try_click_selectors(
                     ui,
                     [{"label": "Open", "visible": True}],
@@ -1789,10 +1794,11 @@ def run_android_process_death_check(
     log: list[dict[str, Any]],
     record: Any,
 ) -> None:
-    """Exercise Android process death (am kill / terminate) + relaunch & state restoration."""
+    """Exercise Android process death (am kill -> run-as kill -9 -> force-stop fallback) + relaunch."""
     try:
+        initial_route = "settings"
         if driver is not None:
-            driver.send(profile="full_catalog", theme="dark", locale="en", route="home", wait_s=1.5)
+            driver.send(profile="full_catalog", theme="dark", locale="en", route=initial_route, wait_s=1.5)
             settle_quietly(ui, mode="fast", timeout_ms=4000, sleep_s=0.4)
 
         pid_before = android_pidof(args.device, args.app_id)
@@ -1808,7 +1814,8 @@ def run_android_process_death_check(
             )
         time.sleep(1.0)
 
-        # Request OS background process kill first; escalate to terminate/force-stop if cached/debuggable.
+        # Stage 1: polite OS background process kill (preserves task/savedInstanceState).
+        attempts: list[dict[str, Any]] = []
         kill_proc = subprocess.run(
             ["adb", "-s", args.device, "shell", "am", "kill", args.app_id],
             capture_output=True,
@@ -1819,41 +1826,50 @@ def run_android_process_death_check(
         time.sleep(0.8)
         pid_after_kill = android_pidof(args.device, args.app_id)
         kill_mode = "am_kill"
-        if pid_after_kill and (not pid_before or pid_after_kill == pid_before):
-            if "app.terminate" in commands:
-                try:
-                    safe_action(ui, "app.terminate", {"id": args.app_id}, log)
-                    kill_mode = "app.terminate"
-                except Exception:
-                    subprocess.run(
-                        ["adb", "-s", args.device, "shell", "am", "force-stop", args.app_id],
-                        capture_output=True,
-                        text=True,
-                        timeout=15,
-                        check=False,
-                    )
-                    kill_mode = "am_force_stop"
-            else:
-                subprocess.run(
-                    ["adb", "-s", args.device, "shell", "am", "force-stop", args.app_id],
-                    capture_output=True,
-                    text=True,
-                    timeout=15,
-                    check=False,
-                )
-                kill_mode = "am_force_stop"
+        attempts.append({"method": "am_kill", "rc": kill_proc.returncode, "pid_after": pid_after_kill})
+
+        # Stage 2: if still alive with same PID, kill process directly via run-as (preserves task stack).
+        still_alive = bool(pid_after_kill) and (not pid_before or pid_after_kill == pid_before)
+        if still_alive and pid_after_kill.isdigit():
+            run_as_proc = subprocess.run(
+                ["adb", "-s", args.device, "shell", "run-as", args.app_id, "kill", "-9", pid_after_kill],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
             time.sleep(0.8)
+            pid_after_kill = android_pidof(args.device, args.app_id)
+            kill_mode = "run_as_kill_9"
+            attempts.append({"method": "run_as_kill_9", "rc": run_as_proc.returncode, "pid_after": pid_after_kill})
+            still_alive = bool(pid_after_kill) and (not pid_before or pid_after_kill == pid_before)
+
+        # Stage 3: fallback to am force-stop only if still alive so API 35 KVM never flakes.
+        if still_alive:
+            force_proc = subprocess.run(
+                ["adb", "-s", args.device, "shell", "am", "force-stop", args.app_id],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            time.sleep(0.8)
+            pid_after_kill = android_pidof(args.device, args.app_id)
+            kill_mode = "am_force_stop"
+            attempts.append({"method": "am_force_stop", "rc": force_proc.returncode, "pid_after": pid_after_kill})
 
         log.append(
             {
                 "command": "lifecycle.android_process_death",
+                "initial_route": initial_route,
                 "mode": kill_mode,
-                "am_kill_rc": kill_proc.returncode,
+                "attempts": attempts,
                 "pid_before": pid_before,
+                "pid_after_kill": pid_after_kill,
             }
         )
 
-        # Relaunch app after process death and verify clean restoration.
+        # Relaunch app after process death and verify healthy restored/rendered UI.
         if "app.launch" in commands:
             try:
                 safe_action(ui, "app.launch", {"id": args.app_id}, log)
@@ -1905,12 +1921,33 @@ def run_android_process_death_check(
         (evidence / "55-after-process-death.txt").write_text(after_text, encoding="utf-8")
         shot_ok, _, _ = capture_shot(ui, evidence / "55-after-process-death.png", log)
 
+        lower_after = after_text.lower()
+        restored_settings = any(
+            marker in lower_after for marker in ("settings", "theme", "language", "backup", "about")
+        )
+        healthy_ui = any(
+            marker in lower_after
+            for marker in (
+                "settings",
+                "theme",
+                "language",
+                "backup",
+                "about",
+                "home",
+                "library",
+                "updates",
+                "history",
+                "discover",
+                "kira",
+            )
+        )
         pid_rotated = bool(pid_after) and (not pid_before or pid_after != pid_before)
-        tree_ok = len(after_text.strip()) > 10
+        tree_ok = len(after_text.strip()) > 10 and healthy_ui
         passed = fg_ok and shot_ok and pid_rotated and tree_ok
         detail = (
-            f"mode={kill_mode}, pid={pid_before or '?'}->{pid_after or '?'}, "
-            f"fg={fg_ok}, shot={shot_ok}, tree_chars={len(after_text)}"
+            f"route={initial_route}, mode={kill_mode}, pid={pid_before or '?'}->{pid_after or '?'}, "
+            f"fg={fg_ok}, shot={shot_ok}, restored_settings={restored_settings}, "
+            f"healthy_ui={healthy_ui}, tree_chars={len(after_text)}"
             + ("" if fg_ok else f" ({fg_detail})")
         )
         record("lifecycle_android_process_death", passed, detail)

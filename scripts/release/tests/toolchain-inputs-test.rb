@@ -19,7 +19,7 @@ class ToolchainInputsTest < Minitest::Test
     .github/workflows/testflight.yml .github/workflows/internal-testing-release.yml
     .github/workflows/mobile-release-checks.yml .github/workflows/toolchain-input-capture.yml
     .github/workflows/source-runtime-checks.yml .github/workflows/testflight-existing-build.yml
-    .github/workflows/ui-tests.yml
+    .github/workflows/ui-tests.yml .github/workflows/install-physical-ios.yml
     iosApp/Package.resolved iosApp/project.yml
   ].freeze
   GENERATED_LOCK = "iosApp/iosApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved".freeze
@@ -33,7 +33,7 @@ class ToolchainInputsTest < Minitest::Test
   end
 
   def test_only_the_reviewed_inline_release_request_is_exempt_from_bootstrap
-    %i[changed_command added_step exposed_secret reusable_substitution other_job].each do |mutation|
+    %i[changed_command added_step exposed_secret reusable_substitution other_job removed_timeout].each do |mutation|
       with_checkout do |root|
         mutate_workflow(root, "internal-testing-release.yml") do |workflow|
           jobs = workflow.fetch("jobs")
@@ -49,6 +49,8 @@ class ToolchainInputsTest < Minitest::Test
             jobs["validate-request"] = { "uses" => "./.github/workflows/android-internal-testing.yml" }
           when :other_job
             jobs["unsupported-request"] = jobs.delete("validate-request")
+          when :removed_timeout
+            guard.delete("timeout-minutes")
           end
         end
         expected = mutation == :other_job ? "checkout must be first" : "unsupported inline release request guard"
@@ -276,6 +278,48 @@ class ToolchainInputsTest < Minitest::Test
           steps << { "uses" => bad_ref }
         end
         assert_rejected(verify(root), "unreviewed or floating Action reference")
+      end
+    end
+  end
+
+  def test_external_tool_checkout_refs_must_match_pinned_action_commits
+    [
+      ["ci.yml", "ios", "ios-linux/darwinkit"],
+      ["ui-tests.yml", "android-ui", "ui-test-actions/ui-test-actions"]
+    ].each do |filename, job_name, repo|
+      [nil, "v1.2.5", "0" * 40].each do |bad_ref|
+        with_checkout do |root|
+          mutate_workflow(root, filename) do |workflow|
+            step = workflow.fetch("jobs").fetch(job_name).fetch("steps").find do |item|
+              item.dig("with", "repository") == repo
+            end
+            bad_ref.nil? ? step.fetch("with").delete("ref") : step.fetch("with")["ref"] = bad_ref
+          end
+          assert_rejected(verify(root), "checkout ref for #{repo} must match pinned action commit")
+        end
+      end
+    end
+  end
+
+  def test_darwinkit_sha256_must_be_64_hex_and_uniform_across_workflows
+    [
+      [:missing, nil, "darwinkit setup-toolchain must pin a non-empty 64-hex darwinkit_sha256"],
+      [:empty, "", "darwinkit setup-toolchain must pin a non-empty 64-hex darwinkit_sha256"],
+      [:short, "deadbeef", "darwinkit setup-toolchain must pin a non-empty 64-hex darwinkit_sha256"],
+      [:divergent, "0" * 64, "darwinkit_sha256 must be uniform across all setup-toolchain steps"]
+    ].each do |kind, value, expected|
+      with_checkout do |root|
+        mutate_workflow(root, "ui-tests.yml") do |workflow|
+          step = workflow.fetch("jobs").fetch("ios-ui").fetch("steps").find do |item|
+            item["uses"].to_s.start_with?("ios-linux/darwinkit/actions/setup-toolchain@")
+          end
+          if kind == :missing
+            step.fetch("with").delete("darwinkit_sha256")
+          else
+            step.fetch("with")["darwinkit_sha256"] = value
+          end
+        end
+        assert_rejected(verify(root), expected)
       end
     end
   end

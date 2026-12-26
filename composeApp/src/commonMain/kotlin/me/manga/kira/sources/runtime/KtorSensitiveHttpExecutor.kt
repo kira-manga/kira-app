@@ -96,7 +96,8 @@ class KtorSensitiveHttpExecutor(
             var size = 0
             while (true) {
                 currentCoroutineContext().ensureActive()
-                val count = channel.readAvailable(bytes, 0, minOf(bytes.size, maxResponseBytes - size + 1))
+                val maxRead = minOf(bytes.size.toLong(), maxResponseBytes.toLong() - size.toLong() + 1L).toInt()
+                val count = channel.readAvailable(bytes, 0, maxRead)
                 if (count == -1) break
                 size += count
                 requireBoundedSize(size.toLong(), maxResponseBytes)

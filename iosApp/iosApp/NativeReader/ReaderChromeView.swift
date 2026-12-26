@@ -134,7 +134,7 @@ final class ReaderChromeBars {
         titleLabel.text = title
         chapterLabel.text = chapter
         chapterLabel.isHidden = chapter.isEmpty
-        pageLabel.text = "\(page) / \(count)"
+        pageLabel.text = "\u{2066}\(page) / \(count)\u{2069}"
         let pageState = ReaderStrings.pageSliderValue(page: page, count: count)
         pageLabel.accessibilityLabel = pageState
         bookmarkButton.setImage(UIImage(systemName: bookmarked ? "bookmark.fill" : "bookmark"), for: .normal)

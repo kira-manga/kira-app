@@ -512,7 +512,7 @@ private fun BackupRunningBody(progress: BackupProgress) {
             )
             Spacer(Modifier.height(spacing.sm))
             Text(
-                text = "${progress.processedMangas} / ${progress.totalMangas}",
+                text = "\u2066${progress.processedMangas} / ${progress.totalMangas}\u2069",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -526,7 +526,7 @@ private fun BackupRunningBody(progress: BackupProgress) {
                 Text(
                     text =
                         "${stringResource(Res.string.downloads)}: " +
-                            "${progress.processedDownloads} / ${progress.totalDownloads}",
+                            "\u2066${progress.processedDownloads} / ${progress.totalDownloads}\u2069",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
