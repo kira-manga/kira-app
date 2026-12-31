@@ -63,7 +63,7 @@ class MadaraHtmlPilotParityTest {
         val results = client("Lekmanga").search("one", 1).valueOrFail()
         assertTrue(results.isNotEmpty())
         assertEquals("By Changing One Word in My Skills, I Broke Everything", results[0].title)
-        assertEquals("https://mangaleknet.com/manga/by-changing-one-word-in-my-skills-i-broke-everything/", results[0].url)
+        assertEquals("$LEK_BASE/manga/by-changing-one-word-in-my-skills-i-broke-everything/", results[0].url)
         assertEquals(4, results[0].rating) // 4.5 -> 4
         assertEquals(listOf("Chapter 9", "Chapter 8"), results[0].recentChapters.map { it.number })
     }
@@ -73,7 +73,7 @@ class MadaraHtmlPilotParityTest {
     // engine apply those selectors correctly. The live CSS match is confirmed on-device (CF-cleared).
     @Test
     fun lekmanga_details_inline_chapters_and_scalars() = runTest {
-        val m = Manga("Lekmanga", "(AR)", "x", "https://mangaleknet.com/manga/the-extras-academy-survival-guide/", "", null, emptyList())
+        val m = Manga("Lekmanga", "(AR)", "x", LEK_EXTRA, "", null, emptyList())
         val d = client("Lekmanga").details(m).valueOrFail()
         assertEquals("The Extra’s Academy Survival Guide", d.title)
         assertEquals("https://mangaleknet.com/cover.png", d.coverUrl)
@@ -134,7 +134,7 @@ class MadaraHtmlPilotParityTest {
         assertEquals(2, home.size)
         assertEquals("Genius Blacksmith’s Game", home[0].title)
         assertEquals("https://fareeqx.com/series/genius-blacksmiths-game", home[0].url)
-        assertEquals("https://fareeqx.com/images/manga/thumbnail_d4d219f4d3407f9c9ab9315dd7f96130.jpg", home[0].coverUrl)
+        assertEquals("$TX_BASE/images/manga/thumbnail_d4d219f4d3407f9c9ab9315dd7f96130.jpg", home[0].coverUrl)
         assertEquals("After the School Belle Dumped Me, I Became a Martial Arts God", home[1].title)
         assertEquals(emptyList(), home[0].recentChapters) // recentChapters omitted (locked chips)
     }
@@ -145,7 +145,7 @@ class MadaraHtmlPilotParityTest {
         assertEquals(2, results.size)
         assertEquals("I Became The Tyrant Of A Defense Game", results[0].title) // from <h4>
         assertEquals("https://fareeqx.com/series/krztknrq", results[0].url) // matched <a>'s own href
-        assertEquals("https://fareeqx.com/images/manga/thumbnail_f1104dbd5d7a241159b33815e3139a70.png", results[0].coverUrl)
+        assertEquals("$TX_BASE/images/manga/thumbnail_f1104dbd5d7a241159b33815e3139a70.png", results[0].coverUrl)
         assertEquals("Surviving The Game As A Barbarian", results[1].title)
     }
 
@@ -165,7 +165,7 @@ class MadaraHtmlPilotParityTest {
 
     @Test
     fun teamx_details_paginate_chapters_and_drop_locked() = runTest {
-        val manga = Manga("Team X", "(AR)", "x", "https://fareeqx.com/series/foreigner-on-the-periphery-remake", "", null, emptyList())
+        val manga = Manga("Team X", "(AR)", "x", TX_REM, "", null, emptyList())
         val d = client("Team X").details(manga).valueOrFail()
         assertEquals("I Can Devour Everything", d.title)
         assertEquals("https://fareeqx.com/images/manga/7633279141951220077.webp", d.coverUrl)
@@ -179,8 +179,8 @@ class MadaraHtmlPilotParityTest {
 
     @Test
     fun teamx_pages_extract_plain_img_src() = runTest {
-        val manga = Manga("Team X", "(AR)", "x", "https://fareeqx.com/series/foreigner-on-the-periphery-remake", "", null, emptyList())
-        val chapter = Chapter("41", "41", "https://fareeqx.com/series/foreigner-on-the-periphery-remake/41", null, false, false)
+        val manga = Manga("Team X", "(AR)", "x", TX_REM, "", null, emptyList())
+        val chapter = Chapter("41", "41", "$TX_REM/41", null, false, false)
         val pages = client("Team X").pages(manga, chapter).first().valueOrFail().map { it.url }
         assertEquals(
             listOf(
@@ -197,8 +197,8 @@ class MadaraHtmlPilotParityTest {
         // store and assert the captured headers flow into Page.headers — the capture→download path.
         val captured = mapOf("Cookie" to "cf_clearance=tx123", "User-Agent" to "Mozilla/5.0 (captured)")
         val client = GenericSourceClient(config("Team X"), MapFakeHttp(HTML_RESPONSES), NoopHeaderStore(captured))
-        val manga = Manga("Team X", "(AR)", "x", "https://fareeqx.com/series/foreigner-on-the-periphery-remake", "", null, emptyList())
-        val chapter = Chapter("41", "41", "https://fareeqx.com/series/foreigner-on-the-periphery-remake/41", null, false, false)
+        val manga = Manga("Team X", "(AR)", "x", TX_REM, "", null, emptyList())
+        val chapter = Chapter("41", "41", "$TX_REM/41", null, false, false)
         val pages = client.pages(manga, chapter).first().valueOrFail()
         assertTrue(pages.isNotEmpty())
         assertTrue(pages.all { it.headers == captured })
@@ -326,3 +326,8 @@ private val HTML_RESPONSES: Map<String, String> = mapOf(
     "https://fareeqx.com/series/foreigner-on-the-periphery-remake?page=2" to TEAMX_CH_P2,
     "https://fareeqx.com/series/foreigner-on-the-periphery-remake/41" to TEAMX_PAGES,
 )
+
+private const val LEK_BASE = "https://mangaleknet.com"
+private const val LEK_EXTRA = "https://mangaleknet.com/manga/the-extras-academy-survival-guide/"
+private const val TX_BASE = "https://fareeqx.com"
+private const val TX_REM = "https://fareeqx.com/series/foreigner-on-the-periphery-remake"

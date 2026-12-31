@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
 
 class TeamXDomainIdentityRuntimeTest {
     @Test
-    fun team_x_domain_update_supports_new_and_previously_saved_entries_and_tags_undeclared_host() =
+    fun teamXDomainUpdateSupportsNewAndPreviouslySavedEntriesAndTagsUndeclaredHost() =
         runTest {
             LibraryIdentityFixture().use { fixture ->
                 fixture.snapshots.accept(
@@ -86,11 +86,11 @@ class TeamXDomainIdentityRuntimeTest {
         baseUrl: String,
         previousHosts: List<String>,
     ): SourceAliasSnapshot {
-        val identity = SelectedCatalogIdentity(SelectedCatalogKind.SIGNED, revision, "a".repeat(64))
-        val token = AcceptedCatalogToken(revision, identity, revision.toString(16).padStart(64, '0'))
+        val identity = SelectedCatalogIdentity(SelectedCatalogKind.SIGNED, revision, "a".repeat(DIGEST_LEN))
+        val token = AcceptedCatalogToken(revision, identity, revision.toString(HEX_RADIX).padStart(DIGEST_LEN, '0'))
         val proof =
             SourceSelectionProofRef(
-                SelectedCatalogIdentity(SelectedCatalogKind.BUNDLED, 0, "b".repeat(64)),
+                SelectedCatalogIdentity(SelectedCatalogKind.BUNDLED, 0, "b".repeat(DIGEST_LEN)),
                 "Team X",
                 null,
             )
@@ -102,5 +102,10 @@ class TeamXDomainIdentityRuntimeTest {
             token = token,
             rules = listOf(AcceptedSourceAliasRule("Team X", baseUrl, hosts)),
         )
+    }
+
+    private companion object {
+        const val DIGEST_LEN = 64
+        const val HEX_RADIX = 16
     }
 }

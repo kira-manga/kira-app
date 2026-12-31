@@ -111,7 +111,7 @@ class AsqPilotParityTest {
     }
 }
 
-// Faithful to the live structure (home .page-item-detail.manga -> .item-thumb a@title/@href + img@data-src with dflazy fallback).
+// Faithful to live structure (.page-item-detail.manga -> .item-thumb a + img@data-src with dflazy fallback).
 private const val ASQ_HOME = """
 <html><body>
 <div class="page-item-detail manga"><div class="item-thumb c-image-hover"><a href="https://3asq.online/manga/lookism_fedaa-chan/" title="Lookism"><img class="img-responsive lazyload" data-src="https://3asq.online/wp-content/uploads/2026/03/large_Picsart-175x238.webp" src="https://3asq.online/wp-content/themes/madara/images/dflazy.jpg"/></a></div></div>
