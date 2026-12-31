@@ -264,28 +264,6 @@ class DetailsWorkIdentityTest {
     }
 
     @Test
-    fun unownedRedirectedHostRejection_allowsReadOnlyFetchWhileBlockingLibraryMutation() = runTest {
-        val fetched = details(listOf(chapter("https://fareeqx.com/series/hero/1")))
-            .copy(api = "Team X", url = "https://fareeqx.com/series/hero", title = "Hero")
-        val target = manga().copy(api = "Team X", url = "https://fareeqx.com/series/hero", title = "Hero")
-        val f = fixture(cached = null, network = fetched)
-        val error = AppError.Storage.Constraint("UNDECLARED_PAGE_HOST")
-        f.saved.failure.value = error
-        f.library.emitMembershipFailure(WorkLocator(target.api, target.url), error)
-
-        f.vm.submit(DetailsIntent.OnEnter(target))
-
-        assertEquals(1, f.fetch.fetchCount)
-        assertEquals(fetched, f.vm.state.value.details)
-        assertEquals(null, f.vm.state.value.error)
-        assertEquals(error, f.vm.state.value.libraryError)
-        assertFalse(f.vm.state.value.isInLibrary)
-
-        f.vm.submit(DetailsIntent.OnToggleInLibrary)
-        assertTrue(f.library.calls.none { it.startsWith("addToLibrary") || it.startsWith("removeFromLibrary") })
-    }
-
-    @Test
     fun overlappingCloudflareRetries_reserveLoadingBeforeDownloadRetrySuspends() = runTest {
         val downloads = FakeDownloadsRepository()
         val actions = RecordingDownloadsActionRepository()

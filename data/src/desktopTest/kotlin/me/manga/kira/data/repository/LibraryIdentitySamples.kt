@@ -28,18 +28,14 @@ internal const val LIBRARY_TEST_API = "source"
 internal const val LIBRARY_CURRENT_URL = "https://current.test/work/one"
 internal const val LIBRARY_PREVIOUS_URL = "https://old.test/work/one"
 
-internal fun libraryPolicy(
-    revision: Long = 1L,
-    previousHosts: List<String> = listOf("old.test"),
-    api: String = LIBRARY_TEST_API,
-    baseUrl: String = "https://current.test",
-) = SourceAliasSnapshot(
-    AcceptedCatalogToken(revision, SelectedCatalogIdentity(SelectedCatalogKind.SIGNED, revision, "a".repeat(64)), revision.toString(16).padStart(64, '0')),
-    listOf(AcceptedSourceAliasRule(api, baseUrl, previousHosts.map { host ->
-        SelectedPreviousHost(host, PreviousHostAuthority.PROVEN_COMPATIBLE_ROOT,
-            SourceSelectionProofRef(SelectedCatalogIdentity(SelectedCatalogKind.BUNDLED, 0, "b".repeat(64)), api, null))
-    })),
-)
+internal fun libraryPolicy(revision: Long = 1L, previousHosts: List<String> = listOf("old.test")) =
+    SourceAliasSnapshot(
+        AcceptedCatalogToken(revision, SelectedCatalogIdentity(SelectedCatalogKind.SIGNED, revision, "a".repeat(64)), revision.toString(16).padStart(64, '0')),
+        listOf(AcceptedSourceAliasRule(LIBRARY_TEST_API, "https://current.test", previousHosts.map { host ->
+            SelectedPreviousHost(host, PreviousHostAuthority.PROVEN_COMPATIBLE_ROOT,
+                SourceSelectionProofRef(SelectedCatalogIdentity(SelectedCatalogKind.BUNDLED, 0, "b".repeat(64)), LIBRARY_TEST_API, null))
+        })),
+    )
 
 internal fun libraryParent(url: String = LIBRARY_CURRENT_URL, api: String = LIBRARY_TEST_API) = SavedMangaEntity(
     api = api,

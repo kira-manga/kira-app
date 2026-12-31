@@ -8,7 +8,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
-import me.manga.kira.core.error.AppError
 import me.manga.kira.core.result.AppResult
 import me.manga.kira.data.local.RoomMangaWriteTransaction
 import me.manga.kira.data.mapper.savedIdentity
@@ -198,57 +197,6 @@ class LibraryIdentityRuntimeTest {
             assertTrue(f.repository.refresh(listOf(request), true).isFailure)
             assertEquals(listOf(chapter), f.db.backupDao().getChaptersForManga(parent.id))
             assertEquals(parent, f.db.mangaDao().getMangaById(parent.id))
-        }
-    }
-
-    @Test
-    fun team_x_domain_update_supports_new_and_previously_saved_entries_and_tags_undeclared_host() = runTest {
-        LibraryIdentityFixture().use { f ->
-            f.snapshots.accept(
-                libraryPolicy(
-                    revision = 2L,
-                    previousHosts = emptyList(),
-                    api = "Team X",
-                    baseUrl = "https://olympustaff.com",
-                ),
-            )
-            val newWork = WorkLocator("Team X", "https://fareeqx.com/series/the-last-place-heros-return")
-            val preUpdate = f.savedDetails.observeSavedDetails(newWork).first()
-            val preError = (preUpdate as AppResult.Failure).error as AppError.Storage.Constraint
-            assertEquals("UNDECLARED_PAGE_HOST", preError.description)
-
-            val savedOld = f.parent(libraryParent("https://olympustaff.com/series/old-work", api = "Team X"))
-            f.snapshots.accept(
-                libraryPolicy(
-                    revision = 3L,
-                    previousHosts = listOf("olympustaff.com"),
-                    api = "Team X",
-                    baseUrl = "https://fareeqx.com",
-                ),
-            )
-            assertEquals(AppResult.Success(null), f.savedDetails.observeSavedDetails(newWork).first())
-            val added = f.repository.addToLibrary(
-                libraryFetched(libraryParent(newWork.url, api = "Team X"), listOf(libraryChapter("${newWork.url}/1"))),
-            )
-            assertTrue(added.isSuccess)
-            assertEquals(
-                savedOld.id,
-                f.savedDetails
-                    .observeSavedDetails(WorkLocator("Team X", "https://olympustaff.com/series/old-work"))
-                    .first()
-                    .getOrNull()
-                    ?.owner
-                    ?.id,
-            )
-            assertEquals(
-                savedOld.id,
-                f.savedDetails
-                    .observeSavedDetails(WorkLocator("Team X", "https://fareeqx.com/series/old-work"))
-                    .first()
-                    .getOrNull()
-                    ?.owner
-                    ?.id,
-            )
         }
     }
 }

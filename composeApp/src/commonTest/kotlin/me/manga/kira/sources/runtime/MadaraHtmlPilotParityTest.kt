@@ -73,8 +73,8 @@ class MadaraHtmlPilotParityTest {
     // engine apply those selectors correctly. The live CSS match is confirmed on-device (CF-cleared).
     @Test
     fun lekmanga_details_inline_chapters_and_scalars() = runTest {
-        val manga = Manga("Lekmanga", "(AR)", "x", "https://mangaleknet.com/manga/the-extras-academy-survival-guide/", "", null, emptyList())
-        val d = client("Lekmanga").details(manga).valueOrFail()
+        val m = Manga("Lekmanga", "(AR)", "x", "https://mangaleknet.com/manga/the-extras-academy-survival-guide/", "", null, emptyList())
+        val d = client("Lekmanga").details(m).valueOrFail()
         assertEquals("The Extra’s Academy Survival Guide", d.title)
         assertEquals("https://mangaleknet.com/cover.png", d.coverUrl)
         assertEquals("4.4", d.rating)
