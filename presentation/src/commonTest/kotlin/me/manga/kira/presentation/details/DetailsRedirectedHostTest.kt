@@ -57,7 +57,7 @@ class DetailsRedirectedHostTest {
                     dispatchers = dispatchers,
                     owner = SavedWorkIdentity(41L, locator),
                     cached = null,
-                    fetchResult = AppResult.Success(fetched),
+                    network = AppResult.Success(fetched),
                     options = VmFixtureOptions(),
                 ).also { store.put("details", it.vm) }
             val error = AppError.Storage.Constraint("UNDECLARED_PAGE_HOST")
