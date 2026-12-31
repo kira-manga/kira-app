@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import me.manga.kira.core.error.AppError
 import me.manga.kira.core.result.AppResult
+import me.manga.kira.data.identity.WorkAliasRejection
+import me.manga.kira.data.identity.WorkOwnerConflict
 import me.manga.kira.data.identity.WorkOwnerResolution
 
 internal enum class LibraryWriteRejection {
@@ -34,7 +36,7 @@ internal suspend fun <T> libraryStorageResult(block: suspend () -> T): AppResult
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (failure: LibraryWriteException) {
-        AppResult.Failure(AppError.Storage.Constraint(failure.rejection.name, failure))
+        AppResult.Failure(AppError.Storage.Constraint(failure.storageConstraintDescription(), failure))
     } catch (failure: Exception) {
         AppResult.Failure(AppError.Storage.Io(failure))
     }
@@ -43,4 +45,21 @@ internal suspend fun <T> libraryStorageResult(block: suspend () -> T): AppResult
 internal fun <T> Flow<AppResult<T>>.libraryStorageFailures(): Flow<AppResult<T>> = catch { failure ->
     if (failure is CancellationException || failure !is Exception) throw failure
     emit(AppResult.Failure(AppError.Storage.Io(failure)))
+}
+
+private fun LibraryWriteException.storageConstraintDescription(): String {
+    val rejected = conflict?.reason as? WorkOwnerConflict.RejectedRequest
+    return if (
+        rejection == LibraryWriteRejection.OWNER_CONFLICT &&
+        conflict?.owners.isNullOrEmpty() &&
+        rejected != null
+    ) {
+        when (rejected.rejection) {
+            WorkAliasRejection.UndeclaredPageHost -> "UNDECLARED_PAGE_HOST"
+            WorkAliasRejection.NonRootBaseUrl -> "NON_ROOT_BASE_URL"
+            else -> rejection.name
+        }
+    } else {
+        rejection.name
+    }
 }

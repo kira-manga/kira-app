@@ -3,7 +3,7 @@
 Field types/defaults mirror sources/contracts/.../model/SourceConfig.kt and the
 backend sourceconfig/domain/model/SourceConfig.kt. Unknown fields fail closed.
 The versioned reference is the approved App2af11787 bundle, unchanged at4b4f9539:
-source SHA256 d4cc1de96901ced254170d594e7e7f33bb6002fa64ac9c15135cbacd9f0f5702.
+source SHA256 0fe78aa3f6107a9eeb8f1a43df21df5848f707a91fb469d2dd700ddaebdbc688.
 Only normalized Python values are compared; submitted and signed bytes stay raw.
 """
 
@@ -13,8 +13,8 @@ import os
 from pathlib import Path
 
 MAX_BYTES = 5 * 1024 * 1024
-REFERENCE_BYTES = 30742
-REFERENCE_SHA256 = "42a26ca29182a0c8c1150196ff55979fc41a8d828ed60556e9dcf6062b8b9095"
+REFERENCE_BYTES = 30974
+REFERENCE_SHA256 = "48cac1ffb794918f2469c36530b98a71968d2e034170b9c2ab69f5d78c16a4f2"
 POLICY_ID = "app-bundle-v6-initial-catalog-v1"
 REFERENCE = Path(__file__).with_name("reference") / "app-bundle-v6-generic.json"
 GENERIC_APIS = (
@@ -59,6 +59,7 @@ SCHEMAS = {
         "scriptId": ("str", ""), "root": ("str", ""), "rootDirs": ("list:str", []),
         "listSelector": ("str", ""), "formBody": ("map:str", {}), "jsonBody": ("str", ""),
         "listFilters": ("list:filter", []), "pageParam": ("str", ""), "lastPageLocator": ("str", ""),
+        "singlePage": ("bool", False),
     },
     "filter": {
         "path": ("str", REQUIRED), "op": ("str", REQUIRED),

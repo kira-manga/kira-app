@@ -25,15 +25,15 @@ class BootstrapDataTest(unittest.TestCase):
     def test_reference_is_independently_bound_to_reviewed_app_bundle(self):
         source = RELEASE.parents[1] / "composeApp/src/commonMain/kotlin/me/manga/kira/sources/runtime/BundledSourcesConfig.kt"
         raw = source.read_bytes()
-        self.assertEqual("d4cc1de96901ced254170d594e7e7f33bb6002fa64ac9c15135cbacd9f0f5702", data.sha256(raw))
+        self.assertEqual("0fe78aa3f6107a9eeb8f1a43df21df5848f707a91fb469d2dd700ddaebdbc688", data.sha256(raw))
         literal = raw.decode().split('const val CONFIG_BACKED_SOURCES_JSON: String = """', 1)[1].split('"""', 1)[0]
         literal = literal.replace("${'$'}", "$")
         self.assertNotIn("${", literal)
         document = json.loads(literal)
         projection = {key: document[key] for key in ("schemaVersion", "revision", "sources")}
         self.assertEqual(projection, json.loads(data.REFERENCE.read_bytes()))
-        self.assertEqual(30742, data.REFERENCE.stat().st_size)
-        self.assertEqual("42a26ca29182a0c8c1150196ff55979fc41a8d828ed60556e9dcf6062b8b9095",
+        self.assertEqual(30974, data.REFERENCE.stat().st_size)
+        self.assertEqual("48cac1ffb794918f2469c36530b98a71968d2e034170b9c2ab69f5d78c16a4f2",
                          data.sha256(data.REFERENCE.read_bytes()))
 
     def test_default_and_type_inventory_matches_actual_app_model(self):

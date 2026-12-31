@@ -29,11 +29,15 @@ internal fun DetailsState.withLibraryOwner(owner: SavedWorkIdentity?): DetailsSt
     libraryError = null,
 )
 
+internal fun AppError.isUnownedHostPolicyRejection(): Boolean =
+    this is AppError.Storage.Constraint &&
+        (description == "UNDECLARED_PAGE_HOST" || description == "NON_ROOT_BASE_URL")
+
 internal fun DetailsState.withLibraryFailure(failure: AppError): DetailsState = copy(
     isInLibrary = false,
     savedOwner = null,
     libraryError = failure,
-    error = failure,
+    error = if (failure.isUnownedHostPolicyRejection()) null else failure,
 )
 
 internal fun DetailsState.showWorkDetails(fetched: MangaDetails, adult: Boolean): DetailsState = copy(
@@ -45,7 +49,7 @@ internal fun DetailsState.showWorkDetails(fetched: MangaDetails, adult: Boolean)
     ),
     details = fetched.expireNewBadges(nowMs()),
     isLoading = false,
-    error = libraryError,
+    error = libraryError?.takeUnless { it.isUnownedHostPolicyRejection() },
     isAdult = adult,
     adultGateStep = when {
         !adult -> AdultGateStep.None

@@ -442,8 +442,11 @@ class DetailsViewModel(
             is AppResult.Success -> membership.value
             is AppResult.Failure -> {
                 libraryFailure(request, membership.error)
-                fetchFailed(request, membership.error)
-                return
+                if (!membership.error.isUnownedHostPolicyRejection()) {
+                    fetchFailed(request, membership.error)
+                    return
+                }
+                null
             }
         }
         val retractedBeforeFetch = chapterRetractions.snapshot
@@ -452,7 +455,8 @@ class DetailsViewModel(
         if (!requestFence.accepts(request)) return
         // The same requested address can now belong to a different saved parent. Neither an
         // old fetch failure/solver effect nor its success may repaint that replacement.
-        if (state.value.libraryError != null || state.value.savedOwner?.id != owner?.id) return
+        val blockingLibraryError = state.value.libraryError?.takeUnless { it.isUnownedHostPolicyRejection() }
+        if (blockingLibraryError != null || state.value.savedOwner?.id != owner?.id) return
         when (result) {
             is AppResult.Success -> acceptFetchedDetails(request, owner, result.value, retractedBeforeFetch)
             is AppResult.Failure -> fetchFailed(request, result.error)
@@ -500,7 +504,8 @@ class DetailsViewModel(
     ) {
         currentCoroutineContext().ensureActive()
         if (!requestFence.accepts(request)) return
-        if (state.value.libraryError != null || state.value.savedOwner?.id != owner?.id) return
+        val blockingLibraryError = state.value.libraryError?.takeUnless { it.isUnownedHostPolicyRejection() }
+        if (blockingLibraryError != null || state.value.savedOwner?.id != owner?.id) return
         val prepared = chapterRetractions.previewFetch(fetched, retractedBeforeFetch)
         val refreshed = owner?.let {
             persistNewChapters(LibraryRefreshRequest(it, FetchedWorkDetails(request.work, prepared)))
@@ -508,7 +513,8 @@ class DetailsViewModel(
         currentCoroutineContext().ensureActive()
         if (!requestFence.accepts(request)) return
         // Neither old-owner outcome may alter an already-observed replacement or failure.
-        if (state.value.libraryError != null || state.value.savedOwner?.id != owner?.id) return
+        val postWriteBlockingError = state.value.libraryError?.takeUnless { it.isUnownedHostPolicyRejection() }
+        if (postWriteBlockingError != null || state.value.savedOwner?.id != owner?.id) return
         if (refreshed is AppResult.Failure) {
             libraryFailure(request, refreshed.error)
             fetchFailed(request, refreshed.error)
