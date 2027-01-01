@@ -18,6 +18,8 @@ import me.manga.kira.core.result.AppResult
 import me.manga.kira.core.util.runCatchingCancellable
 import me.manga.kira.data.download.artifacts.ChapterArtifactReference
 import me.manga.kira.data.download.artifacts.ChapterArtifacts
+import me.manga.kira.data.identity.SourceCanonicalIdentity
+import me.manga.kira.data.identity.SourceIdentityProvider
 import me.manga.kira.data.local.dao.ChapterDao
 import me.manga.kira.data.local.entity.ChapterArtifactOperation
 import me.manga.kira.data.local.entity.ChapterArtifactOwner
@@ -61,6 +63,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * (structured-concurrency invariant). Any other [Throwable] thrown by the underlying flow lands
  * as a terminal `AppResult.Failure` emission.
  */
+@Suppress("LongParameterList")
 class ChapterPagesRepositoryImpl(
     private val dispatchers: DispatcherProvider,
     private val chapterDao: ChapterDao,
@@ -70,6 +73,7 @@ class ChapterPagesRepositoryImpl(
     private val artifacts: ChapterArtifacts,
     private val appFileSystem: AppFileSystem,
     private val operations: DownloadOperationExclusion,
+    private val identityProvider: SourceIdentityProvider = SourceIdentityProvider { null },
 ) : ChapterPagesRepository {
     // App-lifetime scope for fire-and-forget CBZ-extract cleanup. The repository is a Koin single,
     // so this scope outlives any reader ViewModel — letting cleanup be triggered from `onCleared()`
@@ -157,55 +161,103 @@ class ChapterPagesRepositoryImpl(
         manga: Manga,
         chapter: Chapter,
     ): List<Page>? {
-        val chapterId = chapterDao.getChapterIdByUrl(manga.url, chapter.url) ?: return null
+        val chapterId = resolveLocalChapterId(manga, chapter) ?: return null
         val local =
             cleanupLockFor(chapterId).withLock {
                 artifacts.read(chapterId) { record ->
-                    // Read the current paths only after taking the pin that covers actual
-                    // inspection/extraction. A snapshot from before restore/delete is not authority.
-                    val entity = chapterDao.getChapterByIdSuspend(chapterId)
-                        ?.takeIf { it.isDownloaded && it.localImagePaths.isNotEmpty() && it.url == chapter.url }
-                        ?: return@read emptyList()
-                    if (record != null && (record.mangaId != entity.mangaId || record.chapterUrl != entity.url ||
-                            record.operation == ChapterArtifactOperation.DELETE)
-                    ) return@read emptyList()
+                    val entity =
+                        chapterDao
+                            .getChapterByIdSuspend(chapterId)
+                            ?.takeIf { it.isDownloaded && it.localImagePaths.isNotEmpty() }
+                            ?: return@read emptyList()
+                    if (record != null &&
+                        (record.mangaId != entity.mangaId || record.operation == ChapterArtifactOperation.DELETE)
+                    ) {
+                        return@read emptyList()
+                    }
                     val relative = record?.committedRelativePath
                     if (relative != null) {
-                        // Explicit generations survive a sandbox move; missing/corrupt referenced
-                        // bytes must NEVER silently select an older canonical archive instead.
-                        extractArchive(ChapterArtifactReference.resolve(appFileSystem, ChapterArtifactOwner.of(entity), relative), entity.mangaId, entity.id)
+                        val archivePath =
+                            ChapterArtifactReference.resolve(
+                                appFileSystem,
+                                ChapterArtifactOwner.of(entity),
+                                relative,
+                            )
+                        resolveArchivePages(archivePath, entity.mangaId, entity.id)
                     } else {
                         val single = entity.localImagePaths.singleOrNull()
                         if (single != null && single.endsWith(".cbz", ignoreCase = true)) {
-                            extractLocalArchive(entity.mangaId, entity.id, single)
+                            resolveLocalArchivePages(entity.mangaId, entity.id, single)
                         } else {
-                            pageFiles.resolve(entity.mangaId, entity.id, entity.localImagePaths)
-                                ?: extractLocalArchive(entity.mangaId, entity.id, stored = null)
+                            val loose = pageFiles.resolve(entity.mangaId, entity.id, entity.localImagePaths)
+                            if (loose != null) {
+                                loose.map { Page(url = toFileUrl(it.toString()), headers = emptyMap()) }
+                            } else {
+                                resolveLocalArchivePages(entity.mangaId, entity.id, stored = null)
+                            }
                         }
                     }
                 }
             }
-        return local.takeIf { it.isNotEmpty() }?.map { Page(url = toFileUrl(it.toString()), headers = emptyMap()) }
+        return local.takeIf { it.isNotEmpty() }
     }
 
-    private suspend fun extractLocalArchive(
+    private suspend fun resolveLocalChapterId(
+        manga: Manga,
+        chapter: Chapter,
+    ): Long? {
+        val mangaKey = SourceCanonicalIdentity.canonicalKey(manga.api, manga.url, identityProvider)
+        val chapterKey = SourceCanonicalIdentity.canonicalKey(manga.api, chapter.url, identityProvider)
+        return chapterDao.getChapterIdByCanonicalKey(manga.api, mangaKey, chapterKey)
+            ?: chapterDao.getChapterIdByUrl(manga.url, chapter.url)
+    }
+
+    private suspend fun resolveLocalArchivePages(
         mangaId: Long,
         chapterId: Long,
         stored: String?,
-    ): List<Path> {
+    ): List<Page> {
         val canonical = cbzReader.cbzPath(mangaId, chapterId)
         val candidates =
             buildList {
                 if (runCatchingCancellable { cbzReader.cbzExists(mangaId, chapterId) }.getOrDefault(false)) {
                     add(canonical)
                 }
-                if (stored != null) add(stored.toPath())
+                if (stored != null) {
+                    val resolvedStored =
+                        if (stored.startsWith("/")) stored.toPath() else appFileSystem.filesDir / stored
+                    add(resolvedStored)
+                }
             }.distinct()
         for (candidate in candidates) {
-            val extracted = extractArchive(candidate, mangaId, chapterId)
-            if (extracted.isNotEmpty()) return extracted
+            val pages = resolveArchivePages(candidate, mangaId, chapterId)
+            if (pages.isNotEmpty()) return pages
         }
         return emptyList()
+    }
+
+    /**
+     * Streams STORE CBZ entries directly via `cbz://` refs with zero extraction to `cbz_extract/`,
+     * falling back cleanly to [CbzReader.extractImages] for legacy DEFLATE-compressed archives.
+     */
+    private suspend fun resolveArchivePages(
+        path: Path,
+        mangaId: Long,
+        chapterId: Long,
+    ): List<Page> {
+        val storeRefs =
+            try {
+                cbzReader.inspectStorePages(path)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        if (!storeRefs.isNullOrEmpty()) {
+            return storeRefs.map { ref -> Page(url = ref.toUri(), headers = emptyMap()) }
+        }
+        return extractArchive(path, mangaId, chapterId)
+            .map { extracted -> Page(url = toFileUrl(extracted.toString()), headers = emptyMap()) }
     }
 
     private suspend fun extractArchive(path: Path, mangaId: Long, chapterId: Long): List<Path> =
@@ -273,7 +325,7 @@ class ChapterPagesRepositoryImpl(
                 // This independent root captures nothing from Room before fresh admission.
                 operations.withOperation {
                     if (currentChapterEpoch(manga.url, chapter.url) != requestedEpoch) return@withOperation
-                    val chapterId = chapterDao.getChapterIdByUrl(manga.url, chapter.url) ?: return@withOperation
+                    val chapterId = resolveLocalChapterId(manga, chapter) ?: return@withOperation
                     val entity = chapterDao.getChapterByIdSuspend(chapterId) ?: return@withOperation
                     // Serialize against re-extraction of the same chapter through real cleanup.
                     cleanupLockFor(chapterId).withLock {

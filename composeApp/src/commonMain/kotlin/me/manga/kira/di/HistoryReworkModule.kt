@@ -94,7 +94,7 @@ import org.koin.dsl.module
  * forecast that was subsequently fulfilled across §288 + §357.
  */
 val historyReworkModule: Module = module {
-    single<HistoryRepository> { HistoryRepositoryImpl(historyDao = get()) }
+    single<HistoryRepository> { HistoryRepositoryImpl(historyDao = get(), identityProvider = get()) }
     factory { ObserveHistoryUseCase(get()) }
     factory { DeleteHistoryEntryUseCase(get()) }
     factory { DeleteAllHistoryUseCase(get()) }

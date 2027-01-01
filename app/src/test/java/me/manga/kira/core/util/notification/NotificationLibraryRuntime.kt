@@ -4,11 +4,8 @@ import android.content.Context
 import androidx.work.WorkManager
 import androidx.work.impl.WorkManagerImpl
 import androidx.work.testing.WorkManagerTestInitHelper
-import kotlinx.coroutines.flow.flowOf
-import me.manga.kira.data.identity.AcceptedSourceAliasRule
-import me.manga.kira.data.identity.SourceAliasReadiness
-import me.manga.kira.data.identity.SourceAliasSnapshot
-import me.manga.kira.data.identity.SourceAliasSnapshotProvider
+import me.manga.kira.data.identity.SourceIdentityDescriptor
+import me.manga.kira.data.identity.SourceIdentityProvider
 import me.manga.kira.data.local.MangaDatabase
 import me.manga.kira.data.repository.LibraryRepositoryImpl
 import me.manga.kira.di.allReworkModules
@@ -17,12 +14,6 @@ import me.manga.kira.di.platformModule
 import me.manga.kira.domain.repository.LibraryMetadataRepository
 import me.manga.kira.domain.repository.LibraryRepository
 import me.manga.kira.platform.filesystem.AppFileSystem
-import me.manga.kira.sources.contracts.PreviousHostAuthority
-import me.manga.kira.sources.contracts.SelectedCatalogIdentity
-import me.manga.kira.sources.contracts.SelectedCatalogKind
-import me.manga.kira.sources.contracts.SelectedPreviousHost
-import me.manga.kira.sources.contracts.SourceSelectionProofRef
-import me.manga.kira.sources.contracts.SourceSelectionToken
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import org.koin.android.ext.koin.androidContext
@@ -53,7 +44,7 @@ internal class NotificationLibraryRuntime(
     private val overrides = module {
         single<MangaDatabase> { db }
         single<AppFileSystem> { files }
-        single<SourceAliasSnapshotProvider> { NotificationAliasSnapshot() }
+        single<SourceIdentityProvider> { NotificationSourceIdentityProvider() }
         single<WorkManager> { workManager.value }
     }
     // All definitions are lazy. Resolving the actual library does not schedule any download;
@@ -80,22 +71,14 @@ internal class NotificationLibraryRuntime(
     }
 }
 
-/** Finite explicit test policy only; production still acquires accepted policy in its Room writer. */
-private class NotificationAliasSnapshot : SourceAliasSnapshotProvider {
-    private val token = SourceSelectionToken(
-        1, SelectedCatalogIdentity(SelectedCatalogKind.SIGNED, 1, "a".repeat(64)), "b".repeat(64),
-    )
-    private val previous = SelectedPreviousHost(
-        "alias.example",
-        PreviousHostAuthority.PROVEN_COMPATIBLE_ROOT,
-        SourceSelectionProofRef(
-            SelectedCatalogIdentity(SelectedCatalogKind.BUNDLED, 0, "c".repeat(64)), "notification-fixture", null,
-        ),
-    )
-    private val snapshot = SourceAliasSnapshot(
-        token,
-        listOf(AcceptedSourceAliasRule("notification-fixture", "https://manga.example", listOf(previous))),
-    )
-    override val readiness = flowOf<SourceAliasReadiness>(SourceAliasReadiness.Ready(token))
-    override suspend fun readInTransaction() = snapshot
+private class NotificationSourceIdentityProvider : SourceIdentityProvider {
+    private val descriptor =
+        SourceIdentityDescriptor(
+            api = "notification-fixture",
+            baseUrl = "https://manga.example",
+            previousHosts = listOf("alias.example"),
+        )
+
+    override fun descriptorFor(api: String): SourceIdentityDescriptor? =
+        descriptor.takeIf { it.api == api }
 }

@@ -29,7 +29,7 @@ internal suspend fun ChapterArtifactCommitDao.conversionOutcome(
     if (row != null && (row.id != claim.downloadId || !row.matches(current) ||
             row.isActiveArtifactDownload() || row.api != api)
     ) return ChapterConversionOutcome.UNKNOWN
-    val mirrors = notifications(current.id, current.mangaId, current.url, api)
+    val mirrors = notifications(current.id, current.mangaId, api)
     return if (record.committedToken == claim.token) committedConversion(claim, canonicalPath, sizeBytes, current, row, mirrors)
     else uncommittedConversion(claim, canonicalPath, current, mirrors)
 }
@@ -69,5 +69,5 @@ private fun referencesConversion(paths: List<String>, claim: ChapterArtifactClai
     val path = paths.singleOrNull() ?: return false
     if ('\\' in path || '\u0000' in path || path.split('/').any { it == ".." || it == "." }) return false
     val suffix = "manga/${claim.owner.mangaId}/chapter_${claim.owner.chapterId}/chapter_${claim.owner.chapterId}.cbz"
-    return path == canonicalPath || path.endsWith("/$suffix")
+    return path == canonicalPath || path == suffix || path.endsWith("/$suffix")
 }

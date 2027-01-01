@@ -8,17 +8,19 @@ import coil3.request.ImageRequest
 import coil3.request.ImageResult
 import io.ktor.http.Url
 import kotlinx.coroutines.CancellationException
+import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.core.network.SourceRequestHeaderSanitizer
 import me.manga.kira.sources.contracts.model.RuntimeSourceDescriptor
 import me.manga.kira.ui.reader.sourceImageApi
 
-/** Honor the same capture opt-out as source requests, including images with no explicit headers. */
+/** Honor the same capture opt-out as source requests, merging static + imageHeaders under captured headers. */
 internal suspend fun sourceImageHeaders(
     descriptor: RuntimeSourceDescriptor?,
     captured: suspend () -> Map<String, String>,
 ): Map<String, String> {
     if (descriptor == null) return emptyMap()
-    if (!descriptor.usesCapturedHeaders) return descriptor.headers
+    val staticHeaders = descriptor.headers + descriptor.imageHeaders
+    if (!descriptor.usesCapturedHeaders) return staticHeaders
     val stored =
         try {
             captured()
@@ -27,7 +29,7 @@ internal suspend fun sourceImageHeaders(
         } catch (_: Exception) {
             emptyMap()
         }
-    return descriptor.headers + stored
+    return staticHeaders + stored
 }
 
 private val sourceHeadersResolved = Extras.Key(false)
@@ -46,17 +48,28 @@ internal fun ImageRequest.Builder.resolvedSourceHeaders(headers: Map<String, Str
     }
 
 /**
- * Enforces source host trust before forwarding credential-bearing headers on Coil requests,
- * refreshes trusted API-tagged requests with the latest captured headers from the store (so
- * retrying a failed reader page after solving Cloudflare never resends stale `page.headers`),
- * and attaches host-matched source headers only for unresolved plain requests.
+ * Enforces Two-Tier Header Split before forwarding headers on Coil requests, refreshes trusted
+ * API-tagged requests with latest captured headers, and attaches host-matched headers only for
+ * unresolved plain requests.
  */
 internal class CoilSourceHeaderInterceptor(
-    private val ownsHost: (api: String, host: String) -> Boolean = { _, _ -> false },
+    private val hostTrust: SourceHostTrust,
     private val apiForHost: (host: String) -> String? = { null },
     private val headersForApi: suspend (String) -> Map<String, String> = { emptyMap() },
     private val headersForHost: suspend (String) -> Map<String, String>,
 ) : Interceptor {
+    constructor(
+        ownsHost: (api: String, host: String) -> Boolean = { _, _ -> false },
+        apiForHost: (host: String) -> String? = { null },
+        headersForApi: suspend (String) -> Map<String, String> = { emptyMap() },
+        headersForHost: suspend (String) -> Map<String, String>,
+    ) : this(
+        hostTrust = SourceHostTrust { api, host -> ownsHost(api, host) },
+        apiForHost = apiForHost,
+        headersForApi = headersForApi,
+        headersForHost = headersForHost,
+    )
+
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val request = chain.request
         val existingHeaders = request.httpHeaders.asMap()
@@ -70,11 +83,17 @@ internal class CoilSourceHeaderInterceptor(
 
     private suspend fun Interceptor.Chain.proceedWithInferredHeaders(request: ImageRequest): ImageResult {
         val host = extractRequestHost(request)
+        val url = requestUrl(request)
         val sourceApi = request.sourceImageApi
         val headers =
             when {
                 host == null -> emptyMap()
-                sourceApi != null -> if (ownsHost(sourceApi, host)) headersForApi(sourceApi) else emptyMap()
+                sourceApi != null ->
+                    if (hostTrust.allowsPublicTransportHeaders(sourceApi, url) || hostTrust.ownsHost(sourceApi, host)) {
+                        headersForApi(sourceApi)
+                    } else {
+                        emptyMap()
+                    }
                 else -> headersForHost(host)
             }
         return if (headers.isEmpty()) {
@@ -82,10 +101,10 @@ internal class CoilSourceHeaderInterceptor(
         } else {
             val resolvedApi = sourceApi ?: host?.let(apiForHost)
             val sanitized =
-                if (resolvedApi != null) {
-                    SourceRequestHeaderSanitizer.sanitize(requestUrl(request), headers) { ownsHost(resolvedApi, it) }
-                } else {
+                if (resolvedApi == null) {
                     headers
+                } else {
+                    SourceRequestHeaderSanitizer.sanitizeForApi(resolvedApi, url, headers, hostTrust)
                 }
             val updated =
                 request
@@ -118,16 +137,22 @@ internal class CoilSourceHeaderInterceptor(
     ): NetworkHeaders? {
         val sourceApi = request.sourceImageApi
         val host = extractRequestHost(request)
-        return if (sourceApi != null && host != null && ownsHost(sourceApi, host)) {
-            val freshHeaders = headersForApi(sourceApi)
-            if (freshHeaders.isEmpty()) {
+        val url = requestUrl(request)
+        val canAttachForApi =
+            sourceApi != null &&
+                host != null &&
+                (
+                    hostTrust.allowsSensitiveHeaders(sourceApi, url) ||
+                        hostTrust.allowsPublicTransportHeaders(sourceApi, url)
+                )
+        return if (canAttachForApi) {
+            val freshHeaders = headersForApi(sourceApi!!)
+            val sanitizedFresh = SourceRequestHeaderSanitizer.sanitizeForApi(sourceApi, url, freshHeaders, hostTrust)
+            val sanitizedExisting = sanitizeExistingForApi(sourceApi, url, existingHeaders)
+            if (freshHeaders.isEmpty() && sanitizedExisting == null) {
                 null
             } else {
-                val sanitizedFresh =
-                    SourceRequestHeaderSanitizer.sanitize(requestUrl(request), freshHeaders) {
-                        ownsHost(sourceApi, it)
-                    }
-                mergeNetworkHeaders(existingHeaders, sanitizedFresh)
+                mergeNetworkHeaders(sanitizedExisting ?: existingHeaders, sanitizedFresh)
             }
         } else if (existingHeaders.keys.any(SourceRequestHeaderSanitizer::isSensitiveHeader)) {
             stripSensitiveNetworkHeaders(existingHeaders)
@@ -135,6 +160,19 @@ internal class CoilSourceHeaderInterceptor(
             null
         }
     }
+
+    private fun sanitizeExistingForApi(
+        api: String,
+        url: String,
+        existing: Map<String, List<String>>,
+    ): Map<String, List<String>>? =
+        if (hostTrust.allowsSensitiveHeaders(api, url) ||
+            existing.keys.none(SourceRequestHeaderSanitizer::isSensitiveHeader)
+        ) {
+            null
+        } else {
+            existing.filterKeys { !SourceRequestHeaderSanitizer.isSensitiveHeader(it) }
+        }
 
     private fun mergeNetworkHeaders(
         base: Map<String, List<String>>,

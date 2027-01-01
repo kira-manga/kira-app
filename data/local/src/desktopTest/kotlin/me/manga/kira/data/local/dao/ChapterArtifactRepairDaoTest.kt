@@ -80,7 +80,7 @@ class ChapterArtifactRepairDaoTest {
 }
 
 private enum class RepairRace {
-    DELETE_LEDGER, REPLACE_LEDGER, ENQUEUE, CHANGE_PATHS, CHANGE_FLAG, CHANGE_CHAPTER_URL,
+    DELETE_LEDGER, REPLACE_LEDGER, ENQUEUE, CHANGE_PATHS, CHANGE_FLAG,
     CHANGE_MANGA_ID, CHANGE_API, CHANGE_MANGA_URL, CLAIM_FILES;
 
     suspend fun apply(fixture: ChapterDownloadCompletionFixture, original: SeededDownload) = with(fixture) {
@@ -91,7 +91,6 @@ private enum class RepairRace {
             ENQUEUE -> dao.updateStateChId(saved.id, DownloadingState.QUEUED)
             CHANGE_PATHS -> db.backupDao().updateChapterRow(saved.copy(localImagePaths = listOf("/new/2.png")))
             CHANGE_FLAG -> db.backupDao().updateChapterRow(saved.copy(isDownloaded = true))
-            CHANGE_CHAPTER_URL -> db.backupDao().updateChapterRow(saved.copy(url = "${saved.url}/replacement"))
             CHANGE_MANGA_ID -> db.backupDao().updateChapterRow(saved.copy(mangaId = seed(DownloadingState.FAILED, emptyList()).saved.mangaId))
             CHANGE_API, CHANGE_MANGA_URL -> {
                 val parent = assertNotNull(db.mangaDao().getMangaById(saved.mangaId))

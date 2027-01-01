@@ -106,7 +106,7 @@ class MissingDownloadMetadataRepairTest {
             val foreignNotification = when (index) {
                 0 -> notification.copy(api = "other")
                 1 -> notification.copy(mangaId = notification.mangaId + 100)
-                else -> notification.copy(chapterUrl = "${notification.chapterUrl}/other")
+                else -> notification.copy(chapterId = notification.chapterId + 100)
             }
             val foreignHistory = when (index) {
                 0 -> history.copy(api = "other")

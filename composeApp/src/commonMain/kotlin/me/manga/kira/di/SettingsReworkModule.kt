@@ -1,8 +1,11 @@
 package me.manga.kira.di
 
+import me.manga.kira.core.cache.ImageCacheClearer
 import me.manga.kira.core.dispatchers.DispatcherProvider
 import me.manga.kira.data.repository.DownloadedChapterConversion
 import me.manga.kira.data.repository.SettingsRepositoryImpl
+import me.manga.kira.data.storage.OrphanStorageGc
+import me.manga.kira.presentation.common.componants.images.CoilImageCacheClearer
 import me.manga.kira.domain.repository.SettingsRepository
 import me.manga.kira.domain.usecase.feedback.SubmitFeedbackUseCase
 import me.manga.kira.domain.usecase.reader.ObserveReadingModeUseCase
@@ -133,6 +136,9 @@ val settingsReworkModule: Module =
                 operations = get(),
             )
         }
+        single { CoilImageCacheClearer(get()) }
+        single<ImageCacheClearer> { get<CoilImageCacheClearer>() }
+        single { OrphanStorageGc(get(), get(), get(), get(), get(), get()) }
         single<SettingsRepository> {
             SettingsRepositoryImpl(
                 legacy = get(),
@@ -146,6 +152,7 @@ val settingsReworkModule: Module =
                 // exclusion, progress titles, archive publication, and ledger-size refresh stay intact.
                 conversion = get(),
                 httpCache = get(),
+                imageCache = get(),
             )
         }
 

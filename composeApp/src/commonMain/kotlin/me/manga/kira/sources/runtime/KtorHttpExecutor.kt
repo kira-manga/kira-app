@@ -61,16 +61,13 @@ class KtorHttpExecutor(
 
     private fun HttpResponse.sourceHeaders(): Map<String, String> {
         if (status.value in REDIRECT_STATUSES) {
-            val locations =
-                headers.entries().filter { it.key.equals(HttpHeaders.Location, ignoreCase = true) }.flatMap { it.value }
-            // Native engines can fold repeated fields into a single comma-separated string. Reject
-            // raw commas conservatively, even in otherwise valid URI references; %2C stays intact.
-            if (locations.size > 1 || locations.any { ',' in it }) {
+            // RFC 3986 allows legal unencoded commas inside a single Location URI reference;
+            // reject only multiple distinct Location header fields.
+            val locations = headers.getAll(HttpHeaders.Location).orEmpty()
+            if (locations.size > 1) {
                 throw SerializationException("generic source redirect has an ambiguous Location")
             }
         }
-        // Location is now unambiguous on redirect responses. Preserve the existing representation
-        // for other statuses/headers; Set-Cookie must not be parsed from this comma-joined port.
         return headers.entries().associate { (key, values) -> key to values.joinToString(", ") }
     }
 

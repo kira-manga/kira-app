@@ -23,10 +23,8 @@ import kotlinx.coroutines.withTimeout
 import me.manga.kira.core.dispatchers.DispatcherProvider
 import me.manga.kira.core.error.AppError
 import me.manga.kira.core.result.AppResult
-import me.manga.kira.data.identity.AcceptedSourceAliasRule
-import me.manga.kira.data.identity.SourceAliasReadiness
-import me.manga.kira.data.identity.SourceAliasSnapshot
-import me.manga.kira.data.identity.SourceAliasSnapshotProvider
+import me.manga.kira.data.identity.SourceIdentityDescriptor
+import me.manga.kira.data.identity.SourceIdentityProvider
 import me.manga.kira.data.local.MangaWriteTransaction
 import me.manga.kira.data.local.RoomMangaWriteTransaction
 import me.manga.kira.data.repository.DownloadsRepositoryImpl
@@ -53,9 +51,6 @@ import me.manga.kira.presentation.features.download.ui.test2.AndroidChallengeCas
 import me.manga.kira.presentation.features.download.ui.test2.CancellationFixtureStorage
 import me.manga.kira.presentation.features.download.ui.test2.DownloadWorkerCancellationRows
 import me.manga.kira.presentation.features.download.ui.test2.NativeCommitGate
-import me.manga.kira.sources.contracts.SelectedCatalogIdentity
-import me.manga.kira.sources.contracts.SelectedCatalogKind
-import me.manga.kira.sources.contracts.SourceSelectionToken
 import me.manga.kira.sources.runtime.DataStoreHeaderStore
 import org.koin.core.context.GlobalContext
 import org.robolectric.RuntimeEnvironment
@@ -244,23 +239,12 @@ private class AndroidChallengeLibraryRuntime(android: AndroidChallengeCase, disp
             try { block() } finally { insideWriter = false }
         }
     }
-    private val policy = SourceAliasSnapshot(
-        SourceSelectionToken(
-            1L, SelectedCatalogIdentity(SelectedCatalogKind.SIGNED, 1L, "a".repeat(64)), "b".repeat(64),
-        ),
-        listOf(AcceptedSourceAliasRule(android.rows.manga.api, "https://example.test", emptyList())),
-    )
-    private val snapshots = object : SourceAliasSnapshotProvider {
-        override val readiness = MutableStateFlow<SourceAliasReadiness>(SourceAliasReadiness.Ready(policy.token))
-
-        override suspend fun readInTransaction(): SourceAliasSnapshot {
-            check(insideWriter) { "Challenge fixture policy must be read inside the real writer" }
-            return policy
-        }
+    private val identities = SourceIdentityProvider { api ->
+        SourceIdentityDescriptor(android.rows.manga.api, "https://example.test").takeIf { it.api == api }
     }
-    val owners = LibraryOwnerTransactions(writer, snapshots, db.mangaDao())
+    val owners = LibraryOwnerTransactions(writer, identities, db.mangaDao())
     private val progress = ProgressStorage(
-        db.readerProgressDao(), db.readerLegacyCleanupDao(), db.mangaDao(), db.chapterDao(), db.backupDao(),
+        db.readerProgressDao(), db.mangaDao(), db.chapterDao(), db.backupDao(),
     )
     private val writes = LibraryWriteDependencies(
         owners,

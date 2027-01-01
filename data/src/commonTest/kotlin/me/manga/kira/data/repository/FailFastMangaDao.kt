@@ -25,6 +25,8 @@ internal object FailFastMangaDao : MangaDao {
     override suspend fun updateHistoryCover(mangaId: Long, mangaUrl: String, imageUrl: String): Unit = unused()
     override suspend fun updateNotificationCover(mangaId: Long, imageUrl: String): Unit = unused()
     override suspend fun getMangaByExactUrl(url: String): SavedMangaEntity? = unused()
+    override fun observeMangaByCanonicalKey(api: String, canonicalKey: String): Flow<SavedMangaEntity?> = unused()
+    override suspend fun getMangaByCanonicalKey(api: String, canonicalKey: String): SavedMangaEntity? = unused()
     override suspend fun getMangaByExactOwner(id: Long, api: String, url: String): SavedMangaEntity? = unused()
     override suspend fun updateMetadataColumns(update: SavedMangaMetadataUpdate): Int = unused()
     override suspend fun updateCoverForExactOwner(id: Long, api: String, url: String, imageUrl: String): Int = unused()

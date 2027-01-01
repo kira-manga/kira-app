@@ -10,9 +10,9 @@ import me.manga.kira.data.download.artifacts.ChapterArtifacts
 import me.manga.kira.data.local.MangaDatabase
 import me.manga.kira.data.local.RoomMangaWriteTransaction
 import me.manga.kira.data.repository.BackupRepositoryImpl
-import me.manga.kira.data.repository.LibraryControlledSnapshots
+import me.manga.kira.data.repository.LibraryControlledIdentities
 import me.manga.kira.data.repository.LibraryObservedTransactions
-import me.manga.kira.data.repository.libraryPolicy
+import me.manga.kira.data.repository.libraryDescriptor
 import me.manga.kira.data.repository.progress.LegacyProgressSettings
 import me.manga.kira.data.repository.progress.LegacyProgressSettingsGate
 import me.manga.kira.data.repository.progress.ProgressOwnerTransactions
@@ -79,11 +79,11 @@ internal fun backupTestDatabase(): MangaDatabase = Room.inMemoryDatabaseBuilder<
 /** Real owner/progress writers over the caller's database; no URL-only progress substitute. */
 internal class BackupTestProgressRuntime(db: MangaDatabase) {
     private val transactions = LibraryObservedTransactions(RoomMangaWriteTransaction(db))
-    private val snapshots = LibraryControlledSnapshots(transactions, libraryPolicy())
+    private val identities = LibraryControlledIdentities(libraryDescriptor())
     private val storage = ProgressStorage(
-        db.readerProgressDao(), db.readerLegacyCleanupDao(), db.mangaDao(), db.chapterDao(), db.backupDao(),
+        db.readerProgressDao(), db.mangaDao(), db.chapterDao(), db.backupDao(),
     )
-    private val owners = ProgressOwnerTransactions(transactions, snapshots, storage)
+    private val owners = ProgressOwnerTransactions(transactions, identities, storage)
     private val settings = LegacyProgressSettings(
         ProgressTestSettings(), LegacyProgressSettingsGate(), ProgressTestWriterOwnership(),
     )

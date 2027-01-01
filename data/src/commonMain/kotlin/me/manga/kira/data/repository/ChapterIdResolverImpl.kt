@@ -1,5 +1,7 @@
 package me.manga.kira.data.repository
 
+import me.manga.kira.data.identity.SourceCanonicalIdentity
+import me.manga.kira.data.identity.SourceIdentityProvider
 import me.manga.kira.data.local.dao.ChapterDao
 import me.manga.kira.domain.model.Manga
 import me.manga.kira.domain.repository.ChapterIdResolver
@@ -22,14 +24,30 @@ import me.manga.kira.domain.repository.ChapterIdResolver
  */
 class ChapterIdResolverImpl(
     private val chapterDao: ChapterDao,
+    private val identityProvider: SourceIdentityProvider = SourceIdentityProvider { null },
 ) : ChapterIdResolver {
     override suspend fun resolveChapterId(
         manga: Manga,
         chapterUrl: String,
-    ): Long? = chapterDao.getChapterIdByUrl(manga.url, chapterUrl)
+    ): Long? {
+        val mangaKey = SourceCanonicalIdentity.canonicalKey(manga.api, manga.url, identityProvider)
+        val chapterKey = SourceCanonicalIdentity.canonicalKey(manga.api, chapterUrl, identityProvider)
+        return chapterDao.getChapterIdByCanonicalKey(manga.api, mangaKey, chapterKey)
+            ?: chapterDao.getChapterIdByUrl(manga.url, chapterUrl)
+    }
 
     override suspend fun resolveChapterIds(
         manga: Manga,
         chapterUrls: List<String>,
-    ): Map<String, Long> = chapterDao.getChapterIdMapByUrls(manga.url, chapterUrls)
+    ): Map<String, Long> {
+        val exact = chapterDao.getChapterIdMapByUrls(manga.url, chapterUrls)
+        if (exact.size == chapterUrls.size) return exact
+        val resolved = LinkedHashMap(exact)
+        for (url in chapterUrls) {
+            if (url !in resolved) {
+                resolveChapterId(manga, url)?.let { resolved[url] = it }
+            }
+        }
+        return resolved
+    }
 }

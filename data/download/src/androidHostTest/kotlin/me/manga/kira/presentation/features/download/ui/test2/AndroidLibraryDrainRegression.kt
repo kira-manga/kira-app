@@ -1,11 +1,8 @@
 package me.manga.kira.presentation.features.download.ui.test2
 
-import kotlinx.coroutines.flow.MutableStateFlow
 import me.manga.kira.core.dispatchers.DefaultDispatcherProvider
-import me.manga.kira.data.identity.AcceptedSourceAliasRule
-import me.manga.kira.data.identity.SourceAliasReadiness
-import me.manga.kira.data.identity.SourceAliasSnapshot
-import me.manga.kira.data.identity.SourceAliasSnapshotProvider
+import me.manga.kira.data.identity.SourceIdentityDescriptor
+import me.manga.kira.data.identity.SourceIdentityProvider
 import me.manga.kira.data.local.MangaWriteTransaction
 import me.manga.kira.data.local.RoomMangaWriteTransaction
 import me.manga.kira.data.repository.LibraryRepositoryImpl
@@ -20,15 +17,12 @@ import me.manga.kira.data.repository.progress.ProgressStorage
 import me.manga.kira.domain.model.identity.SavedWorkIdentity
 import me.manga.kira.domain.model.identity.WorkLocator
 import me.manga.kira.domain.service.FileService
-import me.manga.kira.sources.contracts.SelectedCatalogIdentity
-import me.manga.kira.sources.contracts.SelectedCatalogKind
-import me.manga.kira.sources.contracts.SourceSelectionToken
 
 /**
  * Lower-path regression composition only, NOT a production LibraryRemovalGuard or selection root.
- * The fixture explicitly owns one independently started real worker and a finite test alias policy.
+ * The fixture explicitly owns one independently started real worker and a finite test identity descriptor.
  * It requests actual Android cancellation, joins that original worker, and only then acquires the
- * shared gate. Production removal still needs its own complete stop/join adapter before wiring.
+ * shared gate.
  */
 internal class AndroidLibraryDrainRegression(fixture: DownloadWorkerCancellationFixture) {
     private val db = fixture.rows.db
@@ -36,11 +30,11 @@ internal class AndroidLibraryDrainRegression(fixture: DownloadWorkerCancellation
         fixture.rows.manga.id, WorkLocator(fixture.rows.manga.api, fixture.rows.manga.url),
     )
     private val writer = AndroidRemovalObservedWriter(RoomMangaWriteTransaction(db))
-    private val snapshots = AndroidRemovalControlledSnapshot(writer)
-    private val owners = LibraryOwnerTransactions(writer, snapshots, db.mangaDao())
+    private val identities = AndroidRemovalIdentityProvider()
+    private val owners = LibraryOwnerTransactions(writer, identities, db.mangaDao())
     private val guard = AndroidRemovalOriginalWorkerGuard(fixture, owner, writer)
     private val progress = ProgressStorage(
-        db.readerProgressDao(), db.readerLegacyCleanupDao(), db.mangaDao(), db.chapterDao(), db.backupDao(),
+        db.readerProgressDao(), db.mangaDao(), db.chapterDao(), db.backupDao(),
     )
     private val writes = LibraryWriteDependencies(
         owners = owners,
@@ -57,7 +51,7 @@ internal class AndroidLibraryDrainRegression(fixture: DownloadWorkerCancellation
     )
     val repository = LibraryRepositoryImpl(db.mangaDao(), writes, DefaultDispatcherProvider())
     val guardChecks: Int get() = guard.checks
-    val snapshotReads: Int get() = snapshots.reads
+    val snapshotReads: Int get() = identities.reads
     val exclusiveHeld: Boolean get() = guard.held
 }
 
@@ -73,24 +67,14 @@ private class AndroidRemovalObservedWriter(private val actual: MangaWriteTransac
     }
 }
 
-/** Explicit test policy, not a default accepted snapshot or proof of durable runtime selection. */
-private class AndroidRemovalControlledSnapshot(
-    private val writer: AndroidRemovalObservedWriter,
-) : SourceAliasSnapshotProvider {
-    private val snapshot = SourceAliasSnapshot(
-        SourceSelectionToken(
-            1L, SelectedCatalogIdentity(SelectedCatalogKind.SIGNED, 1L, "a".repeat(64)), "b".repeat(64),
-        ),
-        listOf(AcceptedSourceAliasRule(FIXTURE_API, "https://example.test", emptyList())),
-    )
-    override val readiness = MutableStateFlow<SourceAliasReadiness>(SourceAliasReadiness.Ready(snapshot.token))
+private class AndroidRemovalIdentityProvider : SourceIdentityProvider {
+    // Null descriptor keeps the fixture's default abs: canonical keys aligned.
     var reads = 0
         private set
 
-    override suspend fun readInTransaction(): SourceAliasSnapshot {
-        check(writer.insideWriter) { "Fixture alias read escaped its actual writer" }
+    override fun descriptorFor(api: String): SourceIdentityDescriptor? {
         reads++
-        return snapshot
+        return null
     }
 }
 
@@ -110,8 +94,6 @@ private class AndroidRemovalOriginalWorkerGuard(
         checkNotNull(fixture.worker.job) { "The original fixture worker must already be captured" }
         checkNotNull(fixture.producer.job) { "The original fixture producer must already be captured" }
         fixture.androidRepository().cancelAllDownloads()
-        // WorkManager's stop request alone cannot settle the independently started fixture worker.
-        // A failed/cancelled join or busy exclusive never invokes the lower removal block.
         fixture.joinSuccessfulWorker()
         return fixture.rows.operations.withExclusive {
             check(!held)

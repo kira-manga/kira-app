@@ -15,7 +15,14 @@ import me.manga.kira.data.local.converter.StringListConverter
 @OptIn(ExperimentalTime::class)
 @Entity(
     tableName = "saved_manga",
-    indices = [Index(value = ["url"], unique = true)],
+    indices = [
+        Index(value = ["api", "canonicalKey"], unique = true),
+        Index(value = ["storageUuid"], unique = true),
+        Index(
+            value = ["isInLibrary", "lastOpenTimestamp"],
+            orders = [Index.Order.ASC, Index.Order.DESC],
+        ),
+    ],
 )
 @TypeConverters(StringListConverter::class)
 data class SavedMangaEntity(
@@ -35,6 +42,14 @@ data class SavedMangaEntity(
     val lastOpenTimestamp: Long = Clock.System.now().toEpochMilliseconds(),
     val isLiked: Boolean = false,
     val isWatchingNow: Boolean = false,
+    @ColumnInfo(defaultValue = "''")
+    val canonicalKey: String = defaultCanonicalKey(url),
+    @ColumnInfo(defaultValue = "''")
+    val storageUuid: String = defaultStorageUuid(api, canonicalKey),
+    @ColumnInfo(defaultValue = "''")
+    val coverRef: String = imageUrl,
+    @ColumnInfo(defaultValue = "1")
+    val isInLibrary: Boolean = true,
 )
 
 /**

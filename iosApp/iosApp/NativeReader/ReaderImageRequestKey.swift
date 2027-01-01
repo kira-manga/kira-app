@@ -49,8 +49,11 @@ func readerSanitizedRedirectRequest(
     let downgraded = readerIsSchemeDowngrade(from: previousURL, to: request.url)
         || readerIsSchemeDowngrade(from: originalURL, to: request.url)
     let portChanged: Bool = {
-        guard let prev = previousURL, let next = request.url else { return false }
-        return readerEffectivePort(for: prev) != readerEffectivePort(for: next)
+        guard let next = request.url else { return false }
+        let nextPort = readerEffectivePort(for: next)
+        let prevChanged = previousURL.map { readerEffectivePort(for: $0) != nextPort } ?? false
+        let origChanged = originalURL.map { readerEffectivePort(for: $0) != nextPort } ?? false
+        return prevChanged || origChanged
     }()
     if !downgraded, !portChanged, let url = request.url, readerIsHostTrusted(url.host, trustedHosts: trustedHosts) {
         return request

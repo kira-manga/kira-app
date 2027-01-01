@@ -110,6 +110,7 @@ internal class NotificationRoomFixture(
                 genres = emptyList(),
                 savedTimestamp = 1,
                 lastOpenTimestamp = 1,
+                canonicalKey = "/$label",
             )
         return manga.copy(id = db.libraryDeo().insertManga(manga))
     }
@@ -124,6 +125,7 @@ internal class NotificationRoomFixture(
             number = number.toString(),
             url = "${manga.url}/chapter-$number",
             date = LocalDate(2026, 9, 1),
+            canonicalKey = "${manga.canonicalKey}/chapter-$number",
         )
     }
 

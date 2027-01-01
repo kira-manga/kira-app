@@ -47,6 +47,20 @@ class KtorHttpExecutorTest {
         }
 
     @Test
+    fun single_redirect_location_with_legal_rfc3986_comma_succeeds() =
+        runTest {
+            val location = "/manga/one,two,three?a=1,2"
+            withCatalogClient(
+                { respond("", HttpStatusCode.Found, locationHeaders(location)) },
+                followRedirects = false,
+            ) { client ->
+                val response = KtorHttpExecutor(client).execute(SourceRequest(URL))
+                assertEquals(302, response.status)
+                assertEquals(location, response.headers[HttpHeaders.Location])
+            }
+        }
+
+    @Test
     fun absent_post_payloads_keep_empty_form_and_json_object_defaults() =
         runTest {
             for ((method, expected) in listOf(SourceHttpMethod.POST_FORM to "", SourceHttpMethod.POST_JSON to "{}")) {

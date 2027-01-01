@@ -139,9 +139,11 @@ class DownloadLibraryRemovalGuardTest {
 
     private fun LibraryIdentityFixture.removalWriter(guard: LibraryRemovalGuard) = LibraryRemovalWriter(
         owners,
-        LibraryRemovalStorage(db.libraryDeo(),
-            ProgressStorage(db.readerProgressDao(), db.readerLegacyCleanupDao(), db.mangaDao(), db.chapterDao(), db.backupDao()),
-            db.chapterDownloadingDao()),
+        LibraryRemovalStorage(
+            db.libraryDeo(),
+            ProgressStorage(db.readerProgressDao(), db.mangaDao(), db.chapterDao(), db.backupDao()),
+            db.chapterDownloadingDao(),
+        ),
         guard, FileService(files), artifacts,
     )
 

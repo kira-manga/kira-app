@@ -20,14 +20,19 @@ object ReaderProgressConstraints : RoomDatabase.Callback() {
             "typeof(NEW.workGeneration) <> 'integer' OR NEW.workGeneration < 0",
         )
         validationTriggers(connection, "reader_chapter_state", invalidChapter)
-        validationTriggers(connection, "reader_legacy_cleanup", invalidReceipt)
     }
 
-    private fun validationTriggers(connection: SQLiteConnection, table: String, invalid: String) {
+    private fun validationTriggers(
+        connection: SQLiteConnection,
+        table: String,
+        invalid: String,
+    ) {
         listOf("INSERT", "UPDATE").forEach { operation ->
+            val triggerName = "${table}_validate_${operation.lowercase()}"
+            connection.execSQL("DROP TRIGGER IF EXISTS `$triggerName`")
             connection.execSQL(
                 """
-                CREATE TRIGGER `${table}_validate_${operation.lowercase()}`
+                CREATE TRIGGER `$triggerName`
                 BEFORE $operation ON `$table` WHEN $invalid
                 BEGIN SELECT RAISE(ABORT, 'Invalid reader progress state'); END
                 """.trimIndent(),
@@ -40,13 +45,5 @@ object ReaderProgressConstraints : RoomDatabase.Callback() {
         typeof(NEW.chapterGeneration) <> 'integer' OR NEW.chapterGeneration < 0
         OR (NEW.pageIndex IS NOT NULL AND
             (typeof(NEW.pageIndex) <> 'integer' OR NEW.pageIndex < 0 OR NEW.pageIndex > ${Int.MAX_VALUE}))
-        """.trimIndent()
-
-    private val invalidReceipt =
-        """
-        typeof(NEW.capturedWorkGeneration) <> 'integer' OR NEW.capturedWorkGeneration < 0
-        OR typeof(NEW.capturedChapterGeneration) <> 'integer' OR NEW.capturedChapterGeneration < 0
-        OR NEW.disposition NOT IN ('COPIED', 'SUPERSEDED')
-        OR NEW.state NOT IN ('PENDING', 'ACKED', 'CONFLICT')
         """.trimIndent()
 }

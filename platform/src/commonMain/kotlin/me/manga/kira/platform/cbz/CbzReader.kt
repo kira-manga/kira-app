@@ -39,6 +39,13 @@ interface CbzReader {
     suspend fun pageCount(cbzPath: Path): Int
 
     /**
+     * Inspects a STORE-compressed CBZ archive and returns direct byte-range [CbzPageRef] slices
+     * without extracting to disk. Returns `null` for DEFLATE archives or unsupported structures so
+     * callers fall back cleanly to [extractImages].
+     */
+    suspend fun inspectStorePages(cbzPath: Path): List<CbzPageRef>? = null
+
+    /**
      * Validate every image entry and emit the SAME bytes into a new complete cache generation.
      * Returns paths in archive-entry order, or an empty list on any invalid/read/policy failure.
      * Previous cache generations and the archive survive failure; cancellation propagates.

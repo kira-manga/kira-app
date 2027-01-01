@@ -9,13 +9,11 @@ import androidx.sqlite.execSQL
 import java.io.Closeable
 import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 import me.manga.kira.core.dispatchers.DispatcherProvider
 import me.manga.kira.data.download.artifacts.ChapterArtifactRecovery
 import me.manga.kira.data.download.artifacts.ChapterArtifacts
-import me.manga.kira.data.identity.SourceAliasReadiness
-import me.manga.kira.data.identity.SourceAliasSnapshot
-import me.manga.kira.data.identity.SourceAliasSnapshotProvider
+import me.manga.kira.data.identity.SourceIdentityDescriptor
+import me.manga.kira.data.identity.SourceIdentityProvider
 import me.manga.kira.data.local.MangaDatabase
 import me.manga.kira.data.local.MangaWriteTransaction
 import me.manga.kira.data.local.ReaderProgressConstraints
@@ -35,43 +33,53 @@ import me.manga.kira.domain.service.FileService
 import me.manga.kira.platform.filesystem.AppFileSystem
 import me.manga.kira.platform.filesystem.mangaDir
 import me.manga.kira.platform.media.DesktopPageMediaInspector
-import me.manga.kira.sources.contracts.SourceSelectionUnavailable
 import okio.FileSystem
 import okio.ForwardingFileSystem
 import okio.Path
 import okio.Path.Companion.toPath
 
-/** Generated Room DAOs + real writer/rollback. Only catalog acceptance and engine lease are controlled. */
+/** Generated Room DAOs + real writer/rollback with host-independent canonical identity descriptors. */
 internal class LibraryIdentityFixture : Closeable {
-    val db = Room.inMemoryDatabaseBuilder<MangaDatabase>()
-        .addCallback(ReaderProgressConstraints)
-        .setDriver(LibraryForeignKeysDriver(BundledSQLiteDriver()))
-        .setQueryCoroutineContext(Dispatchers.Default)
-        .build()
+    val db =
+        Room
+            .inMemoryDatabaseBuilder<MangaDatabase>()
+            .addCallback(ReaderProgressConstraints)
+            .setDriver(LibraryForeignKeysDriver(BundledSQLiteDriver()))
+            .setQueryCoroutineContext(Dispatchers.Default)
+            .build()
     val transactions = LibraryObservedTransactions(RoomMangaWriteTransaction(db))
-    val snapshots = LibraryControlledSnapshots(transactions, libraryPolicy())
+    val identities = LibraryControlledIdentities(libraryDescriptor())
     val guard = LibraryControlledGuard()
     val files = LibraryIdentityFiles()
-    val artifacts = ChapterArtifacts(
-        db.chapterArtifactDao(),
-        ChapterArtifactRecovery(db.chapterArtifactDao(), db.chapterArtifactCommitDao(), files, DesktopPageMediaInspector()),
-    )
-    val owners = LibraryOwnerTransactions(transactions, snapshots, db.mangaDao())
+    val artifacts =
+        ChapterArtifacts(
+            db.chapterArtifactDao(),
+            ChapterArtifactRecovery(db.chapterArtifactDao(), db.chapterArtifactCommitDao(), files, DesktopPageMediaInspector()),
+        )
+    val owners = LibraryOwnerTransactions(transactions, identities, db.mangaDao())
     val metadata = LibraryMetadataWriter(db.mangaDao(), db.libraryDeo())
     val repository = LibraryRepositoryImpl(db.mangaDao(), dependencies(), LibraryTestDispatchers)
     val covers = LibraryMetadataRepositoryImpl(owners, metadata, db.libraryDeo(), LibraryTestDispatchers)
     val savedDetails = SavedMangaDetailsRepositoryImpl(owners, db.chapterDao(), LibraryTestDispatchers)
 
-    private fun dependencies() = LibraryWriteDependencies(
-        owners, db.libraryDeo(), metadata, LibraryChapterWriter(db.libraryDeo()),
-        LibraryRemovalWriter(
+    private fun dependencies() =
+        LibraryWriteDependencies(
             owners,
-            LibraryRemovalStorage(db.libraryDeo(),
-                ProgressStorage(db.readerProgressDao(), db.readerLegacyCleanupDao(), db.mangaDao(), db.chapterDao(), db.backupDao()),
-                db.chapterDownloadingDao()),
-            guard, FileService(files), artifacts,
-        ),
-    )
+            db.libraryDeo(),
+            metadata,
+            LibraryChapterWriter(db.libraryDeo()),
+            LibraryRemovalWriter(
+                owners,
+                LibraryRemovalStorage(
+                    db.libraryDeo(),
+                    ProgressStorage(db.readerProgressDao(), db.mangaDao(), db.chapterDao(), db.backupDao()),
+                    db.chapterDownloadingDao(),
+                ),
+                guard,
+                FileService(files),
+                artifacts,
+            ),
+        )
 
     suspend fun parent(draft: SavedMangaEntity = libraryParent()): SavedMangaEntity {
         val id = db.backupDao().insertMangaRow(draft)
@@ -96,7 +104,9 @@ internal class LibraryIdentityFixture : Closeable {
 }
 
 /** Observes, but does not replace or simulate, the real transaction boundary. */
-internal class LibraryObservedTransactions(private val delegate: MangaWriteTransaction) : MangaWriteTransaction {
+internal class LibraryObservedTransactions(
+    private val delegate: MangaWriteTransaction,
+) : MangaWriteTransaction {
     var insideWriter = false
         private set
     var onAttempt: () -> Unit = {}
@@ -107,33 +117,34 @@ internal class LibraryObservedTransactions(private val delegate: MangaWriteTrans
         return delegate.write {
             check(!insideWriter)
             insideWriter = true
-            try { block().also { beforeCommit() } } finally { insideWriter = false }
+            try {
+                block().also { beforeCommit() }
+            } finally {
+                insideWriter = false
+            }
         }
     }
 }
 
-/** Not a production accepted-token provider. Test policy changes are explicit and transaction reads recorded. */
-internal class LibraryControlledSnapshots(
-    private val writer: LibraryObservedTransactions,
-    initial: SourceAliasSnapshot,
-) : SourceAliasSnapshotProvider {
-    private var snapshot = initial
-    override val readiness = MutableStateFlow<SourceAliasReadiness>(SourceAliasReadiness.Ready(initial.token))
+/** Controlled [SourceIdentityProvider] for desktop Room tests. */
+internal class LibraryControlledIdentities(
+    initial: SourceIdentityDescriptor,
+) : SourceIdentityProvider {
+    private val byApi = mutableMapOf(initial.api to initial)
     var readCount = 0
         private set
 
-    fun accept(value: SourceAliasSnapshot) {
-        snapshot = value
-        readiness.value = SourceAliasReadiness.Ready(value.token)
+    fun set(descriptor: SourceIdentityDescriptor) {
+        byApi[descriptor.api] = descriptor
     }
 
-    fun invalidate() { readiness.value = SourceAliasReadiness.NotReady }
+    fun clear() {
+        byApi.clear()
+    }
 
-    override suspend fun readInTransaction(): SourceAliasSnapshot {
-        check(writer.insideWriter) { "Policy read before owning writer" }
+    override fun descriptorFor(api: String): SourceIdentityDescriptor? {
         readCount++
-        if (readiness.value == SourceAliasReadiness.NotReady) throw SourceSelectionUnavailable("controlled not-ready")
-        return snapshot
+        return byApi[api]
     }
 }
 
@@ -146,13 +157,22 @@ internal class LibraryControlledGuard : LibraryRemovalGuard {
         private set
     var onCheck: suspend (List<SavedWorkIdentity>) -> Unit = {}
 
-    fun grant(owners: List<SavedWorkIdentity>) { grantedIds = owners.map { it.id }.toSet() }
+    fun grant(owners: List<SavedWorkIdentity>) {
+        grantedIds = owners.map { it.id }.toSet()
+    }
 
-    override suspend fun <T> withQuiescentWorks(owners: List<SavedWorkIdentity>, block: suspend () -> T): T {
+    override suspend fun <T> withQuiescentWorks(
+        owners: List<SavedWorkIdentity>,
+        block: suspend () -> T,
+    ): T {
         check(owners.all { it.id in grantedIds }) { "No test engine lease was granted" }
         check(!held)
         held = true
-        return try { block() } finally { held = false }
+        return try {
+            block()
+        } finally {
+            held = false
+        }
     }
 
     override suspend fun checkInTransaction(owners: List<SavedWorkIdentity>) {
@@ -167,12 +187,16 @@ internal class LibraryIdentityFiles : AppFileSystem, Closeable {
     override val filesDir = root / "files"
     override val cacheDir = root / "cache"
     var beforeDelete: (Path) -> Unit = {}
-    private val checkedFiles = object : ForwardingFileSystem(FileSystem.SYSTEM) {
-        override fun delete(path: Path, mustExist: Boolean) {
-            beforeDelete(path)
-            super.delete(path, mustExist)
+    private val checkedFiles =
+        object : ForwardingFileSystem(FileSystem.SYSTEM) {
+            override fun delete(
+                path: Path,
+                mustExist: Boolean,
+            ) {
+                beforeDelete(path)
+                super.delete(path, mustExist)
+            }
         }
-    }
 
     override fun fileSystem(): FileSystem = checkedFiles
 
@@ -182,16 +206,20 @@ internal class LibraryIdentityFiles : AppFileSystem, Closeable {
     }
 
     fun exists(owner: SavedWorkIdentity): Boolean = FileSystem.SYSTEM.exists(mangaDir(owner.id) / "keep.cbz")
+
     override fun close() = FileSystem.SYSTEM.deleteRecursively(root)
 }
 
-private class LibraryForeignKeysDriver(private val delegate: SQLiteDriver) : SQLiteDriver by delegate {
-    override fun open(fileName: String): SQLiteConnection = delegate.open(fileName).also { connection ->
-        connection.execSQL("PRAGMA foreign_keys = ON")
-        connection.prepare("PRAGMA foreign_keys").use { statement ->
-            check(statement.step() && statement.getLong(0) == 1L)
+private class LibraryForeignKeysDriver(
+    private val delegate: SQLiteDriver,
+) : SQLiteDriver by delegate {
+    override fun open(fileName: String): SQLiteConnection =
+        delegate.open(fileName).also { connection ->
+            connection.execSQL("PRAGMA foreign_keys = ON")
+            connection.prepare("PRAGMA foreign_keys").use { statement ->
+                check(statement.step() && statement.getLong(0) == 1L)
+            }
         }
-    }
 }
 
 private object LibraryTestDispatchers : DispatcherProvider {

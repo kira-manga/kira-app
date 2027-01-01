@@ -105,6 +105,7 @@ open class ChapterOwnershipFixture {
                     genres = emptyList(),
                     savedTimestamp = 1,
                     lastOpenTimestamp = 1,
+                    canonicalKey = libraryCanonicalKey(manga.url, manga.api),
                 ),
             )
         assertTrue(mangaId > 0)
@@ -119,6 +120,7 @@ open class ChapterOwnershipFixture {
                     isBookmarked = bookmarked,
                     isNew = true,
                     lastReadDate = 7,
+                    canonicalKey = libraryCanonicalKey(it, manga.api),
                 )
             }
         val ids = db.chapterDao().insertChapters(rows)

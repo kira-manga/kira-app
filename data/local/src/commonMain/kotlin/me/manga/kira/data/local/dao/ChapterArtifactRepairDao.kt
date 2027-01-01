@@ -39,10 +39,9 @@ interface ChapterArtifactRepairDao {
     suspend fun parent(mangaId: Long): ArtifactRepairParent?
 
     @Query(
-        "SELECT * FROM notifications WHERE chapterId = :chapterId AND mangaId = :mangaId " +
-            "AND chapterUrl = :chapterUrl AND api = :api",
+        "SELECT * FROM notifications WHERE chapterId = :chapterId AND mangaId = :mangaId AND api = :api",
     )
-    suspend fun notifications(chapterId: Long, mangaId: Long, chapterUrl: String, api: String): List<ChapterNotification>
+    suspend fun notifications(chapterId: Long, mangaId: Long, api: String): List<ChapterNotification>
 
     @Query("SELECT * FROM history_items WHERE api = :api AND mangaUrl = :mangaUrl AND chapterUrl = :chapterUrl")
     suspend fun history(api: String, mangaUrl: String, chapterUrl: String): List<HistoryItemD>
@@ -75,9 +74,7 @@ interface ChapterArtifactRepairDao {
                 (row.state != DownloadingState.SUCCESS && row.state != DownloadingState.FAILED))
         ) return null
         val record = artifact(chapterId)
-        if (record != null && (record.mangaId != chapter.mangaId || record.chapterUrl != chapter.url ||
-                !record.isSettledForRepair())
-        ) return null
+        if (record != null && (record.mangaId != chapter.mangaId || !record.isSettledForRepair())) return null
         if (!chapter.isDownloaded && chapter.localImagePaths.isEmpty() &&
             row?.state != DownloadingState.SUCCESS && record?.committedRelativePath == null
         ) return null
@@ -106,7 +103,7 @@ interface ChapterArtifactRepairDao {
 /** Called only inside the guarded generated Room transaction. */
 private suspend fun ChapterArtifactRepairDao.clearMirrors(snapshot: ArtifactRepairSnapshot) {
     val chapter = snapshot.chapter
-    for (mirror in notifications(chapter.id, chapter.mangaId, chapter.url, snapshot.parent.api)) {
+    for (mirror in notifications(chapter.id, chapter.mangaId, snapshot.parent.api)) {
         check(writeNotification(ArtifactReadableUpdate(mirror.id, false, emptyList())) == 1)
     }
     // Rework history legitimately has mangaId=0; source + both URLs, not that ID, own it.

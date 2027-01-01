@@ -71,12 +71,24 @@ class DefaultSourceConfigValidator(
         tag: String,
         errors: MutableList<String>,
     ) {
-        for ((name, value) in source.headers) {
+        validateHeaderMap(source.headers, "$tag headers:", errors)
+        validateHeaderMap(source.imageHeaders, "$tag imageHeaders:", errors)
+        source.endpoints.forEach { (verb, spec) ->
+            validateHeaderMap(spec.headers, "$tag endpoint '$verb' headers:", errors)
+        }
+    }
+
+    private fun validateHeaderMap(
+        headers: Map<String, String>,
+        prefix: String,
+        errors: MutableList<String>,
+    ) {
+        for ((name, value) in headers) {
             if (!isHttpFieldName(name)) {
-                errors += "$tag headers: header name must be a non-empty ASCII HTTP token without whitespace"
+                errors += "$prefix header name must be a non-empty ASCII HTTP token without whitespace"
             }
             if (!isValidHeaderValue(value)) {
-                errors += "$tag headers: header value contains invalid control or non-ASCII characters"
+                errors += "$prefix header value contains invalid control or non-ASCII characters"
             }
         }
     }

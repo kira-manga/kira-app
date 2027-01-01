@@ -141,7 +141,7 @@ val detailsReworkModule: Module = module {
     // factory in [downloadsReworkModule]; Koin's single-graph composition resolves it cross-module
     // — both modules are aggregated through [allReworkModules]) plus the `DispatcherProvider`
     // single. Bound as `factory` per the established "use case is a factory" pattern.
-    single<ChapterIdResolver> { ChapterIdResolverImpl(chapterDao = get()) }
+    single<ChapterIdResolver> { ChapterIdResolverImpl(chapterDao = get(), identityProvider = get()) }
     // DIP seam (A19): the Details VM resolves chapter url → Room id through this use case, never
     // the [ChapterIdResolver] interface directly. Factory per the slice pattern.
     factory { ResolveChapterIdUseCase(get()) }

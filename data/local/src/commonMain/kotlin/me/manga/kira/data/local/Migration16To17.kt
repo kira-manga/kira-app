@@ -4,19 +4,18 @@ import androidx.room.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
-/** Adds progress anchors/receipts and effective selection; every existing table and row is untouched. */
+/** Historical v16 -> v17 migration preserved for chained upgrades from v16 (v17 -> v18 cleans retired tables). */
 val MIGRATION_16_17: Migration =
     object : Migration(16, 17) {
         override fun migrate(connection: SQLiteConnection) {
-            createReaderWorkState(connection)
-            createReaderChapterState(connection)
-            createReaderLegacyCleanup(connection)
-            ReaderProgressConstraints.install(connection)
-            EffectiveSourceSelectionSchema.migrate(connection)
+            createReaderWorkState17(connection)
+            createReaderChapterState17(connection)
+            createReaderLegacyCleanup17(connection)
+            createEffectiveSourceSelection17(connection)
         }
     }
 
-private fun createReaderWorkState(connection: SQLiteConnection) {
+private fun createReaderWorkState17(connection: SQLiteConnection) {
     connection.execSQL(
         """
         CREATE TABLE `reader_work_state` (
@@ -32,7 +31,7 @@ private fun createReaderWorkState(connection: SQLiteConnection) {
     )
 }
 
-private fun createReaderChapterState(connection: SQLiteConnection) {
+private fun createReaderChapterState17(connection: SQLiteConnection) {
     connection.execSQL(
         """
         CREATE TABLE `reader_chapter_state` (
@@ -51,7 +50,7 @@ private fun createReaderChapterState(connection: SQLiteConnection) {
     )
 }
 
-private fun createReaderLegacyCleanup(connection: SQLiteConnection) {
+private fun createReaderLegacyCleanup17(connection: SQLiteConnection) {
     connection.execSQL(
         """
         CREATE TABLE `reader_legacy_cleanup` (
@@ -69,4 +68,28 @@ private fun createReaderLegacyCleanup(connection: SQLiteConnection) {
         """.trimIndent(),
     )
     connection.execSQL("CREATE INDEX `index_reader_legacy_cleanup_chapterId` ON `reader_legacy_cleanup` (`chapterId`)")
+}
+
+private fun createEffectiveSourceSelection17(connection: SQLiteConnection) {
+    connection.execSQL(
+        """
+        CREATE TABLE `effective_source_selection` (
+            `id` INTEGER NOT NULL,
+            `generation` INTEGER NOT NULL,
+            `payload` TEXT NOT NULL,
+            `payloadDigest` TEXT NOT NULL,
+            PRIMARY KEY (`id`)
+        )
+        """.trimIndent(),
+    )
+    connection.execSQL(
+        """
+        CREATE TABLE `source_selection_generation` (
+            `id` INTEGER NOT NULL,
+            `nextGeneration` INTEGER NOT NULL,
+            PRIMARY KEY (`id`)
+        )
+        """.trimIndent(),
+    )
+    connection.execSQL("INSERT INTO `source_selection_generation` (`id`, `nextGeneration`) VALUES (0, 1)")
 }

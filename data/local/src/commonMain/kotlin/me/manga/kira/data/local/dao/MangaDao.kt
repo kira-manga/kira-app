@@ -166,8 +166,16 @@ interface MangaDao : MangaIdentityQueries {
     @Query("SELECT id FROM saved_manga WHERE api = :api")
     suspend fun getMangaIdsByApi(api: String): List<Long>
 
-    /** Global UNIQUE(url) occupancy: inspect the returned api before using its local ID. */
-    @Query("SELECT * FROM saved_manga WHERE url = :url")
+    /** Indexed host-independent lookup for reactive membership and details observers. */
+    @Query("SELECT * FROM saved_manga WHERE api = :api AND canonicalKey = :canonicalKey LIMIT 1")
+    fun observeMangaByCanonicalKey(api: String, canonicalKey: String): Flow<SavedMangaEntity?>
+
+    /** Indexed host-independent lookup for library mutations and duplicate-free resolution. */
+    @Query("SELECT * FROM saved_manga WHERE api = :api AND canonicalKey = :canonicalKey LIMIT 1")
+    suspend fun getMangaByCanonicalKey(api: String, canonicalKey: String): SavedMangaEntity?
+
+    /** Global exact-URL occupancy lookup (legacy/fallback). */
+    @Query("SELECT * FROM saved_manga WHERE url = :url LIMIT 1")
     suspend fun getMangaByExactUrl(url: String): SavedMangaEntity?
 
     /** Revalidates every retained-owner component; a mismatched/deleted row is absent. */

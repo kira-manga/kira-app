@@ -58,22 +58,30 @@ interface HistoryDao {
     @Query("UPDATE history_items SET mangaImageUrl = :newImageUrl WHERE mangaUrl = :mangaUrl")
     suspend fun updateMangaImageUrlByUrl(mangaUrl: String, newImageUrl: String)
 
+    @Query("SELECT * FROM history_items WHERE api = :api AND canonicalKey = :canonicalKey LIMIT 1")
+    suspend fun getHistoryItemByCanonicalKey(api: String, canonicalKey: String): HistoryItemD?
+
     @Query("SELECT * FROM history_items WHERE mangaUrl = :mangaUrl LIMIT 1")
     suspend fun getHistoryItemByMangaUrl(mangaUrl: String): HistoryItemD?
 
     @Transaction
     suspend fun insertOrUpdateHistory(historyItemD: HistoryItemD) {
-        val existingItem = getHistoryItemByMangaUrl(historyItemD.mangaUrl)
+        val existingItem =
+            getHistoryItemByCanonicalKey(historyItemD.api, historyItemD.canonicalKey)
+                ?: getHistoryItemByMangaUrl(historyItemD.mangaUrl)
 
         if (existingItem != null) {
-
-            // Update existing entry with new chapter info and date
+            // Update existing entry with new chapter info, live URLs, and date.
             val updatedItem = existingItem.copy(
+                mangaUrl = historyItemD.mangaUrl,
+                mangaTitle = historyItemD.mangaTitle.ifBlank { existingItem.mangaTitle },
+                mangaImageUrl = historyItemD.mangaImageUrl.ifBlank { existingItem.mangaImageUrl },
                 chapterUrl = historyItemD.chapterUrl,
                 chapterTitle = historyItemD.chapterTitle,
                 lastReadDate = historyItemD.lastReadDate,
                 lastReadPage = historyItemD.lastReadPage,
-                totalPages = historyItemD.totalPages
+                totalPages = historyItemD.totalPages,
+                canonicalKey = historyItemD.canonicalKey,
             )
             updateHistory(updatedItem)
         } else {

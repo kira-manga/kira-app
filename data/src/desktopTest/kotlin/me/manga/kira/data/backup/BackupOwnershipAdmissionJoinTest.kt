@@ -37,7 +37,6 @@ class BackupOwnershipAdmissionJoinTest {
                 assertIs<AppError.Storage.Constraint>(result.error)
                 assertTrue(runtime.db.backupDao().getAllSavedManga().isEmpty())
                 assertTrue(runtime.db.readerProgressDao().worksForApi(first.api).isEmpty())
-                assertTrue(runtime.db.readerLegacyCleanupDao().allReceipts().isEmpty())
             } finally {
                 files.cleanUp()
             }

@@ -84,6 +84,7 @@ class ReaderStranglerDataTest {
     }
 
     /** In-memory [HistoryDao] fake backing [HistoryRepositoryImpl] directly. */
+    @Suppress("TooManyFunctions")
     private class FakeHistoryDao(
         private val allHistory: MutableStateFlow<List<HistoryItemD>> = MutableStateFlow(emptyList()),
     ) : HistoryDao {
@@ -108,6 +109,11 @@ class ReaderStranglerDataTest {
         // insertOrUpdateHistory is a default-bodied @Transaction on the interface that upserts by
         // mangaUrl: it calls getHistoryItemByMangaUrl then either updateHistory or insertHistory.
         // We leave the lookup returning null so the record() path routes to insertHistory (captured).
+        override suspend fun getHistoryItemByCanonicalKey(
+            api: String,
+            canonicalKey: String,
+        ): HistoryItemD? = null
+
         override suspend fun getHistoryItemByMangaUrl(mangaUrl: String): HistoryItemD? = null
 
         // --- unused by the impl under test: inert stubs ------------------------------------------

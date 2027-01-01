@@ -53,7 +53,7 @@ internal class RefreshDiscoveryFixture : AutoCloseable {
             api = "source", language = "en", url = "https://current.test/$label",
             imageUrl = "https://cover.test/$label", title = "Same title", description = "",
             status = "", rating = null, genres = emptyList(), savedTimestamp = 1, lastOpenTimestamp = 2,
-        )
+        ).copy(canonicalKey = "/$label")
         return manga.copy(id = db.libraryDeo().insertManga(manga))
     }
 

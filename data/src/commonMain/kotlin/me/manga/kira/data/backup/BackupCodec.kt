@@ -7,6 +7,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.Json
+import me.manga.kira.core.identity.CanonicalUrlNormalizer
 import me.manga.kira.data.backup.model.BackupChapter
 import me.manga.kira.data.backup.model.BackupHistoryItem
 import me.manga.kira.data.backup.model.BackupManga
@@ -23,7 +24,7 @@ internal const val BACKUP_FORMAT_VERSION = 1
 internal const val BACKUP_JSON_ENTRY = "backup.json"
 
 /** MangaDatabase version at authoring time — provenance only, import never gates on it. */
-internal const val BACKUP_DB_VERSION = 17
+internal const val BACKUP_DB_VERSION = 18
 
 /** Lenient on read (additive forward-compat), explicit on write (defaults serialized). */
 internal val backupJson =
@@ -32,15 +33,14 @@ internal val backupJson =
         encodeDefaults = true
     }
 
-// Entity <-> DTO mappers. Dates travel as epoch numbers so the wire format needs no
-// kotlinx-datetime serializers; LocalDateTime <-> epoch-ms uses the device timezone (display may
-// shift across devices, but the newer-wins merge comparisons happen in the epoch-ms domain).
-
-internal fun SavedMangaEntity.toBackup(chapters: List<BackupChapter>): BackupManga =
+internal fun SavedMangaEntity.toBackup(
+    chapters: List<BackupChapter>,
+    resolvedUrl: String = url,
+): BackupManga =
     BackupManga(
         api = api,
         language = language,
-        url = url,
+        url = resolvedUrl,
         imageUrl = imageUrl,
         title = title,
         description = description,
@@ -53,9 +53,12 @@ internal fun SavedMangaEntity.toBackup(chapters: List<BackupChapter>): BackupMan
         isLiked = isLiked,
         isWatchingNow = isWatchingNow,
         chapters = chapters,
+        canonicalKey = canonicalKey.takeIf { it.isNotBlank() },
     )
 
-internal fun BackupManga.toEntity(): SavedMangaEntity =
+internal fun BackupManga.toEntity(
+    resolvedCanonicalKey: String = canonicalKey ?: CanonicalUrlNormalizer.canonicalizeUrl(url, baseUrl = ""),
+): SavedMangaEntity =
     SavedMangaEntity(
         id = 0,
         api = api,
@@ -72,30 +75,31 @@ internal fun BackupManga.toEntity(): SavedMangaEntity =
         lastOpenTimestamp = lastOpenTimestamp,
         isLiked = isLiked,
         isWatchingNow = isWatchingNow,
+        canonicalKey = resolvedCanonicalKey,
+        coverRef = imageUrl,
     )
 
 internal fun SavedChapterEntity.toBackup(
     resumePage: Int?,
     downloadEntry: String?,
+    resolvedUrl: String = url,
 ): BackupChapter =
     BackupChapter(
         name = name,
         number = number,
-        url = url,
+        url = resolvedUrl,
         dateEpochDay = date?.toEpochDays()?.toLong(),
         isRead = isRead,
         isBookmarked = isBookmarked,
         lastReadDate = lastReadDate,
         resumePage = resumePage,
         downloadEntry = downloadEntry,
+        canonicalKey = canonicalKey.takeIf { it.isNotBlank() },
     )
 
-/**
- * Incoming chapter row for the merge-import. `mangaId` is a placeholder the DAO overwrites with
- * the resolved local id; the device-local columns start at their pristine defaults — a restored
- * download flips `isDownloaded`/`localImagePaths` separately, only after its CBZ is in place.
- */
-internal fun BackupChapter.toEntity(): SavedChapterEntity =
+internal fun BackupChapter.toEntity(
+    resolvedCanonicalKey: String = canonicalKey ?: CanonicalUrlNormalizer.canonicalizeUrl(url, baseUrl = ""),
+): SavedChapterEntity =
     SavedChapterEntity(
         id = 0,
         mangaId = 0,
@@ -111,23 +115,31 @@ internal fun BackupChapter.toEntity(): SavedChapterEntity =
         lastReadDate = lastReadDate,
         localImagePaths = emptyList(),
         fetchedAt = 0,
+        canonicalKey = resolvedCanonicalKey,
     )
 
-internal fun HistoryItemD.toBackup(): BackupHistoryItem =
+internal fun HistoryItemD.toBackup(
+    resolvedMangaUrl: String = mangaUrl,
+    resolvedChapterUrl: String = chapterUrl,
+): BackupHistoryItem =
     BackupHistoryItem(
         api = api,
         language = language,
-        mangaUrl = mangaUrl,
+        mangaUrl = resolvedMangaUrl,
         mangaTitle = mangaTitle,
         mangaImageUrl = mangaImageUrl,
-        chapterUrl = chapterUrl,
+        chapterUrl = resolvedChapterUrl,
         chapterTitle = chapterTitle,
         lastReadDateEpochMs = lastReadDate.toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds(),
         lastReadPage = lastReadPage,
         totalPages = totalPages,
+        canonicalKey = canonicalKey.takeIf { it.isNotBlank() },
     )
 
-internal fun BackupHistoryItem.toEntity(resolvedMangaId: Long?): HistoryItemD =
+internal fun BackupHistoryItem.toEntity(
+    resolvedMangaId: Long?,
+    resolvedCanonicalKey: String = canonicalKey ?: CanonicalUrlNormalizer.canonicalizeUrl(mangaUrl, baseUrl = ""),
+): HistoryItemD =
     HistoryItemD(
         id = 0,
         api = api,
@@ -146,4 +158,5 @@ internal fun BackupHistoryItem.toEntity(resolvedMangaId: Long?): HistoryItemD =
                 .toLocalDateTime(TimeZone.currentSystemDefault()),
         lastReadPage = lastReadPage,
         totalPages = totalPages,
+        canonicalKey = resolvedCanonicalKey,
     )

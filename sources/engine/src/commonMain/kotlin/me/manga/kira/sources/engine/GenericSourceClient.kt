@@ -196,25 +196,32 @@ class GenericSourceClient(
         }
 }
 
-private val configBridgeJson =
+private val configBridgeEncodeJson =
     Json {
         encodeDefaults = true
         explicitNulls = false
     }
 
 /**
- * The app and shared engine deliberately use separate contract packages. Execution and declaration
- * validation share this strict conversion instead of a second hand-written field map. Package and
- * mirror changes must be qualified together; unknown fields are not silently discarded here.
+ * Pinned `me.manga.kira.source:source-engine:0.2.7` does not yet declare the Phase 1 additive
+ * app-contract fields (`trustedDomainSuffixes`, `imageHeaders`, `defaultHeadersPolicy`,
+ * `identityHosts`, `EndpointSpec.headers`/`challengeMarkers`/`pageStart`). Ignore unknown keys
+ * on decode into the pinned shared contract while keeping strict encoding on the app side.
  */
+private val configBridgeDecodeJson =
+    Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+    }
+
 internal fun SourceConfig.toSharedConfig(): SharedSourceConfig {
-    val raw = configBridgeJson.encodeToString(SourceConfig.serializer(), this)
-    return configBridgeJson.decodeFromString(SharedSourceConfig.serializer(), raw)
+    val raw = configBridgeEncodeJson.encodeToString(SourceConfig.serializer(), this)
+    return configBridgeDecodeJson.decodeFromString(SharedSourceConfig.serializer(), raw)
 }
 
 internal fun SourceConfigDocument.toSharedDocument(): SharedSourceConfigDocument {
-    val raw = configBridgeJson.encodeToString(SourceConfigDocument.serializer(), this)
-    return configBridgeJson.decodeFromString(SharedSourceConfigDocument.serializer(), raw)
+    val raw = configBridgeEncodeJson.encodeToString(SourceConfigDocument.serializer(), this)
+    return configBridgeDecodeJson.decodeFromString(SharedSourceConfigDocument.serializer(), raw)
 }
 
 private fun SourceSessionCryptography.toSharedCryptography(): SharedSessionCryptography {

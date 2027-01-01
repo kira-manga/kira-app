@@ -49,6 +49,9 @@ import coil3.size.Size
 import me.manga.kira.sources.config.SourceCatalogRefreshScheduler
 import me.manga.kira.platform.filesystem.AppFileSystem
 import me.manga.kira.platform.image.ImageDecoderRegistry
+import me.manga.kira.data.storage.OrphanStorageGc
+import me.manga.kira.presentation.common.componants.images.CbzPageFetcher
+import me.manga.kira.presentation.common.componants.images.CoilImageCacheClearer
 import me.manga.kira.presentation.common.componants.images.PageProgressInterceptor
 import me.manga.kira.platform.intent.IntentLauncher
 import me.manga.kira.presentation.common.componants.images.platformNetworkFetcherFactory
@@ -329,6 +332,7 @@ private fun PostFirstFrameStartupTasks() {
     // Best-effort: the use case returns an AppResult/Result and never throws except on cancellation,
     // so a failure can never block launch.
     val reconcileDownloads: ReconcileDownloadsUseCase = koinInject()
+    val orphanStorageGc: OrphanStorageGc = koinInject()
     // #11: native-parity app_open analytics event. The cross-platform use case fires the event via
     // the :domain AnalyticsPort (Firebase on Android, no-op on iOS/Desktop) — the same one-shot
     // launch seam as reconcileDownloads.
@@ -344,6 +348,7 @@ private fun PostFirstFrameStartupTasks() {
         // effect below and never delays this work.
         if (!UiFixtureRuntime.isActive) {
             launch { reconcileDownloads() }
+            launch { orphanStorageGc.sweep() }
         }
         // #11: fire app_open once per launch (synchronous, fast, best-effort telemetry).
         logAppOpen()
@@ -372,6 +377,7 @@ private fun SourceCatalogRefreshEffect() {
 }
 
 // Catalog refresh throttle and backoff constants live in SourceCatalogRefreshScheduler.
+private const val IMAGE_DISK_CACHE_MAX_BYTES = 250L * 1024L * 1024L
 
 @Composable
 @Suppress("FunctionNaming", "ktlint:standard:function-naming")
@@ -396,6 +402,7 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
     // was shared across processes). Pinning it to `cacheDir/image_cache` makes Settings cover the
     // image cache and gives Desktop a per-user, per-app directory.
     val appFileSystem: AppFileSystem = koinInject()
+    val imageCacheClearer: CoilImageCacheClearer = koinInject()
     val imageCacheDir = remember { appFileSystem.cacheDir / "image_cache" }
     setSingletonImageLoaderFactory { ctx ->
         val networkFetcherFactory = platformNetworkFetcherFactory(coilConfigHostTrust)
@@ -403,16 +410,19 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
         ImageLoader
             .Builder(ctx)
             .components {
-                // Native pipeline order: NetworkFetcher (OkHttp on Android, Ktor on Desktop/iOS with
-                // explicit redirect sanitization) first, then decoders, then interceptors.
-                // Only Reader-owned request executions carry a progress token to the network client.
+                // Native pipeline order: direct STORE CBZ fetcher + NetworkFetcher (OkHttp on
+                // Android, Ktor on Desktop/iOS with explicit redirect sanitization) first, then
+                // decoders, then interceptors. Only Reader-owned request executions carry a
+                // progress token to the network client.
+                add(CbzPageFetcher.UriFactory(appFileSystem))
+                add(CbzPageFetcher.RefFactory(appFileSystem))
                 networkFetcherFactory?.let { add(it) }
                 decoderFactories.forEach { add(it) }
                 add(PageProgressInterceptor(pageProgressRepository))
                 val apiHeaders: suspend (String) -> Map<String, String> = { api ->
                     if (coilSourceRegistry.isConfigBacked(api)) {
                         sourceImageHeaders(coilSourceRegistry.descriptor(api)) {
-                            coilHeaderStore.getHeadersForApi(api).orEmpty()
+                            coilHeaderStore.cachedHeadersForApi(api).orEmpty()
                         }
                     } else {
                         emptyMap()
@@ -420,13 +430,19 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
                 }
                 add(
                     CoilSourceHeaderInterceptor(
-                        ownsHost = coilConfigHostTrust::ownsHost,
+                        hostTrust = coilConfigHostTrust,
                         apiForHost = coilConfigHostTrust::apiForHost,
                         headersForApi = apiHeaders,
                         headersForHost = { h -> coilConfigHostTrust.apiForHost(h)?.let { apiHeaders(it) }.orEmpty() },
                     ),
                 )
-            }.diskCache { DiskCache.Builder().directory(imageCacheDir).build() }
+            }.diskCache {
+                DiskCache
+                    .Builder()
+                    .directory(imageCacheDir)
+                    .maxSizeBytes(IMAGE_DISK_CACHE_MAX_BYTES)
+                    .build()
+            }
             // Disable the default 4096×4096 maxBitmapSize cap. Coil 3.3+ tightened how this cap
             // applies to tall manga / webtoon pages (PR #3259), causing aggressive downsampling
             // before the request's `.size(Pixels(screenWidthPx), Undefined)` constraint is honored.
@@ -435,6 +451,7 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
             // image-loader-level cap entirely and lets the per-request size be the only constraint.
             .maxBitmapSize(Size.ORIGINAL)
             .build()
+            .also(imageCacheClearer::attach)
     }
 
     val settingsViewModel: SettingsViewModel = koinViewModel()

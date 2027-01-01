@@ -72,10 +72,10 @@ fun buildMangaDatabase(): MangaDatabase =
             MIGRATION_14_15,
             MIGRATION_15_16,
             MIGRATION_16_17,
+            MIGRATION_17_18,
         )
         .addCallback(ForeignKeysOnCallback)
         .addCallback(ReaderProgressConstraints)
-        .addCallback(EffectiveSourceSelectionSchema)
         .setDriver(ForeignKeysDriver(BundledSQLiteDriver()))
         .setQueryCoroutineContext(platformIoDispatcher)
         .build()

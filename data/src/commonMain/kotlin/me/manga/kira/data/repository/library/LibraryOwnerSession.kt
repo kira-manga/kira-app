@@ -1,43 +1,72 @@
 package me.manga.kira.data.repository.library
 
-import me.manga.kira.data.identity.SourceAliasSnapshot
-import me.manga.kira.data.identity.WorkAliasComparison
-import me.manga.kira.data.identity.WorkAliasPolicy
-import me.manga.kira.data.identity.WorkOwnerResolution
-import me.manga.kira.data.identity.WorkOwnerResolver
+import me.manga.kira.data.identity.SourceCanonicalIdentity
+import me.manga.kira.data.identity.SourceIdentityDescriptor
+import me.manga.kira.data.identity.SourceIdentityProvider
 import me.manga.kira.data.local.dao.MangaDao
 import me.manga.kira.data.local.entity.SavedMangaEntity
-import me.manga.kira.data.mapper.savedIdentity
 import me.manga.kira.data.repository.progress.ProgressOwnerSession
 import me.manga.kira.data.repository.progress.ProgressStorage
 import me.manga.kira.domain.model.identity.SavedWorkIdentity
 import me.manga.kira.domain.model.identity.WorkLocator
 import me.manga.kira.domain.model.library.FetchedWorkDetails
 
-/** Valid only within LibraryOwnerTransactions.write; never retain this across a suspension outside it. */
+/** Valid only within [LibraryOwnerTransactions.write]; resolves works by `(api, canonicalKey)`. */
 internal class LibraryOwnerSession(
     private val mangaDao: MangaDao,
-    snapshot: SourceAliasSnapshot,
+    rawIdentityProvider: SourceIdentityProvider,
 ) {
-    private val policy = WorkAliasPolicy(snapshot)
-    private val resolver = WorkOwnerResolver(policy)
+    private val descriptorCache = mutableMapOf<String, SourceIdentityDescriptor?>()
 
-    suspend fun resolve(work: WorkLocator): SavedMangaEntity? = resolve(work, null)
+    val identityProvider: SourceIdentityProvider =
+        SourceIdentityProvider { api ->
+            if (api in descriptorCache) {
+                descriptorCache[api]
+            } else {
+                rawIdentityProvider.descriptorFor(api).also { descriptorCache[api] = it }
+            }
+        }
 
-    suspend fun retain(owner: SavedWorkIdentity): SavedMangaEntity =
-        checkNotNull(resolve(owner.locator, owner))
+    fun canonicalKey(
+        api: String,
+        rawUrl: String,
+    ): String = SourceCanonicalIdentity.canonicalKey(api, rawUrl, identityProvider)
 
-    /** Reuses this writer and policy so alias moves, generation clear and deletion commit together. */
-    suspend fun clearWorkProgress(storage: ProgressStorage, work: WorkLocator) {
-        ProgressOwnerSession(storage, policy).clearWork(work)
+    suspend fun resolve(work: WorkLocator): SavedMangaEntity? {
+        if (work.api.isBlank() || work.url.isBlank()) return null
+        val key = canonicalKey(work.api, work.url)
+        return mangaDao.getMangaByCanonicalKey(work.api, key)
     }
 
-    /** Read-only refusal before irreversible artifact cleanup; the final writer resolves again. */
-    suspend fun requireWorkProgressOwner(storage: ProgressStorage, work: WorkLocator) {
-        ProgressOwnerSession(storage, policy).resolveWork(work)
+    suspend fun retain(owner: SavedWorkIdentity): SavedMangaEntity {
+        val expectedKey = canonicalKey(owner.locator.api, owner.locator.url)
+        val current = mangaDao.getMangaByCanonicalKey(owner.locator.api, expectedKey)
+        requireLibraryWrite(
+            current != null && current.id == owner.id,
+            LibraryWriteRejection.OWNER_CONFLICT,
+        )
+        return checkNotNull(current)
     }
 
-    suspend fun acceptFetched(owner: SavedWorkIdentity, fetched: FetchedWorkDetails): SavedMangaEntity {
+    /** Reuses this writer so generation clear and deletion commit atomically. */
+    suspend fun clearWorkProgress(
+        storage: ProgressStorage,
+        work: WorkLocator,
+    ) {
+        ProgressOwnerSession(storage, identityProvider).clearWork(work)
+    }
+
+    suspend fun requireWorkProgressOwner(
+        storage: ProgressStorage,
+        work: WorkLocator,
+    ) {
+        ProgressOwnerSession(storage, identityProvider).resolveWork(work)
+    }
+
+    suspend fun acceptFetched(
+        owner: SavedWorkIdentity,
+        fetched: FetchedWorkDetails,
+    ): SavedMangaEntity {
         val current = retain(owner)
         requireSameWork(fetched.requested, fetched.details.locator())
         requireOwner(current, resolve(fetched.requested))
@@ -53,35 +82,25 @@ internal class LibraryOwnerSession(
         return requested
     }
 
-    fun compare(first: WorkLocator, second: WorkLocator): WorkAliasComparison = policy.compare(first, second)
+    fun sameWork(
+        first: WorkLocator,
+        second: WorkLocator,
+    ): Boolean =
+        first.api == second.api &&
+            canonicalKey(first.api, first.url) == canonicalKey(second.api, second.url)
 
-    fun requireSameWork(first: WorkLocator, second: WorkLocator) {
-        val comparison = compare(first, second)
-        requireLibraryWrite(
-            comparison == WorkAliasComparison.Exact || comparison == WorkAliasComparison.DeclaredAlias,
-            LibraryWriteRejection.FETCHED_WORK_CHANGED,
-        )
+    fun requireSameWork(
+        first: WorkLocator,
+        second: WorkLocator,
+    ) {
+        requireLibraryWrite(sameWork(first, second), LibraryWriteRejection.FETCHED_WORK_CHANGED)
     }
 
-    fun requireOwner(expected: SavedMangaEntity, actual: SavedMangaEntity?) {
+    fun requireOwner(
+        expected: SavedMangaEntity,
+        actual: SavedMangaEntity?,
+    ) {
         requireLibraryWrite(expected.id == actual?.id, LibraryWriteRejection.FETCHED_WORK_CHANGED)
-    }
-
-    private suspend fun resolve(work: WorkLocator, retained: SavedWorkIdentity?): SavedMangaEntity? {
-        val exact = mangaDao.getMangaByExactUrl(work.url)?.savedIdentity()
-        val candidates = mangaDao.getMangaByApi(work.api)
-        val identities = candidates.map { it.savedIdentity() }
-        val resolved = if (retained == null) {
-            resolver.resolve(work, exact, identities)
-        } else {
-            resolver.resolveRetained(retained, exact, identities)
-        }
-        return when (resolved) {
-            is WorkOwnerResolution.Missing -> null
-            is WorkOwnerResolution.Conflict ->
-                throw LibraryWriteException(LibraryWriteRejection.OWNER_CONFLICT, resolved)
-            is WorkOwnerResolution.Found -> candidates.single { it.savedIdentity() == resolved.owner }
-        }
     }
 }
 

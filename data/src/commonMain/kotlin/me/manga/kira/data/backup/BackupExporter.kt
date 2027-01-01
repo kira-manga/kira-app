@@ -58,7 +58,13 @@ class BackupExporter(
             createdAtEpochMs = Clock.System.now().toEpochMilliseconds(),
             includesDownloads = content.packed.isNotEmpty(),
             mangas = content.mangas,
-            history = snapshots.mapNotNull { it.history?.toBackup() },
+            history =
+                snapshots.mapNotNull { snapshot ->
+                    snapshot.history?.toBackup(
+                        resolvedMangaUrl = snapshot.resolvedHistoryMangaUrl ?: snapshot.history.mangaUrl,
+                        resolvedChapterUrl = snapshot.resolvedHistoryChapterUrl ?: snapshot.history.chapterUrl,
+                    )
+                },
         )
         return writeArchive(document, suggestedFileName(scope, rows), content, run)
     }
@@ -83,7 +89,7 @@ class BackupExporter(
             run.update { it.copy(processedMangas = index, currentTitle = row.title) }
             val chapters = exportChapters(snapshot.chapters, includeDownloads, content)
             content.chapterCount += chapters.size
-            content.mangas += row.toBackup(chapters)
+            content.mangas += row.toBackup(chapters, resolvedUrl = snapshot.resolvedMangaUrl)
         }
         run.update { it.copy(processedMangas = snapshots.size, currentTitle = "", totalDownloads = content.packed.size) }
         return content
@@ -100,7 +106,7 @@ class BackupExporter(
         } else null
         if (packed != null) content.packed += packed
         else if (includeDownloads && chapter.isDownloaded) content.skippedLoose++
-        chapter.toBackup(snapshot.pageIndex, packed?.entryName)
+        chapter.toBackup(snapshot.pageIndex, packed?.entryName, resolvedUrl = snapshot.resolvedUrl)
     }
 
     private suspend fun writeArchive(

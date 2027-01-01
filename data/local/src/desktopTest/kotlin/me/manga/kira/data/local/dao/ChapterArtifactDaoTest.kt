@@ -152,7 +152,7 @@ class ChapterArtifactDaoTest {
         val original = seed(DownloadingState.FAILED, emptyList())
         val artifacts = db.chapterArtifactDao()
         for (stale in listOf(
-            original.download.copy(api = "other"), original.download.copy(url = "https://other.test/chapter"),
+            original.download.copy(api = "other"),
             original.download.copy(mangaId = original.saved.mangaId + 100),
             original.download.copy(state = DownloadingState.SUCCESS),
         )) assertNull(artifacts.retry(stale, FIRST))

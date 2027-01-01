@@ -23,7 +23,7 @@ import org.koin.dsl.module
 
 /** Same database writer, accepted-policy provider and download gate for library/progress mutations. */
 internal val libraryOwnershipModule = module {
-    single { ProgressStorage(get(), get(), get(), get(), get()) }
+    single { ProgressStorage(get(), get(), get(), get()) }
     single { ProgressOwnerTransactions(get(), get(), get()) }
     single<ScopedReadProgressRepository> { RoomScopedReadProgressRepository(get()) }
     single { LegacyProgressSettingsGate() }

@@ -96,7 +96,7 @@ interface ChapterArtifactDao {
         val chapter = saved(current.chapterId) ?: return null
         if (!current.matches(chapter) || mangaApi(chapter.mangaId) != current.api) return null
         val record = get(chapter.id)
-        if (!record.canReserve(chapter.mangaId) || (record != null && record.chapterUrl != chapter.url)) return null
+        if (!record.canReserve(chapter.mangaId)) return null
         return chapter
     }
 
@@ -123,7 +123,7 @@ interface ChapterArtifactDao {
         val record = get(chapter.id)
         if (record != null) {
             // A fully settled system-stop/requeue starts a new token, never revives the old one.
-            if (record.canReserve(chapter.mangaId) && record.chapterUrl == chapter.url) {
+            if (record.canReserve(chapter.mangaId)) {
                 return reserve(chapter, token, ChapterArtifactOperation.DOWNLOAD, current.id, null)
             }
             return record.claimOrNull()?.takeIf {
@@ -157,9 +157,7 @@ interface ChapterArtifactDao {
         val chapter = saved(current.chapterId) ?: return null
         if (!current.matches(chapter) || mangaApi(chapter.mangaId) != current.api) return null
         val previous = get(chapter.id)
-        if (previous != null && (previous.mangaId != chapter.mangaId || previous.chapterUrl != chapter.url ||
-                previous.retiredRelativePath != null || previous.pendingRelativePath != null || previous.pendingSizeBytes != null)
-        ) return null
+        if (previous != null && previous.hasConflictingCleanupState(chapter.mangaId)) return null
         val original = previous?.claimOrNull()
         if (original != null) {
             if (original.downloadId != current.id || !original.owner.matches(chapter) ||
@@ -259,7 +257,7 @@ interface ChapterArtifactDao {
         val current = saved(owner.chapterId)
         if (current != null && !owner.matches(current)) return null
         val previous = get(owner.chapterId)
-        if (previous != null && (previous.mangaId != owner.mangaId || previous.chapterUrl != owner.chapterUrl)) return null
+        if (previous != null && previous.mangaId != owner.mangaId) return null
         val next = (previous ?: ChapterArtifactEntity(owner.chapterId, owner.mangaId, owner.chapterUrl)).copy(
             token = token, operation = ChapterArtifactOperation.DELETE, retiring = false,
             downloadId = download(owner.chapterId)?.id, pendingRelativePath = null,
@@ -306,6 +304,12 @@ interface ChapterArtifactDao {
     }
 }
 
+private fun ChapterArtifactEntity.hasConflictingCleanupState(mangaId: Long): Boolean =
+    this.mangaId != mangaId ||
+        retiredRelativePath != null ||
+        pendingRelativePath != null ||
+        pendingSizeBytes != null
+
 internal fun ChapterArtifactEntity?.canReserve(mangaId: Long): Boolean =
     this == null || (this.mangaId == mangaId && token == null && retiredRelativePath == null && conversionSourceRoster == null)
 
@@ -314,10 +318,10 @@ internal fun sameDownloadSnapshot(actual: SavedChapterEntity, expected: SavedCha
         actual.localImagePaths == expected.localImagePaths
 
 internal fun ChapterDownloadEntity.matches(chapter: SavedChapterEntity): Boolean =
-    chapterId == chapter.id && mangaId == chapter.mangaId && url == chapter.url
+    chapterId == chapter.id && mangaId == chapter.mangaId
 
 internal fun ChapterDownloadEntity.sameAttempt(expected: ChapterDownloadEntity): Boolean =
-    id == expected.id && chapterId == expected.chapterId && mangaId == expected.mangaId && url == expected.url
+    id == expected.id && chapterId == expected.chapterId && mangaId == expected.mangaId
 
 internal fun ChapterDownloadEntity.isActiveArtifactDownload(): Boolean =
     state == DownloadingState.QUEUED || state == DownloadingState.RUNNING ||

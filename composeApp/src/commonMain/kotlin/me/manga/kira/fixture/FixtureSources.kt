@@ -10,10 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOf
 import me.manga.kira.core.error.AppError
 import me.manga.kira.core.result.AppResult
-import me.manga.kira.data.identity.AcceptedSourceAliasRule
-import me.manga.kira.data.identity.SourceAliasReadiness
-import me.manga.kira.data.identity.SourceAliasSnapshot
-import me.manga.kira.data.identity.SourceAliasSnapshotProvider
+import me.manga.kira.data.identity.SourceIdentityDescriptor
+import me.manga.kira.data.identity.SourceIdentityProvider
 import me.manga.kira.domain.model.Chapter
 import me.manga.kira.domain.model.Manga
 import me.manga.kira.domain.model.MangaDetails
@@ -29,12 +27,9 @@ import me.manga.kira.domain.repository.WhatsNewRepository
 import me.manga.kira.platform.storage.DataStoreHelper
 import me.manga.kira.sources.contracts.ActiveSourceDiagnostics
 import me.manga.kira.sources.contracts.MangaSourceClient
-import me.manga.kira.sources.contracts.SelectedCatalogIdentity
-import me.manga.kira.sources.contracts.SelectedCatalogKind
 import me.manga.kira.sources.contracts.SourceCatalogDiagnostics
 import me.manga.kira.sources.contracts.SourceCatalogDiagnosticsProvider
 import me.manga.kira.sources.contracts.SourceRegistry
-import me.manga.kira.sources.contracts.SourceSelectionToken
 import me.manga.kira.sources.contracts.SourceUpdateManager
 import me.manga.kira.sources.contracts.UpdateState
 import me.manga.kira.sources.contracts.model.RuntimeSourceDescriptor
@@ -308,48 +303,25 @@ internal class FixtureSourceAccessRepository(
     }
 }
 
-internal class FixtureSourceAliasSnapshotProvider : SourceAliasSnapshotProvider {
-    private val token =
-        SourceSelectionToken(
-            generation = 1L,
-            identity =
-                SelectedCatalogIdentity(
-                    kind = SelectedCatalogKind.BUNDLED,
-                    revision = FixtureCatalogData.configDocument().revision,
-                    checksum = FIXTURE_DIGEST,
+internal class FixtureSourceIdentityProvider : SourceIdentityProvider {
+    private val descriptors =
+        mapOf(
+            FixtureCatalogData.API_EN to
+                SourceIdentityDescriptor(
+                    api = FixtureCatalogData.API_EN,
+                    baseUrl = FixtureCatalogData.BASE_URL_EN,
                 ),
-            payloadDigest = FIXTURE_DIGEST,
-        )
-
-    private val snapshot =
-        SourceAliasSnapshot(
-            token = token,
-            rules =
-                listOf(
-                    AcceptedSourceAliasRule(
-                        api = FixtureCatalogData.API_EN,
-                        currentBaseUrl = FixtureCatalogData.BASE_URL_EN,
-                        previousPageHosts = emptyList(),
-                    ),
-                    AcceptedSourceAliasRule(
-                        api = FixtureCatalogData.API_AR,
-                        currentBaseUrl = FixtureCatalogData.BASE_URL_AR,
-                        previousPageHosts = emptyList(),
-                    ),
-                    AcceptedSourceAliasRule(
-                        api = FixtureCatalogData.API_MAINT,
-                        currentBaseUrl = FixtureCatalogData.BASE_URL_MAINT,
-                        previousPageHosts = emptyList(),
-                    ),
+            FixtureCatalogData.API_AR to
+                SourceIdentityDescriptor(
+                    api = FixtureCatalogData.API_AR,
+                    baseUrl = FixtureCatalogData.BASE_URL_AR,
+                ),
+            FixtureCatalogData.API_MAINT to
+                SourceIdentityDescriptor(
+                    api = FixtureCatalogData.API_MAINT,
+                    baseUrl = FixtureCatalogData.BASE_URL_MAINT,
                 ),
         )
 
-    override val readiness: Flow<SourceAliasReadiness> =
-        MutableStateFlow<SourceAliasReadiness>(SourceAliasReadiness.Ready(token)).asStateFlow()
-
-    override suspend fun readInTransaction(): SourceAliasSnapshot = snapshot
-
-    private companion object {
-        const val FIXTURE_DIGEST = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-    }
+    override fun descriptorFor(api: String): SourceIdentityDescriptor? = descriptors[api]
 }

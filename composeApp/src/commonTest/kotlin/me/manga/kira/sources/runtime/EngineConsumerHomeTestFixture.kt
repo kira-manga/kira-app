@@ -140,6 +140,13 @@ private class ConsumerSourcesDao : SourcesDao {
         version: Int,
     ): Int = unusedMutation()
 
+    override suspend fun updateBaseUrlWithUserFlag(
+        name: String,
+        baseUrl: String,
+        version: Int,
+        userEdited: Boolean,
+    ): Int = unusedMutation()
+
     override suspend fun updateImageBaseUrlAndVersionByName(
         apiName: String,
         newImageBaseUrl: String,

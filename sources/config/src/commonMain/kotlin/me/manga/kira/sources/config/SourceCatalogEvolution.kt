@@ -6,7 +6,7 @@ import me.manga.kira.sources.contracts.SourceCatalogAcceptanceFloor
 import me.manga.kira.sources.contracts.SourceCatalogDiagnostics
 import me.manga.kira.sources.contracts.SourceCatalogEntry
 import me.manga.kira.sources.contracts.SourceCatalogManifest
-import me.manga.kira.sources.contracts.SourceSelectionLimits
+import me.manga.kira.sources.contracts.SourceCatalogLimits
 import me.manga.kira.sources.contracts.UpdateState
 import me.manga.kira.sources.contracts.model.SourceConfig
 import me.manga.kira.sources.contracts.model.SourceConfigDocument
@@ -17,8 +17,8 @@ internal fun manifestErrors(manifest: SourceCatalogManifest, signed: SignedSourc
     if (manifest.catalogRevision <= 0) add("catalog revision must be positive")
     if (manifest.catalogRevision != signed.metadata.revision) add("catalog revision metadata mismatch")
     if (manifest.generatedAt != signed.metadata.createdAt) add("catalog timestamp metadata mismatch")
-    if (manifest.sources.size > SourceSelectionLimits.SOURCES) add("catalog exceeds local source bound")
-    if (manifest.removedSources.size > SourceSelectionLimits.SOURCES) add("catalog exceeds local tombstone bound")
+    if (manifest.sources.size > SourceCatalogLimits.SOURCES) add("catalog exceeds local source bound")
+    if (manifest.removedSources.size > SourceCatalogLimits.SOURCES) add("catalog exceeds local tombstone bound")
     if (manifest.sources.map { it.api }.toSet().size != manifest.sources.size) add("duplicate source api")
     if (manifest.sources.map { it.order } != manifest.sources.indices.toList()) add("source order is not contiguous")
     if (manifest.removedSources.any { it.lifecycle != "removed" }) add("invalid removed tombstone")

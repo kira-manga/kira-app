@@ -35,7 +35,6 @@
     <ID>ComplexCondition:ComplaintReportPendingPolicy.kt$it.request.action.operation != PendingComplaintOperation.CREATE_REPORT &amp;&amp; it.request.action.operation != PendingComplaintOperation.CREATE_REPLY &amp;&amp; it.request.action.operation != PendingComplaintOperation.EDIT_CONTENT &amp;&amp; it.request.action.operation != PendingComplaintOperation.DELETE_OWNED</ID>
     <ID>ComplexCondition:FixtureAssets.kt$FixtureAssets$covers != null &amp;&amp; pages != null &amp;&amp; allExist(covers) &amp;&amp; allExist(pages)</ID>
     <ID>ComplexCondition:HomeViewModel.kt$HomeViewModel$s.isLoadingNextPage || s.isFeedLoading || s.isRefreshing || !s.hasMorePages</ID>
-    <ID>ComplexCondition:IdentityUrl.kt$host.any { it.code &gt; ASCII_END } || host.startsWith('[') || host.endsWith('.') || host.all { it in '0'..'9' || it == '.' }</ID>
     <ID>ComplexCondition:IosNativeSessionLifetime.kt$IosNativeSessionLifetime$!censusFinished || closing || invalidated || accesses.isNotEmpty() || tasks.values.any { !it.finished }</ID>
     <ID>ComplexCondition:IosTransferIdentity.kt$IosTransferIdentity.Companion$mangaId != null &amp;&amp; chapterId != null &amp;&amp; pageIndex != null &amp;&amp; token != null</ID>
     <ID>ComplexCondition:LanguageViewModel.kt$LanguageViewModel$state.value.legacyRequestRetired || !state.value.requestDialogVisible || state.value.requestSubmitting || requestJob?.isActive == true</ID>
@@ -44,7 +43,6 @@
     <ID>ComplexCondition:RestoredDownloadMetadata.kt$!record.isOwnedBy(claim) || record.retiring || claim.operation != ChapterArtifactOperation.DOWNLOAD || record.pendingRelativePath != null || record.pendingSizeBytes != null || record.ownsPendingPath || record.retiredRelativePath != null || record.conversionSourceRoster != null</ID>
     <ID>ComplexCondition:RestoredDownloadMetadata.kt$!sameDownloadSnapshot(current.chapter, expected.chapter) || current.download != expected.download || current.artifact != expected.artifact || current.parent != expected.parent</ID>
     <ID>ComplexCondition:VerifiedSourceCatalog.kt$SourceCatalogVerifier$artifact.api != entry.api || artifact.sourceRevision != entry.sourceRevision || artifact.checksum != entry.checksum || artifact.canonVersion != "kcj-1"</ID>
-    <ID>ComplexCondition:WorkOwnerResolution.kt$WorkOwnerResolver$(exact == null &amp;&amp; exactCandidates.isNotEmpty()) || (exact != null &amp;&amp; exact !in exactCandidates)</ID>
     <ID>ComplexCondition:build.gradle.kts$uri.host.isNullOrEmpty() || uri.userInfo != null || uri.query != null || uri.fragment != null || (uri.port != -1 &amp;&amp; uri.port !in 1..65535)</ID>
     <ID>ComplexCondition:build.gradle.kts$value.length !in 1..2048 || !value.startsWith("https://") || value.any { it !in '!'..'~' || it in "\\@?#" }</ID>
     <ID>CyclomaticComplexMethod:AdminComplaintActionDialog.kt$@Composable private fun EditContent( complaint: ComplaintSummary, isSubmitting: Boolean, onIntent: (AdminComplaintIntent) -&gt; Unit, )</ID>
@@ -256,21 +254,6 @@
     <ID>FunctionNaming:DownloadsScreen.kt$@Composable private fun DownloadStatusChipFor(item: DownloadedChapter)</ID>
     <ID>FunctionNaming:DownloadsScreen.kt$@Composable private fun RunningDownloadCard( item: DownloadedChapter, actionsEnabled: Boolean, onIntent: (DownloadsIntent) -&gt; Unit, )</ID>
     <ID>FunctionNaming:DownloadsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun DownloadsScreenContent( state: DownloadsState, snackbarHostState: SnackbarHostState, onIntent: (DownloadsIntent) -&gt; Unit, onBack: () -&gt; Unit, modifier: Modifier = Modifier, )</ID>
-    <ID>FunctionNaming:EffectiveSourceSelectionReadinessRecoveryTest.kt$EffectiveSourceSelectionReadinessRecoveryTest$@Test fun same_token_readoption_rechecks_after_coalesced_unavailability()</ID>
-    <ID>FunctionNaming:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$@Test fun a_late_selected_record_failure_rolls_back_artifacts_manifest_floor_projection_and_allocator_together()</ID>
-    <ID>FunctionNaming:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$@Test fun authenticated_empty_is_ready_and_a_to_b_to_a_never_reuses_a_generation_or_stale_preparation()</ID>
-    <ID>FunctionNaming:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$@Test fun cancellation_after_the_real_commit_reconciles_the_durable_candidate_without_old_state_restoration()</ID>
-    <ID>FunctionNaming:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$@Test fun corrupt_or_lost_payload_repairs_with_a_fresh_generation_but_a_lost_allocator_never_reseeds()</ID>
-    <ID>FunctionNaming:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$@Test fun durable_evidence_metadata_bounds_count_bytes_after_embedded_nuls_before_materialization()</ID>
-    <ID>FunctionNaming:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$@Test fun even_an_empty_signed_candidate_rejects_a_conflicting_immutable_accepted_manifest()</ID>
-    <ID>FunctionNaming:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$@Test fun fresh_execution_bootstrap_has_no_identity_authority_until_commit_and_adoption()</ID>
-    <ID>FunctionNaming:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$@Test fun original_caller_cancellation_inside_selection_writer_rolls_back_before_publication()</ID>
-    <ID>FunctionNaming:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$@Test fun provider_reads_caller_writer_state_but_adoption_cannot_publish_from_a_rollbackable_outer_transaction()</ID>
-    <ID>FunctionNaming:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$@Test fun queued_preparation_freezes_caller_owned_collections_before_entering_the_writer()</ID>
-    <ID>FunctionNaming:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$@Test fun readiness_stream_invalidates_for_loss_same_token_readoption_and_uncoupled_allocator_changes()</ID>
-    <ID>FunctionNaming:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$@Test fun reopen_reverifies_real_signed_bytes_not_mutable_entries_and_lost_pins_select_bundle_without_lowering_floor()</ID>
-    <ID>FunctionNaming:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$@Test fun strict_participant_failure_rolls_back_its_own_prior_writes_and_never_adopts_a_candidate()</ID>
-    <ID>FunctionNaming:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$@Test fun verified_warm_evidence_survives_cache_damage_but_reopen_cannot_authenticate_the_damaged_artifact()</ID>
     <ID>FunctionNaming:FeaturedCarousel.kt$@Composable fun FeaturedCarousel( items: List&lt;FeaturedManga&gt;, onItemClick: (FeaturedManga) -&gt; Unit, modifier: Modifier = Modifier, coverModel: ((FeaturedManga) -&gt; Any?)? = null, )</ID>
     <ID>FunctionNaming:GenericSourcesDecouplingGuardTest.kt$GenericSourcesDecouplingGuardTest$@Test fun production_code_outside_the_legacy_module_never_references_the_enum_or_an_api_allowlist()</ID>
     <ID>FunctionNaming:GenericSourcesDecouplingGuardTest.kt$GenericSourcesDecouplingGuardTest$@Test fun the_allow_list_still_points_at_real_files()</ID>
@@ -325,29 +308,6 @@
     <ID>FunctionNaming:LanguageScreen.kt$@Composable private fun LanguageRow( language: Language, selected: Boolean, onClick: () -&gt; Unit, paddingHorizontal: androidx.compose.ui.unit.Dp, paddingVertical: androidx.compose.ui.unit.Dp, )</ID>
     <ID>FunctionNaming:LanguageScreen.kt$@Composable private fun LoadingBox(contentPadding: PaddingValues)</ID>
     <ID>FunctionNaming:LanguageScreen.kt$@Composable private fun RequestLanguageRow( onClick: () -&gt; Unit, paddingHorizontal: androidx.compose.ui.unit.Dp, paddingVertical: androidx.compose.ui.unit.Dp, )</ID>
-    <ID>FunctionNaming:LegacyProgressOwnershipTest.kt$LegacyProgressOwnershipTest$@Test fun accepted_alias_chapter_collision_is_retained_even_when_requested_saved_chapter_is_exact()</ID>
-    <ID>FunctionNaming:LegacyProgressOwnershipTest.kt$LegacyProgressOwnershipTest$@Test fun cross_api_saved_chapter_collision_is_retained_even_without_alias_rules_for_the_other_api()</ID>
-    <ID>FunctionNaming:LegacyProgressOwnershipTest.kt$LegacyProgressOwnershipTest$@Test fun one_matching_chapter_does_not_hide_a_second_alias_saved_work_without_chapters()</ID>
-    <ID>FunctionNaming:LegacyProgressOwnershipTest.kt$LegacyProgressOwnershipTest$@Test fun same_hash_other_raw_chapter_is_preserved_instead_of_using_its_saved_owner_for_the_request()</ID>
-    <ID>FunctionNaming:LegacyProgressOwnershipTest.kt$LegacyProgressOwnershipTest$@Test fun same_raw_chapter_url_under_two_saved_works_is_not_attributed_to_either_next_caller()</ID>
-    <ID>FunctionNaming:LegacyProgressOwnershipTest.kt$LegacyProgressOwnershipTest$@Test fun saved_work_without_a_saved_chapter_is_not_unique_legacy_owner_proof()</ID>
-    <ID>FunctionNaming:LegacyProgressOwnershipTest.kt$LegacyProgressOwnershipTest$@Test fun still_active_ungated_old_writer_cannot_authorize_cleanup_or_overwrite_new_native_zero()</ID>
-    <ID>FunctionNaming:LegacyProgressOwnershipTest.kt$LegacyProgressOwnershipTest$@Test fun unique_saved_alias_owner_can_transfer_only_for_its_proven_work_scope()</ID>
-    <ID>FunctionNaming:LegacyProgressOwnershipTest.kt$LegacyProgressOwnershipTest$@Test fun unknown_legacy_work_is_retained_even_though_scoped_native_unsaved_reading_is_supported()</ID>
-    <ID>FunctionNaming:LegacyProgressReopenTest.kt$LegacyProgressReopenTest$@Test fun acked_identical_reappearance_after_reopen_cleans_only_and_never_reverses_work_clear()</ID>
-    <ID>FunctionNaming:LegacyProgressReopenTest.kt$LegacyProgressReopenTest$@Test fun acked_mismatched_reappearance_is_preserved_and_conflict_receipt_is_revisited_without_spinning()</ID>
-    <ID>FunctionNaming:LegacyProgressReopenTest.kt$LegacyProgressReopenTest$@Test fun cancellation_after_copy_commit_preserves_pending_receipt_and_settings_for_reopening()</ID>
-    <ID>FunctionNaming:LegacyProgressReopenTest.kt$LegacyProgressReopenTest$@Test fun commit_before_remove_failure_reopens_with_receipt_and_later_clear_stays_authoritative()</ID>
-    <ID>FunctionNaming:LegacyProgressReopenTest.kt$LegacyProgressReopenTest$@Test fun denied_writer_ownership_keeps_settings_and_pending_receipt_across_reopen_until_granted()</ID>
-    <ID>FunctionNaming:LegacyProgressReopenTest.kt$LegacyProgressReopenTest$@Test fun remove_before_acknowledgement_failure_reopens_pending_and_acknowledges_absence_without_copy()</ID>
-    <ID>FunctionNaming:LegacyProgressReopenTest.kt$LegacyProgressReopenTest$@Test fun saved_parent_cascade_and_readd_do_not_retarget_or_recopy_original_receipt()</ID>
-    <ID>FunctionNaming:LegacyProgressTransferTest.kt$LegacyProgressTransferTest$@Test fun changed_payload_gets_its_own_receipt_without_overwriting_already_native_progress()</ID>
-    <ID>FunctionNaming:LegacyProgressTransferTest.kt$LegacyProgressTransferTest$@Test fun chapter_clear_blocks_legacy_but_a_deliberate_native_session_can_save_first_page()</ID>
-    <ID>FunctionNaming:LegacyProgressTransferTest.kt$LegacyProgressTransferTest$@Test fun exact_existing_receipt_is_cleanup_only_even_when_page_is_absent_and_both_epochs_are_zero()</ID>
-    <ID>FunctionNaming:LegacyProgressTransferTest.kt$LegacyProgressTransferTest$@Test fun explicit_native_page_zero_supersedes_legacy_even_at_generation_zero()</ID>
-    <ID>FunctionNaming:LegacyProgressTransferTest.kt$LegacyProgressTransferTest$@Test fun failed_room_commit_rolls_back_alias_moves_copy_and_receipt_without_touching_settings()</ID>
-    <ID>FunctionNaming:LegacyProgressTransferTest.kt$LegacyProgressTransferTest$@Test fun unique_saved_owner_commits_copy_and_full_receipt_before_settings_cleanup()</ID>
-    <ID>FunctionNaming:LegacyProgressTransferTest.kt$LegacyProgressTransferTest$@Test fun work_clear_fence_supersedes_legacy_for_a_chapter_with_no_previous_progress_anchor()</ID>
     <ID>FunctionNaming:LekmangaFilterParityTest.kt$LekmangaFilterParityTest$@Test fun genre_only_selection_matches_the_legacy_genresSearchFormBody_no_meta_key()</ID>
     <ID>FunctionNaming:LekmangaFilterParityTest.kt$LekmangaFilterParityTest$@Test fun plain_search_is_byte_identical_to_the_pre_migration_stanza_request()</ID>
     <ID>FunctionNaming:LekmangaFilterParityTest.kt$LekmangaFilterParityTest$@Test fun sort_plus_genre_selection_produces_the_legacy_sortFormBody_shape()</ID>
@@ -425,10 +385,6 @@
     <ID>FunctionNaming:LibraryScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun LibraryTopBar( state: LibraryState, onIntent: (LibraryIntent) -&gt; Unit, onOpenOptions: () -&gt; Unit, onNavigateToDownloads: () -&gt; Unit, )</ID>
     <ID>FunctionNaming:LibraryScreen.kt$@OptIn(ExperimentalTime::class) @Composable private fun LibraryHeaderRow(lastUpdated: Instant?, itemCount: Int, showCount: Boolean)</ID>
     <ID>FunctionNaming:LibraryScreen.kt$@OptIn(ExperimentalTime::class, ExperimentalFoundationApi::class) @Composable private fun LibraryCard( item: LibraryManga, isSelected: Boolean, isInSelectionMode: Boolean, display: LibraryDisplay, onIntent: (LibraryIntent) -&gt; Unit, coverModel: @Composable ((LibraryManga) -&gt; Any?)? = null, )</ID>
-    <ID>FunctionNaming:LibrarySelectionReadinessTest.kt$LibrarySelectionReadinessTest$@Test fun a_queued_library_writer_rechecks_readiness_after_acquiring_the_real_writer()</ID>
-    <ID>FunctionNaming:LibrarySelectionReadinessTest.kt$LibrarySelectionReadinessTest$@Test fun initial_not_ready_is_not_missing_but_a_verified_empty_policy_keeps_exact_raw_recovery()</ID>
-    <ID>FunctionNaming:LibrarySelectionReadinessTest.kt$LibrarySelectionReadinessTest$@Test fun membership_and_details_emit_typed_unavailability_then_recover_the_same_token()</ID>
-    <ID>FunctionNaming:LibrarySelectionReadinessTest.kt$LibrarySelectionReadinessTest$@Test fun not_ready_reads_unwind_the_writer_without_waiting_for_bootstrap()</ID>
     <ID>FunctionNaming:MainViewController.kt$@OptIn(ExperimentalComposeUiApi::class) fun MainViewController(): UIViewController</ID>
     <ID>FunctionNaming:MangaDetailsReworkScreenRoute.kt$@Composable fun MangaDetailsByUrlReworkScreenRoute( navController: NavController, backStackEntry: NavBackStackEntry, )</ID>
     <ID>FunctionNaming:MangaDetailsReworkScreenRoute.kt$@Composable fun MangaDetailsReworkScreenRoute( navController: NavController, backStackEntry: NavBackStackEntry, )</ID>
@@ -461,13 +417,6 @@
     <ID>FunctionNaming:ReaderStranglerDataTest.kt$ReaderStranglerDataTest$@Test fun toggleBookmark_delegates_with_resolved_id()</ID>
     <ID>FunctionNaming:ReaderStranglerDataTest.kt$ReaderStranglerDataTest$@Test fun toggleBookmark_is_noop_when_chapter_not_in_library()</ID>
     <ID>FunctionNaming:RepoSettingsScreenRoute.kt$@Composable fun RepoSettingsScreenRoute( navController: NavController, @Suppress("UNUSED_PARAMETER") backStackEntry: NavBackStackEntry, complaintHost: ComplaintBackendHostOwner = koinInject(), )</ID>
-    <ID>FunctionNaming:ScopedProgressAliasTest.kt$ScopedProgressAliasTest$@Test fun a_late_chapter_move_failure_rolls_back_the_earlier_work_move()</ID>
-    <ID>FunctionNaming:ScopedProgressAliasTest.kt$ScopedProgressAliasTest$@Test fun adoption_preserves_unsaved_anchor_ids_epochs_and_page_and_read_only_alias_lookup_does_not_move()</ID>
-    <ID>FunctionNaming:ScopedProgressAliasTest.kt$ScopedProgressAliasTest$@Test fun chapter_anchor_collision_is_preflighted_before_a_work_alias_can_move()</ID>
-    <ID>FunctionNaming:ScopedProgressAliasTest.kt$ScopedProgressAliasTest$@Test fun empty_committed_policy_allows_only_existing_exact_recovery_not_unowned_work_creation()</ID>
-    <ID>FunctionNaming:ScopedProgressAliasTest.kt$ScopedProgressAliasTest$@Test fun exact_plus_alias_work_anchors_reject_even_when_the_saved_owner_is_exact()</ID>
-    <ID>FunctionNaming:ScopedProgressAliasTest.kt$ScopedProgressAliasTest$@Test fun exact_saved_chapter_does_not_hide_an_alias_saved_chapter()</ID>
-    <ID>FunctionNaming:ScopedProgressAliasTest.kt$ScopedProgressAliasTest$@Test fun same_saved_ids_follow_accepted_alias_moves_while_receipt_original_capture_stays_unchanged()</ID>
     <ID>FunctionNaming:ScopedProgressOwnershipTest.kt$ScopedProgressOwnershipTest$@Test fun accepted_policy_is_acquired_only_after_waiting_for_the_actual_room_writer()</ID>
     <ID>FunctionNaming:ScopedProgressOwnershipTest.kt$ScopedProgressOwnershipTest$@Test fun cancellation_after_native_write_escapes_boundary_and_rolls_back_the_page()</ID>
     <ID>FunctionNaming:ScopedProgressOwnershipTest.kt$ScopedProgressOwnershipTest$@Test fun distinct_retained_alias_address_rechecks_its_own_global_exact_occupancy()</ID>
@@ -773,9 +722,6 @@
     <ID>LongParameterList:SettingsScreen.kt$( viewModel: SettingsViewModel, onNavigate: (SettingsDestination) -&gt; Unit, modifier: Modifier = Modifier, sourceAccessActivated: Boolean = false, // GAP-SET-12 — Feedback dialog social-media row. `:ui` is callback-only; the route adapter // forwards each URL to the platform `IntentLauncher.openUrl`. Defaults to a no-op so existing // callers compile unchanged. onOpenUrl: (String) -&gt; Unit = {}, // iOS-only: whether to show the "compress during Low Power Mode" toggle in the Downloads section. // The route adapter passes true only on iOS; defaults false so other callers / previews compile. lowPowerCompressionToggleVisible: Boolean = false, // Deliberate fatal-crash controls are present only in protected internal release builds. crashDiagnosticsVisible: Boolean = false, onRequestFeedback: (() -&gt; Unit)? = null, onOpenComplaintHistory: (() -&gt; Unit)? = null, )</ID>
     <ID>LongParameterList:SettingsViewModel.kt$SettingsViewModel$( observeSettings: ObserveSettingsUseCase, observeReadingMode: ObserveReadingModeUseCase, private val updateToggle: UpdateSettingsToggleUseCase, private val clearCache: ClearCacheUseCase, private val submitFeedback: SubmitFeedbackUseCase, private val setReadingMode: SetReadingModeUseCase, private val compressExistingDownloads: CompressExistingDownloadsUseCase, observeCbzConversion: ObserveCbzConversionUseCase, private val stopCbzConversion: StopCbzConversionUseCase, private val clearCbzConversion: ClearCbzConversionUseCase, )</ID>
     <ID>LongParameterList:SourceImageRequest.kt$( context: PlatformContext, url: String, headers: Map&lt;String, String&gt;, api: String? = null, hostTrust: SourceHostTrust = SourceHostTrust { _, _ -&gt; false }, screenWidthPx: Int = 0, )</ID>
-    <ID>LongParameterList:SourceMigrationTestFakes.kt$( name: String, baseUrl: String, imageBaseUrl: String = "", isEnabled: Boolean = true, priority: Int = 0, language: String = "(AR)", baseVersion: Int = 0, imageUrlVersion: Int = 0, )</ID>
-    <ID>LongParameterList:SourceSelectionMigrationDao.kt$SelectionMigrationWrites$(id: Long, chapterId: Long, mangaId: Long, api: String, oldUrl: String, newUrl: String)</ID>
-    <ID>LongParameterList:SourceSelectionMigrationDao.kt$SelectionMigrationWrites$(id: Long, mangaId: Long, chapterId: Long, api: String, oldUrl: String, newUrl: String)</ID>
     <ID>LongParameterList:SourcesScreen.kt$( groups: Map&lt;String, List&lt;Source&gt;&gt;, onIntent: (SourcesIntent) -&gt; Unit, onImportFromStorage: () -&gt; Unit, contentPadding: PaddingValues, spacingMd: androidx.compose.ui.unit.Dp, spacingLg: androidx.compose.ui.unit.Dp, showOnboardingHeadline: Boolean = false, )</ID>
     <ID>LongParameterList:SourcesScreen.kt$( language: String, sources: List&lt;Source&gt;, isOnboarding: Boolean, onToggleLanguage: (Boolean) -&gt; Unit, paddingHorizontal: androidx.compose.ui.unit.Dp, paddingVertical: androidx.compose.ui.unit.Dp, )</ID>
     <ID>LongParameterList:ThemeScreen.kt$( selected: AppTheme, pureBlack: Boolean, onSelect: (AppTheme) -&gt; Unit, onTogglePureBlack: (Boolean) -&gt; Unit, contentPadding: PaddingValues, isOnboarding: Boolean, paddingHorizontal: androidx.compose.ui.unit.Dp, paddingVertical: androidx.compose.ui.unit.Dp, onContinue: (() -&gt; Unit)?, hasNotificationPermission: Boolean, isNotificationPermissionRequired: Boolean, onRequestNotificationPermission: (() -&gt; Unit)?, )</ID>
@@ -1112,21 +1058,6 @@
     <ID>MagicNumber:DownloadsOperationExclusionTest.kt$DownloadsOperationExclusionTest$3</ID>
     <ID>MagicNumber:DownloadsScreen.kt$100</ID>
     <ID>MagicNumber:DownloadsScreen.kt$100f</ID>
-    <ID>MagicNumber:EffectiveSourceSelectionCodec.kt$EffectiveSourceSelectionCodec$16</ID>
-    <ID>MagicNumber:EffectiveSourceSelectionPolicy.kt$253</ID>
-    <ID>MagicNumber:EffectiveSourceSelectionPolicy.kt$3</ID>
-    <ID>MagicNumber:EffectiveSourceSelectionPolicy.kt$443</ID>
-    <ID>MagicNumber:EffectiveSourceSelectionPolicy.kt$63</ID>
-    <ID>MagicNumber:EffectiveSourceSelectionPolicy.kt$80</ID>
-    <ID>MagicNumber:EffectiveSourceSelectionReadinessRecoveryTest.kt$DeferredReadinessDispatcher$5_000</ID>
-    <ID>MagicNumber:EffectiveSourceSelectionRoomFixture.kt$101</ID>
-    <ID>MagicNumber:EffectiveSourceSelectionRoomFixture.kt$16</ID>
-    <ID>MagicNumber:EffectiveSourceSelectionRoomTest.kt$5_000</ID>
-    <ID>MagicNumber:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$3</ID>
-    <ID>MagicNumber:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$3L</ID>
-    <ID>MagicNumber:EffectiveSourceSelectionSchemaTest.kt$EffectiveSourceSelectionSchemaTest$13</ID>
-    <ID>MagicNumber:EffectiveSourceSelectionSchemaTest.kt$EffectiveSourceSelectionSchemaTest$16</ID>
-    <ID>MagicNumber:EffectiveSourceSelectionSchemaTest.kt$EffectiveSourceSelectionSchemaTest$17</ID>
     <ID>MagicNumber:FeaturedCarousel.kt$0.42f</ID>
     <ID>MagicNumber:FeaturedCarousel.kt$1.34f</ID>
     <ID>MagicNumber:FixtureAssets.kt$FixtureAssets.Companion$0xFF</ID>
@@ -1243,11 +1174,6 @@
     <ID>MagicNumber:KiraCountBadge.kt$12f</ID>
     <ID>MagicNumber:KiraSocialMediaRow.kt$0.5f</ID>
     <ID>MagicNumber:KiraSocialMediaRow.kt$150</ID>
-    <ID>MagicNumber:LegacyProgressOwnershipTest.kt$LegacyProgressOwnershipTest$36</ID>
-    <ID>MagicNumber:LegacyProgressOwnershipTest.kt$LegacyProgressOwnershipTest$6</ID>
-    <ID>MagicNumber:LegacyProgressReopenTest.kt$LegacyProgressReopenTest$6</ID>
-    <ID>MagicNumber:LegacyProgressTransferTest.kt$LegacyProgressTransferTest$5</ID>
-    <ID>MagicNumber:LegacyProgressTransferTest.kt$LegacyProgressTransferTest$6</ID>
     <ID>MagicNumber:LekmangaFilterParityTest.kt$LekmangaFilterParityTest$100</ID>
     <ID>MagicNumber:LekmangaFilterParityTest.kt$LekmangaFilterParityTest$6</ID>
     <ID>MagicNumber:LibraryArtifactRemovalJoinTest.kt$LibraryArtifactRemovalJoinTest$9</ID>
@@ -1286,8 +1212,6 @@
     <ID>MagicNumber:LibraryScreen.kt$NetworkErrorMessages$502</ID>
     <ID>MagicNumber:LibraryScreen.kt$NetworkErrorMessages$503</ID>
     <ID>MagicNumber:LibraryScreen.kt$NetworkErrorMessages$504</ID>
-    <ID>MagicNumber:LibrarySelectionReadinessTest.kt$LibrarySelectionReadinessTest$2_000</ID>
-    <ID>MagicNumber:LibrarySelectionReadinessTest.kt$LibrarySelectionReadinessTest$5_000</ID>
     <ID>MagicNumber:LibrarySourceBrand.kt$0xFF0000A2</ID>
     <ID>MagicNumber:LibrarySourceBrand.kt$0xFF00BCD4</ID>
     <ID>MagicNumber:LibrarySourceBrand.kt$0xFF00F8FF</ID>
@@ -1378,8 +1302,6 @@
     <ID>MagicNumber:NotificationSchema14Test.kt$NotificationSchema14Test$17L</ID>
     <ID>MagicNumber:NotificationSchema14Test.kt$NotificationSchema14Test$41L</ID>
     <ID>MagicNumber:ReaderFeedItem.kt$4</ID>
-    <ID>MagicNumber:ReaderLegacyCleanupTest.kt$ReaderLegacyCleanupTest$7</ID>
-    <ID>MagicNumber:ReaderLegacyCleanupTest.kt$ReaderLegacyCleanupTest$9</ID>
     <ID>MagicNumber:ReaderProgressFenceTest.kt$ReaderProgressFenceTest$10</ID>
     <ID>MagicNumber:ReaderProgressFenceTest.kt$ReaderProgressFenceTest$3</ID>
     <ID>MagicNumber:ReaderProgressFenceTest.kt$ReaderProgressFenceTest$5</ID>
@@ -1419,9 +1341,6 @@
     <ID>MagicNumber:RefreshDiscoveryConcurrencyTest.kt$RefreshDiscoveryConcurrencyTest$3</ID>
     <ID>MagicNumber:SavedChapterOrderTest.kt$SavedChapterOrderTest$1234</ID>
     <ID>MagicNumber:SavedChapterOrderTest.kt$SavedChapterOrderTest$1234L</ID>
-    <ID>MagicNumber:ScopedProgressAliasTest.kt$ScopedProgressAliasTest$3</ID>
-    <ID>MagicNumber:ScopedProgressAliasTest.kt$ScopedProgressAliasTest$4</ID>
-    <ID>MagicNumber:ScopedProgressAliasTest.kt$ScopedProgressAliasTest$9</ID>
     <ID>MagicNumber:ScopedProgressOwnershipTest.kt$ScopedProgressOwnershipTest$3</ID>
     <ID>MagicNumber:ScopedProgressOwnershipTest.kt$ScopedProgressOwnershipTest$4</ID>
     <ID>MagicNumber:ScopedProgressOwnershipTest.kt$ScopedProgressOwnershipTest$5</ID>
@@ -2381,7 +2300,6 @@
     <ID>MaxLineLength:DownloadRecoveryFixture.kt$DownloadRecoveryFixture$db.chapterArtifactDao()</ID>
     <ID>MaxLineLength:DownloadRecoveryFixture.kt$DownloadRecoveryFixture$storage = DownloadsActionStorage(downloadDao, db.chapterDao(), fileSystem, artifactRuntime.ownership, repairDao)</ID>
     <ID>MaxLineLength:DownloadRecoveryFixture.kt$DownloadRecoveryFixture$var</ID>
-    <ID>MaxLineLength:DownloadSourceCatalogSelectionMigrationTest.kt$DownloadSourceCatalogSelectionMigrationTest$private</ID>
     <ID>MaxLineLength:DownloadWorkerCancellationRows.kt$DownloadWorkerCancellationRows$ChapterDownloadArtifacts(ChapterArtifacts(artifactsDao, recovery), artifactsDao, commits, recovery, storage.fileSystem)</ID>
     <ID>MaxLineLength:DownloadWorkerCancellationRows.kt$DownloadWorkerCancellationRows$val recovery = ChapterArtifactRecovery(artifactsDao, commits, storage.fileSystem, me.manga.kira.platform.media.AndroidPageMediaInspector())</ID>
     <ID>MaxLineLength:DownloadWorkerCancellationRows.kt$DownloadWorkerFixtureAdmission$check(currentCoroutineContext()[DownloadOperationExclusion.Operation] == null) { "Preparation must precede operation ownership" }</ID>
@@ -2412,53 +2330,6 @@
     <ID>MaxLineLength:DownloadsOperationExclusionTest.kt$UnreadyDownloadActions$DownloadsActionStorage(downloads, chapters, fixture.appFileSystem, fixture.artifactRuntime.ownership, fixture.db.chapterArtifactRepairDao())</ID>
     <ID>MaxLineLength:DownloadsOperationExclusionTest.kt$UnreadyDownloadActions.&lt;no name provided&gt;$override suspend</ID>
     <ID>MaxLineLength:DownloadsViewModelTest.kt$DownloadsViewModelTest$assertEquals(listOf&lt;DownloadsEffect&gt;(DownloadsEffect.ShowActionFailed), effects, "failure → the generic effect (no raw text)")</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionCodecTest.kt$EffectiveSourceSelectionCodecTest$SourceSelectionProofRef(identity(20L + source * 256 + index), api, SelectedSourceRevision(1, "a".repeat(64)))</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionCodecTest.kt$EffectiveSourceSelectionCodecTest$assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", EffectiveSourceSelectionCodec.digest("abc"))</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionCodecTest.kt$EffectiveSourceSelectionCodecTest$assertEquals(empty, EffectiveSourceSelectionCodec.decode(encoded, EffectiveSourceSelectionCodec.digest(encoded)))</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionCodecTest.kt$EffectiveSourceSelectionCodecTest$assertEquals(payload, EffectiveSourceSelectionCodec.decode("$raw ", EffectiveSourceSelectionCodec.digest("$raw ")))</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionCodecTest.kt$EffectiveSourceSelectionCodecTest$assertFailsWith&lt;IllegalArgumentException&gt; { EffectiveSourceSelectionCodec.decode(" ".repeat(SourceSelectionLimits.PAYLOAD_BYTES + 1), "a".repeat(64)) }</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionCodecTest.kt$EffectiveSourceSelectionCodecTest$assertFailsWith&lt;IllegalArgumentException&gt; { EffectiveSourceSelectionCodec.encode(payload.copy(rules = excessSources)) }</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionCodecTest.kt$EffectiveSourceSelectionCodecTest$assertFailsWith&lt;IllegalArgumentException&gt; { EffectiveSourceSelectionCodec.encode(payload.copy(rules = excessiveReferences())) }</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionCodecTest.kt$EffectiveSourceSelectionCodecTest$assertFailsWith&lt;IllegalArgumentException&gt; { EffectiveSourceSelectionCodec.encode(payload.copy(rules = listOf(rule.copy(previousHosts = excessHosts)))) }</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionCodecTest.kt$EffectiveSourceSelectionCodecTest$payload.copy(rules = listOf(rule.copy(previousHosts = listOf(prior.copy(proof = prior.proof?.copy(api = "another"))))))</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionCodecTest.kt$EffectiveSourceSelectionCodecTest$rule.copy(api = "s$index", currentProof = rule.currentProof.copy(api = "s$index"), previousHosts = emptyList())</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionCodecTest.kt$EffectiveSourceSelectionCodecTest$val excessHosts = (0..SourceSelectionLimits.PREVIOUS_HOSTS).map { SelectedPreviousHost("old-$it.test", PreviousHostAuthority.UNKNOWN, null) }</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionCodecTest.kt$EffectiveSourceSelectionCodecTest$val oversized = payload.copy(rules = listOf(rule.copy(currentBaseUrl = "é".repeat(SourceSelectionLimits.PAYLOAD_BYTES / 2 + 1))))</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionLifecycleTest.kt$EffectiveSourceSelectionLifecycleTest$assertEquals(PreviousHostAuthority.PROVEN_COMPATIBLE_ROOT, before.payload.rules.single().previousHosts.single().authority)</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionLifecycleTest.kt$EffectiveSourceSelectionLifecycleTest$val remote = FakeRemote(SourceCatalogManifestResult.Modified(catalog.manifest), catalog.sources.associateBy { it.api })</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionLifecycleTest.kt$EffectiveSourceSelectionLifecycleTest$val remote = FakeRemote(SourceCatalogManifestResult.Modified(stored.manifest), stored.sources.associateBy { it.api })</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionLifecycleTest.kt$EffectiveSourceSelectionLifecycleTest$val winner = selectionCandidate(verifiedCatalogAt(11, "https://latest.test"), candidate.payload, candidate.proofs, true)</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionPolicyTest.kt$EffectiveSourceSelectionPolicyTest$assertEquals(7, store.historicalReads, "the seventh bounded manifest exhausts 32 MiB before further verification/cache growth")</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionPolicyTest.kt$EffectiveSourceSelectionPolicyTest$assertTrue(candidate.payload.rules.single().previousHosts.all { it.authority == PreviousHostAuthority.UNKNOWN &amp;&amp; it.proof == null })</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionPolicyTest.kt$EffectiveSourceSelectionPolicyTest$proof.copy(catalog = proof.catalog.copy(revision = revision.toLong(), checksum = checksum(revision.toLong())))</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionPolicyTest.kt$EffectiveSourceSelectionPolicyTest$store.acceptHistory(manifest.copy(payload = manifest.payload.padEnd(SourceSelectionLimits.MANIFEST_BYTES, ' ')))</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionPolicyTest.kt$EffectiveSourceSelectionPolicyTest$val forged = previous.payload.copy(rules = previous.payload.rules.map { it.copy(currentBaseUrl = "https://old.test") })</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionPolicyTest.kt$EffectiveSourceSelectionPolicyTest$val hidden = latest.payload.copy(rules = latest.payload.rules.map { it.copy(currentBaseUrl = "https://unrelated.test") })</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionPolicyTest.kt$EffectiveSourceSelectionPolicyTest$val host = selectionCandidate(current, forged, previous.proofs, true).payload.rules.single().previousHosts.single()</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionPolicyTest.kt$EffectiveSourceSelectionPolicyTest$val host = selectionCandidate(current, previous.payload, previous.proofs, true).payload.rules.single().previousHosts.single()</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionPolicyTest.kt$EffectiveSourceSelectionPolicyTest$val incompatible = selectionCandidate(current, hidden, latest.proofs, true).payload.rules.single().previousHosts.single()</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionPolicyTest.kt$EffectiveSourceSelectionPolicyTest$val later = selectionCandidate(verifiedCatalogAt(11, "https://old.test/prefix", listOf("old.test")), root.payload, root.proofs, true)</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionPolicyTest.kt$EffectiveSourceSelectionPolicyTest$val latest = selectionCandidate(verifiedCatalogAt(10, "https://old.test/prefix", listOf("old.test")), root.payload, root.proofs, true)</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionPolicyTest.kt$EffectiveSourceSelectionPolicyTest$val missing = selectionCandidate(current, later.payload, root.proofs, true).payload.rules.single().previousHosts.single()</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionPolicyTest.kt$EffectiveSourceSelectionPolicyTest$val proved = selectionCandidate(current, later.payload, later.proofs, true).payload.rules.single().previousHosts.single()</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionRoomFixture.kt$&lt;no name provided&gt;$override suspend fun fetchSource(entry: SourceCatalogEntry): SourceRevisionArtifact</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionRoomFixture.kt$EffectiveSourceSelectionRoomFixture$RecordingSelectionStore(actual, prepared)</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionRoomFixture.kt$EffectiveSourceSelectionRoomFixture$listOf("source_catalog_manifests", "source_revision_artifacts", "source_catalog_entries").map { number("SELECT count(*) FROM $it") }</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionRoomFixture.kt$EmptyFixtureSelectionMigration$check(statement.step() &amp;&amp; statement.getLong(0) == 0L) { "fixture participant rejects nonempty ownership/queue state" }</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionRoomFixture.kt$EmptyFixtureSelectionMigration$connection</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionRoomFixture.kt$EmptyFixtureSelectionMigration$override suspend</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionRoomFixture.kt$NoSelectionUpdates$override suspend fun fetchSource(entry: SourceCatalogEntry): SourceRevisionArtifact</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionRoomFixture.kt$RecordingSelectionStore$override suspend</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionRoomFixture.kt$SelectionFixtureForeignKeysDriver$override fun open(fileName: String): SQLiteConnection</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionRoomFixture.kt$val</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionRoomFixture.kt$val signed = SignedSourceCatalogManifest(payload, metadata.copy(signatureBase64 = signPublicEmptyTestVector(signingBytes)))</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionRoomFixture.kt$val signingBytes = "${metadata.format}\n${metadata.revision}\n0\n-\n$checksum\n${metadata.createdAt}\n$payload".encodeToByteArray()</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$assertFailsWith&lt;IllegalArgumentException&gt; { f.store.commitSelection(empty, assertNotNull(f.store.readSelection().expected)) }</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$assertFailsWith&lt;SourceSelectionUnavailable&gt; { f.store.adoptSelection(f.prepared.last()) { published = true } }</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$assertIs&lt;AppResult.Success&lt;*&gt;&gt;(f.manager(BootstrapCatalogRemote(BootstrapSignedCatalogFixture.load())).refresh())</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$f.db.sourcesDao().insert(SourcesEntity("fixture-sentinel", priority = 99, language = "en", imageBaseUrl = "", imageUrlVersion = 0))</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest$fun</ID>
-    <ID>MaxLineLength:EffectiveSourceSelectionRoomTest.kt$private suspend</ID>
     <ID>MaxLineLength:EngineConsumerRefreshTestFixture.kt$EngineConsumerRefreshTestFixture$assertEquals(listOf(original), saved, "Retained parent identity, metadata, progress and affinity stay unchanged")</ID>
     <ID>MaxLineLength:EngineConsumerTestFixtures.kt$EngineConsumerEmptyLibrary$override suspend fun addToLibrary(fetched: FetchedWorkDetails): AppResult&lt;SavedWorkIdentity&gt;</ID>
     <ID>MaxLineLength:EngineConsumerTestFixtures.kt$EngineConsumerEmptyLibrary$override suspend fun removeAllFromLibrary(owners: List&lt;SavedWorkIdentity&gt;): AppResult&lt;Int&gt;</ID>
@@ -2780,17 +2651,6 @@
     <ID>MaxLineLength:RestoredDownloadPublisherTest.kt$RestoredDownloadPublisherTest$fs.afterPromotion = { runBlocking { assertNull(db.chapterArtifactDao().enqueue(saved, row, "racing-attempt")) } }</ID>
     <ID>MaxLineLength:RestoredDownloadPublisherTest.kt$RestoredDownloadPublisherTest$val path = ChapterArtifactReference.resolve(appFs, ChapterArtifactOwner.of(saved), assertNotNull(record.committedRelativePath))</ID>
     <ID>MaxLineLength:RestoredDownloadPublisherTest.kt$RestoredDownloadPublisherTest$val path = ChapterArtifactReference.resolve(appFs, ChapterArtifactOwner.of(saved), assertNotNull(record.pendingRelativePath))</ID>
-    <ID>MaxLineLength:RetainedSourceSelectionRecoveryTest.kt$RetainedRecoveryFixture$val subject = IncrementalSourceCatalogManager(store, FakeCatalogVerifier, SchemaOnlyValidator, remote) { rejected.add(it) }</ID>
-    <ID>MaxLineLength:RetainedSourceSelectionRecoveryTest.kt$RetainedRecoveryStore$override suspend</ID>
-    <ID>MaxLineLength:RetainedSourceSelectionRecoveryTest.kt$RetainedSourceSelectionRecoveryTest$assertEquals(reads, f.durable.historicalReads, "warm reuse must retain the returned current receipt, not A's old token")</ID>
-    <ID>MaxLineLength:RetainedSourceSelectionRecoveryTest.kt$assertEquals("retained recovery cancelled", assertFailsWith&lt;CancellationException&gt; { held.request.await() }.message)</ID>
-    <ID>MaxLineLength:RetainedSourceSelectionRecoveryTest.kt$private suspend</ID>
-    <ID>MaxLineLength:RoomDownloadCatalogAdmissionTest.kt$RoomDownloadCatalogAdmissionTest$assertFailsWith&lt;DownloadCatalogNotReady&gt; { admission.withAdmittedOperation { error("must not capture") } }</ID>
-    <ID>MaxLineLength:RoomDownloadCatalogAdmissionTest.kt$RoomDownloadCatalogAdmissionTest$fixture.db.useWriterConnection { assertFalse(it.inTransaction(), "Caller I/O must not inherit the proof writer") }</ID>
-    <ID>MaxLineLength:RoomDownloadCatalogAdmissionTest.kt$block: suspend (EffectiveSourceSelectionRoomFixture, RoomDownloadCatalogAdmission, DownloadOperationExclusion) -&gt; Unit</ID>
-    <ID>MaxLineLength:RoomDownloadCatalogAdmissionTest.kt$val admission = RoomDownloadCatalogAdmission(bootstrap, operations, RoomMangaWriteTransaction(fixture.db), fixture.provider)</ID>
-    <ID>MaxLineLength:RoomSourceAliasSnapshotProvider.kt$RoomSourceAliasSnapshotProvider$if (binding == null || !matches(binding, durable)) throw SourceSelectionUnavailable("effective selection not ready")</ID>
-    <ID>MaxLineLength:RoomSourceAliasSnapshotProvider.kt$RoomSourceAliasSnapshotProvider$if (matches(binding, durable)) SourceAliasReadiness.Ready(requireNotNull(durable).token) else SourceAliasReadiness.NotReady</ID>
     <ID>MaxLineLength:RoomSourceCatalogProjection.kt$RoomSourceCatalogProjection$images.migrateImageUrlsStrict(config.api, config.imageBase, config.previousImageHosts.mapTo(mutableSetOf(), String::lowercase))</ID>
     <ID>MaxLineLength:RoomSourceCatalogProjection.kt$RoomSourceCatalogProjection$images.migrateImageUrlsStrict(config.api, config.imageBase, sourceBaseUrlHost(row.imageBaseUrl)?.let(::setOf))</ID>
     <ID>MaxLineLength:RoomSourceCatalogStore.kt$RoomSourceCatalogStore$override suspend</ID>
@@ -2852,15 +2712,6 @@
     <ID>MaxLineLength:SourceImageHeadersTest.kt$SourceImageHeadersTest$assertEquals(source.headers, sourceImageHeaders(descriptor) { throw IllegalStateException("Unavailable store") })</ID>
     <ID>MaxLineLength:SourceImageHeadersTest.kt$SourceImageHeadersTest$assertSame(cancelled, assertFailsWith&lt;CancellationException&gt; { sourceImageHeaders(descriptor) { throw cancelled } })</ID>
     <ID>MaxLineLength:SourceImageHeadersTest.kt$SourceImageHeadersTest$val old = sourceImageHeaders(source.toRuntimeDescriptor()) { mapOf("Cookie" to "old-fixture", "User-Agent" to "captured") }</ID>
-    <ID>MaxLineLength:SourceMigrationTestFakes.kt$PilotRegistry$override fun descriptor(api: String): RuntimeSourceDescriptor?</ID>
-    <ID>MaxLineLength:SourceMigrationTestFakes.kt$PilotRegistry$override fun genericDescriptors(): List&lt;RuntimeSourceDescriptor&gt;</ID>
-    <ID>MaxLineLength:SourceSelectionMigrationDao.kt$SelectionMigrationWrites$suspend</ID>
-    <ID>MaxLineLength:SourceSelectionMigrationDao.kt$SelectionQueueIdentity$data</ID>
-    <ID>MaxLineLength:SourceSelectionTestStore.kt$SourceSelectionTestStore$SelectedCatalogIdentity(SelectedCatalogKind.BUNDLED, document.revision, EffectiveSourceSelectionCodec.digest(bundle))</ID>
-    <ID>MaxLineLength:SourceSelectionTestStore.kt$SourceSelectionTestStore$SourceSelectionExpectation(next, selection?.token?.generation, selection?.token?.payloadDigest, floor)</ID>
-    <ID>MaxLineLength:SourceSelectionTestStore.kt$SourceSelectionTestStore$override suspend</ID>
-    <ID>MaxLineLength:SourceUrlMigratorTest.kt$SourceUrlMigratorTest$listOf(mangaRow(1, "Azora", "https://old.azora.test/manga/1", imageUrl = "https://oldimg.azora.test/c/1.jpg"))</ID>
-    <ID>MaxLineLength:SourceUrlMigratorTest.kt$SourceUrlMigratorTest$listOf(notificationRow(1, "Azora", "https://old.azora.test/manga/1", "https://old.azora.test/manga/1/ch/4"))</ID>
     <ID>MaxLineLength:SourcesDao.kt$SourcesDao$@Query("UPDATE sources SET imageBaseUrl = :newImageBaseUrl, imageUrlVersion = :newImageVersion WHERE name = :apiName")</ID>
     <ID>MaxLineLength:SourcesScreenRoute.kt$val importFromStorage: () -&gt; Unit = { navController.safeNavigate(Screen.BackupRework(completeStartFlowOnImport = true)) }</ID>
     <ID>MaxLineLength:StatisticsDaoCompletedTest.kt$StatisticsDaoCompletedTest$return assertNotNull(db.libraryDeo().getMangaIdByUrl(manga.url), "Empty chapter sets remain valid library entries")</ID>
@@ -2886,11 +2737,6 @@
     <ID>MaxLineLength:WebViewHost.desktop.kt$println("[Headers] Desktop captureCookies host=$targetHost total=$total kept=${collected.size} names=$names")</ID>
     <ID>MaxLineLength:WebViewHost.desktop.kt$val</ID>
     <ID>MaxLineLength:WebViewHost.ios.kt$val</ID>
-    <ID>MaxLineLength:WorkAliasPolicy.kt$WorkAliasPolicy$if</ID>
-    <ID>MaxLineLength:WorkIdentityPolicyTest.kt$WorkIdentityPolicyTest$SelectedPreviousHost</ID>
-    <ID>MaxLineLength:WorkIdentityPolicyTest.kt$WorkIdentityPolicyTest$SourceSelectionProofRef(SelectedCatalogIdentity(SelectedCatalogKind.BUNDLED, 6, "d".repeat(64)), "source", null)</ID>
-    <ID>MaxLineLength:WorkIdentityPolicyTest.kt$WorkIdentityPolicyTest$assertEquals(WorkAliasComparison.DeclaredAlias, http.compare(work("http://previous.test:80/work/one"), work("http://current.test/work/one")))</ID>
-    <ID>MaxLineLength:WorkIdentityPolicyTest.kt$WorkIdentityPolicyTest$private val token = AcceptedCatalogToken(1, SelectedCatalogIdentity(SelectedCatalogKind.SIGNED, 7, "a".repeat(64)), "c".repeat(64))</ID>
     <ID>MaxLineLength:WorkSignalRules.kt$WorkSignalRules.Snapshot$/** True while real transfer work remains (a QUEUED chapter, or a RUNNING one under 100%) — vs only finalize-pending chapters. */</ID>
     <ID>MaxLineLength:build.gradle.kts$"APPROVED_LAUNCH_SHA256" to complaintInput("KIRA_COMPLAINT_APPROVED_LAUNCH_SHA256", "kira.complaintApprovedLaunchSha256")</ID>
     <ID>MaxLineLength:build.gradle.kts$"IOS_DEFAULT_ACCESS_GROUP" to complaintInput("KIRA_COMPLAINT_IOS_DEFAULT_ACCESS_GROUP", "kira.complaintIosDefaultAccessGroup")</ID>
@@ -3026,14 +2872,9 @@
     <ID>ReturnCount:DetailsViewModel.kt$DetailsViewModel$private suspend fun retryCloudflareFailedDownloads(request: DetailsRequestToken)</ID>
     <ID>ReturnCount:DetailsViewModel.kt$DetailsViewModel$private suspend fun runFetch(request: DetailsRequestToken, manga: Manga)</ID>
     <ID>ReturnCount:DownloadsActionRepositoryImpl.kt$DownloadsActionRepositoryImpl$private fun referencedPaths(saved: SavedChapterEntity, record: ChapterArtifactEntity?): List&lt;String&gt;</ID>
-    <ID>ReturnCount:EffectiveSourceSelectionPolicy.kt$private fun previousReference( host: String, previous: SelectedSourceAliasRule?, evidence: Map&lt;SourceSelectionProofRef, VerifiedSourceSelectionProof&gt;, ): SourceSelectionProofRef?</ID>
-    <ID>ReturnCount:EffectiveSourceSelectionPolicy.kt$private fun rootOrigin(raw: String): Pair&lt;String, String&gt;?</ID>
     <ID>ReturnCount:FeaturedCarousel.kt$private fun LazyListState.itemCenterScale(index: Int): Float</ID>
     <ID>ReturnCount:HeaderRefreshRules.kt$HeaderRefreshRules$fun isCloudflareChallengeFailure(message: String?): Boolean</ID>
     <ID>ReturnCount:HomeScreen.kt$@Composable private fun HomeFeedBody( state: HomeState, onIntent: (HomeIntent) -&gt; Unit, errorMessages: (AppError) -&gt; String, coverModel: ((HomeFeedItem) -&gt; Any?)?, )</ID>
-    <ID>ReturnCount:IdentityUrl.kt$internal fun pageHostRejection(host: String): WorkAliasRejection?</ID>
-    <ID>ReturnCount:IdentityUrl.kt$internal fun parseIdentityUrl(raw: String): IdentityUrlRead</ID>
-    <ID>ReturnCount:IdentityUrl.kt$private fun authorityRejection(authority: String, scheme: String): WorkAliasRejection?</ID>
     <ID>ReturnCount:IncrementalSourceCatalogManager.kt$IncrementalSourceCatalogManager$private fun eligible( signed: SignedSourceCatalogManifest, manifest: SourceCatalogManifest, floor: SourceCatalogAcceptanceFloor?, accepted: SourceCatalogManifest?, ): Boolean</ID>
     <ID>ReturnCount:IncrementalSourceCatalogManager.kt$IncrementalSourceCatalogManager$private suspend fun acceptRemote(signed: SignedSourceCatalogManifest)</ID>
     <ID>ReturnCount:IncrementalSourceCatalogManager.kt$IncrementalSourceCatalogManager$private suspend fun acceptedManifest(floor: SourceCatalogAcceptanceFloor?): SourceCatalogManifest?</ID>
@@ -3045,7 +2886,6 @@
     <ID>ReturnCount:LanguageDisplayName.ios.kt$actual fun displayLanguageName(code: String): String</ID>
     <ID>ReturnCount:LanguageViewModel.kt$LanguageViewModel$override suspend fun handle(intent: LanguageIntent)</ID>
     <ID>ReturnCount:LegacyProgressPayload.kt$CapturedLegacyProgress$fun decode(expectedChapterUrl: String): LegacyProgressPosition?</ID>
-    <ID>ReturnCount:LegacyProgressTransfer.kt$LegacyProgressTransfer$suspend fun commit(request: ChapterLocator, captured: CapturedLegacyProgress): LegacyTransferDecision</ID>
     <ID>ReturnCount:ListChaptersUseCase.kt$ListChaptersUseCase$suspend operator fun invoke(manga: Manga): AppResult&lt;List&lt;Chapter&gt;&gt;</ID>
     <ID>ReturnCount:MainActivity.kt$MainActivity$private fun handlePushIntent(intent: Intent?)</ID>
     <ID>ReturnCount:MainActivity.kt$MainActivity$private fun maybeRequestNotificationPermission()</ID>
@@ -3088,11 +2928,6 @@
     <ID>ReturnCount:VerticalFastScroller.kt$private fun computeScrollOffset(state: LazyListState): Int</ID>
     <ID>ReturnCount:VerticalFastScroller.kt$private fun computeScrollRange(state: LazyGridState): Int</ID>
     <ID>ReturnCount:VerticalFastScroller.kt$private fun computeScrollRange(state: LazyListState): Int</ID>
-    <ID>ReturnCount:WorkAliasPolicy.kt$WorkAliasPolicy$fun compare(first: WorkLocator, second: WorkLocator): WorkAliasComparison</ID>
-    <ID>ReturnCount:WorkAliasPolicy.kt$WorkAliasPolicy$private fun authorizedPage(locator: WorkLocator): IdentityUrlRead</ID>
-    <ID>ReturnCount:WorkAliasPolicy.kt$WorkAliasPolicy$private fun declaredHostRejection(rule: AcceptedSourceAliasRule, url: IdentityUrl): WorkAliasRejection?</ID>
-    <ID>ReturnCount:WorkOwnerResolution.kt$WorkOwnerResolver$fun resolve( request: WorkLocator, globalExactUrlOwner: SavedWorkIdentity?, sameSourceCandidates: List&lt;SavedWorkIdentity&gt;, ): WorkOwnerResolution</ID>
-    <ID>ReturnCount:WorkOwnerResolution.kt$WorkOwnerResolver$private fun inputConflict( request: WorkLocator, exact: SavedWorkIdentity?, candidates: List&lt;SavedWorkIdentity&gt;, ): WorkOwnerResolution.Conflict?</ID>
     <ID>ReturnCount:build.gradle.kts$fun validComplaintLaunchBase(value: String): Boolean</ID>
     <ID>ReturnCount:safePopBackStack.kt$fun NavController.safePopBackStack( libraryRoute: String = Screen.Library.route, ): Boolean</ID>
     <ID>SpreadOperator:BackupArchivePreflightTest.kt$BackupArchivePreflightTest$(*contents)</ID>
@@ -3187,7 +3022,6 @@
     <ID>TooGenericExceptionCaught:RunCatchingCancellable.kt$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:SearchRepositoryImpl.kt$SearchRepositoryImpl$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:SourceConfigParser.kt$SourceConfigParser$t: Throwable</ID>
-    <ID>TooGenericExceptionCaught:SourceUrlMigrator.kt$SourceUrlMigrator$failure: Throwable</ID>
     <ID>TooGenericExceptionCaught:SourcesRepository.kt$SourcesRepository$e: Exception</ID>
     <ID>TooGenericExceptionCaught:WhatsNewRemoteDataSource.kt$WhatsNewRemoteDataSource$e: Exception</ID>
     <ID>TooGenericExceptionCaught:safePopBackStack.kt$e: Exception</ID>
@@ -3245,8 +3079,6 @@
     <ID>TooManyFunctions:DownloadWorkerV2.kt$DownloadWorkerV2 : CoroutineWorker</ID>
     <ID>TooManyFunctions:DownloadsActionRepositoryImpl.kt$DownloadsActionRepositoryImpl : DownloadsActionRepository</ID>
     <ID>TooManyFunctions:DownloadsScreen.kt$me.manga.kira.ui.downloads.DownloadsScreen.kt</ID>
-    <ID>TooManyFunctions:EffectiveSourceSelectionRoomTest.kt$EffectiveSourceSelectionRoomTest</ID>
-    <ID>TooManyFunctions:EffectiveSourceSelectionSchemaTest.kt$EffectiveSourceSelectionSchemaTest</ID>
     <ID>TooManyFunctions:HistoryDao.kt$HistoryDao</ID>
     <ID>TooManyFunctions:HomeFeedRepositoryImpl.kt$HomeFeedRepositoryImpl : HomeFeedRepository</ID>
     <ID>TooManyFunctions:HomeScreen.kt$me.manga.kira.ui.home.HomeScreen.kt</ID>
@@ -3284,7 +3116,6 @@
     <ID>TooManyFunctions:SharedPrefsHelper.kt$SharedPrefsHelper</ID>
     <ID>TooManyFunctions:SourceCatalog.kt$SourceCatalogStore</ID>
     <ID>TooManyFunctions:SourceCatalogDao.kt$SourceCatalogDao</ID>
-    <ID>TooManyFunctions:SourceUrlMigrator.kt$SourceUrlMigrator</ID>
     <ID>TooManyFunctions:SourcesDao.kt$SourcesDao</ID>
     <ID>TooManyFunctions:SourcesRepository.kt$SourcesRepository</ID>
     <ID>TooManyFunctions:SourcesScreen.kt$me.manga.kira.ui.sources.SourcesScreen.kt</ID>

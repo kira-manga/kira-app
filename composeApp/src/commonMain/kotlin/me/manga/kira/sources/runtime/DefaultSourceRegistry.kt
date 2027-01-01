@@ -10,32 +10,45 @@ import me.manga.kira.sources.contracts.model.SourceCatalogSnapshot
 import me.manga.kira.sources.contracts.model.SourceConfig
 import me.manga.kira.sources.contracts.model.SourceConfigDocument
 import me.manga.kira.sources.contracts.model.toRuntimeDescriptor
+import kotlin.concurrent.Volatile
 
 /**
- * Generic-only source registry. Catalog metadata stays visible for every `active` generic stanza
- * so the UI can render operational states such as maintenance. Executable clients resolve only
- * while that stanza is also `WORKING`. Absence, every non-active lifecycle, and every non-working
- * site state return null; no legacy client is inferred from old rows, cache contents, or network
- * failure.
+ * Generic-only source registry with per-`(revision, api)` [MangaSourceClient] caching.
+ *
+ * Caching avoids JSON-round-tripping [SourceConfig] and recompiling regexes on every verb call,
+ * while automatically dropping stale revisions whenever the active [SourceConfigDocument] changes.
  */
 class DefaultSourceRegistry(
     private val updateManager: SourceUpdateManager,
     private val genericClientFactory: (SourceConfig) -> MangaSourceClient,
 ) : SourceRegistry {
+    @Volatile
+    private var cache: RevisionClientCache? = null
+
     override val catalog: Flow<SourceCatalogSnapshot> =
         updateManager.acceptedDocument.map { document ->
             SourceCatalogSnapshot(document.revision, document.activeDescriptors())
         }
 
     override fun get(api: String): MangaSourceClient? {
-        val config = executableConfigFor(api)
-        return config?.let(genericClientFactory)
+        val document = updateManager.activeDocument()
+        val config = document.executableConfigFor(api) ?: return null
+        val current = cache?.takeIf { it.matches(document) }
+        return current?.clients?.get(api) ?: genericClientFactory(config).also { built ->
+            val baseMap = current?.clients.orEmpty()
+            cache =
+                RevisionClientCache(
+                    revision = document.revision,
+                    document = document,
+                    clients = baseMap + (api to built),
+                )
+        }
     }
 
-    override fun isConfigBacked(api: String): Boolean = catalogConfigFor(api) != null
+    override fun isConfigBacked(api: String): Boolean = updateManager.activeDocument().catalogConfigFor(api) != null
 
     override fun descriptor(api: String): RuntimeSourceDescriptor? =
-        catalogConfigFor(api)?.toRuntimeDescriptor()
+        updateManager.activeDocument().catalogConfigFor(api)?.toRuntimeDescriptor()
 
     override fun genericDescriptors(): List<RuntimeSourceDescriptor> =
         updateManager.activeDocument().activeDescriptors()
@@ -45,14 +58,20 @@ class DefaultSourceRegistry(
             .filter { it.engine == ENGINE_GENERIC && it.lifecycle == LIFECYCLE_ACTIVE }
             .map { it.toRuntimeDescriptor() }
 
-    private fun catalogConfigFor(api: String): SourceConfig? =
-        updateManager
-            .activeDocument()
-            .sources
-            .firstOrNull { it.api == api && it.engine == ENGINE_GENERIC && it.lifecycle == LIFECYCLE_ACTIVE }
+    private fun SourceConfigDocument.catalogConfigFor(api: String): SourceConfig? =
+        sources.firstOrNull { it.api == api && it.engine == ENGINE_GENERIC && it.lifecycle == LIFECYCLE_ACTIVE }
 
-    private fun executableConfigFor(api: String): SourceConfig? =
+    private fun SourceConfigDocument.executableConfigFor(api: String): SourceConfig? =
         catalogConfigFor(api)?.takeIf { it.siteState == SITE_STATE_WORKING }
+
+    private class RevisionClientCache(
+        val revision: Long,
+        val document: SourceConfigDocument,
+        val clients: Map<String, MangaSourceClient>,
+    ) {
+        fun matches(activeDocument: SourceConfigDocument): Boolean =
+            revision == activeDocument.revision && document === activeDocument
+    }
 
     private companion object {
         const val ENGINE_GENERIC = "generic"

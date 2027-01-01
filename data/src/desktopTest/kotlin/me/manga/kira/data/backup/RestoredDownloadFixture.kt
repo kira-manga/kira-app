@@ -122,9 +122,8 @@ internal class RestoredDownloadFixture {
     }
 
     private suspend fun seedSibling(number: String): SavedChapterEntity {
-        val chapter = saved.copy(
-            id = 0, name = "Chapter $number", number = number, url = "https://example.test/chapter/$number",
-        )
+        val u = "https://example.test/chapter/$number"
+        val chapter = saved.copy(id = 0, name = "Chapter $number", number = number, url = u, canonicalKey = "abs:$u")
         return chapter.copy(id = db.backupDao().insertChapterRow(chapter))
     }
 

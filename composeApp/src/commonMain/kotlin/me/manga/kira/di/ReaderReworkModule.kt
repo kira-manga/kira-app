@@ -104,6 +104,7 @@ val readerReworkModule: Module =
                 artifacts = get(),
                 appFileSystem = get(),
                 operations = get(),
+                identityProvider = get(),
             )
         }
 

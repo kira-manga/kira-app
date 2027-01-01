@@ -2,16 +2,19 @@ package me.manga.kira.sources.runtime
 
 import me.manga.kira.data.local.dao.SourcesDao
 import me.manga.kira.data.local.entity.SourcesEntity
-import me.manga.kira.data.repository.SourceUrlMigrator
 import me.manga.kira.presentation.features.repo_settings.domain.SourceState
 import me.manga.kira.sources.contracts.SourceCatalogManifest
 import me.manga.kira.sources.contracts.model.SourceConfig
-import me.manga.kira.sources.contracts.sourceBaseUrlHost
 
-/** Called only after the required queue/strict participant succeeds in the owning selection writer. */
+/**
+ * Projects verified source catalog metadata into the `sources` table.
+ *
+ * Uses the explicit `SourcesEntity.userEditedBaseUrl` flag instead of host-list heuristics, and
+ * performs zero multi-table URL rewrites (host-independent canonical DB identity makes domain
+ * moves O(1)).
+ */
 class RoomSourceCatalogProjection(
     private val sources: SourcesDao,
-    private val images: SourceUrlMigrator,
 ) {
     internal suspend fun project(
         configs: List<SourceConfig>,
@@ -30,13 +33,6 @@ class RoomSourceCatalogProjection(
                 sources.insert(config.toSourceEntity(order))
             } else {
                 updateMetadata(config, row)
-            }
-            if (config.previousImageHosts.isNotEmpty() && config.imageBase.isNotBlank()) {
-                images.migrateImageUrls(
-                    apiName = config.api,
-                    newImageBaseUrl = config.imageBase,
-                    fromHosts = config.previousImageHosts.mapTo(mutableSetOf(), String::lowercase),
-                )
             }
             sources.updateCatalogMetadata(
                 api = config.api,
@@ -62,26 +58,12 @@ class RoomSourceCatalogProjection(
         config: SourceConfig,
         row: SourcesEntity,
     ) {
-        if (
-            config.baseUrl.isNotBlank() &&
-            row.baseUrl != config.baseUrl &&
-            !isUserMirrorSourceUrl(row.baseUrl, config.baseUrl, config.previousHosts)
-        ) {
+        if (!row.userEditedBaseUrl && config.baseUrl.isNotBlank() && row.baseUrl != config.baseUrl) {
             check(row.baseVersion < Int.MAX_VALUE)
-            // Page ownership/migration belongs exclusively to SourceCatalogSelectionMigration.
             sources.updateBaseUrlAndVersionByName(config.api, config.baseUrl, row.baseVersion + 1)
         }
-        if (
-            config.imageBase.isNotBlank() &&
-            row.imageBaseUrl != config.imageBase &&
-            !isUserMirrorSourceUrl(row.imageBaseUrl, config.imageBase, config.previousImageHosts)
-        ) {
+        if (!row.userEditedBaseUrl && config.imageBase.isNotBlank() && row.imageBaseUrl != config.imageBase) {
             check(row.imageUrlVersion < Int.MAX_VALUE)
-            images.migrateImageUrls(
-                apiName = config.api,
-                newImageBaseUrl = config.imageBase,
-                fromHosts = sourceBaseUrlHost(row.imageBaseUrl)?.let(::setOf),
-            )
             sources.updateImageBaseUrlAndVersionByName(config.api, config.imageBase, row.imageUrlVersion + 1)
         }
     }
@@ -113,17 +95,5 @@ private fun SourceConfig.toSourceEntity(order: Int): SourcesEntity =
         baseUrl = baseUrl,
         imageBaseUrl = imageBase,
         imageUrlVersion = 0,
+        userEditedBaseUrl = false,
     )
-
-/** Mirror metadata preserves an explicit user choice; it grants NO page alias/rewrite authority. */
-internal fun isUserMirrorSourceUrl(
-    rowUrl: String,
-    configUrl: String,
-    previousHosts: List<String>,
-): Boolean {
-    val rowHost = sourceBaseUrlHost(rowUrl)
-    return previousHosts.isNotEmpty() &&
-        rowHost != null &&
-        rowHost != sourceBaseUrlHost(configUrl) &&
-        previousHosts.none { it.lowercase() == rowHost }
-}

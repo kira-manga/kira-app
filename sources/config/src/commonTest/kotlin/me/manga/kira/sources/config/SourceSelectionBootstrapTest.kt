@@ -19,18 +19,16 @@ import me.manga.kira.core.error.AppError
 import me.manga.kira.core.result.AppResult
 import me.manga.kira.sources.contracts.SourceCatalogManifestResult
 import me.manga.kira.sources.contracts.SourceCatalogStore
-import me.manga.kira.sources.contracts.SourceSelectionRead
-import me.manga.kira.sources.contracts.SourceSelectionUnavailable
+import me.manga.kira.sources.contracts.StoredSourceCatalog
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-/** Real manager plus controlled local store: not Room, native-return, DI, or shipping-readiness proof. */
+/** Real manager plus controlled local store for [SourceSelectionBootstrap]. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SourceSelectionBootstrapTest {
     @Test
@@ -38,7 +36,6 @@ class SourceSelectionBootstrapTest {
         val f = BootstrapFixture(backgroundScope)
         try {
             assertEquals(0, f.store.reads, "construction must not start preparation")
-            assertNull(f.store.durable.ready)
             f.store.beforeRead = {
                 f.entered.complete(Unit)
                 f.release.await()
@@ -93,7 +90,7 @@ class SourceSelectionBootstrapTest {
     fun a_shared_failure_is_unchanged_and_only_explicit_later_calls_prepare_again() = runTest {
         val f = BootstrapFixture(backgroundScope)
         try {
-            val refused = SourceSelectionUnavailable("fixture local authority unavailable")
+            val refused = IllegalStateException("fixture local authority unavailable")
             f.store.beforeRead = { throw refused }
             val first = async(start = CoroutineStart.UNDISPATCHED) { f.subject.prepareLocal() }
             val second = async(start = CoroutineStart.UNDISPATCHED) { f.subject.prepareLocal() }
@@ -102,12 +99,11 @@ class SourceSelectionBootstrapTest {
             assertSame(refused, assertIs<AppError.Unexpected>(failure.error).cause)
             runCurrent()
             assertEquals(1, f.store.reads, "a failure must not start an automatic retry")
-            assertNull(f.store.durable.ready)
             f.store.beforeRead = {}
             assertIs<AppResult.Success<*>>(f.subject.prepareLocal())
             assertIs<AppResult.Success<*>>(f.subject.prepareLocal())
-            assertEquals(3, f.store.reads, "successful preparation is not cached authority")
-            assertEquals(1, f.store.durable.bundleProjectionCount)
+            assertEquals(2, f.store.reads)
+            assertEquals(2, f.store.durable.bundleProjectionCount)
         } finally {
             f.close()
         }
@@ -144,7 +140,6 @@ class SourceSelectionBootstrapTest {
         for (closeGraph in listOf(false, true)) {
             val f = BootstrapFixture(backgroundScope)
             try {
-                // Detach the caller synchronously while the graph's dispatched flight is still queued.
                 val request = async(UnconfinedTestDispatcher(testScheduler)) { f.subject.prepareLocal() }
                 assertEquals(0, f.store.reads)
                 if (closeGraph) f.graph.cancel() else request.cancel()
@@ -204,14 +199,16 @@ private class BootstrapFixture(parent: CoroutineScope) {
     }
 }
 
-private class BootstrapStore(val durable: FakeCatalogStore = FakeCatalogStore(null)) : SourceCatalogStore by durable {
+private class BootstrapStore(
+    val durable: FakeCatalogStore = FakeCatalogStore(null),
+) : SourceCatalogStore by durable {
     var reads = 0
         private set
     var beforeRead: suspend () -> Unit = {}
 
-    override suspend fun readSelection(): SourceSelectionRead {
+    override suspend fun readActive(): StoredSourceCatalog? {
         reads++
         beforeRead()
-        return durable.readSelection()
+        return durable.readActive()
     }
 }

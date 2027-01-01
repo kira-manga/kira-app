@@ -81,7 +81,7 @@ val sourcesGenericModule =
         single<SourceCatalogStore> {
             RoomSourceCatalogStore(
                 catalogDao = get<SourceCatalogDao>(),
-                selections = get(),
+                commits = get(),
                 bundledJson = CONFIG_BACKED_SOURCES_JSON,
             )
         }

@@ -9,16 +9,13 @@ import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import kotlinx.coroutines.Dispatchers
-import me.manga.kira.data.local.EffectiveSourceSelectionSchema
 import me.manga.kira.data.local.MIGRATION_13_14
 import me.manga.kira.data.local.MIGRATION_14_15
 import me.manga.kira.data.local.MIGRATION_15_16
 import me.manga.kira.data.local.MIGRATION_16_17
+import me.manga.kira.data.local.MIGRATION_17_18
 import me.manga.kira.data.local.MangaDatabase
 import me.manga.kira.data.local.ReaderProgressConstraints
-import me.manga.kira.data.local.entity.ReaderLegacyCapture
-import me.manga.kira.data.local.entity.ReaderLegacyCleanupEntity
-import me.manga.kira.data.local.entity.ReaderLegacyDisposition
 import me.manga.kira.data.local.entity.SavedChapterEntity
 import me.manga.kira.data.local.entity.SavedMangaEntity
 import java.io.Closeable
@@ -32,7 +29,6 @@ internal class ReaderProgressFixture : Closeable {
     private var opened: MangaDatabase? = null
     val db: MangaDatabase get() = opened ?: openDatabase().also { opened = it }
     val progress: ReaderProgressDao get() = db.readerProgressDao()
-    val cleanup: ReaderLegacyCleanupDao get() = db.readerLegacyCleanupDao()
 
     fun reopen() {
         opened?.close()
@@ -81,30 +77,33 @@ internal class ReaderProgressFixture : Closeable {
         val draft = metadataManga(url = READER_WORK_URL, api = READER_API)
         val work = draft.copy(id = db.backupDao().insertMangaRow(draft))
         check(work.id > 0)
-        val draftChapter = SavedChapterEntity(
-            mangaId = work.id,
-            name = "Saved chapter",
-            number = "1",
-            url = READER_CHAPTER_URL,
-            date = null,
-            lastReadPage = 4,
-        )
+        val draftChapter =
+            SavedChapterEntity(
+                mangaId = work.id,
+                name = "Saved chapter",
+                number = "1",
+                url = READER_CHAPTER_URL,
+                date = null,
+                lastReadPage = 4,
+            )
         val chapter = draftChapter.copy(id = db.backupDao().insertChapterRow(draftChapter))
         check(chapter.id > 0)
         return ReaderSavedFamily(work, chapter)
     }
 
     private fun openDatabase(): MangaDatabase =
-        Room.databaseBuilder<MangaDatabase>(name = file.absolutePath)
-            .addMigrations(MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
+        Room
+            .databaseBuilder<MangaDatabase>(name = file.absolutePath)
+            .addMigrations(MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
             .addCallback(ReaderProgressConstraints)
-            .addCallback(EffectiveSourceSelectionSchema)
             .setDriver(ReaderProgressForeignKeysDriver(BundledSQLiteDriver()))
             .setQueryCoroutineContext(Dispatchers.Default)
             .build()
 }
 
-private class ReaderProgressForeignKeysDriver(private val delegate: SQLiteDriver) : SQLiteDriver by delegate {
+private class ReaderProgressForeignKeysDriver(
+    private val delegate: SQLiteDriver,
+) : SQLiteDriver by delegate {
     override fun open(fileName: String): SQLiteConnection =
         delegate.open(fileName).also { connection ->
             connection.execSQL("PRAGMA foreign_keys = ON")
@@ -114,20 +113,10 @@ private class ReaderProgressForeignKeysDriver(private val delegate: SQLiteDriver
         }
 }
 
-internal data class ReaderSavedFamily(val work: SavedMangaEntity, val chapter: SavedChapterEntity)
-
-internal fun readerReceipt(
-    snapshot: ReaderProgressSnapshot,
-    key: String = "legacy-key",
-    payload: String = "$READER_CHAPTER_URL|7",
-    disposition: ReaderLegacyDisposition = ReaderLegacyDisposition.COPIED,
-): ReaderLegacyCleanupEntity =
-    ReaderLegacyCleanupEntity(
-        legacyKey = key,
-        capturedPayload = payload,
-        chapterId = snapshot.chapterId,
-        capture = ReaderLegacyCapture(snapshot.workGeneration, snapshot.chapterGeneration, disposition),
-    )
+internal data class ReaderSavedFamily(
+    val work: SavedMangaEntity,
+    val chapter: SavedChapterEntity,
+)
 
 internal const val READER_API = "source"
 internal const val READER_WORK_URL = "https://reader.test/work"

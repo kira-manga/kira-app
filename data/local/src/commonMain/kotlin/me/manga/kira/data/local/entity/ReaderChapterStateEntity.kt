@@ -14,10 +14,10 @@ import androidx.room.PrimaryKey
             entity = ReaderWorkStateEntity::class,
             parentColumns = ["workId"],
             childColumns = ["workId"],
-            onDelete = ForeignKey.RESTRICT,
+            onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index(value = ["workId", "chapterUrl"], unique = true)],
+    indices = [Index(value = ["workId", "canonicalKey"], unique = true)],
 )
 data class ReaderChapterStateEntity(
     @PrimaryKey(autoGenerate = true)
@@ -27,6 +27,8 @@ data class ReaderChapterStateEntity(
     @ColumnInfo(defaultValue = "0")
     val chapterGeneration: Long = 0,
     val pageIndex: Int? = null,
+    @ColumnInfo(defaultValue = "''")
+    val canonicalKey: String = defaultCanonicalKey(chapterUrl),
 ) {
     init {
         require(chapterId >= 0 && workId > 0 && chapterGeneration >= 0)

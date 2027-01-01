@@ -35,6 +35,7 @@ import coil3.request.ImageRequest
 import coil3.request.maxBitmapSize
 import coil3.size.Dimension
 import coil3.size.Size
+import me.manga.kira.core.identity.CanonicalUrlNormalizer
 import me.manga.kira.domain.model.reader.Page
 import me.manga.kira.domain.model.reader.PageDownloadProgress
 import me.manga.kira.domain.model.reader.PageProgressHandle
@@ -58,6 +59,8 @@ internal fun ReaderPageItem(
     modifier: Modifier = Modifier.fillMaxWidth(),
     contentScale: ContentScale = ContentScale.FillWidth,
     sourceApi: String? = null,
+    chapterCanonicalKey: String? = null,
+    pageIndex: Int? = null,
 ) {
     // Coil's Compose model equality ignores request Extras. An ownership-only change, manual Retry
     // tap, or return from WebView CF solver must still cancel the old painter and execute a fresh
@@ -65,7 +68,7 @@ internal fun ReaderPageItem(
     val headerRefreshKey = LocalReaderHeaderRefreshKey.current
     var retryNonce by remember(page.url, sourceApi) { mutableIntStateOf(0) }
     key(progressHandle, sourceApi, headerRefreshKey, retryNonce) {
-        val request = rememberReaderPageRequest(page, progressHandle, sourceApi)
+        val request = rememberReaderPageRequest(page, progressHandle, sourceApi, chapterCanonicalKey, pageIndex)
         SubcomposeAsyncImage(
             model = request,
             contentDescription = null,
@@ -88,16 +91,19 @@ private fun rememberReaderPageRequest(
     page: Page,
     progressHandle: PageProgressHandle?,
     sourceApi: String?,
+    chapterCanonicalKey: String?,
+    pageIndex: Int?,
 ): ImageRequest {
     val context = LocalPlatformContext.current
     val windowWidthPx = LocalWindowInfo.current.containerSize.width
-    return remember(page.url, page.headers, windowWidthPx, progressHandle, sourceApi) {
+    return remember(page.url, page.headers, windowWidthPx, progressHandle, sourceApi, chapterCanonicalKey, pageIndex) {
         val headers =
             NetworkHeaders
                 .Builder()
                 .apply {
                     page.headers.forEach { (key, value) -> add(key, value) }
                 }.build()
+        val cacheKey = readerPageCacheKey(sourceApi, page.url, chapterCanonicalKey, pageIndex)
         // Keep height unrestricted: a two-axis cap collapses tall strips to blurry narrow
         // bitmaps. Width alone is capped at window width × zoom headroom to bound decode RAM.
         ImageRequest
@@ -106,12 +112,34 @@ private fun rememberReaderPageRequest(
             .httpHeaders(headers)
             .sourceImageApi(sourceApi)
             .pageProgressHandle(progressHandle)
-            .maxBitmapSize(
+            .apply {
+                if (cacheKey != null) {
+                    memoryCacheKey(cacheKey)
+                    diskCacheKey(cacheKey)
+                }
+            }.maxBitmapSize(
                 readerDecodeMaxWidthPx(windowWidthPx)
                     ?.let { Size(Dimension.Pixels(it), Dimension.Undefined) }
                     ?: Size(Dimension.Undefined, Dimension.Undefined),
             ).applyReaderDecoderHints()
             .build()
+    }
+}
+
+private fun readerPageCacheKey(
+    sourceApi: String?,
+    pageUrl: String,
+    chapterCanonicalKey: String?,
+    pageIndex: Int?,
+): String? {
+    val api = sourceApi?.takeIf { it.isNotBlank() }
+    val isHttp =
+        pageUrl.startsWith("http://", ignoreCase = true) ||
+            pageUrl.startsWith("https://", ignoreCase = true)
+    return when {
+        api == null || !isHttp -> null
+        !chapterCanonicalKey.isNullOrBlank() && pageIndex != null -> "page:$api:$chapterCanonicalKey:$pageIndex"
+        else -> "page:$api:${CanonicalUrlNormalizer.canonicalMediaPath(pageUrl)}"
     }
 }
 

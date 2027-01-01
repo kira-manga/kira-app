@@ -1,10 +1,11 @@
 package me.manga.kira.sources.runtime
 
+import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
-import me.manga.kira.data.local.dao.MangaDao
-import me.manga.kira.data.local.entity.SavedMangaEntity
+import me.manga.kira.data.local.MangaDatabase
 import me.manga.kira.data.local.entity.SourcesEntity
-import me.manga.kira.data.repository.SourceUrlMigrator
 import me.manga.kira.presentation.features.repo_settings.domain.SourceState
 import me.manga.kira.sources.contracts.SourceCatalogEntry
 import me.manga.kira.sources.contracts.SourceCatalogManifest
@@ -20,19 +21,12 @@ class RoomSourceCatalogProjectionTest {
     @Test
     fun disabledSourcesAreSoftDisabledWhileRetiredAndRemovedAreDeleted() =
         runTest {
-            EffectiveSourceSelectionRoomFixture().use { fixture ->
-                val sources = fixture.db.sourcesDao()
+            inMemoryDb { db ->
+                val sources = db.sourcesDao()
                 sources.insert(sourceEntity(name = "ActiveOne", priority = 0))
                 sources.insert(sourceEntity(name = "DisabledOne", priority = 1))
                 sources.insert(sourceEntity(name = "RetiredOne", priority = 2))
-                val migrator =
-                    SourceUrlMigrator(
-                        fixture.db.mangaDao(),
-                        fixture.db.chapterDao(),
-                        fixture.db.historyDao(),
-                        fixture.db.notificationDao(),
-                    )
-                val projection = RoomSourceCatalogProjection(sources, migrator)
+                val projection = RoomSourceCatalogProjection(sources)
                 val manifest =
                     SourceCatalogManifest(
                         schemaVersion = 1,
@@ -63,16 +57,9 @@ class RoomSourceCatalogProjectionTest {
     @Test
     fun unknownSiteStateFallsBackSafelyToWorkingWithoutThrowing() =
         runTest {
-            EffectiveSourceSelectionRoomFixture().use { fixture ->
-                val sources = fixture.db.sourcesDao()
-                val migrator =
-                    SourceUrlMigrator(
-                        fixture.db.mangaDao(),
-                        fixture.db.chapterDao(),
-                        fixture.db.historyDao(),
-                        fixture.db.notificationDao(),
-                    )
-                val projection = RoomSourceCatalogProjection(sources, migrator)
+            inMemoryDb { db ->
+                val sources = db.sourcesDao()
+                val projection = RoomSourceCatalogProjection(sources)
 
                 projection.project(listOf(sourceConfig("FutureSource", siteState = "UNKNOWN_FUTURE_STATE")))
 
@@ -84,36 +71,35 @@ class RoomSourceCatalogProjectionTest {
         }
 
     @Test
-    fun imageUrlMigrationFailureDoesNotAbortCatalogProjection() =
+    fun userEditedBaseUrlIsPreservedWhileDefaultBaseUrlUpdatesInO1() =
         runTest {
-            EffectiveSourceSelectionRoomFixture().use { fixture ->
-                val sources = fixture.db.sourcesDao()
+            inMemoryDb { db ->
+                val sources = db.sourcesDao()
                 sources.insert(
                     SourcesEntity(
                         name = "Azora",
                         isEnabled = true,
                         priority = 0,
                         language = "(AR)",
-                        baseUrl = "https://api.azorafly.com",
+                        baseUrl = "https://old.azorafly.com",
                         imageBaseUrl = "https://old.azorafly.com",
                         imageUrlVersion = 0,
+                        userEditedBaseUrl = false,
                     ),
                 )
-                val throwingMangaDao =
-                    object : MangaDao by fixture.db.mangaDao() {
-                        override suspend fun getMangaByApi(api: String): List<SavedMangaEntity> =
-                            error(
-                                "simulated corrupt image row",
-                            )
-                    }
-                val migrator =
-                    SourceUrlMigrator(
-                        throwingMangaDao,
-                        fixture.db.chapterDao(),
-                        fixture.db.historyDao(),
-                        fixture.db.notificationDao(),
-                    )
-                val projection = RoomSourceCatalogProjection(sources, migrator)
+                sources.insert(
+                    SourcesEntity(
+                        name = "MirrorSource",
+                        isEnabled = true,
+                        priority = 1,
+                        language = "(AR)",
+                        baseUrl = "https://my-custom-mirror.example",
+                        imageBaseUrl = "https://my-custom-mirror.example",
+                        imageUrlVersion = 0,
+                        userEditedBaseUrl = true,
+                    ),
+                )
+                val projection = RoomSourceCatalogProjection(sources)
 
                 projection.project(
                     listOf(
@@ -121,16 +107,40 @@ class RoomSourceCatalogProjectionTest {
                             api = "Azora",
                             baseUrl = "https://api.azorafly.com",
                             imageBase = "https://cdn.azorafly.com",
-                            previousImageHosts = listOf("old.azorafly.com"),
+                        ),
+                        sourceConfig(
+                            api = "MirrorSource",
+                            baseUrl = "https://upstream-new.example",
+                            imageBase = "https://upstream-cdn.example",
                         ),
                     ),
                 )
 
-                val updated = assertNotNull(sources.getAllSourcesOnce().firstOrNull { it.name == "Azora" })
-                assertEquals("https://cdn.azorafly.com", updated.imageBaseUrl)
-                assertEquals(1, updated.imageUrlVersion)
+                val azora = assertNotNull(sources.getAllSourcesOnce().firstOrNull { it.name == "Azora" })
+                assertEquals("https://api.azorafly.com", azora.baseUrl)
+                assertEquals("https://cdn.azorafly.com", azora.imageBaseUrl)
+                assertEquals(1, azora.imageUrlVersion)
+
+                val mirror = assertNotNull(sources.getAllSourcesOnce().firstOrNull { it.name == "MirrorSource" })
+                assertEquals("https://my-custom-mirror.example", mirror.baseUrl)
+                assertEquals("https://my-custom-mirror.example", mirror.imageBaseUrl)
+                assertTrue(mirror.userEditedBaseUrl)
             }
         }
+
+    private suspend fun inMemoryDb(block: suspend (MangaDatabase) -> Unit) {
+        val db =
+            Room
+                .inMemoryDatabaseBuilder<MangaDatabase>()
+                .setDriver(BundledSQLiteDriver())
+                .setQueryCoroutineContext(Dispatchers.IO)
+                .build()
+        try {
+            block(db)
+        } finally {
+            db.close()
+        }
+    }
 
     private fun sourceEntity(
         name: String,

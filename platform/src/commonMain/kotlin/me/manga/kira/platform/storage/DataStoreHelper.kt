@@ -7,6 +7,10 @@ import com.russhwolf.settings.coroutines.getBooleanFlow
 import com.russhwolf.settings.coroutines.getIntFlow
 import com.russhwolf.settings.coroutines.getStringFlow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -45,6 +49,13 @@ class DataStoreHelper(
     private val settings: ObservableSettings,
 ) {
     private val readMinutesMutex = Mutex()
+    private val headersCache = MutableStateFlow<Map<String, Map<String, String>>>(emptyMap())
+
+    /** Observable in-memory snapshot of per-API headers updated on every write/load. */
+    val cachedHeadersState: StateFlow<Map<String, Map<String, String>>> = headersCache.asStateFlow()
+
+    /** Synchronous in-memory header lookup for UI cover grids without firing DataStore reads. */
+    fun cachedHeadersForApi(api: String): Map<String, String>? = headersCache.value[api]
 
     @OptIn(ExperimentalSettingsApi::class)
     val downloadedOnlyFlow: Flow<Boolean> =
@@ -114,6 +125,7 @@ class DataStoreHelper(
         // are untouched.
         try {
             settings.putString(keyForApi(api), encodeSingleHeaders(api, headers))
+            headersCache.update { it + (api to headers.toMap()) }
         } catch (t: Throwable) {
             Logger.withTag("Headers").e(t) {
                 "[Headers] saveHeadersForApi api=$api dropped — likely exceeded the Desktop 8KB value cap"
@@ -127,16 +139,20 @@ class DataStoreHelper(
     }
 
     suspend fun getHeadersForApi(api: String): Map<String, String>? {
-        // (No per-read logging — this is called on every page/image request and flooded the log.)
-        // #12: prefer the per-API key; fall back to the legacy single-aggregate blob so headers saved
-        // before this change keep working with no forced migration (new saves migrate naturally).
-        val perKey = settings.getString(keyForApi(api), "")
-        if (perKey.isNotEmpty()) {
-            parseSingleHeaders(perKey, expectedApi = api)?.let { return it }
+        headersCache.value[api]?.let { return it }
+        val loaded = readHeadersFromSettings(api)
+        if (loaded != null) {
+            headersCache.update { it + (api to loaded) }
         }
-        val legacy = settings.getString(StorageKeys.HEADERS_MAP_JSON, "")
-        if (legacy.isEmpty()) return null
-        return parseHeadersMap(legacy)[api]
+        return loaded
+    }
+
+    private fun readHeadersFromSettings(api: String): Map<String, String>? {
+        val perKey = settings.getString(keyForApi(api), "")
+        val direct = if (perKey.isNotEmpty()) parseSingleHeaders(perKey, expectedApi = api) else null
+        return direct ?: settings.getString(StorageKeys.HEADERS_MAP_JSON, "").takeIf { it.isNotEmpty() }?.let {
+            parseHeadersMap(it)[api]
+        }
     }
 
     @OptIn(ExperimentalSettingsApi::class)

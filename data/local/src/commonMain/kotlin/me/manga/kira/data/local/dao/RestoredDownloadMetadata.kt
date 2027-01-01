@@ -34,7 +34,7 @@ internal suspend fun ChapterArtifactCommitDao.clearMissingRestored(
     val row = checkNotNull(current.download)
     val record = checkNotNull(current.artifact)
     check(writeSaved(ArtifactReadableUpdate(chapter.id, false, emptyList())) == 1)
-    for (mirror in notifications(chapter.id, chapter.mangaId, chapter.url, current.parent.api)) {
+    for (mirror in notifications(chapter.id, chapter.mangaId, current.parent.api)) {
         check(writeNotification(ArtifactReadableUpdate(mirror.id, false, emptyList())) == 1)
     }
     for (mirror in repairHistory(current.parent.api, current.parent.url, chapter.url)) {

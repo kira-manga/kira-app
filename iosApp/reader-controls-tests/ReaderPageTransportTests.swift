@@ -189,6 +189,26 @@ final class ReaderPageTransportTests: XCTestCase {
         XCTAssertFalse(sanitized.httpShouldHandleCookies)
         XCTAssertEqual(sanitized.value(forHTTPHeaderField: "Referer"), "https://trusted.com/")
     }
+
+    func testRedirectWithPortChangeStripsSensitiveHeadersAndDisablesCookies() throws {
+        let fixture = try NativeReaderTransferFixture(limit: 4)
+        let transfer = try fixture.register(trustedHosts: ["trusted.test"], url: "https://trusted.test/page.jpg")
+        var portChangedRedirect = URLRequest(url: URL(string: "https://trusted.test:8443/page.jpg")!)
+        portChangedRedirect.setValue("cf_clearance=secret", forHTTPHeaderField: "Cookie")
+        portChangedRedirect.setValue("Bearer token", forHTTPHeaderField: "Authorization")
+        portChangedRedirect.setValue("Basic proxy", forHTTPHeaderField: "Proxy-Authorization")
+        portChangedRedirect.setValue("https://trusted.test/", forHTTPHeaderField: "Referer")
+        var observed: URLRequest?
+        fixture.transport.urlSession(.shared, task: transfer.task,
+                                     willPerformHTTPRedirection: fixture.response(status: 302, url: "https://trusted.test:8443/hop.jpg"),
+                                     newRequest: portChangedRedirect) { observed = $0 }
+        let sanitized = try XCTUnwrap(observed)
+        XCTAssertNil(sanitized.value(forHTTPHeaderField: "Cookie"))
+        XCTAssertNil(sanitized.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertNil(sanitized.value(forHTTPHeaderField: "Proxy-Authorization"))
+        XCTAssertFalse(sanitized.httpShouldHandleCookies)
+        XCTAssertEqual(sanitized.value(forHTTPHeaderField: "Referer"), "https://trusted.test/")
+    }
 }
 
 private final class NativeReaderTransferFixture {

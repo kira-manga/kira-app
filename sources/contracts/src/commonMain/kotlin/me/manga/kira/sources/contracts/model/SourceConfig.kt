@@ -121,6 +121,14 @@ data class SourceConfig(
      * Additive-optional: schemaVersion stays 1 and pre-filter parsers ignore the key.
      */
     val filters: List<FilterDefinition> = emptyList(),
+    /** Dot-bounded HTTPS domain suffixes allowed for Tier B public transport headers only. */
+    val trustedDomainSuffixes: List<String> = emptyList(),
+    /** Image-specific static headers merged onto Tier B / Tier A image requests. */
+    val imageHeaders: Map<String, String> = emptyMap(),
+    /** Policy governing default header injection (`"none"`, `"browser"`, etc.). */
+    val defaultHeadersPolicy: String = "none",
+    /** Additional API/origin hosts (e.g. `api.mangak.io`) that share this source's logical identity. */
+    val identityHosts: List<String> = emptyList(),
 )
 
 /**
@@ -193,6 +201,12 @@ data class EndpointSpec(
     val lastPageLocator: String = "",
     /** Finite home/featured/search feed: fetch only [PaginationSpec.start]; false preserves ordinary paging. */
     val singlePage: Boolean = false,
+    /** Endpoint-specific static headers merged over source-level static headers. */
+    val headers: Map<String, String> = emptyMap(),
+    /** Substring markers identifying an upstream anti-bot/Cloudflare challenge page. */
+    val challengeMarkers: List<String> = emptyList(),
+    /** Starting page number for this endpoint (defaults to 1). */
+    val pageStart: Int = 1,
 )
 
 /**

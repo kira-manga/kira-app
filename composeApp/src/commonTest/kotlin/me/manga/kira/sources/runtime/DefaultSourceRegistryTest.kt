@@ -200,6 +200,32 @@ class DefaultSourceRegistryTest {
         assertEquals("client:source", registry.get("source")?.api)
     }
 
+    @Test
+    fun caches_built_generic_client_per_revision_and_invalidates_on_revision_bump() {
+        val manager = FixedUpdateManager(SourceConfigDocument(1, revision = 10, sources = listOf(config("source"))))
+        var built = 0
+        val registry =
+            DefaultSourceRegistry(
+                updateManager = manager,
+                genericClientFactory = {
+                    built++
+                    MarkerClient("client:${it.api}:$built")
+                },
+            )
+
+        val first = registry.get("source")
+        val second = registry.get("source")
+        assertEquals(1, built, "repeated get() on the same revision must reuse cached client")
+        assertEquals(first, second)
+
+        manager.replace(SourceConfigDocument(1, revision = 11, sources = listOf(config("source"))))
+        val rebuilt = registry.get("source")
+        assertEquals(2, built, "revision bump must invalidate cache and rebuild client")
+        assertEquals("client:source:2", rebuilt?.api)
+        assertEquals(rebuilt, registry.get("source"))
+        assertEquals(2, built)
+    }
+
     private fun registry(
         document: SourceConfigDocument,
         failing: Boolean = false,
