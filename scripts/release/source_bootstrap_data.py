@@ -2,8 +2,8 @@
 
 Field types/defaults mirror sources/contracts/.../model/SourceConfig.kt and the
 backend sourceconfig/domain/model/SourceConfig.kt. Unknown fields fail closed.
-The versioned reference is the approved App2af11787 bundle, unchanged at4b4f9539:
-source SHA256 0fe78aa3f6107a9eeb8f1a43df21df5848f707a91fb469d2dd700ddaebdbc688.
+The versioned reference is the approved App2af11787 bundle, updated for rev 168:
+source SHA256 f8a37bfd9814ce759b61b7f38857073acdac829b75bda353337c5f4185ad9acb.
 Only normalized Python values are compared; submitted and signed bytes stay raw.
 """
 
@@ -13,8 +13,8 @@ import os
 from pathlib import Path
 
 MAX_BYTES = 5 * 1024 * 1024
-REFERENCE_BYTES = 30974
-REFERENCE_SHA256 = "48cac1ffb794918f2469c36530b98a71968d2e034170b9c2ab69f5d78c16a4f2"
+REFERENCE_BYTES = 31587
+REFERENCE_SHA256 = "9c1c710b496db78c7d28a85459c83e984d484dd302085a54f054ce3c29d4b0f6"
 POLICY_ID = "app-bundle-v6-initial-catalog-v1"
 REFERENCE = Path(__file__).with_name("reference") / "app-bundle-v6-generic.json"
 GENERIC_APIS = (
