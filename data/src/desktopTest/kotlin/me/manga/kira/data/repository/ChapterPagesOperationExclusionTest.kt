@@ -150,6 +150,7 @@ class ChapterPagesOperationExclusionTest : ChapterOwnershipFixture() {
         artifacts = artifactRuntime.ownership,
         appFileSystem = appFs,
         operations = operations,
+        identityProvider = libraryRuntime().identities,
     )
 
     private fun ioDispatchers(io: CoroutineDispatcher): DispatcherProvider =

@@ -129,7 +129,8 @@ class ChapterOwnershipRegressionTest : ChapterOwnershipFixture() {
 
                     // Only saved_manga changes: child/ledger writes cannot mask missing parent tracking.
                     val parent = assertNotNull(db.backupDao().getMangaByUrl(mangaB.url))
-                    db.backupDao().updateMangaRow(parent.copy(url = "${mangaB.url}/moved"))
+                    val moved = parent.copy(url = "${mangaB.url}/moved", canonicalKey = "${parent.canonicalKey}/moved")
+                    db.backupDao().updateMangaRow(moved)
                     assertFalse(bookmarkEvents.awaitItem())
                     assertTrue(awaitItem().isEmpty())
                     assertEquals(b, row(b.id))
