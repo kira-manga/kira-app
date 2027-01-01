@@ -1,18 +1,17 @@
 package me.manga.kira.data.repository
 
 import com.russhwolf.settings.MapSettings
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import me.manga.kira.core.dispatchers.DispatcherProvider
 import me.manga.kira.core.result.AppResult
 import me.manga.kira.core.storage.SharedPrefsHelper
 import me.manga.kira.domain.model.Chapter
 import me.manga.kira.domain.model.Manga
 import me.manga.kira.domain.model.MangaDetails
-import me.manga.kira.domain.model.MangaInfo
 import me.manga.kira.domain.model.filters.FilterControlType
 import me.manga.kira.domain.model.filters.FilterOption
 import me.manga.kira.domain.model.filters.FilterSelections
@@ -20,48 +19,43 @@ import me.manga.kira.domain.model.filters.SourceFilter
 import me.manga.kira.domain.model.home.FeaturedManga
 import me.manga.kira.domain.model.home.HomeFeedItem
 import me.manga.kira.domain.model.reader.Page
-import me.manga.kira.presentation.features.home.data.SearchType
 import me.manga.kira.sources.contracts.MangaSourceClient
-import me.manga.kira.sources_repositry.BaseMangaRepository
+import me.manga.kira.sources.contracts.model.RuntimeSourceDescriptor
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
-import me.manga.kira.core.states.State as LegacyState
-import me.manga.kira.domain.model.MangaItem as LegacyMangaItem
-import me.manga.kira.domain.model.PopularManga as LegacyPopularManga
 import me.manga.kira.presentation.features.repo_settings.domain.SourcesRepository as LegacySourcesRepository
 
 /**
- * The config-driven-filters ROUTING invariants at the `:data` layer (2026-07,
- * docs/sources/CONFIG_DRIVEN_FILTERS_PLAN.md §5):
- *  - a config-backed source's filtered search ALWAYS runs the generic client — never the legacy
- *    scraper, even when a compiled repo still ships beside the config;
- *  - a legacy source's selections translate onto the legacy `SearchType` with pre-generic
- *    semantics (sort > genres precedence, CSV genres);
- *  - filter descriptors come from the validated stanza for config-backed sources and from the
- *    `sortTypes`/`allGenres` adapter for legacy ones — one render model for both worlds.
+ * Config-driven filter routing tests: config-backed filtered search routes to the generic client,
+ * sources absent from the active catalog fail closed, and filter descriptors come solely from the
+ * active catalog stanza.
  */
 class GenericFilterRoutingTest {
     private val api = "FilterRouted"
 
-    private fun legacySources(
-        dao: StatefulSourcesDao,
-        repos: Set<BaseMangaRepository> = emptySet(),
-    ) = LegacySourcesRepository(
-        sourcesDao = dao,
-        repos = repos,
-        prefs = SharedPrefsHelper(MapSettings()),
-        applicationScope = CoroutineScope(Dispatchers.Unconfined),
-    )
+    private val testDispatchers =
+        object : DispatcherProvider {
+            override val main: CoroutineDispatcher get() = Dispatchers.Unconfined
+            override val mainImmediate: CoroutineDispatcher get() = Dispatchers.Unconfined
+            override val default: CoroutineDispatcher get() = Dispatchers.Unconfined
+            override val io: CoroutineDispatcher get() = Dispatchers.Unconfined
+            override val unconfined: CoroutineDispatcher get() = Dispatchers.Unconfined
+        }
+
+    private fun legacySources(dao: StatefulSourcesDao) =
+        LegacySourcesRepository(
+            sourcesDao = dao,
+            prefs = SharedPrefsHelper(MapSettings()),
+        )
 
     private fun enabledRow() = sourceRow(api, baseUrl = "https://filter.test", isEnabled = true)
 
     private fun selections(vararg pairs: Pair<String, List<String>>) = FilterSelections(mapOf(*pairs))
 
     @Test
-    fun config_backed_filtered_search_routes_to_the_generic_client_with_the_selections() =
+    fun configBackedFilteredSearchRoutesToGenericClientWithSelections() =
         runTest {
             val client = RecordingGenericClient(api)
             val search =
@@ -81,45 +75,16 @@ class GenericFilterRoutingTest {
         }
 
     @Test
-    fun config_backed_filtered_search_never_touches_a_compiled_legacy_repo() =
+    fun sourceAbsentFromCatalogRejectsSearch() =
         runTest {
-            // The pre-filters behavior this test pins the REMOVAL of: a sort/genre search on a
-            // pilot used to drop to the compiled legacy repo. Now the stanza is the only filter
-            // authority — the legacy repo must stay cold.
-            val legacyRepo = FakeLegacyRepo(api, sortTypes = setOf("Latest"), allGenres = setOf("Action"))
-            val client = RecordingGenericClient(api)
             val dao = StatefulSourcesDao(listOf(enabledRow()))
-            val legacy = legacySources(dao, setOf(legacyRepo))
-            // The fake dao's insert REPLACES rows (the real Room insert is IGNORE), so the legacy
-            // repository's eager disabled-seed clobbers the enabled row — restore it.
-            dao.setEnabledByName(api, true)
-            val search =
-                SearchRepositoryImpl(
-                    sourcesRepository = legacy,
-                    dispatchers = testDispatchers,
-                    sourceRegistry = PilotRegistry(piloted = setOf(api), client = { client }),
-                )
-
-            val result = search.searchSource("q", selections("sort" to listOf("Latest")))
-
-            assertTrue(result is AppResult.Success, "expected generic success, got $result")
-            assertNull(legacyRepo.lastSearchType, "legacy fetchSearchDataF must never run for a config-backed source")
-            assertEquals(selections("sort" to listOf("Latest")), client.lastFilters)
-        }
-
-    @Test
-    fun source_absent_from_catalog_rejects_search_without_invoking_legacy_adapter() =
-        runTest {
-            val legacyRepo = FakeLegacyRepo(api, sortTypes = setOf("Latest"), allGenres = setOf("Action", "Drama"))
-            val dao = StatefulSourcesDao(listOf(enabledRow()))
-            val legacy = legacySources(dao, setOf(legacyRepo))
-            dao.setEnabledByName(api, true) // fake-dao insert REPLACES; undo the disabled seed
+            val legacy = legacySources(dao)
             legacy.updateActiveByApi(api)
             val search =
                 SearchRepositoryImpl(
                     sourcesRepository = legacy,
                     dispatchers = testDispatchers,
-                    sourceRegistry = PilotRegistry(piloted = emptySet()), // NOT config-backed
+                    sourceRegistry = PilotRegistry(piloted = emptySet()),
                 )
 
             val result =
@@ -128,16 +93,13 @@ class GenericFilterRoutingTest {
                     selections("sort" to listOf("Latest"), "genres" to listOf("Action", "Drama")),
                 )
             assertTrue(result is AppResult.Failure)
-            assertNull(legacyRepo.lastSearchType)
         }
 
     @Test
-    fun source_absent_from_catalog_has_no_filter_surface() =
+    fun sourceAbsentFromCatalogHasNoFilterSurface() =
         runTest {
-            val legacyRepo = FakeLegacyRepo(api, sortTypes = setOf("Latest", "Views"), allGenres = setOf("Action"))
             val dao = StatefulSourcesDao(listOf(enabledRow()))
-            val legacy = legacySources(dao, setOf(legacyRepo))
-            dao.setEnabledByName(api, true) // fake-dao insert REPLACES; undo the disabled seed
+            val legacy = legacySources(dao)
             legacy.updateActiveByApi(api)
             val home =
                 HomeFeedRepositoryImpl(
@@ -149,11 +111,10 @@ class GenericFilterRoutingTest {
             val result = home.loadSourceFilters()
 
             assertTrue(result is AppResult.Failure)
-            assertNull(legacyRepo.lastSearchType)
         }
 
     @Test
-    fun config_backed_source_filters_come_from_the_descriptor_and_absence_means_plain_search_only() =
+    fun configBackedSourceFiltersComeFromDescriptorAndAbsenceMeansPlainSearchOnly() =
         runTest {
             val declared =
                 listOf(
@@ -165,7 +126,7 @@ class GenericFilterRoutingTest {
                     ),
                 )
 
-            fun home(descriptors: Map<String, me.manga.kira.sources.contracts.model.RuntimeSourceDescriptor>) =
+            fun home(descriptors: Map<String, RuntimeSourceDescriptor>) =
                 HomeFeedRepositoryImpl(
                     sourcesRepository = legacySources(StatefulSourcesDao(listOf(enabledRow()))),
                     dispatchers = testDispatchers,
@@ -184,7 +145,6 @@ class GenericFilterRoutingTest {
             assertEquals(emptyList(), (withoutFilters.loadSourceFilters() as AppResult.Success).value)
         }
 
-    /** Generic client recording the search call; home/featured/details are not exercised. */
     private class RecordingGenericClient(
         override val api: String,
     ) : MangaSourceClient {
@@ -223,52 +183,5 @@ class GenericFilterRoutingTest {
             manga: Manga,
             chapter: Chapter,
         ): Flow<AppResult<List<Page>>> = flowOf(AppResult.Success(emptyList()))
-    }
-
-    /** Minimal legacy repo fake capturing the [SearchType] the routing hands it. */
-    private class FakeLegacyRepo(
-        private val api: String,
-        override val sortTypes: Set<String> = emptySet(),
-        override val allGenres: Set<String> = emptySet(),
-    ) : BaseMangaRepository() {
-        var lastSearchType: SearchType? = null
-
-        override val BASE_URL: String = "https://$api/"
-        override val URL_VERSION: Int = 0
-        override var baseUrl: String = "https://$api/"
-        override var imgBaseUrl: String = "https://$api/img/"
-        override var imgUrlVersion: Int = 0
-        override val API: String = api
-        override val LANGUAGE: String = "(AR)"
-        override val ICON: Int = 0
-        override val PRIORITY: Int = 0
-        override val blackListGenres: Set<String> = emptySet()
-        override val defaultHeaders: Map<String, String> = emptyMap()
-
-        override suspend fun fetchSearchDataF(searchType: SearchType): Flow<LegacyState<List<LegacyMangaItem>>> {
-            lastSearchType = searchType
-            return flowOf(LegacyState.Success(emptyList()))
-        }
-
-        override fun fetchMangaHomeF(query: String): Flow<LegacyState<MutableList<LegacyMangaItem>>> =
-            flow { emit(LegacyState.Success(mutableListOf())) }
-
-        override suspend fun fetchMangaChaptersF(query: String): Flow<LegacyState<MangaInfo>> = flowOf(LegacyState.Loading)
-
-        override fun fetchChapterDataF(url: String): Flow<LegacyState<List<String>>> = flowOf(LegacyState.Success(emptyList()))
-
-        override fun fetchMoreManga(
-            page: Int,
-            currentItems: List<LegacyMangaItem>?,
-        ): Flow<LegacyState<List<LegacyMangaItem>>> = flowOf(LegacyState.Success(emptyList()))
-
-        override suspend fun fetchPopularManga(baseUrl: String): Flow<LegacyState<List<LegacyPopularManga>>> =
-            flowOf(LegacyState.Success(emptyList()))
-
-        override suspend fun refreshHeaders(newHeaders: Map<String, String>) {}
-
-        override suspend fun getBaseUrl(): String = baseUrl
-
-        override suspend fun initSite(): Int = 0
     }
 }

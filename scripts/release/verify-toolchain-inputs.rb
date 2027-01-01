@@ -60,7 +60,7 @@ class ToolchainInputVerifier
   SH
   # Native Gradle owns graph resolution. These source guards bind only reviewed inputs and order;
   # they do not manufacture metadata, lock state, or a successful platform graph observation.
-  GRADLE_PROJECT_DIRS = ["", "app", "composeApp", "desktopApp", "core", "domain", "data", "data/local", "data/remote", "data/download", "platform", "presentation", "ui", "sources/contracts", "sources/engine", "sources/config", "sources/legacy"].freeze
+  GRADLE_PROJECT_DIRS = ["", "app", "composeApp", "desktopApp", "core", "domain", "data", "data/local", "data/remote", "data/download", "platform", "presentation", "ui", "sources/contracts", "sources/engine", "sources/config"].freeze
   GRADLE_LOCK_DIRS = (GRADLE_PROJECT_DIRS + ["sources"]).freeze # Real implicit Gradle parent.
   GRADLE_HOST_LOCK_FILES = %w[composeApp desktopApp ui data platform].flat_map do |directory|
     %w[gradle.lockfile gradle-macos-arm64.lockfile].map { |name| "#{directory}/#{name}" }

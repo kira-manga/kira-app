@@ -46,12 +46,15 @@ internal fun ImageRequest.Builder.resolvedSourceHeaders(headers: Map<String, Str
     }
 
 /**
- * Enforces source host trust before forwarding credential-bearing headers on Coil requests, and
- * attaches host-matched source headers only for unresolved plain requests.
+ * Enforces source host trust before forwarding credential-bearing headers on Coil requests,
+ * refreshes trusted API-tagged requests with the latest captured headers from the store (so
+ * retrying a failed reader page after solving Cloudflare never resends stale `page.headers`),
+ * and attaches host-matched source headers only for unresolved plain requests.
  */
 internal class CoilSourceHeaderInterceptor(
     private val ownsHost: (api: String, host: String) -> Boolean = { _, _ -> false },
     private val apiForHost: (host: String) -> String? = { null },
+    private val headersForApi: suspend (String) -> Map<String, String> = { emptyMap() },
     private val headersForHost: suspend (String) -> Map<String, String>,
 ) : Interceptor {
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
@@ -68,8 +71,12 @@ internal class CoilSourceHeaderInterceptor(
     private suspend fun Interceptor.Chain.proceedWithInferredHeaders(request: ImageRequest): ImageResult {
         val host = extractRequestHost(request)
         val sourceApi = request.sourceImageApi
-        val canInfer = host != null && (sourceApi == null || ownsHost(sourceApi, host))
-        val headers = if (canInfer && host != null) headersForHost(host) else emptyMap()
+        val headers =
+            when {
+                host == null -> emptyMap()
+                sourceApi != null -> if (ownsHost(sourceApi, host)) headersForApi(sourceApi) else emptyMap()
+                else -> headersForHost(host)
+            }
         return if (headers.isEmpty()) {
             proceed()
         } else {
@@ -95,26 +102,53 @@ internal class CoilSourceHeaderInterceptor(
         request: ImageRequest,
         existingHeaders: Map<String, List<String>>,
     ): ImageResult {
-        val hasSensitive = existingHeaders.keys.any(SourceRequestHeaderSanitizer::isSensitiveHeader)
         val sourceApi = request.sourceImageApi
-        val host = if (hasSensitive) extractRequestHost(request) else null
-        val keepOriginal = !hasSensitive || (sourceApi != null && host != null && ownsHost(sourceApi, host))
-        return if (keepOriginal) {
+        val host = extractRequestHost(request)
+        val isTrustedSource = sourceApi != null && host != null && ownsHost(sourceApi, host)
+        if (isTrustedSource) {
+            val freshHeaders = headersForApi(sourceApi)
+            if (freshHeaders.isEmpty()) return proceed()
+            val sanitizedFresh =
+                SourceRequestHeaderSanitizer.sanitize(requestUrl(request), freshHeaders) { ownsHost(sourceApi, it) }
+            val merged = mergeNetworkHeaders(existingHeaders, sanitizedFresh)
+            return withRequest(request.newBuilder().httpHeaders(merged).build()).proceed()
+        }
+        val hasSensitive = existingHeaders.keys.any(SourceRequestHeaderSanitizer::isSensitiveHeader)
+        return if (!hasSensitive) {
             proceed()
         } else {
-            val sanitized =
-                NetworkHeaders
-                    .Builder()
-                    .apply {
-                        existingHeaders.forEach { (name, values) ->
-                            if (!SourceRequestHeaderSanitizer.isSensitiveHeader(name)) {
-                                values.forEach { value -> add(name, value) }
-                            }
-                        }
-                    }.build()
+            val sanitized = stripSensitiveNetworkHeaders(existingHeaders)
             withRequest(request.newBuilder().httpHeaders(sanitized).build()).proceed()
         }
     }
+
+    private fun mergeNetworkHeaders(
+        base: Map<String, List<String>>,
+        overrides: Map<String, String>,
+    ): NetworkHeaders {
+        val overrideKeysLower = overrides.keys.mapTo(mutableSetOf()) { it.lowercase() }
+        return NetworkHeaders
+            .Builder()
+            .apply {
+                base.forEach { (name, values) ->
+                    if (name.lowercase() !in overrideKeysLower) {
+                        values.forEach { value -> add(name, value) }
+                    }
+                }
+                overrides.forEach { (name, value) -> add(name, value) }
+            }.build()
+    }
+
+    private fun stripSensitiveNetworkHeaders(existing: Map<String, List<String>>): NetworkHeaders =
+        NetworkHeaders
+            .Builder()
+            .apply {
+                existing.forEach { (name, values) ->
+                    if (!SourceRequestHeaderSanitizer.isSensitiveHeader(name)) {
+                        values.forEach { value -> add(name, value) }
+                    }
+                }
+            }.build()
 
     private fun requestUrl(request: ImageRequest): String = request.data as? String ?: request.data.toString()
 

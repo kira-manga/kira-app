@@ -13,7 +13,7 @@ if os.environ.get("GITHUB_ACTIONS") != "true" or Path(os.environ.get("GITHUB_WOR
 # Never walk native-app, source/configuration, signing inputs or global dependency caches.
 modules = ["app", "composeApp", "core", "domain", "data", "data/local", "data/remote",
            "data/download", "platform", "presentation", "ui", "sources/contracts",
-           "sources/engine", "sources/config", "sources/legacy"]
+           "sources/engine", "sources/config"]
 paths = ["build", ".gradle", ".kotlin"] + [f"{module}/build" for module in modules]
 tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0")
 for relative in paths:

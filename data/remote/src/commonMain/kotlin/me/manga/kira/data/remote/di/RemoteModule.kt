@@ -2,7 +2,6 @@ package me.manga.kira.data.remote.di
 
 import io.ktor.client.HttpClient
 import me.manga.kira.core.cache.HttpCacheClearer
-import me.manga.kira.data.remote.api.ApiClient
 import me.manga.kira.data.remote.ktor.createHttpClient
 import me.manga.kira.data.remote.ktor.responseCacheClearer
 import org.koin.core.module.Module
@@ -24,5 +23,4 @@ fun remoteModule(): Module =
         single<HttpClient>(named("chapter-download-http")) {
             createHttpClient(cacheResponses = false, followRedirects = false)
         } onClose { it?.close() }
-        single { ApiClient(get()) }
     }

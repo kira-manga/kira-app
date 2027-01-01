@@ -83,10 +83,8 @@
     <ID>CyclomaticComplexMethod:DetailsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun DetailsScreenContent( state: DetailsState, effects: Flow&lt;DetailsEffect&gt;, onIntent: (DetailsIntent) -&gt; Unit, onNavigateBack: () -&gt; Unit, onNavigateToReader: (Manga, Chapter) -&gt; Unit, onNavigateToDownloads: () -&gt; Unit, onNavigateToBackupExport: (WorkLocator) -&gt; Unit, onOpenInWebView: (url: String, api: String) -&gt; Unit, onShare: (title: String, url: String) -&gt; Unit, modifier: Modifier = Modifier, onSolveCloudflareChallenge: (url: String, api: String) -&gt; Unit = onOpenInWebView, contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets, )</ID>
     <ID>CyclomaticComplexMethod:DetailsScreen.kt$AppErrorMessages$private fun networkMessage(error: AppError.Network): String</ID>
     <ID>CyclomaticComplexMethod:DetailsViewModel.kt$DetailsViewModel$override suspend fun handle(intent: DetailsIntent)</ID>
-    <ID>CyclomaticComplexMethod:FilterRequestComposer.kt$FilterRequestComposer$fun compose( filters: List&lt;FilterDefinition&gt;, verb: String, selections: FilterSelections, ): AppResult&lt;ComposedFilters&gt;</ID>
     <ID>CyclomaticComplexMethod:HomeScreen.kt$NetworkErrorMessages$fun messageFor(error: AppError.Network, fallback: String): String</ID>
     <ID>CyclomaticComplexMethod:IosDownloadedPageStore.kt$IosDownloadedPageStore$private fun pruneAbandonedStaging()</ID>
-    <ID>CyclomaticComplexMethod:JsonPath.kt$JsonPath$fun resolve(root: JsonElement, path: String): List&lt;JsonElement&gt;</ID>
     <ID>CyclomaticComplexMethod:LanguageScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Suppress("ktlint:standard:function-naming", "FunctionNaming", "LongParameterList", "LongMethod") @Composable internal fun LanguageScreenContent( state: LanguageState, effects: Flow&lt;LanguageEffect&gt;, onIntent: (LanguageIntent) -&gt; Unit, modifier: Modifier = Modifier, onBack: () -&gt; Unit = {}, onOpenUrl: (String) -&gt; Unit = {}, restartHintVisible: Boolean = false, onRequestLanguage: ((String) -&gt; Unit)? = null, isLegacyRequestRetired: () -&gt; Boolean = { state.legacyRequestRetired }, )</ID>
     <ID>CyclomaticComplexMethod:LibraryScreen.kt$NetworkErrorMessages$fun messageFor(error: AppError.Network, fallback: String): String</ID>
     <ID>CyclomaticComplexMethod:LibraryViewModel.kt$LibraryViewModel$override suspend fun handle(intent: LibraryIntent)</ID>
@@ -105,7 +103,6 @@
     <ID>CyclomaticComplexMethod:SettingsViewModel.kt$SettingsViewModel$override suspend fun handle(intent: SettingsIntent)</ID>
     <ID>CyclomaticComplexMethod:SourceCatalogEvolution.kt$internal fun manifestErrors(manifest: SourceCatalogManifest, signed: SignedSourceCatalogManifest): List&lt;String&gt;</ID>
     <ID>CyclomaticComplexMethod:State.kt$State.Error.Companion$private fun httpStatusMessage(code: Int): String</ID>
-    <ID>CyclomaticComplexMethod:Transforms.kt$Transforms$private fun applyOne(value: String, spec: TransformSpec): String</ID>
     <ID>CyclomaticComplexMethod:VerticalFastScroller.kt$@OptIn(FlowPreview::class) @Composable fun VerticalFastScroller( listState: LazyListState, modifier: Modifier = Modifier, thumbAllowed: () -&gt; Boolean = { true }, thumbColor: Color = MaterialTheme.colorScheme.primary, topContentPadding: Dp = Dp.Hairline, bottomContentPadding: Dp = Dp.Hairline, endContentPadding: Dp = Dp.Hairline, content: @Composable () -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:VerticalFastScroller.kt$@OptIn(FlowPreview::class) @Composable fun VerticalGridFastScroller( state: LazyGridState, columns: GridCells, arrangement: Arrangement.Horizontal, contentPadding: PaddingValues, modifier: Modifier = Modifier, thumbAllowed: () -&gt; Boolean = { true }, thumbColor: Color = MaterialTheme.colorScheme.primary, topContentPadding: Dp = Dp.Hairline, bottomContentPadding: Dp = Dp.Hairline, endContentPadding: Dp = Dp.Hairline, content: @Composable () -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:build.gradle.kts$fun validComplaintLaunchBase(value: String): Boolean</ID>
@@ -775,8 +772,6 @@
     <ID>LongParameterList:SettingsScreen.kt$( state: SettingsState, onIntent: (SettingsIntent) -&gt; Unit, onRequestFeedback: () -&gt; Unit, onOpenComplaintHistory: () -&gt; Unit, sourceAccessActivated: Boolean = false, lowPowerCompressionToggleVisible: Boolean = false, crashDiagnosticsVisible: Boolean = false, )</ID>
     <ID>LongParameterList:SettingsScreen.kt$( viewModel: SettingsViewModel, onNavigate: (SettingsDestination) -&gt; Unit, modifier: Modifier = Modifier, sourceAccessActivated: Boolean = false, // GAP-SET-12 — Feedback dialog social-media row. `:ui` is callback-only; the route adapter // forwards each URL to the platform `IntentLauncher.openUrl`. Defaults to a no-op so existing // callers compile unchanged. onOpenUrl: (String) -&gt; Unit = {}, // iOS-only: whether to show the "compress during Low Power Mode" toggle in the Downloads section. // The route adapter passes true only on iOS; defaults false so other callers / previews compile. lowPowerCompressionToggleVisible: Boolean = false, // Deliberate fatal-crash controls are present only in protected internal release builds. crashDiagnosticsVisible: Boolean = false, onRequestFeedback: (() -&gt; Unit)? = null, onOpenComplaintHistory: (() -&gt; Unit)? = null, )</ID>
     <ID>LongParameterList:SettingsViewModel.kt$SettingsViewModel$( observeSettings: ObserveSettingsUseCase, observeReadingMode: ObserveReadingModeUseCase, private val updateToggle: UpdateSettingsToggleUseCase, private val clearCache: ClearCacheUseCase, private val submitFeedback: SubmitFeedbackUseCase, private val setReadingMode: SetReadingModeUseCase, private val compressExistingDownloads: CompressExistingDownloadsUseCase, observeCbzConversion: ObserveCbzConversionUseCase, private val stopCbzConversion: StopCbzConversionUseCase, private val clearCbzConversion: ClearCbzConversionUseCase, )</ID>
-    <ID>LongParameterList:SourceCatalogSyncRepositoryTest.kt$SourceCatalogSyncRepositoryTest$( api: String, baseUrl: String, imageBase: String = "", engine: String = "generic", priority: Int = 0, language: String = "(AR)", )</ID>
-    <ID>LongParameterList:SourceCatalogSyncRepositoryTest.kt$SourceCatalogSyncRepositoryTest$( document: SourceConfigDocument, sources: StatefulSourcesDao, manga: StatefulMangaDao = StatefulMangaDao(), chapter: StatefulChapterDao = StatefulChapterDao(), history: StatefulHistoryDao = StatefulHistoryDao(), notification: StatefulNotificationDao = StatefulNotificationDao(), )</ID>
     <ID>LongParameterList:SourceImageRequest.kt$( context: PlatformContext, url: String, headers: Map&lt;String, String&gt;, api: String? = null, hostTrust: SourceHostTrust = SourceHostTrust { _, _ -&gt; false }, screenWidthPx: Int = 0, )</ID>
     <ID>LongParameterList:SourceMigrationTestFakes.kt$( name: String, baseUrl: String, imageBaseUrl: String = "", isEnabled: Boolean = true, priority: Int = 0, language: String = "(AR)", baseVersion: Int = 0, imageUrlVersion: Int = 0, )</ID>
     <ID>LongParameterList:SourceSelectionMigrationDao.kt$SelectionMigrationWrites$(id: Long, chapterId: Long, mangaId: Long, api: String, oldUrl: String, newUrl: String)</ID>
@@ -802,10 +797,8 @@
     <ID>LoopWithTooManyJumpStatements:BackupMergeWriter.kt$BackupMergeWriter$for</ID>
     <ID>LoopWithTooManyJumpStatements:DefaultSourceConfigValidator.kt$DefaultSourceConfigValidator$for</ID>
     <ID>LoopWithTooManyJumpStatements:DownloadManifest.kt$DownloadManifestStore$for</ID>
-    <ID>LoopWithTooManyJumpStatements:FilterRequestComposer.kt$FilterRequestComposer$for</ID>
     <ID>LoopWithTooManyJumpStatements:IosDownloadedPageStore.kt$IosDownloadedPageStore$for</ID>
     <ID>LoopWithTooManyJumpStatements:IosFileSizeFormatter.kt$IosFileSizeFormatter$while</ID>
-    <ID>LoopWithTooManyJumpStatements:JsonPath.kt$JsonPath$for</ID>
     <ID>LoopWithTooManyJumpStatements:RestoredDownloadFiles.kt$RestoredDownloadFiles$for</ID>
     <ID>MagicNumber:AdminComplaintActionDialog.kt$1000</ID>
     <ID>MagicNumber:AdminComplaintActionDialog.kt$12</ID>
@@ -1085,7 +1078,6 @@
     <ID>MagicNumber:DataStoreHeadersOverflowTest.kt$DataStoreHeadersOverflowTest$300</ID>
     <ID>MagicNumber:DataStoreHeadersOverflowTest.kt$DataStoreHeadersOverflowTest$50</ID>
     <ID>MagicNumber:DataStoreHelper.kt$DataStoreHelper$36</ID>
-    <ID>MagicNumber:DateStrategies.kt$DateStrategies$1000</ID>
     <ID>MagicNumber:DefaultSourceConfigValidator.kt$DefaultSourceConfigValidator$16</ID>
     <ID>MagicNumber:DetailsActionsFixture.kt$15</ID>
     <ID>MagicNumber:DetailsScreen.kt$100</ID>
@@ -1195,9 +1187,6 @@
     <ID>MagicNumber:IosTransferIdentity.kt$IosTransferIdentity.Companion$3</ID>
     <ID>MagicNumber:IosTransferIdentity.kt$IosTransferIdentity.Companion$4</ID>
     <ID>MagicNumber:IosTransferIdentity.kt$IosTransferIdentity.Companion$5</ID>
-    <ID>MagicNumber:JsonEscape.kt$JsonEscape$12</ID>
-    <ID>MagicNumber:JsonEscape.kt$JsonEscape$4</ID>
-    <ID>MagicNumber:JsonEscape.kt$JsonEscape$8</ID>
     <ID>MagicNumber:KiraBrand.kt$KiraBrand$0xFFFF5B6E</ID>
     <ID>MagicNumber:KiraBrand.kt$KiraBrand$0xFFFF8A5B</ID>
     <ID>MagicNumber:KiraColors.kt$0xFF0B0D11</ID>
@@ -2003,8 +1992,6 @@
     <ID>MagicNumber:TransferRetryRules.kt$TransferRetryRules$16</ID>
     <ID>MagicNumber:UpdatesScreen.kt$0.4f</ID>
     <ID>MagicNumber:UpdatesState.kt$RecencyBucket.Companion$6</ID>
-    <ID>MagicNumber:UrlEncode.kt$UrlEncode$0xFF</ID>
-    <ID>MagicNumber:UrlEncode.kt$UrlEncode$4</ID>
     <ID>MagicNumber:VerticalFastScroller.kt$100</ID>
     <ID>MagicNumber:WebViewHost.ios.kt$100</ID>
     <ID>MagicNumber:WebViewHost.ios.kt$300</ID>
@@ -2488,15 +2475,7 @@
     <ID>MaxLineLength:FailedAttemptCleanupTest.kt$FailedAttemptCleanupTest$val publisher = RestoredDownloadPublisher(runtime.ownership, runtime.dao, runtime.commits, appFileSystem, runtime.recovery)</ID>
     <ID>MaxLineLength:FailedAttemptCleanupTest.kt$FailedAttemptCleanupTest$val replacement = assertNotNull(runtime.downloads.enqueue(original.saved, original.download.copy(state = DownloadingState.QUEUED)))</ID>
     <ID>MaxLineLength:FailedCleanupStopBoundaryTest.kt$FailedCleanupStopBoundaryTest$val partial = appFileSystem.chapterDir(historical.saved.mangaId, historical.saved.id) / "image_0.png"</ID>
-    <ID>MaxLineLength:FakeLegacyRepo.kt$FakeLegacyRepo$api = API</ID>
-    <ID>MaxLineLength:FakeLegacyRepo.kt$FakeLegacyRepo$imageUrl = "https://img.$API.test/${title.hashCode()}.jpg"</ID>
     <ID>MaxLineLength:FakeLibraryRepository.kt$FakeLibraryRepository$calls += "addToLibrary(${fetched.requested.api},${fetched.requested.url},chapters=${fetched.details.chapters.size})"</ID>
-    <ID>MaxLineLength:FilterRequestComposer.kt$FilterRequestComposer$?:</ID>
-    <ID>MaxLineLength:FilterRequestComposer.kt$FilterRequestComposer$else -&gt; if (!request.omitIfEmpty) addPairs(filter, listOf(""), queryPairs, formEntries, headerEntries)</ID>
-    <ID>MaxLineLength:FilterRequestComposer.kt$FilterRequestComposer$val queryString = pairs.joinToString("&amp;") { (name, value) -&gt; "${UrlEncode.encode(name)}=${UrlEncode.encode(value)}" }</ID>
-    <ID>MaxLineLength:FilterRequestComposerTest.kt$FilterRequestComposerTest$assertEquals("https://x.test/plain", FilterRequestComposer.appendQueryPairs("https://x.test/plain", emptyList()))</ID>
-    <ID>MaxLineLength:FilterRequestComposerTest.kt$FilterRequestComposerTest$genres("json-array").copy(request = FilterRequestSpec(target = "body-json", param = "g", encode = "json-array"))</ID>
-    <ID>MaxLineLength:FilterRequestComposerTest.kt$FilterRequestComposerTest$genres().copy(request = FilterRequestSpec(target = "query", param = "genre", encode = "csv", delimiter = "|"))</ID>
     <ID>MaxLineLength:GenericFilterRoutingTest.kt$GenericFilterRoutingTest.FakeLegacyRepo$override fun fetchChapterDataF(url: String): Flow&lt;LegacyState&lt;List&lt;String&gt;&gt;&gt;</ID>
     <ID>MaxLineLength:GenericFilterRoutingTest.kt$GenericFilterRoutingTest.FakeLegacyRepo$override suspend fun fetchMangaChaptersF(query: String): Flow&lt;LegacyState&lt;MangaInfo&gt;&gt;</ID>
     <ID>MaxLineLength:GenericSourceClientChapterPaginationTest.kt$"""&lt;div class="chapter-card" data-number="$n"&gt;&lt;div class="chapter-title"&gt;T$n&lt;/div&gt;&lt;a class="chapter-link" href="/series/x/$n"&gt;l&lt;/a&gt;&lt;/div&gt;"""</ID>
@@ -2636,7 +2615,6 @@
     <ID>MaxLineLength:IosRestoredDownloadSnapshotTest.kt$IosRestoredDownloadSnapshotTest.&lt;no name provided&gt;$val restored = fixture.appFileSystem.chapterDir(chapter.saved.mangaId, chapter.saved.id) / "restored.png"</ID>
     <ID>MaxLineLength:IosRestoredDownloadTestSupport.kt$internal</ID>
     <ID>MaxLineLength:IosRestoredDownloadTestSupport.kt$internal suspend</ID>
-    <ID>MaxLineLength:JsonPath.kt$JsonPath$val inside = segment.substring(bracket + 1, segment.indexOf(']', bracket).let { if (it &lt; 0) segment.length else it })</ID>
     <ID>MaxLineLength:KtorHttpExecutorStreamingTest.kt$KtorHttpExecutorStreamingTest$assertFailsWith&lt;SerializationException&gt; { KtorHttpExecutor(client).execute(SourceRequest(URL)) }</ID>
     <ID>MaxLineLength:KtorHttpExecutorStreamingTest.kt$KtorHttpExecutorStreamingTest$withCatalogClient</ID>
     <ID>MaxLineLength:KtorHttpExecutorTest.kt$KtorHttpExecutorTest$assertEquals(listOf(URL, "https://foreign.test/step", "https://images.test/final"), requests.map { it.url.toString() })</ID>
@@ -2644,7 +2622,6 @@
     <ID>MaxLineLength:LanguageViewModel.kt$LanguageViewModel$if (state.value.legacyRequestRetired || !state.value.requestDialogVisible || state.value.requestSubmitting) return</ID>
     <ID>MaxLineLength:LanguageViewModel.kt$LanguageViewModel$if (state.value.legacyRequestRetired || state.value.requestDialogVisible || state.value.requestSubmitting) return</ID>
     <ID>MaxLineLength:LanguageViewModelTest.kt$LanguageViewModelTest$val expectedEffects: List&lt;LanguageEffect&gt; = if (success) listOf(LanguageEffect.RequestSubmitted) else emptyList()</ID>
-    <ID>MaxLineLength:LegacySourceFlowTest.kt$LegacySourceFlowTest$val result = legacyShapedFlow(LegacyState.Error(code = 503, message = "Service Unavailable")).awaitTerminalState()</ID>
     <ID>MaxLineLength:LekmangaFilterParityTest.kt$LekmangaFilterParityTest$Regex("\"([^\"]+)\" to \"([^\"]+)\"").findAll(mapBlock).map { it.groupValues[1] to it.groupValues[2] }.toList()</ID>
     <ID>MaxLineLength:LibraryArtifactRemovalJoinTest.kt$LibraryArtifactRemovalJoinTest$assertEquals(2, f.repository.removeAllFromLibrary(listOf(first.owner, second.owner, first.owner)).getOrNull())</ID>
     <ID>MaxLineLength:LibraryArtifactRemovalJoinTest.kt$LibraryArtifactRemovalJoinTest$assertEquals(seed.progress, f.db.readerProgressDao().findSnapshot(seed.parent.api, seed.parent.url, seed.chapter.url))</ID>
@@ -2872,7 +2849,6 @@
     <ID>MaxLineLength:SourceCatalogManagerTestStore.kt$FakeCatalogStore$selection?.takeIf { it.payload == candidate.payload &amp;&amp; it.token.generation == expected.nextGeneration - 1 }?.let { return it }</ID>
     <ID>MaxLineLength:SourceCatalogManagerTestStore.kt$FakeCatalogStore$val expected = SourceSelectionExpectation(next, selection?.token?.generation, selection?.token?.payloadDigest, acceptanceFloor)</ID>
     <ID>MaxLineLength:SourceCatalogManagerTestStore.kt$FakeCatalogStore$val token = SourceSelectionToken(expected.nextGeneration, candidate.payload.identity, syntheticDigest(candidate.payload))</ID>
-    <ID>MaxLineLength:SourceCatalogSyncRepositoryTest.kt$SourceCatalogSyncRepositoryTest$)</ID>
     <ID>MaxLineLength:SourceImageHeadersTest.kt$SourceImageHeadersTest$assertEquals(source.headers, sourceImageHeaders(descriptor) { throw IllegalStateException("Unavailable store") })</ID>
     <ID>MaxLineLength:SourceImageHeadersTest.kt$SourceImageHeadersTest$assertSame(cancelled, assertFailsWith&lt;CancellationException&gt; { sourceImageHeaders(descriptor) { throw cancelled } })</ID>
     <ID>MaxLineLength:SourceImageHeadersTest.kt$SourceImageHeadersTest$val old = sourceImageHeaders(source.toRuntimeDescriptor()) { mapOf("Cookie" to "old-fixture", "User-Agent" to "captured") }</ID>
@@ -2896,12 +2872,6 @@
     <ID>MaxLineLength:TapasPilotParityTest.kt$"https://story-api.tapas.io/cosmos/api/v1/landing/genre?category_type=COMIC&amp;sort_option=NEWEST_EPISODE&amp;subtab_id=17&amp;size=20&amp;page=0" to TAPAS_HOME</ID>
     <ID>MaxLineLength:TapasPilotParityTest.kt$"https://story-api.tapas.io/cosmos/api/v1/landing/ranking?category_type=COMIC&amp;subtab_id=17&amp;size=20&amp;page=0" to TAPAS_FEATURED</ID>
     <ID>MaxLineLength:TapasPilotParityTest.kt$TapasPilotParityTest$private fun client(source: SourceConfig = config())</ID>
-    <ID>MaxLineLength:Transforms.kt$Transforms$if (pattern.isEmpty()) value else runCatching { Regex(pattern).replace(value, replacement) }.getOrDefault(value)</ID>
-    <ID>MaxLineLength:TransformsTest.kt$TransformsTest$assertEquals("", Transforms.apply("", listOf(t("decimal"))))</ID>
-    <ID>MaxLineLength:TransformsTest.kt$TransformsTest$assertEquals("01", Transforms.apply("610 - name [01]", listOf(t("regex-extract", mapOf("pattern" to "\\d+(\\.\\d+)?", "which" to "last")))))</ID>
-    <ID>MaxLineLength:TransformsTest.kt$TransformsTest$assertEquals("5.5", Transforms.apply("Chapter 5.5", listOf(t("regex-extract", mapOf("pattern" to "Chapter (\\d+(?:\\.\\d+)?)", "group" to "1")))))</ID>
-    <ID>MaxLineLength:TransformsTest.kt$TransformsTest$assertEquals("one-piece", Transforms.apply("one-piece?x=1", listOf(t("substring-before", mapOf("delimiter" to "?")))))</ID>
-    <ID>MaxLineLength:TransformsTest.kt$TransformsTest$val out = Transforms.apply("Chapter 12: Dawn", listOf(t("regex-replace", mapOf("pattern" to "[^0-9]", "replacement" to ""))))</ID>
     <ID>MaxLineLength:UpdatesViewModel.kt$UpdatesViewModel$loadError = AppError.Unexpected(message = throwable.message ?: "failed to load updates", cause = throwable)</ID>
     <ID>MaxLineLength:UpdatesViewModel.kt$UpdatesViewModel$open</ID>
     <ID>MaxLineLength:VerifiedSourceCatalog.kt$SourceCatalogVerifier$if (!bounded(artifact.payload, SourceSelectionLimits.ARTIFACT_BYTES) || !signatures.verifySource(entry, artifact)) return null</ID>
@@ -2949,10 +2919,8 @@
     <ID>NestedBlockDepth:ChapterDownloadArtifacts.kt$ChapterDownloadArtifacts$suspend fun deleteAttempt( expected: ChapterDownloadEntity, stop: suspend (ChapterArtifactClaim) -&gt; Unit = {}, ): Boolean</ID>
     <ID>NestedBlockDepth:DefaultSourceConfigValidator.kt$DefaultSourceConfigValidator$private fun validateFilterConditions( filter: FilterDefinition, byId: Map&lt;String, FilterDefinition&gt;, ftag: String, errors: MutableList&lt;String&gt;, )</ID>
     <ID>NestedBlockDepth:DetailsViewModel.kt$DetailsViewModel$private suspend fun retainedOwner(request: DetailsRequestToken): AppResult&lt;SavedWorkIdentity?&gt;</ID>
-    <ID>NestedBlockDepth:FilterRequestComposer.kt$FilterRequestComposer$fun compose( filters: List&lt;FilterDefinition&gt;, verb: String, selections: FilterSelections, ): AppResult&lt;ComposedFilters&gt;</ID>
     <ID>NestedBlockDepth:GenericSourcesDecouplingGuardTest.kt$GenericSourcesDecouplingGuardTest$@Test fun production_code_outside_the_legacy_module_never_references_the_enum_or_an_api_allowlist()</ID>
     <ID>NestedBlockDepth:IosDownloadedPageStore.kt$IosDownloadedPageStore$private fun pruneAbandonedStaging()</ID>
-    <ID>NestedBlockDepth:JsonPath.kt$JsonPath$fun resolve(root: JsonElement, path: String): List&lt;JsonElement&gt;</ID>
     <ID>NestedBlockDepth:RealApplicationLocaleTest.kt$RealApplicationLocaleTest$@After fun restoreLocaleEnvironment()</ID>
     <ID>NestedBlockDepth:RedirectSanitizingNetworkClient.kt$private fun stripSensitiveNetworkHeaders(headerMap: Map&lt;String, List&lt;String&gt;&gt;): NetworkHeaders</ID>
     <ID>NestedBlockDepth:RestoredDownloadPublisher.kt$RestoredDownloadPublisher$private suspend fun copyArchive(archive: RestoredChapterArchive, target: Path)</ID>
@@ -3060,10 +3028,7 @@
     <ID>ReturnCount:DownloadsActionRepositoryImpl.kt$DownloadsActionRepositoryImpl$private fun referencedPaths(saved: SavedChapterEntity, record: ChapterArtifactEntity?): List&lt;String&gt;</ID>
     <ID>ReturnCount:EffectiveSourceSelectionPolicy.kt$private fun previousReference( host: String, previous: SelectedSourceAliasRule?, evidence: Map&lt;SourceSelectionProofRef, VerifiedSourceSelectionProof&gt;, ): SourceSelectionProofRef?</ID>
     <ID>ReturnCount:EffectiveSourceSelectionPolicy.kt$private fun rootOrigin(raw: String): Pair&lt;String, String&gt;?</ID>
-    <ID>ReturnCount:Extractor.kt$HtmlItemScope$override fun field(spec: FieldSpec): String?</ID>
-    <ID>ReturnCount:Extractor.kt$JsonItemScope$override fun field(spec: FieldSpec): String?</ID>
     <ID>ReturnCount:FeaturedCarousel.kt$private fun LazyListState.itemCenterScale(index: Int): Float</ID>
-    <ID>ReturnCount:FilterRequestComposer.kt$FilterRequestComposer$fun compose( filters: List&lt;FilterDefinition&gt;, verb: String, selections: FilterSelections, ): AppResult&lt;ComposedFilters&gt;</ID>
     <ID>ReturnCount:HeaderRefreshRules.kt$HeaderRefreshRules$fun isCloudflareChallengeFailure(message: String?): Boolean</ID>
     <ID>ReturnCount:HomeScreen.kt$@Composable private fun HomeFeedBody( state: HomeState, onIntent: (HomeIntent) -&gt; Unit, errorMessages: (AppError) -&gt; String, coverModel: ((HomeFeedItem) -&gt; Any?)?, )</ID>
     <ID>ReturnCount:IdentityUrl.kt$internal fun pageHostRejection(host: String): WorkAliasRejection?</ID>
@@ -3221,7 +3186,6 @@
     <ID>TooGenericExceptionCaught:RestoredDownloadPublisher.kt$RestoredDownloadPublisher$failure: Exception</ID>
     <ID>TooGenericExceptionCaught:RunCatchingCancellable.kt$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:SearchRepositoryImpl.kt$SearchRepositoryImpl$t: Throwable</ID>
-    <ID>TooGenericExceptionCaught:SourceCatalogSyncRepositoryImpl.kt$SourceCatalogSyncRepositoryImpl$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:SourceConfigParser.kt$SourceConfigParser$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:SourceUrlMigrator.kt$SourceUrlMigrator$failure: Throwable</ID>
     <ID>TooGenericExceptionCaught:SourcesRepository.kt$SourcesRepository$e: Exception</ID>
@@ -3343,7 +3307,6 @@
     <ID>UnusedPrivateProperty:build.gradle.kts$val desktopTest = getByName("desktopTest") { dependencies { implementation(libs.compose.ui.test.junit4) implementation(compose.desktop.currentOs) // Explicit test compile visibility for Compose UI's existing 1.0.1 host input. implementation("androidx.navigationevent:navigationevent:1.0.1") } }</ID>
     <ID>UnusedPrivateProperty:build.gradle.kts$val jvmMain = getByName("jvmMain") { dependencies { implementation(project(":composeApp")) // Phase 6 (:shared deleted): Main.kt uses :core (KcefState) + koin-core // (KoinApplication/Module return types of initKoin). Both were re-exported through // :shared's api(:platform)-&gt;api(:core) / api(koin.core); now declared directly. implementation(project(":core")) implementation(libs.koin.core) implementation(compose.desktop.currentOs) implementation(libs.kotlinx.coroutines.swing) // KCEF — required at the launcher level for `KCEF.init { ... }` in Main.kt. The // dep is also declared in `:composeApp` desktopMain (for the WebViewHost actual), // but `implementation` deps don't leak transitively to consumers, so we need the // explicit reference here too. implementation(libs.kcef) } }</ID>
     <ID>UnusedPrivateProperty:build.gradle.kts$val jvmTest = getByName("jvmTest") { dependencies { implementation(kotlin("test")) } }</ID>
-    <ID>UseCheckOrError:Extractor.kt$Extractor$throw IllegalStateException("script island #$id not found")</ID>
     <ID>UseCheckOrError:GenericSourceHomeConsumerTest.kt$ConsumerProviderGate$throw IllegalStateException("synthetic provider unavailable")</ID>
     <ID>UseCheckOrError:MviViewModelSafetyNetTest.kt$MviViewModelSafetyNetTest.Vm$throw IllegalStateException("boom")</ID>
     <ID>UtilityClassWithPublicConstructor:AppLocaleStartupGuards.kt$ResourceTestFirebaseShadow</ID>

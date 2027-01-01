@@ -351,7 +351,7 @@ kotlin {
             //    DownloadRepository/state types (which kept their me.manga.kira.presentation.features.
             //    download.* package on the move).
             implementation(project(":data:download"))
-            implementation(project(":sources:legacy"))
+            // :sources:legacy retired in Phase 0; persistence facades now live in :data / :data:download.
             implementation(project(":platform"))
             implementation(libs.androidx.room.runtime)
 

@@ -1,11 +1,17 @@
 package me.manga.kira.navigation.routes
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.toRoute
+import kotlinx.coroutines.flow.filter
 import me.manga.kira.core.platform.HideNavigationBarSideEffect
 import me.manga.kira.domain.model.Chapter
 import me.manga.kira.domain.model.Manga
@@ -16,7 +22,7 @@ import me.manga.kira.presentation.reader.ReaderIntent
 import me.manga.kira.presentation.reader.ReaderViewModel
 import me.manga.kira.reader.ReaderHostSwitch
 import me.manga.kira.reader.rememberReaderSharing
-import org.koin.compose.koinInject
+import me.manga.kira.ui.reader.LocalReaderHeaderRefreshKey
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
@@ -60,6 +66,7 @@ import org.koin.compose.viewmodel.koinViewModel
  *                       ViewModelStoreOwner integration).
  */
 @Composable
+@Suppress("FunctionNaming", "ktlint:standard:function-naming")
 fun ChapterImagesReworkScreenRoute(
     navController: NavController,
     backStackEntry: NavBackStackEntry,
@@ -84,62 +91,84 @@ fun ChapterImagesReworkScreenRoute(
     val sharing = rememberReaderSharing(backStackEntry)
     val isSharing by sharing.isSharing.collectAsState()
 
+    // Bump whenever the user returns from an in-app WebView session (either via automatic CF
+    // challenge recovery or tapping "Open in Browser" on a failed reader page) so ReaderPageItem
+    // re-executes failed page requests through CoilSourceHeaderInterceptor with fresh cookies.
+    var headerRefreshKey by remember { mutableIntStateOf(0) }
+    LaunchedEffect(navController, backStackEntry) {
+        navController.currentBackStackEntryFlow
+            .filter { it === backStackEntry && navController.currentBackStackEntry === backStackEntry }
+            .collect {
+                val pendingManualReturn =
+                    backStackEntry.savedStateHandle.remove<Boolean>(PENDING_WEBVIEW_HEADER_REFRESH) == true
+                if (pendingManualReturn) {
+                    headerRefreshKey++
+                }
+            }
+    }
+
     // Reader parity item #6 (legacy auto-403→WebView recovery): the shared
     // `rememberCloudflareChallengeSolver` helper — navigates to the WebView to clear the
     // Cloudflare challenge, then retries the captured challenged operation once the back-stack
     // returns to this Reader entry, without substituting an unrelated anchor fetch.
-    val solveCloudflare = rememberCloudflareChallengeSolver(
-        navController = navController,
-        ownerEntry = backStackEntry,
-        onRetry = { viewModel.submit(ReaderIntent.OnCloudflareSolverReturned(it)) },
-        recoveryRequestId = viewModel::cloudflareRecoveryRequestId,
-    )
+    val solveCloudflare =
+        rememberCloudflareChallengeSolver(
+            navController = navController,
+            ownerEntry = backStackEntry,
+            onRetry = {
+                headerRefreshKey++
+                viewModel.submit(ReaderIntent.OnCloudflareSolverReturned(it))
+            },
+            recoveryRequestId = viewModel::cloudflareRecoveryRequestId,
+        )
 
     val args = backStackEntry.toRoute<Screen.ChapterImagesRework>()
 
-    val manga = Manga(
-        api = args.api,
-        language = args.language,
-        title = args.title,
-        url = args.mangaUrl,
-        coverUrl = args.coverUrl,
-        rating = null,
-        genres = emptyList(),
-    )
+    val manga =
+        Manga(
+            api = args.api,
+            language = args.language,
+            title = args.title,
+            url = args.mangaUrl,
+            coverUrl = args.coverUrl,
+            rating = null,
+            genres = emptyList(),
+        )
 
-    val chapter = Chapter(
-        number = args.chapterNumber,
-        name = args.chapterName,
-        url = args.chapterUrl,
-        date = null,
-        isDownloaded = false,
-        isBookmarked = false,
-    )
+    val chapter =
+        Chapter(
+            number = args.chapterNumber,
+            name = args.chapterName,
+            url = args.chapterUrl,
+            date = null,
+            isDownloaded = false,
+            isBookmarked = false,
+        )
 
-    ReaderHostSwitch(
-        viewModel = viewModel,
-        manga = manga,
-        chapter = chapter,
-        onNavigateBack = { navController.safePopBackStack() },
-        // `ReaderEffect.OpenChapterInWebView(url, api)` consumer (Phase
-        // 7.x.reader.modelayout.openwebview). Routes to the legacy `Screen.WebView`
-        // in-app browser — same target as the legacy reader's "Open in WebView"
-        // button (composeApp/.../navigation/routes/ChapterImagesScreenRoute.kt line
-        // 147–149). Sharing the nav target is deliberate during the strangler-fig
-        // migration: the in-app WebView screen is a stable piece of infrastructure
-        // that the rework reuses without porting. Phase 9.x route-swap reconciles
-        // ownership of `Screen.WebView` if/when the rework gains its own WebView
-        // composable.
-        onOpenInWebView = { url, api ->
-            navController.safeNavigate(Screen.WebView(url, api))
-        },
-        // Admission precedes lazy viewport capture; the effect collector never waits for encoding.
-        onSharePage = sharing::request,
-        isSharing = isSharing,
-        // Reader parity item #6: AUTO 403→WebView recovery + auto-retry-on-return.
-        onSolveCloudflareChallenge = solveCloudflare,
-    )
+    CompositionLocalProvider(LocalReaderHeaderRefreshKey provides headerRefreshKey) {
+        ReaderHostSwitch(
+            viewModel = viewModel,
+            manga = manga,
+            chapter = chapter,
+            onNavigateBack = { navController.safePopBackStack() },
+            // `ReaderEffect.OpenChapterInWebView(url, api)` consumer (Phase
+            // 7.x.reader.modelayout.openwebview). Arms a one-shot header refresh so solving
+            // Cloudflare in the WebView and returning immediately retries failed reader pages
+            // with freshly persisted cookies instead of stale page.headers.
+            onOpenInWebView = { url, api ->
+                backStackEntry.savedStateHandle[PENDING_WEBVIEW_HEADER_REFRESH] = true
+                navController.safeNavigate(Screen.WebView(url, api))
+            },
+            // Admission precedes lazy viewport capture; the effect collector never waits for encoding.
+            onSharePage = sharing::request,
+            isSharing = isSharing,
+            // Reader parity item #6: AUTO 403→WebView recovery + auto-retry-on-return.
+            onSolveCloudflareChallenge = solveCloudflare,
+        )
+    }
 }
+
+private const val PENDING_WEBVIEW_HEADER_REFRESH = "reader.pending_webview_header_refresh"
 
 /**
  * **Audit-trail postscript** (Phase 9.x.cluster157.staleKdocSweep.cascade,

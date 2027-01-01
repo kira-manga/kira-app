@@ -1,8 +1,15 @@
 package me.manga.kira.ui.reader
 
+import androidx.compose.runtime.compositionLocalOf
 import coil3.Extras
 import coil3.getExtra
 import coil3.request.ImageRequest
+
+/**
+ * Monotonic counter bumped when the user returns from an in-app WebView session (e.g. solving
+ * Cloudflare on a failed reader page) so [ReaderPageItem] re-runs Coil requests with fresh headers.
+ */
+val LocalReaderHeaderRefreshKey = compositionLocalOf { 0 }
 
 private val sourceImageApiKey = Extras.Key<String?>(null)
 

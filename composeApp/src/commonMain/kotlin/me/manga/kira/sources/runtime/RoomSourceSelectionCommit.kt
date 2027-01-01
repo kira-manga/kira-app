@@ -106,7 +106,7 @@ class RoomSourceSelectionCommit(
         checkFloor(prepared.candidate, expected.signedFloor)
         migration.migrateInTransaction(prepared.candidate, token)
         persistCatalog(prepared)
-        projection.project(prepared.candidate.document.sources)
+        projection.project(prepared.candidate.document.sources, disabledApisFrom(prepared.manifest))
         check(selected.advance(expected.nextGeneration, expected.nextGeneration + 1) == 1)
         selected.setSelection(EffectiveSourceSelectionEntity(generation = token.generation, payload = prepared.raw, payloadDigest = prepared.digest))
         return CommittedSourceSelection(token, prepared.candidate.payload)

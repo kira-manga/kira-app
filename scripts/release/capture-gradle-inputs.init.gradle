@@ -35,7 +35,7 @@ if (scope == 'lint-models') {
 
 def kmp = [':composeApp', ':core', ':domain', ':data', ':data:local', ':data:remote',
     ':data:download', ':platform', ':presentation', ':ui', ':sources:contracts',
-    ':sources:engine', ':sources:config', ':sources:legacy']
+    ':sources:engine', ':sources:config']
 def compiler = ['kotlinCompilerClasspath', 'kotlinBuildToolsApiClasspath', 'kotlinCompilerPluginClasspath']
 def configurations = [:]
 kmp.each { project ->

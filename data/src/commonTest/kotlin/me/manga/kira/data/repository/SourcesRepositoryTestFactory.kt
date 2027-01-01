@@ -17,9 +17,7 @@ internal fun CoroutineScope.sourceSettingsRepository(
         legacy =
             LegacySourcesRepository(
                 sourcesDao = dao,
-                repos = emptySet(),
                 prefs = SharedPrefsHelper(MapSettings()),
-                applicationScope = this,
             ),
         sourceRegistry = registry,
         dataStore = DataStoreHelper(MapSettings()),

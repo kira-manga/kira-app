@@ -1,11 +1,9 @@
 package me.manga.kira.di
 
 import me.manga.kira.data.repository.SourceAccessRepositoryImpl
-import me.manga.kira.data.repository.SourceCatalogSyncRepositoryImpl
 import me.manga.kira.data.repository.SourceUrlMigrator
 import me.manga.kira.data.repository.SourcesRepositoryImpl
 import me.manga.kira.domain.repository.SourceAccessRepository
-import me.manga.kira.domain.repository.SourceCatalogSyncRepository
 import me.manga.kira.domain.repository.SourcesRepository
 import me.manga.kira.domain.usecase.sourceaccess.ActivateSourceAccessUseCase
 import me.manga.kira.domain.usecase.sourceaccess.ObserveSourceAccessUseCase
@@ -15,7 +13,6 @@ import me.manga.kira.domain.usecase.sources.ObserveNewSourcesBadgeUseCase
 import me.manga.kira.domain.usecase.sources.ObserveSourcesUseCase
 import me.manga.kira.domain.usecase.sources.SetLanguageEnabledUseCase
 import me.manga.kira.domain.usecase.sources.SetSourceEnabledUseCase
-import me.manga.kira.domain.usecase.sources.SyncSourceCatalogUseCase
 import me.manga.kira.navigation.sourceaccess.SourceActivationRequestRouter
 import me.manga.kira.presentation.sourceaccess.StartReadingViewModel
 import me.manga.kira.presentation.sources.SourcesViewModel
@@ -114,53 +111,36 @@ import org.koin.dsl.module
  * forecast that was subsequently fulfilled earlier than predicted
  * across §285 + §305.
  */
-val sourcesReworkModule: Module = module {
-    single<SourceAccessRepository> { SourceAccessRepositoryImpl(get()) }
-    factory { ObserveSourceAccessUseCase(get()) }
-    factory { ActivateSourceAccessUseCase(get()) }
-    single { SourceActivationRequestRouter() }
-    viewModel { StartReadingViewModel(get()) }
+val sourcesReworkModule: Module =
+    module {
+        single<SourceAccessRepository> { SourceAccessRepositoryImpl(get()) }
+        factory { ObserveSourceAccessUseCase(get()) }
+        factory { ActivateSourceAccessUseCase(get()) }
+        single { SourceActivationRequestRouter() }
+        viewModel { StartReadingViewModel(get()) }
 
-    // Sources Migration Phase 2: the catalog shows only config-backed sources — SourcesRepositoryImpl
-    // filters the legacy `sources` rows by SourceRegistry.isConfigBacked (bound in sourcesGenericModule,
-    // resolved cross-module by Koin's single graph).
-    single<SourcesRepository> {
-        SourcesRepositoryImpl(legacy = get(), sourceRegistry = get(), dataStore = get(), sourcesDao = get())
+        // Sources Migration Phase 2: the catalog shows only config-backed sources — SourcesRepositoryImpl
+        // filters the legacy `sources` rows by SourceRegistry.isConfigBacked (bound in sourcesGenericModule,
+        // resolved cross-module by Koin's single graph).
+        single<SourcesRepository> {
+            SourcesRepositoryImpl(legacy = get(), sourceRegistry = get(), dataStore = get(), sourcesDao = get())
+        }
+        factory { ObserveSourcesUseCase(get()) }
+        factory { SetSourceEnabledUseCase(get(), get()) }
+        factory { SetLanguageEnabledUseCase(get(), get()) }
+        // U2 (new-sources badge): Home tab strip observes; edit-tabs clears.
+        factory { ObserveNewSourcesBadgeUseCase(get()) }
+        factory { ClearNewSourcesBadgeUseCase(get()) }
+        // Sources Migration Phase 2 / SourceRegistry retirement Phase 6: the per-table URL-migration
+        // logic is the shared SourceUrlMigrator, consumed by RoomSourceCatalogProjection.
+        single { SourceUrlMigrator(mangaDao = get(), chapterDao = get(), historyDao = get(), notificationDao = get()) }
+        // Added in Phase 7.x.sources.onboardingseed — backs SourcesViewModel's 5th ctor dep
+        // and SourcesIntent.OnSeedDefaultLanguage. The use case owns the tag-format + EN-
+        // fallback policy; the repository owns admission, snapshot selection and atomic persistence.
+        factory { EnableDefaultLanguageSourcesUseCase(get(), get()) }
+        // [SubmitFeedbackUseCase] is bound `factory` by the settings rework module
+        // (see [settingsReworkModule] / `feedbackReworkModule`); we resolve via `get()` —
+        // Koin's container is global across all `:composeApp` rework modules.
+        // Added in Phase 7.x.sources.complaint to back the SourcesViewModel's new ctor dep.
+        viewModel { SourcesViewModel(get(), get(), get(), get(), get()) }
     }
-    factory { ObserveSourcesUseCase(get()) }
-    factory { SetSourceEnabledUseCase(get(), get()) }
-    factory { SetLanguageEnabledUseCase(get(), get()) }
-    // U2 (new-sources badge): Home tab strip observes; edit-tabs clears.
-    factory { ObserveNewSourcesBadgeUseCase(get()) }
-    factory { ClearNewSourcesBadgeUseCase(get()) }
-    // Sources Migration Phase 2 / SourceRegistry retirement Phase 6: the per-table URL-migration
-    // logic is the shared SourceUrlMigrator, consumed solely by the config-driven catalog sync
-    // below (config.baseUrl assertion + previousHosts alias sweep). Its other historical consumer
-    // — the remote-endpoint refresh (P0-SRCSEED, `SourceRegistryRefreshRepositoryImpl`) — was
-    // retired in Phase 6: the bundled config document is the single source authority
-    // (SOURCE_REGISTRY_RETIREMENT_PLAN.md). The 4 entity DAOs are bound `single` per platform by
-    // the legacy PlatformModule.
-    single { SourceUrlMigrator(mangaDao = get(), chapterDao = get(), historyDao = get(), notificationDao = get()) }
-    // Sources Migration Phase 2: config-driven catalog sync — seeds config-backed sources into the
-    // `sources` table and migrates stored URLs when config.baseUrl (the trusted value) changed.
-    // Reads the active config via SourceUpdateManager (bound in sourcesGenericModule). Fired
-    // fire-and-forget from App()'s startup LaunchedEffect.
-    single<SourceCatalogSyncRepository> {
-        SourceCatalogSyncRepositoryImpl(
-            updateManager = get(),
-            sourcesDao = get(),
-            migrator = get(),
-            dispatchers = get(),
-        )
-    }
-    factory { SyncSourceCatalogUseCase(get()) }
-    // Added in Phase 7.x.sources.onboardingseed — backs SourcesViewModel's 5th ctor dep
-    // and SourcesIntent.OnSeedDefaultLanguage. The use case owns the tag-format + EN-
-    // fallback policy; the repository owns admission, snapshot selection and atomic persistence.
-    factory { EnableDefaultLanguageSourcesUseCase(get(), get()) }
-    // [SubmitFeedbackUseCase] is bound `factory` by the settings rework module
-    // (see [settingsReworkModule] / `feedbackReworkModule`); we resolve via `get()` —
-    // Koin's container is global across all `:composeApp` rework modules.
-    // Added in Phase 7.x.sources.complaint to back the SourcesViewModel's new ctor dep.
-    viewModel { SourcesViewModel(get(), get(), get(), get(), get()) }
-}

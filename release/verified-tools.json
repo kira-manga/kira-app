@@ -61,19 +61,17 @@
         "sources/contracts/gradle.lockfile": "2a4590714b631e73606657fc7cb0fc05d714d0b61949571ab1e7fde5168735f6",
         "sources/engine/buildscript-gradle.lockfile": "8b30b614f19c3b6f43575c7fd28704ff2167606e52ea6940d88ea5fb9acd0110",
         "sources/engine/gradle.lockfile": "e277b0b88c6b042499646e7149326a7f2f2283b48a54cf500fecd62275b64eca",
-        "sources/legacy/buildscript-gradle.lockfile": "8b30b614f19c3b6f43575c7fd28704ff2167606e52ea6940d88ea5fb9acd0110",
-        "sources/legacy/gradle.lockfile": "6104a42c3afcd2cf46b1cc4d08e42aa9ea43c1a78c6abaa68175837598806d15",
         "ui/buildscript-gradle.lockfile": "8b30b614f19c3b6f43575c7fd28704ff2167606e52ea6940d88ea5fb9acd0110",
         "ui/gradle-macos-arm64.lockfile": "e90d34a6431a0a57616a0b6492c5e884f6975eca62d13ddd788e2fe90cb5c1bb",
         "ui/gradle.lockfile": "2de2650717e304b0bc2e90e722c0397dd5d3cd41765c10167e0912f64312e699"
       },
       "files": {
-        "app/build.gradle.kts": "08e24dafeee58210da463cf0a9ce988c9a78085a6f26a09fe440033bfb8e637e",
+        "app/build.gradle.kts": "383d94289222e23d1e6b3b709cf5c88d797b779535bb704b2f4a3d398039566a",
         "build.gradle.kts": "b22544870c22bf616c4f072ad415513c7b346524e3b9a2b4001a6514424f24dd",
-        "composeApp/build.gradle.kts": "9a25f2391a0afb18906cd8a98a056c34f10592c418fd2f7010151719d714fb42",
+        "composeApp/build.gradle.kts": "e23a23e3541005951e71e5815b338dcc1253467530b9634bc0098b80e71fa3b7",
         "core/build.gradle.kts": "0f6a9398471461c285e82d0e1a9147a13790fef382eb10b687766c57d0b9de54",
-        "data/build.gradle.kts": "90d80c298f2827f0e7a667476ed90b32e4f93b1e9de06f42fcd9430a9a2663a5",
-        "data/download/build.gradle.kts": "f3d3987599e472dacaeb6e57caef38f2849558359236c2c8a67e9c4fb9ec6b65",
+        "data/build.gradle.kts": "fe7393240f17f7811a8f1e0f35c5d95ebaf151b2d02b7cff8da9b51196051e72",
+        "data/download/build.gradle.kts": "8505e52c53706d4bfb96bd95b0448f60120e361574629452d70d316f7617738a",
         "data/local/build.gradle.kts": "af618e441f024af7239e476e48098c9f7ec4e09bb358e1055e6c787f81aec8cb",
         "data/remote/build.gradle.kts": "b3b6b649da2b62cdea782e850b3a624306054ac665e49f4cdcec982097c25075",
         "desktopApp/build.gradle.kts": "33cbe01c54993042df2ce3bc5bf20dedaf23256969b1c3097ad77a226bdc99ba",
@@ -82,16 +80,15 @@
         "gradle/libs.versions.toml": "e6a465b467b3b2d312b2cca34509146d608cad567eb358ad70c33ae12f78bc2e",
         "platform/build.gradle.kts": "88de9859b66d47df9df0ff6765017939537a856292ed808697c4121f39109a94",
         "presentation/build.gradle.kts": "e084af1ba5a9906e7639f49f55d004075d91cf0c5cf32adcc493da960d432b92",
-        "settings.gradle.kts": "a8a904bf3fef607efc3b44c4c7a83ef05e0d7674aa3d060dba1832a649cf820c",
+        "settings.gradle.kts": "4b481cc4cc7ed0ac058ba8b7ab01dadcbb09c9d592bbfc1792e65be9868aa61a",
         "sources/config/build.gradle.kts": "63db5f2564a6fdf21ccb7bdfa9bbafc8cdb395d08606a6f77417a1ae35ba203c",
         "sources/contracts/build.gradle.kts": "cd0ead53d56a2072fec38d047f0a6d2a8972e205ba15b005df2060907232597b",
         "sources/engine/build.gradle.kts": "486db70168cba48fadc3bb091742350dbdc34c130b24b196139b9d118233e052",
-        "sources/legacy/build.gradle.kts": "ca9b5ecaa8294db0eda6f2ce3cced2a16d80089b4a723c4eeddf707d6e359e7f",
         "ui/build.gradle.kts": "83c84f6f1d0cd94df6cde744804d7e8abd3c2bfe7fe26184255ab3ade8792838"
       },
       "acquisition_files": {
-        ".github/workflows/toolchain-input-capture.yml": "4e73340e0d8d2fa51f19fc55123574ecb4db0631317b1ee7ccf6d362f9f57c3a",
-        "scripts/release/capture-gradle-inputs.init.gradle": "9b1cf87c93c2da4173bf9629589f1a30635189711d8278f5887cddcaca0c4564"
+        ".github/workflows/toolchain-input-capture.yml": "e5f2026443041fd0c104eb37acf577fea69c8b165acaaa3d4a75f5f1037f13f2",
+        "scripts/release/capture-gradle-inputs.init.gradle": "e8988dd9c9b02ad065872e390f3a18a166019254c54d0b9fb4fc703560a2d2d1"
       },
       "consumer_files": {
         ".github/workflows/source-runtime-checks.yml": "149e2b55b0abf3998a22d52327dbebc94d2cc1d389ce2877a53a07d92371ee81",

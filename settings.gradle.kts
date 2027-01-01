@@ -168,4 +168,4 @@ include(":sources:config")
 // :sources:legacy — the ~50 hand-written per-source scrapers extracted from :shared (strangler
 // Phase 3). Depends DOWN on :core/:domain/:data:local/:data:remote/:platform (NOT on :contracts/:engine
 // — the legacy scrapers predate the generic-sources API). Both :shared and :data depend down onto it.
-include(":sources:legacy")
+// :sources:legacy was retired in Phase 0 dead-code cleanup.

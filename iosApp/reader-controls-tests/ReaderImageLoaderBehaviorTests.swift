@@ -140,8 +140,15 @@ final class ReaderImageLoaderBehaviorTests: XCTestCase {
         XCTAssertEqual(foreignRequest.value(forHTTPHeaderField: "Referer"), "https://trusted.test/")
         XCTAssertEqual(foreignRequest.value(forHTTPHeaderField: "User-Agent"), "KiraTest/1.0")
 
-        loader.load(url: "https://cdn.trusted.test/page.jpg", headers: headers, trustedHosts: ["trusted.test"], targetWidthPx: 100) { _ in }
-        let trustedRequest = transport.transfer(1).request
+        loader.load(url: "https://sub.trusted.test/page.jpg", headers: headers, trustedHosts: ["trusted.test"], targetWidthPx: 100) { _ in }
+        let subdomainRequest = transport.transfer(1).request
+        XCTAssertNil(subdomainRequest.value(forHTTPHeaderField: "Cookie"))
+        XCTAssertNil(subdomainRequest.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertNil(subdomainRequest.value(forHTTPHeaderField: "Proxy-Authorization"))
+        XCTAssertFalse(subdomainRequest.httpShouldHandleCookies)
+
+        loader.load(url: "https://trusted.test/page.jpg", headers: headers, trustedHosts: ["trusted.test"], targetWidthPx: 100) { _ in }
+        let trustedRequest = transport.transfer(2).request
         XCTAssertEqual(trustedRequest.value(forHTTPHeaderField: "Cookie"), "cf_clearance=secret")
         XCTAssertEqual(trustedRequest.value(forHTTPHeaderField: "Authorization"), "Bearer secret")
         XCTAssertEqual(trustedRequest.value(forHTTPHeaderField: "Proxy-Authorization"), "Basic secret")

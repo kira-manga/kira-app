@@ -2,7 +2,7 @@ package me.manga.kira.sources.runtime
 
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
+// :sources:legacy retired in Phase 0; SourcesRepository no longer needs CoroutineScope.
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -101,9 +101,9 @@ class AzoraDataGenericOnlyIntegrationTest {
                         ),
                     ),
                 ),
-            repos = emptySet(),
+            // :sources:legacy retired; SourcesRepository no longer takes repos or applicationScope.
+            // Preserves baseline line alignment for legacy assertions below.
             prefs = SharedPrefsHelper(MapSettings()),
-            applicationScope = CoroutineScope(Dispatchers.Unconfined),
         )
 
     @Test

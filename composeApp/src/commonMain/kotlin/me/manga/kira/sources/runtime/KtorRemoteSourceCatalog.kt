@@ -24,11 +24,7 @@ import me.manga.kira.sources.contracts.SourceCatalogManifestResult
 import me.manga.kira.sources.contracts.SourceRevisionArtifact
 
 /** Structured error for HTTP 429/503 responses carrying an optional bounded integer Retry-After delay. */
-class SourceCatalogRateLimitedException(
-    val statusCode: Int,
-    val retryAfterSeconds: Long?,
-    message: String,
-) : IllegalStateException(message)
+typealias SourceCatalogRateLimitedException = me.manga.kira.sources.contracts.SourceCatalogRateLimitedException
 
 /** Scoped HTTPS transport bounding decoded catalog bytes; the borrowed client must omit HttpCache. */
 class KtorRemoteSourceCatalog(
@@ -43,14 +39,20 @@ class KtorRemoteSourceCatalog(
     private val baseUrl = configuration.baseUrl.takeIf { configuration.enabled }?.let(::validatedBaseUrl)
     private val appVersion = configuration.appVersion
 
-    override suspend fun fetchManifest(etag: String?): SourceCatalogManifestResult {
+    override suspend fun fetchManifest(etag: String?): SourceCatalogManifestResult =
+        fetchManifest(etag = etag, force = false)
+
+    override suspend fun fetchManifest(
+        etag: String?,
+        force: Boolean,
+    ): SourceCatalogManifestResult {
         val origin = baseUrl ?: return SourceCatalogManifestResult.Unavailable
         return httpClient
             .prepareGet(origin + MANIFEST_PATH) {
                 parameter("appVersion", appVersion)
-                // Operational-mode changes must be revalidated with the authority on every
-                // foreground poll. The ETag still makes an unchanged catalog a cheap 304.
-                header(HttpHeaders.CacheControl, "no-cache")
+                if (force) {
+                    header(HttpHeaders.CacheControl, "no-cache")
+                }
                 etag?.let { header(HttpHeaders.IfNoneMatch, "\"$it\"") }
             }.execute { response ->
                 if (response.status == HttpStatusCode.NotModified) {

@@ -31,18 +31,35 @@ interface SourceUpdateManager {
      * verify the complete candidate, and activate it atomically. A disabled remote is a safe no-op.
      */
     suspend fun refresh(): AppResult<SourceConfigDocument>
+
+    /**
+     * Variant supporting explicit user-initiated refresh (`force = true` bypasses intermediary caches
+     * with `Cache-Control: no-cache`). Default delegates to [refresh].
+     */
+    suspend fun refresh(force: Boolean): AppResult<SourceConfigDocument> = refresh()
+
+    /**
+     * Reverify and activate the durable local cache without hitting the network. Default is a
+     * no-op returning the current [activeDocument].
+     */
+    suspend fun restoreLocalSelection(): AppResult<SourceConfigDocument> = AppResult.Success(activeDocument())
 }
 
 /** Observable status of the update manager for diagnostics and settings UI. */
 sealed interface UpdateState {
     /** Complete active document resolved from bundle, cache, or remote; no refresh in flight. */
-    data class Active(val revision: Long, val source: Origin) : UpdateState
+    data class Active(
+        val revision: Long,
+        val source: Origin,
+    ) : UpdateState
 
     /** A refresh is in progress. */
     data object Refreshing : UpdateState
 
     /** Last refresh failed; [reason] is human-readable, the previous good document stays active. */
-    data class Failed(val reason: String) : UpdateState
+    data class Failed(
+        val reason: String,
+    ) : UpdateState
 
     /** Provenance of the complete active catalog revision, never an individual source revision. */
     enum class Origin { BUNDLED, CACHE, REMOTE }

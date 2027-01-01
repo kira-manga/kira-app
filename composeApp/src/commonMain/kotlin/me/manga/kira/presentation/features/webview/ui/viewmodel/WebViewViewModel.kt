@@ -3,6 +3,7 @@ package me.manga.kira.presentation.features.webview.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.core.network.SourceRequestHeaderSanitizer
@@ -49,6 +50,7 @@ class WebViewViewModel(
     private val hostTrust: SourceHostTrust,
 ) : ViewModel() {
     private val log = Logger.withTag(TAG)
+    private var lastSaveJob: Job? = null
 
     fun saveHeaders(
         headers: Map<String, String>?,
@@ -56,19 +58,31 @@ class WebViewViewModel(
         sourceUrl: String,
     ) {
         if (headers.isNullOrEmpty()) return
-        viewModelScope.launch {
-            persistHeaders(headers, api, sourceUrl)
-        }
+        val prior = lastSaveJob
+        lastSaveJob =
+            viewModelScope.launch {
+                prior?.join()
+                persistHeadersInternal(headers, api, sourceUrl)
+            }
     }
 
     /**
      * Validates that [api] is an active registered source owning [sourceUrl]'s host, then durably
      * persists [headers] through the serialized [SourceHeaderPersistence] coordinator.
      *
-     * When [headers] is null or empty, awaits any in-flight save for [api] and returns `true` so
-     * normal WebView dismissal can complete without racing prior auto-saves.
+     * Awaits any in-flight [saveHeaders] launch before committing or returning so navigating back
+     * from WebView never races an incomplete DataStore write.
      */
     suspend fun persistHeaders(
+        headers: Map<String, String>?,
+        api: String,
+        sourceUrl: String,
+    ): Boolean {
+        lastSaveJob?.join()
+        return persistHeadersInternal(headers, api, sourceUrl)
+    }
+
+    private suspend fun persistHeadersInternal(
         headers: Map<String, String>?,
         api: String,
         sourceUrl: String,

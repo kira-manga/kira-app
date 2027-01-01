@@ -4,10 +4,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import me.manga.kira.core.dispatchers.platformIoDispatcher
 import me.manga.kira.core.storage.SharedPrefsHelper
+import me.manga.kira.data.di.sourcePersistenceModule
 import me.manga.kira.data.local.di.databaseModule
 import me.manga.kira.data.remote.di.remoteModule
 import me.manga.kira.domain.service.FileService
-import me.manga.kira.sources.legacy.di.sourcePersistenceModule
 import org.koin.core.module.Module
 import org.koin.dsl.module
 

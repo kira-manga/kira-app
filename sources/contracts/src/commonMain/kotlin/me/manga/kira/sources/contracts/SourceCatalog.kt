@@ -75,12 +75,19 @@ sealed interface SourceCatalogManifestResult {
 
     data object NotModified : SourceCatalogManifestResult
 
-    data class Modified(val manifest: SignedSourceCatalogManifest) : SourceCatalogManifestResult
+    data class Modified(
+        val manifest: SignedSourceCatalogManifest,
+    ) : SourceCatalogManifestResult
 }
 
 /** Bounded transport for the v2 manifest and immutable per-source revisions. */
 interface RemoteSourceCatalog {
     suspend fun fetchManifest(etag: String?): SourceCatalogManifestResult
+
+    suspend fun fetchManifest(
+        etag: String?,
+        force: Boolean,
+    ): SourceCatalogManifestResult = fetchManifest(etag)
 
     suspend fun fetchSource(entry: SourceCatalogEntry): SourceRevisionArtifact
 }
@@ -96,10 +103,19 @@ interface SourceCatalogStore {
     fun bundledIdentity(document: SourceConfigDocument): SelectedCatalogIdentity
 
     suspend fun readActive(): StoredSourceCatalog?
+
     suspend fun readAcceptanceFloor(): SourceCatalogAcceptanceFloor?
+
     suspend fun readAcceptedManifest(): SignedSourceCatalogManifest?
+
     suspend fun readAcceptedManifest(identity: SelectedCatalogIdentity): SignedSourceCatalogManifest?
-    suspend fun findSource(api: String, sourceRevision: Long, checksum: String): SourceRevisionArtifact?
+
+    suspend fun findSource(
+        api: String,
+        sourceRevision: Long,
+        checksum: String,
+    ): SourceRevisionArtifact?
+
     suspend fun readSelection(): SourceSelectionRead
 
     /** Call outside a transaction; expected state, queue/ownership and every durable write share one owning writer. */
