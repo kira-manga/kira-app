@@ -367,7 +367,7 @@ class HomeViewModel(
 
     private fun shouldSolveCloudflare(
         error: AppError,
-        activeTab: HomeSourceTab?,
+        activeTab: SourceTab?,
     ): Boolean {
         val eligible = error.isCloudflareChallenge() && activeTab != null && activeTab.baseUrl.isNotBlank()
         return eligible && challengeRecovery.request(activeTab.api) { challengeBudget.acquire(activeTab.api) }
