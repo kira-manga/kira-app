@@ -104,8 +104,18 @@ overrides["BGTaskSchedulerPermittedIdentifiers"] = [
     "me.manga.kira.download.continued",
     "me.manga.kira.library.refresh",
 ]
+release_gradle_args = [
+    "--max-workers=1",
+    "-Dorg.gradle.jvmargs=-Xmx2g",
+    "-Pkotlin.native.disableCompilerDaemon=true",
+    "-Pkotlin.native.jvmArgs=-Xmx8g",
+    "-Pkotlin.native.cacheKind=none",
+    "-Pkotlin.native.binary.enableDebugTransparentStepping=false",
+]
 for fw in data.get("frameworks", []):
     fw["bundleID"] = "me.manga.kira.ComposeApp"
+    fw["preLinkGradleArgs"] = list(release_gradle_args)
+    fw["linkGradleArgs"] = list(release_gradle_args)
 
 with open(dst, "w") as handle:
     yaml.safe_dump(data, handle, sort_keys=False)
