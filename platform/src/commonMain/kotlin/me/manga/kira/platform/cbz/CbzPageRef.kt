@@ -38,13 +38,13 @@ data class CbzPageRef(
     /** Encodes this reference into a `cbz://` URI string for transport through `Page.url`. */
     fun toUri(): String {
         val params =
-            buildList {
-                add("path=${percentEncode(cbzPath)}")
-                add("entry=${percentEncode(entryName)}")
-                add("offset=$offset")
-                add("size=$size")
-                mimeType?.takeIf { it.isNotBlank() }?.let { add("mime=${percentEncode(it)}") }
-            }
+            listOfNotNull(
+                "path=${percentEncode(cbzPath)}",
+                "entry=${percentEncode(entryName)}",
+                "offset=$offset",
+                "size=$size",
+                mimeType?.takeIf { it.isNotBlank() }?.let { "mime=${percentEncode(it)}" },
+            )
         return "$URI_SCHEME?${params.joinToString("&")}"
     }
 
