@@ -66,7 +66,7 @@ class DefaultCbzReader(
     ): List<Path> =
         withContext(dispatchers.io) {
             recoverLegacyFailure(emptyList(), "Archive extraction rejected; no partial page set published") {
-                extractValidated(cbzPath, extractRoot(mangaId, chapterId))
+                extractValidated(cbzPath, fs.extractRoot(mangaId, chapterId))
             }
         }
 
@@ -124,7 +124,7 @@ class DefaultCbzReader(
         chapterId: Long,
     ) = withContext(dispatchers.io) {
         recoverLegacyFailure(Unit, "Could not remove archive extraction cache") {
-            system.deleteRecursively(extractRoot(mangaId, chapterId), mustExist = false)
+            system.deleteRecursively(fs.extractRoot(mangaId, chapterId), mustExist = false)
         }
     }
 
@@ -144,11 +144,6 @@ class DefaultCbzReader(
             log.w(failure) { message }
             fallback
         }
-
-    private fun extractRoot(
-        mangaId: Long,
-        chapterId: Long,
-    ): Path = fs.cacheDir / "cbz_extract" / mangaId.toString() / chapterId.toString()
 
     /** Exclusive ownership follows the successful move; use preserves primary/suppressed errors. */
     private class ExtractionGeneration(
@@ -180,3 +175,8 @@ class DefaultCbzReader(
         const val PAGE_INDEX_WIDTH = 6
     }
 }
+
+private fun AppFileSystem.extractRoot(
+    mangaId: Long,
+    chapterId: Long,
+): Path = cacheDir / "cbz_extract" / mangaId.toString() / chapterId.toString()

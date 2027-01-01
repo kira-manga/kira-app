@@ -51,18 +51,27 @@ internal suspend fun ProgressOwnerSession.buildExportList(
 ): List<BackupOwnedExport>? {
     val result = mutableListOf<BackupOwnedExport>()
     val consumedHistory = mutableSetOf<WorkKey>()
+    var stopped = false
     for (manga in mangas) {
-        if (shouldStop()) return null
+        if (shouldStop()) {
+            stopped = true
+            break
+        }
         val key = WorkKey(manga.api, manga.canonicalKey)
         val history = historyByKey[key]?.also { consumedHistory += key }
         result += exportMangaSnapshot(manga, history)
     }
-    for ((key, history) in historyByKey) {
-        if (key in consumedHistory) continue
-        if (shouldStop()) return null
-        result += exportHistoryOnlySnapshot(history)
+    if (!stopped) {
+        for ((key, history) in historyByKey) {
+            if (key in consumedHistory) continue
+            if (shouldStop()) {
+                stopped = true
+                break
+            }
+            result += exportHistoryOnlySnapshot(history)
+        }
     }
-    return result
+    return if (stopped) null else result
 }
 
 private suspend fun ProgressOwnerSession.exportMangaSnapshot(
@@ -139,24 +148,25 @@ private suspend fun ProgressOwnerSession.mergeManga(plan: BackupImportPlan): Sav
     val liveUrl = SourceOriginResolver.resolve(incomingDto.url, canonical, descriptor)
     val incoming = incomingDto.toEntity(resolvedCanonicalKey = canonical).copy(url = liveUrl)
     val local = plan.local.manga
-    if (local == null) {
+    return if (local == null) {
         val id = storage.savedCatalog.insertMangaRow(incoming)
         requireBackup(id > 0, "backup_manga_insert_conflict")
-        return incoming.copy(id = id)
+        incoming.copy(id = id)
+    } else {
+        val merged = BackupMergePolicy.mergeManga(local, incoming)
+        val count =
+            storage.savedCatalog.updateMangaEngagement(
+                BackupMangaUpdate(
+                    local.id,
+                    merged.isLiked,
+                    merged.isWatchingNow,
+                    merged.lastOpenTimestamp,
+                    merged.savedTimestamp,
+                ),
+            )
+        requireBackup(count == 1, "backup_manga_update_conflict")
+        merged
     }
-    val merged = BackupMergePolicy.mergeManga(local, incoming)
-    val count =
-        storage.savedCatalog.updateMangaEngagement(
-            BackupMangaUpdate(
-                local.id,
-                merged.isLiked,
-                merged.isWatchingNow,
-                merged.lastOpenTimestamp,
-                merged.savedTimestamp,
-            ),
-        )
-    requireBackup(count == 1, "backup_manga_update_conflict")
-    return merged
 }
 
 private suspend fun ProgressOwnerSession.mergeChapter(
@@ -193,17 +203,19 @@ private suspend fun ProgressOwnerSession.restorePage(
     val cleared =
         current?.pageIndex == null &&
             ((resolved.work.anchor?.workGeneration ?: 0L) != 0L || (resolved.anchor?.chapterGeneration ?: 0L) != 0L)
-    if (cleared || (localBefore == null && current?.pageIndex != null)) return
+    val blocked = cleared || (localBefore == null && current?.pageIndex != null)
     val eligible =
-        BackupMergePolicy.shouldRestoreResumePage(
-            localBefore == null,
-            incoming.lastReadDate,
-            localBefore?.lastReadDate ?: 0L,
-            current?.pageIndex,
-        )
-    if (!eligible) return
-    val snapshot = anchors.ensure(resolved)
-    requireBackup(storage.progress.savePosition(snapshot, page), "backup_progress_write_conflict")
+        !blocked &&
+            BackupMergePolicy.shouldRestoreResumePage(
+                localBefore == null,
+                incoming.lastReadDate,
+                localBefore?.lastReadDate ?: 0L,
+                current?.pageIndex,
+            )
+    if (eligible) {
+        val snapshot = anchors.ensure(resolved)
+        requireBackup(storage.progress.savePosition(snapshot, page), "backup_progress_write_conflict")
+    }
 }
 
 private suspend fun ProgressOwnerSession.mergeHistory(

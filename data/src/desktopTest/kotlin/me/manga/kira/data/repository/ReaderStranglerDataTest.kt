@@ -84,6 +84,7 @@ class ReaderStranglerDataTest {
     }
 
     /** In-memory [HistoryDao] fake backing [HistoryRepositoryImpl] directly. */
+    @Suppress("TooManyFunctions")
     private class FakeHistoryDao(
         private val allHistory: MutableStateFlow<List<HistoryItemD>> = MutableStateFlow(emptyList()),
     ) : HistoryDao {

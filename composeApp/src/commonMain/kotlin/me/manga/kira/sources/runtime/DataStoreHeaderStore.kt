@@ -26,16 +26,22 @@ class DataStoreHeaderStore(
         dataStore.cachedHeadersForApi(api) ?: cache.value[api]
 
     override suspend fun headersFor(api: String): Map<String, String> {
-        dataStore.cachedHeadersForApi(api)?.let { fresh ->
-            if (cache.value[api] != fresh) {
-                cache.update { it + (api to fresh) }
+        val fromStore = dataStore.cachedHeadersForApi(api)
+        val resolved =
+            when {
+                fromStore != null -> {
+                    if (cache.value[api] != fromStore) {
+                        cache.update { it + (api to fromStore) }
+                    }
+                    fromStore
+                }
+                else ->
+                    cache.value[api]
+                        ?: dataStore.getHeadersForApi(api).orEmpty().also { loaded ->
+                            cache.update { it + (api to loaded) }
+                        }
             }
-            return fresh
-        }
-        cache.value[api]?.let { return it }
-        val loaded = dataStore.getHeadersForApi(api).orEmpty()
-        cache.update { it + (api to loaded) }
-        return loaded
+        return resolved
     }
 
     override suspend fun save(

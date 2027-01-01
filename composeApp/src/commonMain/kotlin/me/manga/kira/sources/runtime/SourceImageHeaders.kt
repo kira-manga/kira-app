@@ -136,7 +136,10 @@ internal class CoilSourceHeaderInterceptor(
         val canAttachForApi =
             sourceApi != null &&
                 host != null &&
-                (hostTrust.allowsSensitiveHeaders(sourceApi, url) || hostTrust.allowsPublicTransportHeaders(sourceApi, url))
+                (
+                    hostTrust.allowsSensitiveHeaders(sourceApi, url) ||
+                        hostTrust.allowsPublicTransportHeaders(sourceApi, url)
+                )
         return if (canAttachForApi) {
             val freshHeaders = headersForApi(sourceApi!!)
             val sanitizedFresh = SourceRequestHeaderSanitizer.sanitizeForApi(sourceApi, url, freshHeaders, hostTrust)
@@ -157,11 +160,14 @@ internal class CoilSourceHeaderInterceptor(
         api: String,
         url: String,
         existing: Map<String, List<String>>,
-    ): Map<String, List<String>>? {
-        if (hostTrust.allowsSensitiveHeaders(api, url)) return null
-        if (existing.keys.none(SourceRequestHeaderSanitizer::isSensitiveHeader)) return null
-        return existing.filterKeys { !SourceRequestHeaderSanitizer.isSensitiveHeader(it) }
-    }
+    ): Map<String, List<String>>? =
+        if (hostTrust.allowsSensitiveHeaders(api, url) ||
+            existing.keys.none(SourceRequestHeaderSanitizer::isSensitiveHeader)
+        ) {
+            null
+        } else {
+            existing.filterKeys { !SourceRequestHeaderSanitizer.isSensitiveHeader(it) }
+        }
 
     private fun mergeNetworkHeaders(
         base: Map<String, List<String>>,

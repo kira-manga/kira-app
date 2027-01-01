@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package me.manga.kira.data.local
 
 import androidx.sqlite.SQLiteConnection
@@ -520,17 +522,28 @@ private fun rebuildReaderTables(
     chapters: List<V17ReaderChapterRow>,
 ) {
     connection.execSQL("DROP TABLE IF EXISTS `reader_legacy_cleanup`")
+    connection.execSQL(CREATE_READER_WORK_V18_SQL)
+    insertReaderWorkRowsV18(connection, works)
+    connection.execSQL(CREATE_READER_CHAPTER_V18_SQL)
+    insertReaderChapterRowsV18(connection, chapters)
+    connection.execSQL("DROP TABLE `reader_chapter_state`")
+    connection.execSQL("DROP TABLE `reader_work_state`")
+    connection.execSQL("ALTER TABLE `reader_work_state_v18` RENAME TO `reader_work_state`")
+    connection.execSQL("ALTER TABLE `reader_chapter_state_v18` RENAME TO `reader_chapter_state`")
     connection.execSQL(
-        """
-        CREATE TABLE `reader_work_state_v18` (
-            `workId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-            `api` TEXT NOT NULL,
-            `workUrl` TEXT NOT NULL,
-            `workGeneration` INTEGER NOT NULL DEFAULT 0,
-            `canonicalKey` TEXT NOT NULL DEFAULT ''
-        )
-        """.trimIndent(),
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_reader_work_state_api_canonicalKey` " +
+            "ON `reader_work_state` (`api`, `canonicalKey`)",
     )
+    connection.execSQL(
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_reader_chapter_state_workId_canonicalKey` " +
+            "ON `reader_chapter_state` (`workId`, `canonicalKey`)",
+    )
+}
+
+private fun insertReaderWorkRowsV18(
+    connection: SQLiteConnection,
+    works: List<V17ReaderWorkRow>,
+) {
     connection
         .prepare(
             "INSERT INTO `reader_work_state_v18` (workId, api, workUrl, workGeneration, canonicalKey) " +
@@ -547,19 +560,12 @@ private fun rebuildReaderTables(
                 stmt.reset()
             }
         }
-    connection.execSQL(
-        """
-        CREATE TABLE `reader_chapter_state_v18` (
-            `chapterId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-            `workId` INTEGER NOT NULL,
-            `chapterUrl` TEXT NOT NULL,
-            `chapterGeneration` INTEGER NOT NULL DEFAULT 0,
-            `pageIndex` INTEGER,
-            `canonicalKey` TEXT NOT NULL DEFAULT '',
-            FOREIGN KEY(`workId`) REFERENCES `reader_work_state`(`workId`) ON UPDATE NO ACTION ON DELETE CASCADE
-        )
-        """.trimIndent(),
-    )
+}
+
+private fun insertReaderChapterRowsV18(
+    connection: SQLiteConnection,
+    chapters: List<V17ReaderChapterRow>,
+) {
     connection
         .prepare(
             "INSERT INTO `reader_chapter_state_v18` " +
@@ -578,19 +584,31 @@ private fun rebuildReaderTables(
                 stmt.reset()
             }
         }
-    connection.execSQL("DROP TABLE `reader_chapter_state`")
-    connection.execSQL("DROP TABLE `reader_work_state`")
-    connection.execSQL("ALTER TABLE `reader_work_state_v18` RENAME TO `reader_work_state`")
-    connection.execSQL("ALTER TABLE `reader_chapter_state_v18` RENAME TO `reader_chapter_state`")
-    connection.execSQL(
-        "CREATE UNIQUE INDEX IF NOT EXISTS `index_reader_work_state_api_canonicalKey` " +
-            "ON `reader_work_state` (`api`, `canonicalKey`)",
-    )
-    connection.execSQL(
-        "CREATE UNIQUE INDEX IF NOT EXISTS `index_reader_chapter_state_workId_canonicalKey` " +
-            "ON `reader_chapter_state` (`workId`, `canonicalKey`)",
-    )
 }
+
+private val CREATE_READER_WORK_V18_SQL =
+    """
+    CREATE TABLE `reader_work_state_v18` (
+        `workId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+        `api` TEXT NOT NULL,
+        `workUrl` TEXT NOT NULL,
+        `workGeneration` INTEGER NOT NULL DEFAULT 0,
+        `canonicalKey` TEXT NOT NULL DEFAULT ''
+    )
+    """.trimIndent()
+
+private val CREATE_READER_CHAPTER_V18_SQL =
+    """
+    CREATE TABLE `reader_chapter_state_v18` (
+        `chapterId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+        `workId` INTEGER NOT NULL,
+        `chapterUrl` TEXT NOT NULL,
+        `chapterGeneration` INTEGER NOT NULL DEFAULT 0,
+        `pageIndex` INTEGER,
+        `canonicalKey` TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY(`workId`) REFERENCES `reader_work_state`(`workId`) ON UPDATE NO ACTION ON DELETE CASCADE
+    )
+    """.trimIndent()
 
 internal fun migrateHistoryItems(
     connection: SQLiteConnection,
@@ -666,27 +684,26 @@ private fun rebuildHistoryTable(
     connection: SQLiteConnection,
     rows: List<V17HistoryRow>,
 ) {
+    connection.execSQL(CREATE_HISTORY_V18_SQL)
+    insertHistoryRowsV18(connection, rows)
+    connection.execSQL("DROP TABLE `history_items`")
+    connection.execSQL("ALTER TABLE `history_items_v18` RENAME TO `history_items`")
     connection.execSQL(
-        """
-        CREATE TABLE `history_items_v18` (
-            `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-            `api` TEXT NOT NULL,
-            `language` TEXT NOT NULL,
-            `mangaId` INTEGER NOT NULL,
-            `mangaUrl` TEXT NOT NULL,
-            `mangaTitle` TEXT NOT NULL,
-            `mangaImageUrl` TEXT NOT NULL,
-            `chapterUrl` TEXT NOT NULL,
-            `chapterTitle` TEXT NOT NULL,
-            `isDownloaded` INTEGER NOT NULL,
-            `localImagePaths` TEXT NOT NULL,
-            `lastReadDate` INTEGER NOT NULL,
-            `lastReadPage` INTEGER NOT NULL,
-            `totalPages` INTEGER NOT NULL,
-            `canonicalKey` TEXT NOT NULL DEFAULT ''
-        )
-        """.trimIndent(),
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_history_items_api_canonicalKey` " +
+            "ON `history_items` (`api`, `canonicalKey`)",
     )
+    connection.execSQL(
+        "CREATE INDEX IF NOT EXISTS `index_history_items_lastReadDate` ON `history_items` (`lastReadDate` DESC)",
+    )
+    connection.execSQL(
+        "CREATE INDEX IF NOT EXISTS `index_history_items_mangaId` ON `history_items` (`mangaId`)",
+    )
+}
+
+private fun insertHistoryRowsV18(
+    connection: SQLiteConnection,
+    rows: List<V17HistoryRow>,
+) {
     connection
         .prepare(
             """
@@ -718,16 +735,25 @@ private fun rebuildHistoryTable(
                 stmt.reset()
             }
         }
-    connection.execSQL("DROP TABLE `history_items`")
-    connection.execSQL("ALTER TABLE `history_items_v18` RENAME TO `history_items`")
-    connection.execSQL(
-        "CREATE UNIQUE INDEX IF NOT EXISTS `index_history_items_api_canonicalKey` " +
-            "ON `history_items` (`api`, `canonicalKey`)",
-    )
-    connection.execSQL(
-        "CREATE INDEX IF NOT EXISTS `index_history_items_lastReadDate` ON `history_items` (`lastReadDate` DESC)",
-    )
-    connection.execSQL(
-        "CREATE INDEX IF NOT EXISTS `index_history_items_mangaId` ON `history_items` (`mangaId`)",
-    )
 }
+
+private val CREATE_HISTORY_V18_SQL =
+    """
+    CREATE TABLE `history_items_v18` (
+        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+        `api` TEXT NOT NULL,
+        `language` TEXT NOT NULL,
+        `mangaId` INTEGER NOT NULL,
+        `mangaUrl` TEXT NOT NULL,
+        `mangaTitle` TEXT NOT NULL,
+        `mangaImageUrl` TEXT NOT NULL,
+        `chapterUrl` TEXT NOT NULL,
+        `chapterTitle` TEXT NOT NULL,
+        `isDownloaded` INTEGER NOT NULL,
+        `localImagePaths` TEXT NOT NULL,
+        `lastReadDate` INTEGER NOT NULL,
+        `lastReadPage` INTEGER NOT NULL,
+        `totalPages` INTEGER NOT NULL,
+        `canonicalKey` TEXT NOT NULL DEFAULT ''
+    )
+    """.trimIndent()

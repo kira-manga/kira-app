@@ -38,7 +38,7 @@ class LibraryChildObservationTest {
         }
 
     @Test
-    fun bookmark_observation_matches_previous_host_urls_via_canonical_key() =
+    fun bookmarkObservationMatchesPreviousHostUrlsViaCanonicalKey() =
         runTest {
             LibraryIdentityFixture().use { f ->
                 val parent = f.parent(libraryParent(LIBRARY_PREVIOUS_URL))

@@ -63,6 +63,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * (structured-concurrency invariant). Any other [Throwable] thrown by the underlying flow lands
  * as a terminal `AppResult.Failure` emission.
  */
+@Suppress("LongParameterList")
 class ChapterPagesRepositoryImpl(
     private val dispatchers: DispatcherProvider,
     private val chapterDao: ChapterDao,

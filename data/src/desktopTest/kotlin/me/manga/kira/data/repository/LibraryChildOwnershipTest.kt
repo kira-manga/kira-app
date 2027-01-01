@@ -22,7 +22,8 @@ class LibraryChildOwnershipTest {
                 val otherChild = f.chapter(librarySavedChapter(other, child.url))
                 val request = parent.toDomainManga().copy(url = LIBRARY_CURRENT_URL, title = "Renamed", language = "ar")
                 val chapterUrl = child.url.replace("old.test", "current.test")
-                assertTrue(ChapterBookmarkRepositoryImpl(f.owners, f.db.chapterDao()).toggleBookmark(request, chapterUrl))
+                val bookmarks = ChapterBookmarkRepositoryImpl(f.owners, f.db.chapterDao())
+                assertTrue(bookmarks.toggleBookmark(request, chapterUrl))
                 ChapterNewBadgeRepositoryImpl(f.owners, f.db.chapterDao()).clearNew(request, chapterUrl)
                 val cleared = requireNotNull(f.db.chapterDao().getChapterByIdSuspend(child.id))
                 assertEquals(child.copy(isBookmarked = true, isNew = false), cleared)
@@ -37,7 +38,7 @@ class LibraryChildOwnershipTest {
         }
 
     @Test
-    fun cross_api_same_url_parents_are_isolated_by_api_and_canonical_key() =
+    fun crossApiSameUrlParentsAreIsolatedByApiAndCanonicalKey() =
         runTest {
             LibraryIdentityFixture().use { f ->
                 val parent = f.parent(libraryParent(api = "other-source"))

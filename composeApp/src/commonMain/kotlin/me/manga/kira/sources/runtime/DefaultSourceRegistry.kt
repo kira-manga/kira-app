@@ -33,14 +33,16 @@ class DefaultSourceRegistry(
     override fun get(api: String): MangaSourceClient? {
         val document = updateManager.activeDocument()
         val config = document.executableConfigFor(api) ?: return null
-        val current = cache
-        if (current != null && current.matches(document)) {
-            current.clients[api]?.let { return it }
+        val current = cache?.takeIf { it.matches(document) }
+        return current?.clients?.get(api) ?: genericClientFactory(config).also { built ->
+            val baseMap = current?.clients.orEmpty()
+            cache =
+                RevisionClientCache(
+                    revision = document.revision,
+                    document = document,
+                    clients = baseMap + (api to built),
+                )
         }
-        val built = genericClientFactory(config)
-        val baseMap = if (current != null && current.matches(document)) current.clients else emptyMap()
-        cache = RevisionClientCache(revision = document.revision, document = document, clients = baseMap + (api to built))
-        return built
     }
 
     override fun isConfigBacked(api: String): Boolean = updateManager.activeDocument().catalogConfigFor(api) != null

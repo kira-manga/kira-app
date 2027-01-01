@@ -61,13 +61,12 @@ internal class ProgressOwnerSession(
         requireProgress(pageIndex >= 0, ProgressRejection.NEGATIVE_PAGE)
         val resolved = resolveChapter(handle.chapter)
         saved.validateRetained(handle, resolved.owner)
-        val current = anchors.read(resolved) ?: return ProgressWriteResult.STALE
-        if (handle.workGeneration != current.workGeneration ||
-            handle.chapterGeneration != current.chapterGeneration
-        ) {
-            return ProgressWriteResult.STALE
-        }
-        return if (storage.progress.savePosition(current, pageIndex)) {
+        val current = anchors.read(resolved)
+        val generationMatches =
+            current != null &&
+                handle.workGeneration == current.workGeneration &&
+                handle.chapterGeneration == current.chapterGeneration
+        return if (generationMatches && storage.progress.savePosition(checkNotNull(current), pageIndex)) {
             ProgressWriteResult.WRITTEN
         } else {
             ProgressWriteResult.STALE

@@ -19,7 +19,8 @@ internal object Migration17To18Lookup {
             "Azora" to
                 ShippedSourceMigrationSpec(
                     baseUrls = listOf("https://api.azorafly.com", "https://azoramoon.com", "https://azoranov.com"),
-                    previousHosts = listOf("azoramoon.co", "azoramoon.com", "azoranov.com", "azoracomic.com", "azoramanga.com"),
+                    previousHosts =
+                        listOf("azoramoon.co", "azoramoon.com", "azoranov.com", "azoracomic.com", "azoramanga.com"),
                 ),
             "Mangamello" to
                 ShippedSourceMigrationSpec(
@@ -173,9 +174,9 @@ internal object Migration17To18Lookup {
                 ?.firstOrNull()
                 .orEmpty()
                 .ifBlank { dbBaseUrls[api].orEmpty() }
-        val expectedHost = CanonicalUrlNormalizer.normalizeBareHost(currentBase) ?: return false
-        val actualHost = CanonicalUrlNormalizer.normalizeBareHost(rawUrl) ?: return false
-        return actualHost == expectedHost
+        val expectedHost = CanonicalUrlNormalizer.normalizeBareHost(currentBase)
+        val actualHost = CanonicalUrlNormalizer.normalizeBareHost(rawUrl)
+        return expectedHost != null && actualHost == expectedHost
     }
 
     /** Strips platform filesDir container prefixes from legacy offline paths with zero file copies. */

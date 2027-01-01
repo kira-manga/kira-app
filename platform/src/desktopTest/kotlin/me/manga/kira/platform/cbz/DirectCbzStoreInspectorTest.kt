@@ -1,11 +1,15 @@
+@file:Suppress("MagicNumber")
+
 package me.manga.kira.platform.cbz
 
 import kotlinx.coroutines.test.runTest
 import me.manga.kira.platform.media.PageImageFormat
 import me.manga.kira.platform.media.PageImageMetadata
-import me.manga.kira.platform.media.PageMediaInspection
+import me.manga.kira.platform.media.PageInspection
+import me.manga.kira.platform.media.PageInvalidReason
 import me.manga.kira.platform.media.PageMediaInspector
 import okio.FileSystem
+import okio.Path
 import okio.Path.Companion.toPath
 import okio.buffer
 import okio.use
@@ -22,22 +26,26 @@ import kotlin.test.assertNull
 
 class DirectCbzStoreInspectorTest {
     private val acceptingInspector =
-        PageMediaInspector { bytes ->
-            if (bytes.size >= 4 && bytes[0] == 0x89.toByte() && bytes[1] == 'P'.code.toByte()) {
-                PageMediaInspection.Valid(PageImageMetadata(PageImageFormat.PNG, width = 1, height = 1))
-            } else {
-                PageMediaInspection.Invalid("not png")
-            }
+        object : PageMediaInspector {
+            override fun inspect(encoded: ByteArray): PageInspection =
+                if (encoded.size >= 4 && encoded[0] == 0x89.toByte() && encoded[1] == 'P'.code.toByte()) {
+                    PageInspection.Valid(PageImageMetadata(PageImageFormat.PNG, width = 1, height = 1))
+                } else {
+                    PageInspection.Invalid(PageInvalidReason.UNSUPPORTED_FORMAT)
+                }
+
+            override fun inspect(path: Path): PageInspection = inspect(FileSystem.SYSTEM.read(path) { readByteArray() })
         }
 
     @Test
-    fun store_cbz_streams_exact_entry_bytes_without_disk_extraction() =
+    fun storeCbzStreamsExactEntryBytesWithoutDiskExtraction() =
         runTest {
             val dir = Files.createTempDirectory("kira-store-cbz-").toFile()
             try {
                 val cbz = dir.resolve("chapter.cbz")
                 val page1 = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 1, 2, 3)
-                val page2 = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 4, 5, 6, 7)
+                val page2 =
+                    byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 4, 5, 6, 7)
                 ZipOutputStream(FileOutputStream(cbz)).use { zip ->
                     writeStoreEntry(zip, "002.png", page2)
                     writeStoreEntry(zip, "001.png", page1)
@@ -51,7 +59,6 @@ class DirectCbzStoreInspectorTest {
                 assertEquals(listOf("001.png", "002.png"), refs.map { it.entryName })
                 assertEquals("image/png", refs[0].mimeType)
 
-                // Verify URI round-trip and direct BoundedFileHandleSliceSource read.
                 val parsed = assertNotNull(CbzPageRef.parseUri(refs[0].toUri()))
                 assertEquals(refs[0], parsed)
                 val handle = FileSystem.SYSTEM.openReadOnly(parsed.cbzPath.toPath())
@@ -64,7 +71,7 @@ class DirectCbzStoreInspectorTest {
         }
 
     @Test
-    fun deflate_cbz_returns_null_so_caller_falls_back_to_extraction() =
+    fun deflateCbzReturnsNullSoCallerFallsBackToExtraction() =
         runTest {
             val dir = Files.createTempDirectory("kira-deflate-cbz-").toFile()
             try {
@@ -93,13 +100,13 @@ class DirectCbzStoreInspectorTest {
         name: String,
         bytes: ByteArray,
     ) {
-        val crc = CRC32().apply { update(bytes) }
+        val crc = CRC32().apply { update(bytes) }.value
         val entry =
             ZipEntry(name).apply {
                 method = ZipEntry.STORED
                 size = bytes.size.toLong()
                 compressedSize = bytes.size.toLong()
-                this.crc = crc.value
+                this.crc = crc
             }
         zip.putNextEntry(entry)
         zip.write(bytes)

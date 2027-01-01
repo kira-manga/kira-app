@@ -80,7 +80,7 @@ class BackupOwnedMergeTest {
         }
 
     @Test
-    fun previous_host_merges_into_same_owner_and_preserves_ids_and_updates_history() =
+    fun previousHostMergesIntoSameOwnerAndPreservesIdsAndUpdatesHistory() =
         runTest {
             ProgressRuntimeFixture().use { f ->
                 val family = f.family(libraryParent(PROGRESS_PREVIOUS.work.url), PROGRESS_PREVIOUS.chapterUrl)
@@ -153,7 +153,7 @@ class BackupOwnedMergeTest {
         }
 
     @Test
-    fun duplicate_canonical_works_chapters_or_history_in_one_archive_reject_before_write() =
+    fun duplicateCanonicalWorksChaptersOrHistoryInOneArchiveRejectBeforeWrite() =
         runTest {
             val manga = backupDocument().mangas.single()
             val history = BackupHistoryItem(api = PROGRESS_WORK.api, mangaUrl = PROGRESS_WORK.url)

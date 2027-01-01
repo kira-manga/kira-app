@@ -81,7 +81,7 @@ class BackupOwnedProgressTest {
         }
 
     @Test
-    fun late_group_failure_rolls_back_saved_history_and_native_progress() =
+    fun lateGroupFailureRollsBackSavedHistoryAndNativeProgress() =
         runTest {
             ProgressRuntimeFixture().use { f ->
                 val family = f.family(libraryParent().copy(isLiked = false, isWatchingNow = false))
@@ -99,7 +99,7 @@ class BackupOwnedProgressTest {
         }
 
     @Test
-    fun ignored_child_insert_rolls_back_earlier_merges() =
+    fun ignoredChildInsertRollsBackEarlierMerges() =
         runTest {
             ProgressRuntimeFixture().use { f ->
                 val family = f.family(libraryParent().copy(isLiked = false, isWatchingNow = false))

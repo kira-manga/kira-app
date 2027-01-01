@@ -132,14 +132,14 @@ private fun readerPageCacheKey(
     chapterCanonicalKey: String?,
     pageIndex: Int?,
 ): String? {
-    val api = sourceApi?.takeIf { it.isNotBlank() } ?: return null
-    if (!pageUrl.startsWith("http://", ignoreCase = true) && !pageUrl.startsWith("https://", ignoreCase = true)) {
-        return null
-    }
-    return if (!chapterCanonicalKey.isNullOrBlank() && pageIndex != null) {
-        "page:$api:$chapterCanonicalKey:$pageIndex"
-    } else {
-        "page:$api:${CanonicalUrlNormalizer.canonicalMediaPath(pageUrl)}"
+    val api = sourceApi?.takeIf { it.isNotBlank() }
+    val isHttp =
+        pageUrl.startsWith("http://", ignoreCase = true) ||
+            pageUrl.startsWith("https://", ignoreCase = true)
+    return when {
+        api == null || !isHttp -> null
+        !chapterCanonicalKey.isNullOrBlank() && pageIndex != null -> "page:$api:$chapterCanonicalKey:$pageIndex"
+        else -> "page:$api:${CanonicalUrlNormalizer.canonicalMediaPath(pageUrl)}"
     }
 }
 

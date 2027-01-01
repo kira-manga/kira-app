@@ -99,12 +99,20 @@ internal class SourceCatalogVerifier(
         byApi: Map<String, SourceRevisionArtifact>,
     ): List<SourceConfig>? {
         val configs = mutableListOf<SourceConfig>()
+        var failure: String? = null
         for (entry in entries) {
-            val artifact = byApi[entry.api] ?: return reject("catalog is incomplete")
-            val verified = source(entry, artifact) ?: return reject("source verification failed")
+            val artifact = byApi[entry.api]
+            val verified = artifact?.let { source(entry, it) }
+            if (artifact == null) {
+                failure = "catalog is incomplete"
+                break
+            } else if (verified == null) {
+                failure = "source verification failed"
+                break
+            }
             configs += verified
         }
-        return configs
+        return failure?.let { reject(it) } ?: configs
     }
 
     private fun <T> reject(reason: String): T? {

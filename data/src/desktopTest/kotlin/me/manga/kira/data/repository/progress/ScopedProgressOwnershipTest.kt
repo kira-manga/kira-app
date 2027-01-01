@@ -69,7 +69,8 @@ class ScopedProgressOwnershipTest {
         }
 
     @Test
-    fun previous_and_current_host_share_one_canonical_progress_anchor_and_separate_apis_are_isolated() =
+    @Suppress("MagicNumber")
+    fun previousAndCurrentHostShareOneCanonicalProgressAnchorAndSeparateApisAreIsolated() =
         runTest {
             ProgressRuntimeFixture().use { f ->
                 val handle = f.native.beginSession(PROGRESS_PREVIOUS).progressValue().handle

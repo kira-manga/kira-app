@@ -16,8 +16,13 @@ import me.manga.kira.data.local.entity.ChapterArtifactEntity
 import me.manga.kira.data.local.entity.ChapterArtifactOperation
 import me.manga.kira.data.local.entity.SavedChapterEntity
 import me.manga.kira.data.local.entity.SavedMangaEntity
+import me.manga.kira.data.repository.ArtifactTestRuntime
+import me.manga.kira.data.repository.DownloadedChapterConversion
 import me.manga.kira.data.repository.SettingsRepositoryImpl
+import me.manga.kira.platform.cbz.DefaultCbzWriter
+import me.manga.kira.platform.download.DownloadOperationExclusion
 import me.manga.kira.platform.filesystem.AppFileSystem
+import me.manga.kira.platform.media.DesktopPageMediaInspector
 import me.manga.kira.platform.storage.DataStoreHelper
 import okio.FileSystem
 import okio.Path
@@ -34,6 +39,7 @@ class StorageCleanupTest {
     fun clearCacheInvokesExplicitImageAndHttpApisWithoutBlindSizeWalk() =
         runTest {
             val root = Files.createTempDirectory("kira-cache-clear-")
+            val db = inMemoryDb()
             try {
                 val appFs = testFs(root)
                 val unrelatedLargeFile = appFs.cacheDir / "keep_unrelated_2mb.bin"
@@ -48,17 +54,29 @@ class StorageCleanupTest {
                         DataStoreHelper(MapSettings()),
                         appFs,
                     )
+                val artifactRuntime = ArtifactTestRuntime(db, appFs)
+                val conversion =
+                    DownloadedChapterConversion(
+                        chapters = db.chapterDao(),
+                        archives = DefaultCbzWriter(appFs, TestDispatchers, DesktopPageMediaInspector()),
+                        manga = db.mangaDao(),
+                        downloads = db.chapterDownloadingDao(),
+                        files = appFs,
+                        artifacts = artifactRuntime.ownership,
+                        commits = artifactRuntime.commits,
+                        operations = DownloadOperationExclusion(),
+                    )
                 val repo =
                     SettingsRepositoryImpl(
                         legacy = legacy,
                         dispatchers = TestDispatchers,
                         dataStore = DataStoreHelper(MapSettings()),
-                        conversion = null,
+                        conversion = conversion,
                         httpCache = HttpCacheClearer { httpCleared++ },
                         imageCache = ImageCacheClearer { imageCleared++ },
                     )
 
-                assertTrue(repo.clearCache().isSuccess)
+                assertTrue(repo.clearLargeCache().isSuccess)
                 assertEquals(1, imageCleared)
                 assertEquals(1, httpCleared)
                 assertTrue(
@@ -66,6 +84,7 @@ class StorageCleanupTest {
                     "explicit API-based cache clear must not run blind clearFilesLargerThan1MB walk",
                 )
             } finally {
+                db.close()
                 check(root.toFile().deleteRecursively())
             }
         }
@@ -74,66 +93,12 @@ class StorageCleanupTest {
     fun orphanStorageGcDeletesStagingOrphansAndStaleCachesWhilePreservingCommittedDownloads() =
         runTest {
             val root = Files.createTempDirectory("kira-orphan-gc-")
-            val db =
-                Room
-                    .inMemoryDatabaseBuilder<MangaDatabase>()
-                    .setDriver(BundledSQLiteDriver())
-                    .setQueryCoroutineContext(Dispatchers.IO)
-                    .build()
+            val db = inMemoryDb()
             try {
                 val appFs = testFs(root)
-                val fs = FileSystem.SYSTEM
-                val mangaId =
-                    db.backupDao().insertMangaRow(
-                        SavedMangaEntity(
-                            api = "Team X",
-                            language = "(AR)",
-                            url = "https://fareeqx.com/series/1",
-                            imageUrl = "",
-                            title = "Title",
-                            description = "",
-                            status = "ongoing",
-                            rating = null,
-                            genres = emptyList(),
-                            canonicalKey = "/series/1",
-                        ),
-                    )
                 val committedRel = "downloads/1/chapter_keep.cbz"
-                val chapterId =
-                    db.backupDao().insertChapterRow(
-                        SavedChapterEntity(
-                            mangaId = mangaId,
-                            name = "Ch 1",
-                            number = "1",
-                            url = "https://fareeqx.com/series/1/ch-1",
-                            date = null,
-                            isDownloaded = true,
-                            localImagePaths = listOf(committedRel),
-                            canonicalKey = "/series/1/ch-1",
-                        ),
-                    )
-                db.chapterArtifactDao().insert(
-                    ChapterArtifactEntity(
-                        chapterId = chapterId,
-                        mangaId = mangaId,
-                        chapterUrl = "https://fareeqx.com/series/1/ch-1",
-                        token = "t1",
-                        operation = ChapterArtifactOperation.DOWNLOAD,
-                        committedRelativePath = committedRel,
-                    ),
-                )
-
-                val keptFile = appFs.filesDir / committedRel
-                val orphanTmp = appFs.filesDir / "downloads" / "stale.tmp"
-                val orphanPart = appFs.filesDir / "downloads" / "dead.part"
-                val orphanUnref = appFs.filesDir / "downloads" / "ghost.cbz"
-                val staleExtract = appFs.cacheDir / "cbz_extract" / "1_1" / "page_0.jpg"
-                val legacyOkhttp = appFs.cacheDir / "okhttp_cache" / "entry.0"
-                listOf(keptFile, orphanTmp, orphanPart, orphanUnref, staleExtract, legacyOkhttp).forEach { p ->
-                    fs.createDirectories(checkNotNull(p.parent))
-                    fs.write(p) { writeUtf8("data") }
-                }
-
+                seedCommittedChapter(db, committedRel)
+                val files = seedOrphanFiles(appFs, committedRel)
                 val gc =
                     OrphanStorageGc(
                         appFileSystem = appFs,
@@ -147,17 +112,85 @@ class StorageCleanupTest {
                 val report = gc.sweep()
                 assertFalse(report.hitBudget)
                 assertTrue(report.deletedEntries >= 5)
-                assertTrue(fs.exists(keptFile), "committed download file must be preserved")
-                assertFalse(fs.exists(orphanTmp))
-                assertFalse(fs.exists(orphanPart))
-                assertFalse(fs.exists(orphanUnref))
-                assertFalse(fs.exists(staleExtract))
-                assertFalse(fs.exists(legacyOkhttp))
+                assertTrue(FileSystem.SYSTEM.exists(files.first), "committed download file must be preserved")
+                files.second.forEach { orphan -> assertFalse(FileSystem.SYSTEM.exists(orphan)) }
             } finally {
                 db.close()
                 check(root.toFile().deleteRecursively())
             }
         }
+
+    private suspend fun seedCommittedChapter(
+        db: MangaDatabase,
+        committedRel: String,
+    ) {
+        val mangaId =
+            db.backupDao().insertMangaRow(
+                SavedMangaEntity(
+                    api = "Team X",
+                    language = "(AR)",
+                    url = "https://fareeqx.com/series/1",
+                    imageUrl = "",
+                    title = "Title",
+                    description = "",
+                    status = "ongoing",
+                    rating = null,
+                    genres = emptyList(),
+                    canonicalKey = "/series/1",
+                ),
+            )
+        val chapterId =
+            db.backupDao().insertChapterRow(
+                SavedChapterEntity(
+                    mangaId = mangaId,
+                    name = "Ch 1",
+                    number = "1",
+                    url = "https://fareeqx.com/series/1/ch-1",
+                    date = null,
+                    isDownloaded = true,
+                    localImagePaths = listOf(committedRel),
+                    canonicalKey = "/series/1/ch-1",
+                ),
+            )
+        db.chapterArtifactDao().insert(
+            ChapterArtifactEntity(
+                chapterId = chapterId,
+                mangaId = mangaId,
+                chapterUrl = "https://fareeqx.com/series/1/ch-1",
+                token = "t1",
+                operation = ChapterArtifactOperation.DOWNLOAD,
+                committedRelativePath = committedRel,
+            ),
+        )
+    }
+
+    private fun seedOrphanFiles(
+        appFs: AppFileSystem,
+        committedRel: String,
+    ): Pair<Path, List<Path>> {
+        val fs = FileSystem.SYSTEM
+        val kept = appFs.filesDir / committedRel
+        val orphans =
+            listOf(
+                appFs.filesDir / "downloads" / "stale.tmp",
+                appFs.filesDir / "downloads" / "dead.part",
+                appFs.filesDir / "downloads" / "ghost.cbz",
+                appFs.cacheDir / "cbz_extract" / "1_1" / "page_0.jpg",
+                appFs.cacheDir / "okhttp_cache" / "entry.0",
+            )
+        (orphans + kept).forEach { path ->
+            fs.createDirectories(checkNotNull(path.parent))
+            fs.write(path) { writeUtf8("data") }
+        }
+        return kept to orphans
+    }
+
+    private fun inMemoryDb(): MangaDatabase =
+        Room
+            .inMemoryDatabaseBuilder<MangaDatabase>()
+            .setDriver(BundledSQLiteDriver())
+            .setQueryCoroutineContext(Dispatchers.IO)
+            .build()
 
     private fun testFs(root: java.nio.file.Path): AppFileSystem =
         object : AppFileSystem {

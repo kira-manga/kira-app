@@ -125,7 +125,13 @@ class ConfigHostTrustTest {
                 "Accept-Language" to "en-US",
             )
 
-        val onSuffix = SourceRequestHeaderSanitizer.sanitizeForApi("Azora", "https://edge.azora-cdn.org/p.jpg", rawHeaders, trust)
+        val onSuffix =
+            SourceRequestHeaderSanitizer.sanitizeForApi(
+                "Azora",
+                "https://edge.azora-cdn.org/p.jpg",
+                rawHeaders,
+                trust,
+            )
         assertEquals(
             mapOf(
                 "User-Agent" to "Kira/1.0",
@@ -136,12 +142,24 @@ class ConfigHostTrustTest {
             onSuffix,
         )
 
-        val onPreviousHost = SourceRequestHeaderSanitizer.sanitizeForApi("Azora", "https://azoramoon.co/p.jpg", rawHeaders, trust)
+        val onPreviousHost =
+            SourceRequestHeaderSanitizer.sanitizeForApi(
+                "Azora",
+                "https://azoramoon.co/p.jpg",
+                rawHeaders,
+                trust,
+            )
         assertFalse("Cookie" in onPreviousHost)
         assertFalse("Authorization" in onPreviousHost)
         assertFalse("X-Api-Key" in onPreviousHost)
 
-        val onExactOrigin = SourceRequestHeaderSanitizer.sanitizeForApi("Azora", "https://azoramoon.com/p.jpg", rawHeaders, trust)
+        val onExactOrigin =
+            SourceRequestHeaderSanitizer.sanitizeForApi(
+                "Azora",
+                "https://azoramoon.com/p.jpg",
+                rawHeaders,
+                trust,
+            )
         assertEquals("cf_clearance=secret", onExactOrigin["Cookie"])
         assertEquals("Bearer tok", onExactOrigin["Authorization"])
         assertEquals("key123", onExactOrigin["X-Api-Key"])

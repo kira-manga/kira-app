@@ -56,6 +56,7 @@ data class CbzPageRef(
 
         fun isCbzPageUri(uri: String): Boolean = uri.startsWith("$URI_SCHEME?")
 
+        @Suppress("ReturnCount")
         fun parseUri(uri: String): CbzPageRef? {
             if (!isCbzPageUri(uri)) return null
             val query = uri.substringAfter('?', "")
@@ -209,6 +210,7 @@ internal object DirectCbzStoreInspector {
         }
     }
 
+    @Suppress("LongParameterList", "ReturnCount")
     private suspend fun buildValidatedRefs(
         handle: FileHandle,
         archive: Path,
@@ -231,6 +233,7 @@ internal object DirectCbzStoreInspector {
         return refs
     }
 
+    @Suppress("LongParameterList", "ReturnCount")
     private suspend fun validateAndResolveEntry(
         handle: FileHandle,
         archive: Path,
@@ -256,6 +259,7 @@ internal object DirectCbzStoreInspector {
         )
     }
 
+    @Suppress("ReturnCount")
     private fun findEocd(
         handle: FileHandle,
         fileSize: Long,
@@ -284,6 +288,7 @@ internal object DirectCbzStoreInspector {
         return null
     }
 
+    @Suppress("ReturnCount")
     private fun readCentralDirectory(
         handle: FileHandle,
         eocd: Eocd,
@@ -314,6 +319,7 @@ internal object DirectCbzStoreInspector {
         return result
     }
 
+    @Suppress("ReturnCount")
     private fun resolveLocalDataOffset(
         handle: FileHandle,
         localHeaderOffset: Long,
@@ -358,6 +364,7 @@ internal object DirectCbzStoreInspector {
     )
 }
 
+private const val ZIP_BYTE_OFFSET_3 = 3
 private const val ZIP_BYTE_MASK = 0xFF
 private const val ZIP_SHIFT_8 = 8
 private const val ZIP_SHIFT_16 = 16
@@ -376,7 +383,7 @@ private fun readIntLe(
     (bytes[offset].toInt() and ZIP_BYTE_MASK) or
         ((bytes[offset + 1].toInt() and ZIP_BYTE_MASK) shl ZIP_SHIFT_8) or
         ((bytes[offset + 2].toInt() and ZIP_BYTE_MASK) shl ZIP_SHIFT_16) or
-        ((bytes[offset + 3].toInt() and ZIP_BYTE_MASK) shl ZIP_SHIFT_24)
+        ((bytes[offset + ZIP_BYTE_OFFSET_3].toInt() and ZIP_BYTE_MASK) shl ZIP_SHIFT_24)
 
 private fun readUIntLe(
     bytes: ByteArray,

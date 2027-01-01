@@ -160,23 +160,23 @@ object SourceRequestHeaderSanitizer {
                 putSanitizedHeader(name, value)
             }
         }
+}
 
-    private fun sanitizeUntrusted(headers: Map<String, String>): Map<String, String> =
-        buildMap {
-            for ((name, value) in headers) {
-                if (isSensitiveHeader(name)) continue
-                putSanitizedHeader(name, value)
-            }
+private fun sanitizeUntrusted(headers: Map<String, String>): Map<String, String> =
+    buildMap {
+        for ((name, value) in headers) {
+            if (SourceRequestHeaderSanitizer.isSensitiveHeader(name)) continue
+            putSanitizedHeader(name, value)
         }
+    }
 
-    private fun MutableMap<String, String>.putSanitizedHeader(
-        name: String,
-        value: String,
-    ) {
-        if (name.trim().equals("referer", ignoreCase = true)) {
-            originOnlyReferer(value)?.let { put(name, it) }
-        } else {
-            put(name, value)
-        }
+private fun MutableMap<String, String>.putSanitizedHeader(
+    name: String,
+    value: String,
+) {
+    if (name.trim().equals("referer", ignoreCase = true)) {
+        SourceRequestHeaderSanitizer.originOnlyReferer(value)?.let { put(name, it) }
+    } else {
+        put(name, value)
     }
 }

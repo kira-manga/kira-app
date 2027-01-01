@@ -13,8 +13,11 @@ import kotlinx.serialization.json.Json
  * normalized relative offline paths, deduplicated host-moved rows, and retirement of obsolete
  * selection/cache/cleanup tables.
  */
+private const val DB_VERSION_17 = 17
+private const val DB_VERSION_18 = 18
+
 val MIGRATION_17_18: Migration =
-    object : Migration(17, 18) {
+    object : Migration(DB_VERSION_17, DB_VERSION_18) {
         override fun migrate(connection: SQLiteConnection) {
             connection.execSQL("PRAGMA defer_foreign_keys = TRUE")
             val dbBaseUrls = readSourceBaseUrls(connection)
@@ -34,11 +37,17 @@ private val pathListJson = Json { ignoreUnknownKeys = true }
 private val pathListSerializer = ListSerializer(String.serializer())
 
 internal fun normalizeLocalPathsJson(rawJson: String): String {
-    if (rawJson.isBlank() || rawJson == "[]") return rawJson
     val decoded =
-        runCatching { pathListJson.decodeFromString(pathListSerializer, rawJson) }.getOrNull() ?: return rawJson
-    val normalized = decoded.map(Migration17To18Lookup::normalizeRelativeOfflinePath)
-    return pathListJson.encodeToString(pathListSerializer, normalized)
+        if (rawJson.isBlank() || rawJson == "[]") {
+            null
+        } else {
+            runCatching { pathListJson.decodeFromString(pathListSerializer, rawJson) }.getOrNull()
+        }
+    return if (decoded == null) {
+        rawJson
+    } else {
+        pathListJson.encodeToString(pathListSerializer, decoded.map(Migration17To18Lookup::normalizeRelativeOfflinePath))
+    }
 }
 
 internal fun readSourceBaseUrls(connection: SQLiteConnection): Map<String, String> =

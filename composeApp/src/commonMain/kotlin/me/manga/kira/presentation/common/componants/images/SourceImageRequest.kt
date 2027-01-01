@@ -40,6 +40,7 @@ import org.koin.compose.koinInject
  * Pass `screenWidthPx = 0` (default) to request the natural size (no downscale). Pass a positive
  * value to request a width-clamped image — height is left undefined so Coil preserves aspect.
  */
+@Suppress("LongParameterList")
 internal fun buildSourceImageRequest(
     context: PlatformContext,
     url: String,
@@ -81,11 +82,8 @@ internal fun canonicalCoverCacheKey(
     api: String,
     url: String,
 ): String? {
-    if (api.isBlank()) return null
-    if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
-        return null
-    }
-    return "cover:$api:${CanonicalUrlNormalizer.canonicalMediaPath(url)}"
+    val isHttp = url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
+    return if (api.isBlank() || !isHttp) null else "cover:$api:${CanonicalUrlNormalizer.canonicalMediaPath(url)}"
 }
 
 @Composable

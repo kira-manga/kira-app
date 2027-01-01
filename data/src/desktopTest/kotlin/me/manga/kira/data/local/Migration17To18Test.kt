@@ -1,4 +1,4 @@
-@file:Suppress("MagicNumber")
+@file:Suppress("MagicNumber", "TooManyFunctions")
 
 package me.manga.kira.data.local
 
@@ -129,7 +129,11 @@ class Migration17To18Test {
 
         val unsavedProgress =
             assertNotNull(
-                db.readerProgressDao().findSnapshotByCanonicalKey("Azora", "/series/unsaved-azora", "/series/unsaved-azora/1"),
+                db.readerProgressDao().findSnapshotByCanonicalKey(
+                    "Azora",
+                    "/series/unsaved-azora",
+                    "/series/unsaved-azora/1",
+                ),
             )
         assertEquals(5, unsavedProgress.pageIndex)
 
@@ -370,6 +374,10 @@ class Migration17To18Test {
                  '1', 'https://fareeqx.com/series/foo/ch-1', 1, 0, 0, '[]')
             """.trimIndent(),
         )
+        seedCatalogHistory(conn)
+    }
+
+    private fun seedCatalogHistory(conn: SQLiteConnection) {
         for (rev in 1L..4L) {
             val hash = rev.toString().repeat(64)
             val prevRev = if (rev > 1L) "${rev - 1}" else "NULL"

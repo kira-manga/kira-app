@@ -161,31 +161,27 @@ private fun rebuildSavedMangaTable(
     connection: SQLiteConnection,
     rows: List<V17MangaRow>,
 ) {
+    connection.execSQL(CREATE_SAVED_MANGA_V18_SQL)
+    insertSavedMangaRowsV18(connection, rows)
+    connection.execSQL("DROP TABLE `saved_manga`")
+    connection.execSQL("ALTER TABLE `saved_manga_v18` RENAME TO `saved_manga`")
     connection.execSQL(
-        """
-        CREATE TABLE `saved_manga_v18` (
-            `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-            `api` TEXT NOT NULL,
-            `language` TEXT NOT NULL,
-            `url` TEXT NOT NULL,
-            `imageUrl` TEXT NOT NULL,
-            `title` TEXT NOT NULL,
-            `description` TEXT NOT NULL,
-            `author` TEXT NOT NULL DEFAULT '',
-            `status` TEXT NOT NULL,
-            `rating` TEXT,
-            `genres` TEXT NOT NULL,
-            `savedTimestamp` INTEGER NOT NULL,
-            `lastOpenTimestamp` INTEGER NOT NULL,
-            `isLiked` INTEGER NOT NULL,
-            `isWatchingNow` INTEGER NOT NULL,
-            `canonicalKey` TEXT NOT NULL DEFAULT '',
-            `storageUuid` TEXT NOT NULL DEFAULT '',
-            `coverRef` TEXT NOT NULL DEFAULT '',
-            `isInLibrary` INTEGER NOT NULL DEFAULT 1
-        )
-        """.trimIndent(),
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_saved_manga_api_canonicalKey` " +
+            "ON `saved_manga` (`api`, `canonicalKey`)",
     )
+    connection.execSQL(
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_saved_manga_storageUuid` ON `saved_manga` (`storageUuid`)",
+    )
+    connection.execSQL(
+        "CREATE INDEX IF NOT EXISTS `index_saved_manga_isInLibrary_lastOpenTimestamp` " +
+            "ON `saved_manga` (`isInLibrary` ASC, `lastOpenTimestamp` DESC)",
+    )
+}
+
+private fun insertSavedMangaRowsV18(
+    connection: SQLiteConnection,
+    rows: List<V17MangaRow>,
+) {
     connection
         .prepare(
             """
@@ -220,19 +216,32 @@ private fun rebuildSavedMangaTable(
                 stmt.reset()
             }
         }
-    connection.execSQL("DROP TABLE `saved_manga`")
-    connection.execSQL("ALTER TABLE `saved_manga_v18` RENAME TO `saved_manga`")
-    connection.execSQL(
-        "CREATE UNIQUE INDEX IF NOT EXISTS `index_saved_manga_api_canonicalKey` ON `saved_manga` (`api`, `canonicalKey`)",
-    )
-    connection.execSQL(
-        "CREATE UNIQUE INDEX IF NOT EXISTS `index_saved_manga_storageUuid` ON `saved_manga` (`storageUuid`)",
-    )
-    connection.execSQL(
-        "CREATE INDEX IF NOT EXISTS `index_saved_manga_isInLibrary_lastOpenTimestamp` " +
-            "ON `saved_manga` (`isInLibrary` ASC, `lastOpenTimestamp` DESC)",
-    )
 }
+
+private val CREATE_SAVED_MANGA_V18_SQL =
+    """
+    CREATE TABLE `saved_manga_v18` (
+        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+        `api` TEXT NOT NULL,
+        `language` TEXT NOT NULL,
+        `url` TEXT NOT NULL,
+        `imageUrl` TEXT NOT NULL,
+        `title` TEXT NOT NULL,
+        `description` TEXT NOT NULL,
+        `author` TEXT NOT NULL DEFAULT '',
+        `status` TEXT NOT NULL,
+        `rating` TEXT,
+        `genres` TEXT NOT NULL,
+        `savedTimestamp` INTEGER NOT NULL,
+        `lastOpenTimestamp` INTEGER NOT NULL,
+        `isLiked` INTEGER NOT NULL,
+        `isWatchingNow` INTEGER NOT NULL,
+        `canonicalKey` TEXT NOT NULL DEFAULT '',
+        `storageUuid` TEXT NOT NULL DEFAULT '',
+        `coverRef` TEXT NOT NULL DEFAULT '',
+        `isInLibrary` INTEGER NOT NULL DEFAULT 1
+    )
+    """.trimIndent()
 
 internal fun migrateSavedChapters(
     connection: SQLiteConnection,
@@ -337,7 +346,10 @@ private fun mergeChapterGroup(
     winner: V17ChapterRow,
     group: List<V17ChapterRow>,
 ): V17ChapterRow {
-    val downloaded = group.firstOrNull { it.isDownloaded != 0L && it.localImagePaths != "[]" && it.localImagePaths.isNotBlank() }
+    val downloaded =
+        group.firstOrNull {
+            it.isDownloaded != 0L && it.localImagePaths != "[]" && it.localImagePaths.isNotBlank()
+        }
     return winner.copy(
         isDownloaded = if (group.any { it.isDownloaded != 0L }) 1L else 0L,
         localImagePaths = downloaded?.localImagePaths ?: winner.localImagePaths,
@@ -354,28 +366,20 @@ private fun rebuildSavedChaptersTable(
     connection: SQLiteConnection,
     rows: List<V17ChapterRow>,
 ) {
+    connection.execSQL(CREATE_SAVED_CHAPTERS_V18_SQL)
+    insertSavedChapterRowsV18(connection, rows)
+    connection.execSQL("DROP TABLE `saved_chapters`")
+    connection.execSQL("ALTER TABLE `saved_chapters_v18` RENAME TO `saved_chapters`")
     connection.execSQL(
-        """
-        CREATE TABLE `saved_chapters_v18` (
-            `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-            `mangaId` INTEGER NOT NULL,
-            `name` TEXT NOT NULL,
-            `number` TEXT NOT NULL,
-            `url` TEXT NOT NULL,
-            `date` INTEGER,
-            `isDownloaded` INTEGER NOT NULL,
-            `isBookmarked` INTEGER NOT NULL,
-            `isRead` INTEGER NOT NULL,
-            `isNew` INTEGER NOT NULL,
-            `lastReadPage` INTEGER NOT NULL,
-            `lastReadDate` INTEGER NOT NULL,
-            `localImagePaths` TEXT NOT NULL,
-            `fetchedAt` INTEGER NOT NULL,
-            `canonicalKey` TEXT NOT NULL DEFAULT '',
-            FOREIGN KEY(`mangaId`) REFERENCES `saved_manga`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
-        )
-        """.trimIndent(),
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_saved_chapters_mangaId_canonicalKey` " +
+            "ON `saved_chapters` (`mangaId`, `canonicalKey`)",
     )
+}
+
+private fun insertSavedChapterRowsV18(
+    connection: SQLiteConnection,
+    rows: List<V17ChapterRow>,
+) {
     connection
         .prepare(
             """
@@ -406,10 +410,26 @@ private fun rebuildSavedChaptersTable(
                 stmt.reset()
             }
         }
-    connection.execSQL("DROP TABLE `saved_chapters`")
-    connection.execSQL("ALTER TABLE `saved_chapters_v18` RENAME TO `saved_chapters`")
-    connection.execSQL(
-        "CREATE UNIQUE INDEX IF NOT EXISTS `index_saved_chapters_mangaId_canonicalKey` " +
-            "ON `saved_chapters` (`mangaId`, `canonicalKey`)",
-    )
 }
+
+private val CREATE_SAVED_CHAPTERS_V18_SQL =
+    """
+    CREATE TABLE `saved_chapters_v18` (
+        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+        `mangaId` INTEGER NOT NULL,
+        `name` TEXT NOT NULL,
+        `number` TEXT NOT NULL,
+        `url` TEXT NOT NULL,
+        `date` INTEGER,
+        `isDownloaded` INTEGER NOT NULL,
+        `isBookmarked` INTEGER NOT NULL,
+        `isRead` INTEGER NOT NULL,
+        `isNew` INTEGER NOT NULL,
+        `lastReadPage` INTEGER NOT NULL,
+        `lastReadDate` INTEGER NOT NULL,
+        `localImagePaths` TEXT NOT NULL,
+        `fetchedAt` INTEGER NOT NULL,
+        `canonicalKey` TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY(`mangaId`) REFERENCES `saved_manga`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+    )
+    """.trimIndent()

@@ -30,6 +30,7 @@ data class OrphanStorageGcReport(
  * download libraries, and skips every file referenced by active downloads, committed artifacts, or
  * saved downloaded chapters.
  */
+@Suppress("LongParameterList")
 class OrphanStorageGc(
     private val appFileSystem: AppFileSystem,
     private val chapterDao: ChapterDao,
@@ -105,23 +106,32 @@ class OrphanStorageGc(
         for (path in entries) {
             currentCoroutineContext().ensureActive()
             if (!budget.tryConsume()) break
-            val meta = fs.metadataOrNull(path) ?: continue
-            val pathStr = path.toString().replace('\\', '/')
-            if (isProtected(pathStr, protectedPaths)) continue
-            if (meta.isDirectory) {
-                dirs += path
-            } else if (meta.isRegularFile) {
-                val isStaging =
-                    path.name.endsWith(".tmp", ignoreCase = true) ||
-                        path.name.endsWith(".part", ignoreCase = true)
-                if (isStaging || pathStr !in protectedPaths) {
-                    if (runCatchingCancellable { fs.delete(path, mustExist = false) }.isSuccess) {
-                        budget.deleted++
-                    }
-                }
-            }
+            processDownloadEntry(fs, path, protectedPaths, dirs, budget)
         }
         pruneEmptyDirs(fs, dirs)
+    }
+
+    private suspend fun processDownloadEntry(
+        fs: FileSystem,
+        path: Path,
+        protectedPaths: Set<String>,
+        dirs: MutableList<Path>,
+        budget: SweepBudget,
+    ) {
+        val meta = fs.metadataOrNull(path) ?: return
+        val pathStr = path.toString().replace('\\', '/')
+        if (isProtected(pathStr, protectedPaths)) return
+        if (meta.isDirectory) {
+            dirs += path
+        } else if (meta.isRegularFile) {
+            val isStaging =
+                path.name.endsWith(".tmp", ignoreCase = true) ||
+                    path.name.endsWith(".part", ignoreCase = true)
+            val shouldDelete = isStaging || pathStr !in protectedPaths
+            if (shouldDelete && runCatchingCancellable { fs.delete(path, mustExist = false) }.isSuccess) {
+                budget.deleted++
+            }
+        }
     }
 
     private suspend fun sweepStaleDir(
@@ -135,13 +145,13 @@ class OrphanStorageGc(
         for (path in entries) {
             currentCoroutineContext().ensureActive()
             if (!budget.tryConsume()) break
-            val meta = fs.metadataOrNull(path) ?: continue
-            if (meta.isDirectory) {
+            val meta = fs.metadataOrNull(path)
+            if (meta?.isDirectory == true) {
                 dirs += path
-            } else if (meta.isRegularFile) {
-                if (runCatchingCancellable { fs.delete(path, mustExist = false) }.isSuccess) {
-                    budget.deleted++
-                }
+            } else if (meta?.isRegularFile == true &&
+                runCatchingCancellable { fs.delete(path, mustExist = false) }.isSuccess
+            ) {
+                budget.deleted++
             }
         }
         pruneEmptyDirs(fs, dirs + rootDir)

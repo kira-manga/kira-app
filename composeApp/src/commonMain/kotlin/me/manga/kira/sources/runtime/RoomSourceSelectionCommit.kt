@@ -24,12 +24,8 @@ class RoomSourceSelectionCommit(
 ) {
     internal suspend fun floor(): SourceCatalogAcceptanceFloor? {
         val row = catalog.activePointer()
-        if (row == null && catalog.activePointerExists()) {
-            throw IllegalStateException("signed floor corrupt")
-        }
-        if (row != null && !CHECKSUM_REGEX.matches(row.checksum)) {
-            throw IllegalStateException("signed floor corrupt")
-        }
+        check(row != null || !catalog.activePointerExists()) { "signed floor corrupt" }
+        check(row == null || CHECKSUM_REGEX.matches(row.checksum)) { "signed floor corrupt" }
         return row?.let { SourceCatalogAcceptanceFloor(it.catalogRevision, it.checksum) }
     }
 

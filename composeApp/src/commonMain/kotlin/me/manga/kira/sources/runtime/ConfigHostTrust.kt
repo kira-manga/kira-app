@@ -30,35 +30,39 @@ class ConfigHostTrust(
         host: String,
     ): Boolean {
         val target = host.trim().lowercase()
-        if (target.isEmpty()) return false
-        val entry = index().byApi[api] ?: return false
-        return SourceRequestHeaderSanitizer.isHostOwned(target, entry.allOwnedHosts)
+        val entry = if (target.isEmpty()) null else index().byApi[api]
+        return entry != null && SourceRequestHeaderSanitizer.isHostOwned(target, entry.allOwnedHosts)
     }
 
     override fun allowsSensitiveHeaders(
         api: String,
         url: String,
     ): Boolean {
-        val origin = CanonicalUrlNormalizer.extractOrigin(url) ?: return false
-        val entry = index().byApi[api] ?: return false
-        return origin in entry.tierAOrigins ||
-            (origin.scheme == HTTPS_SCHEME && origin.host in entry.tierAExactTrustedHosts)
+        val origin = CanonicalUrlNormalizer.extractOrigin(url)
+        val entry = if (origin == null) null else index().byApi[api]
+        return origin != null &&
+            entry != null &&
+            (origin in entry.tierAOrigins || (origin.scheme == HTTPS_SCHEME && origin.host in entry.tierAExactTrustedHosts))
     }
 
     override fun allowsPublicTransportHeaders(
         api: String,
         url: String,
     ): Boolean {
-        val origin = CanonicalUrlNormalizer.extractOrigin(url) ?: return false
-        val entry = index().byApi[api] ?: return false
-        val isTierA =
-            origin in entry.tierAOrigins ||
-                (origin.scheme == HTTPS_SCHEME && origin.host in entry.tierAExactTrustedHosts)
-        val isWwwOrApex = origin.host in entry.tierBWwwAndApexHosts
-        val isHttpsSuffix =
-            origin.scheme == HTTPS_SCHEME &&
-                entry.tierBHttpsSuffixes.any { suffix -> origin.host == suffix || origin.host.endsWith(".$suffix") }
-        return isTierA || isWwwOrApex || isHttpsSuffix
+        val origin = CanonicalUrlNormalizer.extractOrigin(url)
+        val entry = if (origin == null) null else index().byApi[api]
+        return if (origin == null || entry == null) {
+            false
+        } else {
+            val isTierA =
+                origin in entry.tierAOrigins ||
+                    (origin.scheme == HTTPS_SCHEME && origin.host in entry.tierAExactTrustedHosts)
+            val isWwwOrApex = origin.host in entry.tierBWwwAndApexHosts
+            val isHttpsSuffix =
+                origin.scheme == HTTPS_SCHEME &&
+                    entry.tierBHttpsSuffixes.any { suffix -> origin.host == suffix || origin.host.endsWith(".$suffix") }
+            isTierA || isWwwOrApex || isHttpsSuffix
+        }
     }
 
     /** Returns all lowercase config-declared trusted hosts for [api], or empty when absent. */
@@ -70,10 +74,10 @@ class ConfigHostTrust(
         val target = host.trim().lowercase()
         if (target.isEmpty()) return null
         val current = index()
-        current.exactHostToApi[target]?.let { return it }
-        return current.orderedHostEntries
-            .firstOrNull { (declared, _) -> target == declared || target.endsWith(".$declared") }
-            ?.second
+        return current.exactHostToApi[target]
+            ?: current.orderedHostEntries
+                .firstOrNull { (declared, _) -> target == declared || target.endsWith(".$declared") }
+                ?.second
     }
 
     private fun index(): HostTrustIndex {

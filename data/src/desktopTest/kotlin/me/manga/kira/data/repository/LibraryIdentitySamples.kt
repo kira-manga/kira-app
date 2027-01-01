@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package me.manga.kira.data.repository
 
 import kotlinx.datetime.LocalDate

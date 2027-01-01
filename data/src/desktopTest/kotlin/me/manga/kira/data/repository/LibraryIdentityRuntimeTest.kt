@@ -32,12 +32,13 @@ class LibraryIdentityRuntimeTest {
         }
 
     @Test
-    fun previous_host_work_resolves_to_same_parent_and_materializes_live_url_without_writer_lock() =
+    fun previousHostWorkResolvesToSameParentAndMaterializesLiveUrlWithoutWriterLock() =
         runTest {
             LibraryIdentityFixture().use { f ->
                 val parent = f.parent(libraryParent(LIBRARY_PREVIOUS_URL))
                 val current = WorkLocator(parent.api, LIBRARY_CURRENT_URL)
-                val fetched = libraryFetched(parent, title = "A different title", language = "ja").copy(requested = current)
+                val fetched =
+                    libraryFetched(parent, title = "A different title", language = "ja").copy(requested = current)
                 val owner = assertNotNull(f.repository.addToLibrary(fetched).getOrNull())
                 assertEquals(parent.id, owner.id)
 
@@ -77,12 +78,15 @@ class LibraryIdentityRuntimeTest {
                 assertEquals(fetched.details.title, actual.title)
                 assertEquals(fetched.details.language, actual.language)
                 assertEquals(child, f.db.chapterDao().getChapterByIdSuspend(child.id))
-                assertEquals(download.copy(id = downloadId), f.db.chapterDownloadingDao().getDownloadByChapter(child.id))
+                assertEquals(
+                    download.copy(id = downloadId),
+                    f.db.chapterDownloadingDao().getDownloadByChapter(child.id),
+                )
             }
         }
 
     @Test
-    fun cross_api_same_url_works_coexist_cleanly_under_scoped_canonical_identity() =
+    fun crossApiSameUrlWorksCoexistCleanlyUnderScopedCanonicalIdentity() =
         runTest {
             LibraryIdentityFixture().use { f ->
                 val foreign = f.parent(libraryParent(api = "foreign"))
@@ -115,7 +119,7 @@ class LibraryIdentityRuntimeTest {
         }
 
     @Test
-    fun blank_cover_keeps_everything_and_valid_cover_only_updates_matching_api_rows() =
+    fun blankCoverKeepsEverythingAndValidCoverOnlyUpdatesMatchingApiRows() =
         runTest {
             LibraryIdentityFixture().use { f ->
                 val parent = f.parent()
@@ -133,7 +137,9 @@ class LibraryIdentityRuntimeTest {
                 assertTrue(f.covers.updateCoverIfChanged(owner, owner.locator, "https://images.test/new").isSuccess)
                 assertEquals(parent.copy(imageUrl = "https://images.test/new"), f.db.mangaDao().getMangaById(parent.id))
                 assertEquals(
-                    histories.map { if (it.api == parent.api) it.copy(mangaImageUrl = "https://images.test/new") else it },
+                    histories.map {
+                        if (it.api == parent.api) it.copy(mangaImageUrl = "https://images.test/new") else it
+                    },
                     f.db.backupDao().getAllHistoryOnce(),
                 )
                 assertEquals(
@@ -145,7 +151,7 @@ class LibraryIdentityRuntimeTest {
         }
 
     @Test
-    fun chapter_from_new_host_deduplicates_against_previous_host_chapter_via_canonical_key() =
+    fun chapterFromNewHostDeduplicatesAgainstPreviousHostChapterViaCanonicalKey() =
         runTest {
             LibraryIdentityFixture().use { f ->
                 val parent = f.parent()

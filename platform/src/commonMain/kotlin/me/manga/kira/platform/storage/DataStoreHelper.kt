@@ -149,12 +149,10 @@ class DataStoreHelper(
 
     private fun readHeadersFromSettings(api: String): Map<String, String>? {
         val perKey = settings.getString(keyForApi(api), "")
-        if (perKey.isNotEmpty()) {
-            parseSingleHeaders(perKey, expectedApi = api)?.let { return it }
+        val direct = if (perKey.isNotEmpty()) parseSingleHeaders(perKey, expectedApi = api) else null
+        return direct ?: settings.getString(StorageKeys.HEADERS_MAP_JSON, "").takeIf { it.isNotEmpty() }?.let {
+            parseHeadersMap(it)[api]
         }
-        val legacy = settings.getString(StorageKeys.HEADERS_MAP_JSON, "")
-        if (legacy.isEmpty()) return null
-        return parseHeadersMap(legacy)[api]
     }
 
     @OptIn(ExperimentalSettingsApi::class)

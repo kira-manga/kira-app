@@ -11,6 +11,11 @@ import coil3.toUri
 import kotlinx.coroutines.test.runTest
 import me.manga.kira.platform.cbz.DirectCbzStoreInspector
 import me.manga.kira.platform.filesystem.AppFileSystem
+import me.manga.kira.platform.media.PageImageFormat
+import me.manga.kira.platform.media.PageImageMetadata
+import me.manga.kira.platform.media.PageInspection
+import me.manga.kira.platform.media.PageInvalidReason
+import me.manga.kira.platform.media.PageMediaInspector
 import okio.FileSystem
 import okio.Path
 import okio.Path.Companion.toPath
@@ -29,6 +34,20 @@ import kotlin.test.assertNull
 
 /** Verifies direct STORE CBZ Coil Fetcher streams exact bytes without extracting to `cbz_extract/`. */
 class CbzPageFetcherTest {
+    private val headerInspector =
+        object : PageMediaInspector {
+            override fun inspect(encoded: ByteArray): PageInspection =
+                when {
+                    encoded.size >= 4 && encoded[0] == 0x89.toByte() && encoded[1] == 0x50.toByte() ->
+                        PageInspection.Valid(PageImageMetadata(PageImageFormat.PNG, width = 1, height = 1))
+                    encoded.size >= 3 && encoded[0] == 0xFF.toByte() && encoded[1] == 0xD8.toByte() ->
+                        PageInspection.Valid(PageImageMetadata(PageImageFormat.JPEG, width = 1, height = 1))
+                    else -> PageInspection.Invalid(PageInvalidReason.UNSUPPORTED_FORMAT)
+                }
+
+            override fun inspect(path: Path): PageInspection = inspect(FileSystem.SYSTEM.read(path) { readByteArray() })
+        }
+
     @Test
     fun storeCbzFetcherStreamsExactEntryBytesWithoutExtractingToCacheDir() =
         runTest {
@@ -43,7 +62,10 @@ class CbzPageFetcherTest {
                     write(buildZip(ZipEntry.STORED, listOf("001.png" to page0, "002.jpg" to page1)))
                 }
 
-                val refs = assertNotNull(DirectCbzStoreInspector.inspect(FileSystem.SYSTEM, cbzPath))
+                val refs =
+                    assertNotNull(
+                        DirectCbzStoreInspector.inspectStorePages(FileSystem.SYSTEM, cbzPath, headerInspector),
+                    )
                 assertEquals(2, refs.size)
 
                 val loader = ImageLoader.Builder(PlatformContext.INSTANCE).build()
@@ -76,18 +98,19 @@ class CbzPageFetcherTest {
         }
 
     @Test
-    fun deflateCbzReturnsNullFromInspectorSoCallerFallsBackCleanly() {
-        val tempRoot = Files.createTempDirectory("kira-cbz-deflate-")
-        try {
-            val cbzPath = tempRoot.resolve("legacy_deflate.cbz").toString().toPath()
-            FileSystem.SYSTEM.write(cbzPath) {
-                write(buildZip(ZipEntry.DEFLATED, listOf("001.png" to ByteArray(64) { it.toByte() })))
+    fun deflateCbzReturnsNullFromInspectorSoCallerFallsBackCleanly() =
+        runTest {
+            val tempRoot = Files.createTempDirectory("kira-cbz-deflate-")
+            try {
+                val cbzPath = tempRoot.resolve("legacy_deflate.cbz").toString().toPath()
+                FileSystem.SYSTEM.write(cbzPath) {
+                    write(buildZip(ZipEntry.DEFLATED, listOf("001.png" to ByteArray(64) { it.toByte() })))
+                }
+                assertNull(DirectCbzStoreInspector.inspectStorePages(FileSystem.SYSTEM, cbzPath, headerInspector))
+            } finally {
+                check(tempRoot.toFile().deleteRecursively())
             }
-            assertNull(DirectCbzStoreInspector.inspect(FileSystem.SYSTEM, cbzPath))
-        } finally {
-            check(tempRoot.toFile().deleteRecursively())
         }
-    }
 
     private fun buildZip(
         method: Int,
@@ -95,19 +118,26 @@ class CbzPageFetcherTest {
     ): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zos ->
-            entries.forEach { (name, bytes) ->
-                val entry = ZipEntry(name).apply { this.method = method }
-                if (method == ZipEntry.STORED) {
-                    entry.size = bytes.size.toLong()
-                    entry.compressedSize = bytes.size.toLong()
-                    entry.crc = CRC32().apply { update(bytes) }.value
-                }
-                zos.putNextEntry(entry)
-                zos.write(bytes)
-                zos.closeEntry()
-            }
+            entries.forEach { (name, bytes) -> writeZipEntry(zos, method, name, bytes) }
         }
         return out.toByteArray()
+    }
+
+    private fun writeZipEntry(
+        zos: ZipOutputStream,
+        method: Int,
+        name: String,
+        bytes: ByteArray,
+    ) {
+        val entry = ZipEntry(name).apply { this.method = method }
+        if (method == ZipEntry.STORED) {
+            entry.size = bytes.size.toLong()
+            entry.compressedSize = bytes.size.toLong()
+            entry.crc = CRC32().apply { update(bytes) }.value
+        }
+        zos.putNextEntry(entry)
+        zos.write(bytes)
+        zos.closeEntry()
     }
 
     private fun testAppFileSystem(root: java.nio.file.Path): AppFileSystem =

@@ -56,7 +56,10 @@ internal fun resolveIncomingKey(
     provider: SourceIdentityProvider,
 ): String {
     val trimmedExplicit = explicitCanonicalKey?.trim().orEmpty()
-    return if (trimmedExplicit.isNotEmpty() && (trimmedExplicit.startsWith("/") || trimmedExplicit.startsWith("abs:"))) {
+    val hasValidExplicit =
+        trimmedExplicit.isNotEmpty() &&
+            (trimmedExplicit.startsWith("/") || trimmedExplicit.startsWith("abs:"))
+    return if (hasValidExplicit) {
         trimmedExplicit
     } else {
         SourceCanonicalIdentity.canonicalKey(api, rawUrl, provider)

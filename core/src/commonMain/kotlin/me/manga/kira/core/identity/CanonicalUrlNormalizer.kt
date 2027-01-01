@@ -4,6 +4,7 @@ package me.manga.kira.core.identity
  * Pure, total, deterministic URL canonicalizer shared by Room migrations, repositories, backup
  * import/export, and Coil cache keys. Never throws on arbitrary or malformed input.
  */
+@Suppress("TooManyFunctions")
 object CanonicalUrlNormalizer {
     private const val ABS_PREFIX = "abs:"
     private const val SCHEME_SEP = "://"
@@ -70,6 +71,7 @@ object CanonicalUrlNormalizer {
      * Otherwise, when [storedUrl] targets a retired host or is blank, the URL is materialized from
      * [effectiveBaseUrl] preserving wire path shape where possible.
      */
+    @Suppress("LongParameterList", "ReturnCount")
     fun resolveLiveUrl(
         storedUrl: String,
         canonicalKey: String,
@@ -120,7 +122,7 @@ object CanonicalUrlNormalizer {
         return host?.takeIf { it.isNotEmpty() && it.none { ch -> ch.isWhitespace() || ch == '@' } }
     }
 
-    @Suppress("LongParameterList")
+    @Suppress("LongParameterList", "ReturnCount")
     private fun canonicalizeAbsolute(
         trimmed: String,
         baseUrl: String,
@@ -197,11 +199,11 @@ object CanonicalUrlNormalizer {
         var i = 0
         while (i < input.length) {
             val ch = input[i]
-            if (ch == '%' &&
-                i + HEX_PERCENT_LEN <= input.length &&
-                isHex(input[i + 1]) &&
-                isHex(input[i + 2])
-            ) {
+            val isPercentHex =
+                ch == '%' &&
+                    i + HEX_PERCENT_LEN <= input.length &&
+                    isHexPair(input[i + 1], input[i + 2])
+            if (isPercentHex) {
                 sb.append('%')
                 sb.append(input[i + 1].uppercaseChar())
                 sb.append(input[i + 2].uppercaseChar())
@@ -232,6 +234,12 @@ object CanonicalUrlNormalizer {
         return sb.toString()
     }
 
+    private fun isHexPair(
+        first: Char,
+        second: Char,
+    ): Boolean = isHex(first) && isHex(second)
+
+    @Suppress("ReturnCount")
     private fun stripBasePathPrefix(
         path: String,
         basePath: String,
@@ -297,6 +305,7 @@ object CanonicalUrlNormalizer {
         return apex in knownHosts || "www.$apex" in knownHosts
     }
 
+    @Suppress("ReturnCount")
     private fun parseHttpUrl(raw: String): ParsedHttpUrl? {
         val schemeIdx = raw.indexOf(SCHEME_SEP)
         if (schemeIdx <= 0) return null
@@ -322,6 +331,7 @@ object CanonicalUrlNormalizer {
         return rest.length
     }
 
+    @Suppress("ReturnCount")
     private fun parseHostAndPort(hostPort: String): Pair<String, Int?>? {
         if (hostPort.isEmpty() || hostPort.any { it.isWhitespace() || it == '@' }) return null
         return if (hostPort.startsWith('[')) {

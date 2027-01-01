@@ -37,21 +37,22 @@ internal class ProgressSavedOwners(
         current: SavedProgressOwner?,
     ) {
         val retained = handle.retainedOwner ?: return
-        if (current == null || retained.work.id != current.work.id) throw StaleProgressHandle()
         val retainedKey =
             SourceCanonicalIdentity.canonicalKey(retained.work.locator.api, retained.work.locator.url, identityProvider)
         val handleKey =
             SourceCanonicalIdentity.canonicalKey(handle.chapter.work.api, handle.chapter.work.url, identityProvider)
         val currentKey =
-            SourceCanonicalIdentity.canonicalKey(current.work.locator.api, current.work.locator.url, identityProvider)
-        if (retained.work.locator.api != handle.chapter.work.api || retainedKey != handleKey) {
-            throw StaleProgressHandle()
-        }
-        if (retained.work.locator.api != current.work.locator.api || retainedKey != currentKey) {
-            throw StaleProgressHandle()
-        }
-        if (retained.chapterId != null && retained.chapterId != current.chapterId) {
-            throw StaleProgressHandle()
-        }
+            current?.let {
+                SourceCanonicalIdentity.canonicalKey(it.work.locator.api, it.work.locator.url, identityProvider)
+            }
+        val valid =
+            current != null &&
+                retained.work.id == current.work.id &&
+                retained.work.locator.api == handle.chapter.work.api &&
+                retainedKey == handleKey &&
+                retained.work.locator.api == current.work.locator.api &&
+                retainedKey == currentKey &&
+                (retained.chapterId == null || retained.chapterId == current.chapterId)
+        if (!valid) throw StaleProgressHandle()
     }
 }

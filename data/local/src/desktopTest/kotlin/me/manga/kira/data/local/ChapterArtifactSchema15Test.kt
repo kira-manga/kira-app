@@ -67,7 +67,7 @@ class ChapterArtifactSchema15Test {
             BundledSQLiteDriver().open(path.toString()).use { connection ->
                 connection.prepare("PRAGMA user_version").use { statement ->
                     assertTrue(statement.step())
-                    assertEquals(18L, statement.getLong(0))
+                    assertEquals(V18_VERSION, statement.getLong(0))
                 }
                 connection.prepare("PRAGMA foreign_key_list('chapter_artifacts')").use { assertFalse(it.step()) }
             }
@@ -248,6 +248,7 @@ class ChapterArtifactSchema15Test {
     private fun JsonObject.tableEntry() = getValue("tableName").jsonPrimitive.content to this
 
     private companion object {
+        const val V18_VERSION = 18L
         const val TOKEN = "11111111-1111-4111-8111-111111111111"
         const val COMMITTED_TOKEN = "22222222-2222-4222-8222-222222222222"
     }
