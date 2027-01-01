@@ -10,14 +10,17 @@ module KiraRelease
     def read(path)
       contents = File.binread(path)
       if contents.start_with?("bplist")
-        contents, _error, status = Open3.capture3(
-          "/usr/bin/plutil",
-          "-convert",
-          "xml1",
-          "-o",
-          "-",
-          path
-        )
+        contents, _error, status = if File.executable?("/usr/bin/plutil")
+          Open3.capture3("/usr/bin/plutil", "-convert", "xml1", "-o", "-", path)
+        else
+          Open3.capture3(
+            "python3",
+            "-B",
+            "-c",
+            "import plistlib, sys; from pathlib import Path; sys.stdout.buffer.write(plistlib.dumps(plistlib.loads(Path(sys.argv[1]).read_bytes()), fmt=plistlib.FMT_XML))",
+            path
+          )
+        end
         raise "Invalid plist document" unless status.success?
       end
 

@@ -192,7 +192,12 @@ end
 
 def uuids(path)
   tool = darwin_host? ? "dwarfdump" : linux_llvm_tool("llvm-dwarfdump")
-  output = capture(tool, "--uuid", path)
+  target = path
+  if !darwin_host? && File.directory?(path)
+    dwarf_files = Dir.glob(File.join(path, "Contents/Resources/DWARF/*")).select { |entry| File.file?(entry) }.sort
+    target = dwarf_files.first if dwarf_files.length == 1
+  end
+  output = capture(tool, "--uuid", target)
   output.scan(/UUID: ([0-9A-Fa-f-]+)/).flatten.map(&:upcase).sort
 end
 
