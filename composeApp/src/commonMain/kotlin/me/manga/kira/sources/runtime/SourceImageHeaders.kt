@@ -118,15 +118,22 @@ internal class CoilSourceHeaderInterceptor(
     ): NetworkHeaders? {
         val sourceApi = request.sourceImageApi
         val host = extractRequestHost(request)
-        if (sourceApi != null && host != null && ownsHost(sourceApi, host)) {
+        return if (sourceApi != null && host != null && ownsHost(sourceApi, host)) {
             val freshHeaders = headersForApi(sourceApi)
-            if (freshHeaders.isEmpty()) return null
-            val sanitizedFresh =
-                SourceRequestHeaderSanitizer.sanitize(requestUrl(request), freshHeaders) { ownsHost(sourceApi, it) }
-            return mergeNetworkHeaders(existingHeaders, sanitizedFresh)
+            if (freshHeaders.isEmpty()) {
+                null
+            } else {
+                val sanitizedFresh =
+                    SourceRequestHeaderSanitizer.sanitize(requestUrl(request), freshHeaders) {
+                        ownsHost(sourceApi, it)
+                    }
+                mergeNetworkHeaders(existingHeaders, sanitizedFresh)
+            }
+        } else if (existingHeaders.keys.any(SourceRequestHeaderSanitizer::isSensitiveHeader)) {
+            stripSensitiveNetworkHeaders(existingHeaders)
+        } else {
+            null
         }
-        val hasSensitive = existingHeaders.keys.any(SourceRequestHeaderSanitizer::isSensitiveHeader)
-        return if (hasSensitive) stripSensitiveNetworkHeaders(existingHeaders) else null
     }
 
     private fun mergeNetworkHeaders(
