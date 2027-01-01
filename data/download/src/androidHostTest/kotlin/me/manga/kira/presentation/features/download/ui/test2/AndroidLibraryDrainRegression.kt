@@ -68,13 +68,13 @@ private class AndroidRemovalObservedWriter(private val actual: MangaWriteTransac
 }
 
 private class AndroidRemovalIdentityProvider : SourceIdentityProvider {
-    private val descriptor = SourceIdentityDescriptor(FIXTURE_API, "https://example.test")
+    // Null descriptor keeps the fixture's default abs: canonical keys aligned.
     var reads = 0
         private set
 
     override fun descriptorFor(api: String): SourceIdentityDescriptor? {
         reads++
-        return descriptor.takeIf { it.api == api }
+        return null
     }
 }
 

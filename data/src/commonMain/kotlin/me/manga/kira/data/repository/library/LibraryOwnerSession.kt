@@ -1,6 +1,7 @@
 package me.manga.kira.data.repository.library
 
 import me.manga.kira.data.identity.SourceCanonicalIdentity
+import me.manga.kira.data.identity.SourceIdentityDescriptor
 import me.manga.kira.data.identity.SourceIdentityProvider
 import me.manga.kira.data.local.dao.MangaDao
 import me.manga.kira.data.local.entity.SavedMangaEntity
@@ -13,8 +14,13 @@ import me.manga.kira.domain.model.library.FetchedWorkDetails
 /** Valid only within [LibraryOwnerTransactions.write]; resolves works by `(api, canonicalKey)`. */
 internal class LibraryOwnerSession(
     private val mangaDao: MangaDao,
-    val identityProvider: SourceIdentityProvider,
+    rawIdentityProvider: SourceIdentityProvider,
 ) {
+    private val descriptorCache = mutableMapOf<String, SourceIdentityDescriptor?>()
+    val identityProvider: SourceIdentityProvider =
+        SourceIdentityProvider { api ->
+            descriptorCache.getOrPut(api) { rawIdentityProvider.descriptorFor(api) }
+        }
     fun canonicalKey(
         api: String,
         rawUrl: String,
