@@ -499,12 +499,6 @@ class IncrementalSourceCatalogManager(
         val artifacts = outcomes.mapNotNull { it.activeArtifact }
         val effectiveEntries = outcomes.mapNotNull { it.activeEffectiveEntry }.associateBy { it.api }
         val stored = StoredSourceCatalog(signed, artifacts)
-        if (!boundedStoredEvidence(stored)) {
-            return recordManifestRejection(
-                SourceCatalogErrorCategory.VALIDATION,
-                "catalog evidence exceeds local budget",
-            )
-        }
         val document =
             SourceConfigDocument(
                 schemaVersion = manifest.sourceSchemaVersion,
@@ -512,26 +506,41 @@ class IncrementalSourceCatalogManager(
                 revision = manifest.catalogRevision,
                 sources = configs,
             )
-        val verifiedCatalog =
-            VerifiedCatalog(
-                document = document,
-                stored = stored,
-                manifest = manifest,
-                effectiveEntriesByApi = effectiveEntries,
-            )
-        val firstRejection = rejected.firstOrNull()
-        runtimeState =
-            runtimeState.copy(
-                lastSuccessAt = wallClockIso(),
-                lastSyncError = firstRejection?.let { SourceCatalogSyncError(it.category, it.reason) },
-                sourceOutcomes = sourceOutcomes,
-            )
-        seedSourceFloors(effectiveEntries.values)
-        activateAndPublish(
-            publication = CatalogPublication(verifiedCatalog, UpdateState.Origin.REMOTE),
-            advancesSignedFloor = true,
-        )
-        return RemoteSyncOutcome.Success
+        val validation = if (boundedStoredEvidence(stored)) validator.validate(document) else null
+        return when {
+            validation == null ->
+                recordManifestRejection(
+                    SourceCatalogErrorCategory.VALIDATION,
+                    "catalog evidence exceeds local budget",
+                )
+            !validation.isValid -> {
+                val reason = validation.errors.joinToString().ifBlank { "catalog validation failed" }
+                onRejected(reason)
+                recordManifestRejection(SourceCatalogErrorCategory.VALIDATION, reason)
+            }
+            else -> {
+                val verifiedCatalog =
+                    VerifiedCatalog(
+                        document = document,
+                        stored = stored,
+                        manifest = manifest,
+                        effectiveEntriesByApi = effectiveEntries,
+                    )
+                val firstRejection = rejected.firstOrNull()
+                runtimeState =
+                    runtimeState.copy(
+                        lastSuccessAt = wallClockIso(),
+                        lastSyncError = firstRejection?.let { SourceCatalogSyncError(it.category, it.reason) },
+                        sourceOutcomes = sourceOutcomes,
+                    )
+                seedSourceFloors(effectiveEntries.values)
+                activateAndPublish(
+                    publication = CatalogPublication(verifiedCatalog, UpdateState.Origin.REMOTE),
+                    advancesSignedFloor = true,
+                )
+                RemoteSyncOutcome.Success
+            }
+        }
     }
 
     private fun hasLifecycleKillSwitch(

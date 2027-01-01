@@ -159,9 +159,11 @@ internal fun catalogDiagnostics(
             document.sources.mapIndexed { index, config ->
                 val outcome = runtime.sourceOutcomes[config.api]
                 val effectiveEntry =
-                    outcome?.effectiveEntry
-                        ?: effectiveEntriesByApi[config.api]
-                        ?: manifestEntriesByApi[config.api]
+                    if (outcome != null) {
+                        outcome.effectiveEntry
+                    } else {
+                        effectiveEntriesByApi[config.api] ?: manifestEntriesByApi[config.api]
+                    }
                 sourceDiagnostics(
                     config = config,
                     entry = effectiveEntry,

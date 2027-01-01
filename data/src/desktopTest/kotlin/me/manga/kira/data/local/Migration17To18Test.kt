@@ -52,9 +52,9 @@ class Migration17To18Test {
                         .setQueryCoroutineContext(Dispatchers.IO)
                         .build()
                 try {
-                    assertForeignKeyCheckClean(dbPath)
-                    assertExportedV18SchemaMatchesRuntimeIdentityHash(dbPath)
                     assertTeamXMergedWithoutLoss(db)
+                    assertExportedV18SchemaMatchesRuntimeIdentityHash(dbPath)
+                    assertForeignKeyCheckClean(dbPath)
                     assertLekmangaSwatMelloAndBuddyMigrated(db)
                     assertHistoryUnsavedProgressAndNotificationsMigrated(db)
                     assertCatalogPrunedAndDeadTablesDropped(dbPath, db)

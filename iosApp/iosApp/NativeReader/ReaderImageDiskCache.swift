@@ -32,8 +32,8 @@ final class ReaderImageDiskCache: ReaderImageDiskCaching {
     private let nowProvider: () -> Date
 
     init(
-        directory: URL = Self.defaultDirectory(),
-        maxBytes: Int64 = Self.defaultMaxBytes,
+        directory: URL = ReaderImageDiskCache.defaultDirectory(),
+        maxBytes: Int64 = ReaderImageDiskCache.defaultMaxBytes,
         fileManager: FileManager = .default,
         nowProvider: @escaping () -> Date = Date.init
     ) {

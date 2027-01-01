@@ -128,16 +128,19 @@ class CbzPageFetcherTest {
                     val uriFactory = CbzPageFetcher.UriFactory(appFs)
                     val options = Options(PlatformContext.INSTANCE)
 
-                    val etcPasswdUri = "cbz://page?path=/etc/passwd&offset=0&size=10&mime=image/png".toUri()
+                    val etcPasswdUri =
+                        "cbz://page?path=/etc/passwd&entry=001.png&offset=0&size=10&mime=image/png".toUri()
                     val etcFetcher = assertNotNull(uriFactory.create(etcPasswdUri, options, loader))
                     assertFailsWith<IllegalArgumentException> { etcFetcher.fetch() }
 
-                    val outsideUri = "cbz://page?path=$outsideSecret&offset=0&size=10&mime=image/png".toUri()
+                    val outsideUri =
+                        "cbz://page?path=$outsideSecret&entry=001.png&offset=0&size=10&mime=image/png".toUri()
                     val outsideFetcher = assertNotNull(uriFactory.create(outsideUri, options, loader))
                     assertFailsWith<IllegalArgumentException> { outsideFetcher.fetch() }
 
                     val traversalPath = "${appFs.filesDir}/manga/../../outside_secret.txt"
-                    val traversalUri = "cbz://page?path=$traversalPath&offset=0&size=10&mime=image/png".toUri()
+                    val traversalUri =
+                        "cbz://page?path=$traversalPath&entry=001.png&offset=0&size=10&mime=image/png".toUri()
                     val traversalFetcher = assertNotNull(uriFactory.create(traversalUri, options, loader))
                     assertFailsWith<IllegalArgumentException> { traversalFetcher.fetch() }
 
@@ -145,11 +148,12 @@ class CbzPageFetcherTest {
                     FileSystem.SYSTEM.write(validFile) { write(ByteArray(32) { 1 }) }
                     val oversizedBytes = CbzPageFetcher.MAX_ENCODED_PAGE_BYTES + 1
                     val oversizedUri =
-                        "cbz://page?path=$validFile&offset=0&size=$oversizedBytes&mime=image/png".toUri()
+                        "cbz://page?path=$validFile&entry=001.png&offset=0&size=$oversizedBytes&mime=image/png".toUri()
                     val oversizedFetcher = assertNotNull(uriFactory.create(oversizedUri, options, loader))
                     assertFailsWith<IllegalArgumentException> { oversizedFetcher.fetch() }
 
-                    val outOfBoundsUri = "cbz://page?path=$validFile&offset=16&size=32&mime=image/png".toUri()
+                    val outOfBoundsUri =
+                        "cbz://page?path=$validFile&entry=001.png&offset=16&size=32&mime=image/png".toUri()
                     val oobFetcher = assertNotNull(uriFactory.create(outOfBoundsUri, options, loader))
                     assertFailsWith<IllegalArgumentException> { oobFetcher.fetch() }
                 } finally {

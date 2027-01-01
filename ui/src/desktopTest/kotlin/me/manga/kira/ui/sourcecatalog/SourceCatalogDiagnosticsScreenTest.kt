@@ -2,10 +2,12 @@ package me.manga.kira.ui.sourcecatalog
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.v2.runComposeUiTest
 import me.manga.kira.ui.generated.resources.Res
 import me.manga.kira.ui.generated.resources.back
@@ -43,7 +45,8 @@ class SourceCatalogDiagnosticsScreenTest {
 
             onNodeWithText(title).assertIsDisplayed()
             onNodeWithText(origin).assertIsDisplayed()
-            onNodeWithText("Azora").performScrollTo().assertIsDisplayed()
+            onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Azora"))
+            onNodeWithText("Azora").assertIsDisplayed()
             onNodeWithContentDescription(back).performClick()
             assertEquals(1, backTaps)
         }
@@ -65,9 +68,12 @@ class SourceCatalogDiagnosticsScreenTest {
             }
 
             onNodeWithText(origin).assertIsDisplayed()
-            onNodeWithText(checksum).performScrollTo().assertIsDisplayed()
-            onNodeWithText(previousChecksum).performScrollTo().assertIsDisplayed()
-            onNodeWithText("prod-2026-01").performScrollTo().assertIsDisplayed()
+            onNode(hasScrollToNodeAction()).performScrollToNode(hasText(checksum))
+            onNodeWithText(checksum).assertIsDisplayed()
+            onNode(hasScrollToNodeAction()).performScrollToNode(hasText(previousChecksum))
+            onNodeWithText(previousChecksum).assertIsDisplayed()
+            onNode(hasScrollToNodeAction()).performScrollToNode(hasText("prod-2026-01"))
+            onNodeWithText("prod-2026-01").assertIsDisplayed()
         }
 
     @Test

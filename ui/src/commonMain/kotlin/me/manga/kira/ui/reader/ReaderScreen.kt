@@ -94,7 +94,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
-import coil3.request.Disposable
+import kotlinx.coroutines.Job
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -2096,16 +2096,16 @@ private fun ReaderVerticalLookaheadPrefetch(
     val context = LocalPlatformContext.current
     val windowWidthPx = LocalWindowInfo.current.containerSize.width
     val headerRefreshKey = LocalReaderHeaderRefreshKey.current
-    val activePrefetches = remember { LinkedHashMap<String, Disposable>() }
+    val activePrefetches = remember { LinkedHashMap<String, Job>() }
     DisposableEffect(Unit) {
         onDispose {
-            activePrefetches.values.forEach { it.dispose() }
+            activePrefetches.values.forEach { it.cancel() }
             activePrefetches.clear()
         }
     }
     LaunchedEffect(currentPageIndex, pages, windowWidthPx, sourceApi, headerRefreshKey) {
         if (pages.isEmpty()) {
-            activePrefetches.values.forEach { it.dispose() }
+            activePrefetches.values.forEach { it.cancel() }
             activePrefetches.clear()
             return@LaunchedEffect
         }
@@ -2114,7 +2114,7 @@ private fun ReaderVerticalLookaheadPrefetch(
         val windowPages = (start until endExclusive).map { pages[it] }
         val targetUrls = windowPages.mapTo(hashSetOf()) { it.url }
         val staleKeys = activePrefetches.keys.filter { it !in targetUrls }
-        staleKeys.forEach { key -> activePrefetches.remove(key)?.dispose() }
+        staleKeys.forEach { key -> activePrefetches.remove(key)?.cancel() }
         val imageLoader = SingletonImageLoader.get(context)
         windowPages.forEach { page ->
             if (page.url !in activePrefetches) {
@@ -2125,7 +2125,10 @@ private fun ReaderVerticalLookaheadPrefetch(
                         windowWidthPx = windowWidthPx,
                         sourceApi = sourceApi,
                     )
-                activePrefetches[page.url] = imageLoader.enqueue(request)
+                activePrefetches[page.url] =
+                    launch {
+                        imageLoader.execute(request)
+                    }
             }
         }
     }
