@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:package-name", "PackageNaming")
+
 package me.manga.kira.presentation.features.repo_settings.domain
 
 import co.touchlab.kermit.Logger
@@ -23,8 +25,8 @@ class SourcesRepository(
     private val sourcesDao: SourcesDao,
     private val prefs: SharedPrefsHelper,
 ) {
-    private val _activeApi = MutableStateFlow(prefs.getString(StorageKeys.ACTIVE_SOURCE_API, ""))
-    val activeApiFlow: StateFlow<String> = _activeApi
+    private val activeApiState = MutableStateFlow(prefs.getString(StorageKeys.ACTIVE_SOURCE_API, ""))
+    val activeApiFlow: StateFlow<String> = activeApiState
 
     val allSources: Flow<List<SourcesEntity>> by lazy { sourcesDao.getAllSources() }
 
@@ -56,7 +58,7 @@ class SourcesRepository(
 
     suspend fun updateActiveByApi(apiName: String) {
         prefs.putString(StorageKeys.ACTIVE_SOURCE_API, apiName)
-        _activeApi.value = apiName
+        activeApiState.value = apiName
     }
 
     @Suppress("TooGenericExceptionCaught")

@@ -2,7 +2,6 @@ package me.manga.kira.sources.runtime
 
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.CoroutineDispatcher
-// :sources:legacy retired in Phase 0; SourcesRepository no longer needs CoroutineScope.
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow

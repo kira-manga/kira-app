@@ -74,9 +74,7 @@ private fun TestScope.createConsumerHome(
     val selection =
         SourceSelectionStore(
             sourcesDao = ConsumerSourcesDao(),
-            repos = emptySet(),
             prefs = SharedPrefsHelper(MapSettings()),
-            applicationScope = backgroundScope,
         )
     val dispatchers = engineConsumerDispatchers(dispatcher)
     return consumerHomeViewModel(

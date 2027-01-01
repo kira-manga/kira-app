@@ -105,7 +105,12 @@ class LekmangaFilterParityTest {
 
             client.search(query = "", page = 1, filters = FilterSelections(mapOf("genres" to listOf("fantasy"))))
 
-            val byKey = http.requests.single().formBody.orEmpty().toMap()
+            val byKey =
+                http.requests
+                    .single()
+                    .formBody
+                    .orEmpty()
+                    .toMap()
             assertEquals("fantasy", byKey["vars[wp-manga-genre]"])
             assertTrue("vars[meta_key]" !in byKey)
             assertEquals("", byKey["vars[s]"])
@@ -119,7 +124,12 @@ class LekmangaFilterParityTest {
 
             client.search(query = "one", page = 1)
 
-            val byKey = http.requests.single().formBody.orEmpty().toMap()
+            val byKey =
+                http.requests
+                    .single()
+                    .formBody
+                    .orEmpty()
+                    .toMap()
             assertTrue("vars[wp-manga-genre]" !in byKey, byKey.toString())
             assertTrue("vars[meta_key]" !in byKey, byKey.toString())
             assertEquals("one", byKey["vars[s]"])

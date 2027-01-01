@@ -279,4 +279,8 @@ private fun requireArtifactBudget(artifacts: List<SourceRevisionArtifact>, manif
 }
 
 private val SelectionPreparation.etag: String?
-    get() = publication.catalog.stored?.manifest?.metadata?.checksum
+    get() =
+        publication.catalog.stored
+            ?.manifest
+            ?.metadata
+            ?.checksum

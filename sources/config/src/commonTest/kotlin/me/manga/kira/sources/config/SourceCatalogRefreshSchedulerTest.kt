@@ -29,7 +29,15 @@ class SourceCatalogRefreshSchedulerTest {
                 )
             var now = 0L
             val delays = mutableListOf<Long>()
-            val scheduler = SourceCatalogRefreshScheduler(manager, { now }, { ms -> delays += ms; now += ms })
+            val scheduler =
+                SourceCatalogRefreshScheduler(
+                    updateManager = manager,
+                    nowMillis = { now },
+                    delayMillis = { ms ->
+                        delays += ms
+                        now += ms
+                    },
+                )
 
             scheduler.onForegroundSession()
 
@@ -108,7 +116,15 @@ class SourceCatalogRefreshSchedulerTest {
                 )
             var now = 0L
             val delays = mutableListOf<Long>()
-            val scheduler = SourceCatalogRefreshScheduler(manager, { now }, { ms -> delays += ms; now += ms })
+            val scheduler =
+                SourceCatalogRefreshScheduler(
+                    updateManager = manager,
+                    nowMillis = { now },
+                    delayMillis = { ms ->
+                        delays += ms
+                        now += ms
+                    },
+                )
 
             scheduler.onForegroundSession()
 
@@ -166,8 +182,7 @@ class SourceCatalogRefreshSchedulerTest {
             assertEquals(listOf(BACKOFF_30S_MS, BACKOFF_60S_MS, BACKOFF_30S_MS), delays)
         }
 
-    private fun plainFailure(): AppResult.Failure =
-        AppResult.Failure(AppError.Unexpected("network", IllegalStateException("offline")))
+    private fun plainFailure(): AppResult.Failure = AppResult.Failure(AppError.Unexpected("network", IllegalStateException("offline")))
 
     private fun rateLimitedFailure(retryAfterSeconds: Long): AppResult.Failure =
         AppResult.Failure(

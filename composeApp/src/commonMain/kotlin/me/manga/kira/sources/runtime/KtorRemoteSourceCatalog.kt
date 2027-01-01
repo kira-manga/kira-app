@@ -39,8 +39,7 @@ class KtorRemoteSourceCatalog(
     private val baseUrl = configuration.baseUrl.takeIf { configuration.enabled }?.let(::validatedBaseUrl)
     private val appVersion = configuration.appVersion
 
-    override suspend fun fetchManifest(etag: String?): SourceCatalogManifestResult =
-        fetchManifest(etag = etag, force = false)
+    override suspend fun fetchManifest(etag: String?): SourceCatalogManifestResult = fetchManifest(etag = etag, force = false)
 
     override suspend fun fetchManifest(
         etag: String?,

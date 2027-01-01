@@ -100,9 +100,7 @@ class SourceCatalogRefreshScheduler(
         return maxOf(exponentialMs, retryAfterMs)
     }
 
-    private fun findRateLimitedException(
-        result: AppResult<SourceConfigDocument>,
-    ): SourceCatalogRateLimitedException? {
+    private fun findRateLimitedException(result: AppResult<SourceConfigDocument>): SourceCatalogRateLimitedException? {
         val failure = result as? AppResult.Failure ?: return null
         val unexpected = failure.error as? AppError.Unexpected ?: return null
         var cursor: Throwable? = unexpected.cause

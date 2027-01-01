@@ -131,9 +131,7 @@ internal class SearchRepositoryConcurrencyTestFixture(
                 }.reversed()
         return SourceSelectionStore(
             sourcesDao = StatefulSourcesDao(rows),
-            repos = emptySet(),
             prefs = SharedPrefsHelper(MapSettings()),
-            applicationScope = scope.backgroundScope,
         )
     }
 

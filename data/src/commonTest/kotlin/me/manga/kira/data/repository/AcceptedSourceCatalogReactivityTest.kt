@@ -88,7 +88,7 @@ private class CatalogProjectionFixture(
 ) {
     val dao = StatefulSourcesDao(seed)
     val registry = ObservableProjectionRegistry(initial)
-    val selection = SourceSelectionStore(dao, emptySet(), SharedPrefsHelper(MapSettings()), scope)
+    val selection = SourceSelectionStore(dao, SharedPrefsHelper(MapSettings()))
     val sources = SourcesRepositoryImpl(selection, registry, DataStoreHelper(MapSettings()), dao)
     val home = HomeFeedRepositoryImpl(selection, testDispatchers, registry)
     val sourceEmissions = mutableListOf<List<Source>>()
