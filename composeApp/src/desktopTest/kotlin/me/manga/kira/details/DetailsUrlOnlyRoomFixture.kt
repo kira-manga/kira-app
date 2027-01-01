@@ -93,6 +93,7 @@ internal class DetailsUrlOnlyRoomFixture(
                 isRead = true,
                 isBookmarked = true,
                 lastReadDate = 123L,
+                canonicalKey = detailsCanonicalKey(chapter.url),
             )
         val id = db.backupDao().insertChapterRow(row)
         assertTrue(id > 0)
@@ -214,4 +215,8 @@ private fun savedManga(manga: Manga): SavedMangaEntity =
         genres = manga.genres,
         savedTimestamp = 1L,
         lastOpenTimestamp = 1L,
+        canonicalKey = detailsCanonicalKey(manga.url),
     )
+
+private fun detailsCanonicalKey(url: String): String =
+    if (url.startsWith("https://details.test/")) "/${url.removePrefix("https://details.test/")}" else "abs:$url"

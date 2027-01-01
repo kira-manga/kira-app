@@ -153,13 +153,6 @@ object SourceRequestHeaderSanitizer {
             else -> sanitizeUntrusted(headers)
         }
 
-    private fun sanitizeTierA(headers: Map<String, String>): Map<String, String> =
-        buildMap {
-            for ((name, value) in headers) {
-                putSanitizedHeader(name, value)
-            }
-        }
-
     private fun sanitizeTierBOnly(headers: Map<String, String>): Map<String, String> =
         buildMap {
             for ((name, value) in headers) {
@@ -168,6 +161,13 @@ object SourceRequestHeaderSanitizer {
             }
         }
 }
+
+private fun sanitizeTierA(headers: Map<String, String>): Map<String, String> =
+    buildMap {
+        for ((name, value) in headers) {
+            putSanitizedHeader(name, value)
+        }
+    }
 
 private fun sanitizeUntrusted(headers: Map<String, String>): Map<String, String> =
     buildMap {

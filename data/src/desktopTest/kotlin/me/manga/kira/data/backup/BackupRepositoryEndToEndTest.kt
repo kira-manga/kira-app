@@ -266,7 +266,10 @@ class BackupRepositoryEndToEndTest {
         runTest {
             val incoming = seedManga("Incoming", "shared-slug", withDownload = true)
             val exported = sourceRepository.exportBackup(BackupScope.FullLibrary, includeDownloads = true).success()
-            val foreign = target.parent(incoming.manga.copy(id = 0, api = "foreign"))
+            val foreign =
+                target.parent(
+                    incoming.manga.copy(id = 0, api = "foreign", storageUuid = "foreign-uuid-coexist"),
+                )
             val existing = target.chapter(incoming.chapter.copy(id = 0, mangaId = foreign.id, isDownloaded = false))
 
             val result = targetRepository.importBackup(exported.archivePath).success()

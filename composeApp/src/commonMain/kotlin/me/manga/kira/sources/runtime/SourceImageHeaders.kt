@@ -100,7 +100,12 @@ internal class CoilSourceHeaderInterceptor(
             proceed()
         } else {
             val resolvedApi = sourceApi ?: host?.let(apiForHost)
-            val sanitized = SourceRequestHeaderSanitizer.sanitizeForApi(resolvedApi, url, headers, hostTrust)
+            val sanitized =
+                if (resolvedApi == null) {
+                    headers
+                } else {
+                    SourceRequestHeaderSanitizer.sanitizeForApi(resolvedApi, url, headers, hostTrust)
+                }
             val updated =
                 request
                     .newBuilder()

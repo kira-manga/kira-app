@@ -27,10 +27,10 @@ internal class LibraryOwnerSession(
     }
 
     suspend fun retain(owner: SavedWorkIdentity): SavedMangaEntity {
-        val current = mangaDao.getMangaById(owner.id)
         val expectedKey = canonicalKey(owner.locator.api, owner.locator.url)
+        val current = mangaDao.getMangaByCanonicalKey(owner.locator.api, expectedKey)
         requireLibraryWrite(
-            current != null && current.api == owner.locator.api && current.canonicalKey == expectedKey,
+            current != null && current.id == owner.id,
             LibraryWriteRejection.OWNER_CONFLICT,
         )
         return checkNotNull(current)
