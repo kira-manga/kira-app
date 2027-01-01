@@ -111,10 +111,18 @@ data class SourceRevisionArtifact(
     val payload: String,
 )
 
-/** Complete persisted catalog. A store must expose either all of it or none of it. */
+/**
+ * Complete persisted catalog. A store must expose either all of it or none of it.
+ *
+ * [effectiveEntries] carries the genuine signed entries (with original `sourceSigningKeyId` and
+ * `sourceSignature`) for active artifacts when an isolated/partial v3 commit retained a prior
+ * source revision, activated a signed fallback, or omitted a brand-new incompatible/rejected
+ * source. Empty when every active artifact matches the manifest's primary entries directly.
+ */
 data class StoredSourceCatalog(
     val manifest: SignedSourceCatalogManifest,
     val sources: List<SourceRevisionArtifact>,
+    val effectiveEntries: List<SourceCatalogEntry> = emptyList(),
 )
 
 /** Durable anti-rollback floor retained even if cached payload bytes later become corrupt. */

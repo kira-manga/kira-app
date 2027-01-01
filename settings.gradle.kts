@@ -165,6 +165,7 @@ include(":ui")
 include(":sources:contracts")
 include(":sources:engine")
 include(":sources:config")
+include(":source-health-runner")
 // :sources:legacy — the ~50 hand-written per-source scrapers extracted from :shared (strangler
 // Phase 3). Depends DOWN on :core/:domain/:data:local/:data:remote/:platform (NOT on :contracts/:engine
 // — the legacy scrapers predate the generic-sources API). Both :shared and :data depend down onto it.

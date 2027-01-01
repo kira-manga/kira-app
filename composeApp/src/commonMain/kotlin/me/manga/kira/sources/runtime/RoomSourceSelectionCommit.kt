@@ -59,11 +59,15 @@ class RoomSourceSelectionCommit(
             }
         }
         val artifactsByApi = stored.sources.associateBy { it.api }
+        val effectiveByApi = stored.effectiveEntries.associateBy { it.api }
         val persistedEntries =
             manifest.sources.map { entry ->
                 val activeArtifact = artifactsByApi[entry.api]
+                val effectiveFromStore = effectiveByApi[entry.api]
                 val effective =
                     when {
+                        entry.lifecycle == "active" && effectiveFromStore != null ->
+                            effectiveFromStore.copy(lifecycle = entry.lifecycle, order = entry.order)
                         activeArtifact == null -> entry
                         activeArtifact.sourceRevision == entry.sourceRevision &&
                             activeArtifact.checksum == entry.checksum -> entry
@@ -71,11 +75,7 @@ class RoomSourceSelectionCommit(
                             it.sourceRevision == activeArtifact.sourceRevision &&
                                 it.checksum == activeArtifact.checksum
                         } == true -> requireNotNull(entry.asFallbackEntry())
-                        else ->
-                            entry.copy(
-                                sourceRevision = activeArtifact.sourceRevision,
-                                checksum = activeArtifact.checksum,
-                            )
+                        else -> entry
                     }
                 effective.toEntity(manifest.catalogRevision)
             }

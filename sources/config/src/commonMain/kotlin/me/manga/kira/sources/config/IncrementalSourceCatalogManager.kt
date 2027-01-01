@@ -48,7 +48,7 @@ import kotlin.time.ExperimentalTime
  *   retaining the previously accepted revision), verifies per-source Ed25519 signature + SHA-256,
  *   and runs per-source validation (`validateSingleSource`).
  */
-@Suppress("TooManyFunctions", "LongParameterList")
+@Suppress("TooManyFunctions", "LongParameterList", "LargeClass")
 class IncrementalSourceCatalogManager(
     private val store: SourceCatalogStore,
     verifier: SourceCatalogSignatureVerifier,
@@ -130,16 +130,52 @@ class IncrementalSourceCatalogManager(
     private suspend fun fetchAndApplyRemote(
         base: CatalogPublication,
         force: Boolean,
-    ): RemoteSyncOutcome =
-        when (val result = remote.fetchManifest(base.etag, force)) {
-            SourceCatalogManifestResult.Unavailable,
-            SourceCatalogManifestResult.NotModified,
-            -> {
-                runtimeState = runtimeState.copy(lastSuccessAt = wallClockIso(), lastSyncError = null)
-                publishDiagnostics()
+    ): RemoteSyncOutcome {
+        val pendingRetry = hasPendingRejectedSources(base)
+        return when (val result = remote.fetchManifest(base.etag, force)) {
+            SourceCatalogManifestResult.Unavailable -> {
+                if (!pendingRetry) {
+                    runtimeState = runtimeState.copy(lastSuccessAt = wallClockIso(), lastSyncError = null)
+                    publishDiagnostics()
+                }
                 RemoteSyncOutcome.Success
             }
+            SourceCatalogManifestResult.NotModified -> {
+                if (pendingRetry && base.catalog.stored != null) {
+                    acceptRemote(base.catalog.stored.manifest)
+                } else {
+                    runtimeState = runtimeState.copy(lastSuccessAt = wallClockIso(), lastSyncError = null)
+                    publishDiagnostics()
+                    RemoteSyncOutcome.Success
+                }
+            }
             is SourceCatalogManifestResult.Modified -> acceptRemote(result.manifest)
+        }
+    }
+
+    private fun hasPendingRejectedSources(base: CatalogPublication): Boolean {
+        val hasRejectedOutcome = runtimeState.sourceOutcomes.values.any { it.status == SourceSyncStatus.REJECTED }
+        val manifest = base.catalog.manifest
+        val hasLaggingActive =
+            manifest != null &&
+                manifest.sources.any { entry ->
+                    val target = if (entry.lifecycle == "active") resolveCompatibleTarget(entry) else null
+                    val effective = target?.let { base.catalog.effectiveEntriesByApi[entry.api] }
+                    val sameRevMismatch =
+                        effective != null &&
+                            effective.sourceRevision == target.sourceRevision &&
+                            effective.checksum != target.checksum
+                    target != null &&
+                        (effective == null || effective.sourceRevision < target.sourceRevision || sameRevMismatch)
+                }
+        return hasRejectedOutcome || hasLaggingActive
+    }
+
+    private fun resolveCompatibleTarget(entry: SourceCatalogEntry): SourceCatalogEntry? =
+        if (isEntryCompatible(entry, localEngineVersion, supportedCapabilities)) {
+            entry
+        } else {
+            entry.asFallbackEntry()?.takeIf { it.minEngineVersion <= localEngineVersion }
         }
 
     private fun finishSelection(outcome: RemoteSyncOutcome): AppResult<SourceConfigDocument> =
@@ -488,6 +524,7 @@ class IncrementalSourceCatalogManager(
         }
     }
 
+    @Suppress("LongMethod")
     private suspend fun commitIsolatedCatalog(
         signed: SignedSourceCatalogManifest,
         manifest: SourceCatalogManifest,
@@ -498,7 +535,20 @@ class IncrementalSourceCatalogManager(
         val configs = outcomes.mapNotNull { it.activeConfig }
         val artifacts = outcomes.mapNotNull { it.activeArtifact }
         val effectiveEntries = outcomes.mapNotNull { it.activeEffectiveEntry }.associateBy { it.api }
-        val stored = StoredSourceCatalog(signed, artifacts)
+        val activeManifestEntries = manifest.sources.filter { it.lifecycle == "active" }
+        val allMatchPrimary =
+            activeManifestEntries.all { entry ->
+                val effective = effectiveEntries[entry.api]
+                effective != null &&
+                    effective.sourceRevision == entry.sourceRevision &&
+                    effective.checksum == entry.checksum
+            }
+        val stored =
+            StoredSourceCatalog(
+                manifest = signed,
+                sources = artifacts,
+                effectiveEntries = if (allMatchPrimary) emptyList() else effectiveEntries.values.toList(),
+            )
         val document =
             SourceConfigDocument(
                 schemaVersion = manifest.sourceSchemaVersion,
