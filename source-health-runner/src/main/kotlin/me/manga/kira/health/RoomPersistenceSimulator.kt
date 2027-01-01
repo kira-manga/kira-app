@@ -240,7 +240,7 @@ object RoomPersistenceSimulator {
             val schemaFile = inputs.schema17File ?: locateSchema17File()
             val seedCounts = createAndSeedV17Database(dbFile, schemaFile, inputs.samples)
 
-            db =
+            val activeDb =
                 Room
                     .databaseBuilder<MangaDatabase>(name = dbFile.absolutePath)
                     .addMigrations(MIGRATION_17_18)
@@ -248,21 +248,22 @@ object RoomPersistenceSimulator {
                     .setDriver(ForeignKeysEnforcingDriver())
                     .setQueryCoroutineContext(Dispatchers.IO)
                     .build()
+            db = activeDb
 
             // Trigger MIGRATION_17_18 and verify post-migration state.
-            val migratedMangas = db.backupDao().getAllSavedManga()
-            val migratedChapters = migratedMangas.flatMap { db.backupDao().getChaptersForManga(it.id) }
-            val migratedDownloads = db.chapterDownloadingDao().observeAllDownloads().first()
+            val migratedMangas = activeDb.backupDao().getAllSavedManga()
+            val migratedChapters = migratedMangas.flatMap { activeDb.backupDao().getChaptersForManga(it.id) }
+            val migratedDownloads = activeDb.chapterDownloadingDao().observeAllDownloads().first()
             val fkAfterMigration = countForeignKeyViolationsOnOpenDb(dbFile)
 
             val store =
                 RoomSourceCatalogStore(
-                    catalogDao = db.sourceCatalogDao(),
+                    catalogDao = activeDb.sourceCatalogDao(),
                     commits =
                         RoomSourceSelectionCommit(
-                            database = db,
-                            catalog = db.sourceCatalogDao(),
-                            projection = RoomSourceCatalogProjection(db.sourcesDao()),
+                            database = activeDb,
+                            catalog = activeDb.sourceCatalogDao(),
+                            projection = RoomSourceCatalogProjection(activeDb.sourcesDao()),
                         ),
                     bundledJson = inputs.bundledJson,
                 )
@@ -277,11 +278,11 @@ object RoomPersistenceSimulator {
             val catalogOk = refreshResult is AppResult.Success
             val diag = manager.diagnostics.value
 
-            val postCatalogMangas = db.backupDao().getAllSavedManga()
-            val postCatalogChapters = postCatalogMangas.flatMap { db.backupDao().getChaptersForManga(it.id) }
-            val postCatalogDownloads = db.chapterDownloadingDao().observeAllDownloads().first()
+            val postCatalogMangas = activeDb.backupDao().getAllSavedManga()
+            val postCatalogChapters = postCatalogMangas.flatMap { activeDb.backupDao().getChaptersForManga(it.id) }
+            val postCatalogDownloads = activeDb.chapterDownloadingDao().observeAllDownloads().first()
 
-            db.close()
+            activeDb.close()
             db = null
 
             val fkAfterCatalog = countForeignKeyViolations(dbFile)

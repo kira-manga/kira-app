@@ -25,7 +25,7 @@ class RoomSourceCatalogStore(
 ) : SourceCatalogStore {
     override fun readBundled(): String = bundledJson
 
-    @Suppress("CyclomaticComplexMethod")
+    @Suppress("CyclomaticComplexMethod", "ReturnCount")
     override suspend fun readActive(): StoredSourceCatalog? {
         val floor = readAcceptanceFloor() ?: return null
         val signed = readAcceptedManifest() ?: return null
