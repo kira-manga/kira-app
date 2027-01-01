@@ -209,6 +209,7 @@ data class RunnerCliOptions(
     }
 }
 
+@Suppress("CyclomaticComplexMethod")
 fun parseCliArgs(
     args: Array<String>,
     env: Map<String, String> = System.getenv(),

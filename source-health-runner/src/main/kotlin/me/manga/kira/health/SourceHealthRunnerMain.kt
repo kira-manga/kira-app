@@ -21,7 +21,7 @@ fun main(args: Array<String>) {
     }
 }
 
-@Suppress("LongMethod")
+@Suppress("LongMethod", "NestedBlockDepth")
 suspend fun executeSourceHealthSuite(options: RunnerCliOptions): SourceHealthReport {
     CatalogLoader.load(options).use { loaded ->
         val selectedSources = filterSources(loaded.document.sources, options.apis)

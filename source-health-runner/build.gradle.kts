@@ -15,7 +15,7 @@ kotlin {
     }
 
     sourceSets {
-        val jvmMain by getting {
+        getByName("jvmMain") {
             kotlin.srcDir("src/main/kotlin")
             dependencies {
                 implementation(project(":composeApp"))
@@ -41,7 +41,7 @@ kotlin {
                 implementation(libs.cryptography.provider.optimal)
             }
         }
-        val jvmTest by getting {
+        getByName("jvmTest") {
             kotlin.srcDir("src/test/kotlin")
             dependencies {
                 implementation(kotlin("test"))

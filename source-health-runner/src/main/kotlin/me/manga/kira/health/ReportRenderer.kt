@@ -14,7 +14,7 @@ object ReportRenderer {
         return "$body\n"
     }
 
-    @Suppress("LongMethod")
+    @Suppress("LongMethod", "MagicNumber")
     fun renderMarkdown(report: SourceHealthReport): String =
         buildString {
             appendLine("# Kira Source Health & Migration Dry-Run Report")

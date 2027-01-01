@@ -120,6 +120,7 @@ internal class SourceCatalogVerifier(
         }
     }
 
+    @Suppress("LoopWithTooManyJumpStatements")
     private fun verifyStoredEntries(
         entries: List<SourceCatalogEntry>,
         byApi: Map<String, SourceRevisionArtifact>,

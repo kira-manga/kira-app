@@ -59,7 +59,7 @@ object CatalogLoader {
             val bundled =
                 when (val parsed = SourceConfigParser.parse(CONFIG_BACKED_SOURCES_JSON)) {
                     is AppResult.Success -> parsed.value
-                    is AppResult.Failure -> error("Bundled config failed to parse: ${parsed.error.message}")
+                    is AppResult.Failure -> error("Bundled config failed to parse: ${parsed.error}")
                 }
             return LoadedCatalog(
                 document = bundled,
@@ -105,7 +105,7 @@ object CatalogLoader {
                 IncrementalSourceCatalogManager(
                     store = store,
                     verifier = verifier,
-                    validator = DefaultSourceConfigValidator(DefaultStrategyRegistry),
+                    validator = DefaultSourceConfigValidator(DefaultStrategyRegistry()),
                     remote = remoteCatalog,
                 )
             manager.refresh(force = true)

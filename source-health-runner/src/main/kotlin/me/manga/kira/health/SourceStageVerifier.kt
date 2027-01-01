@@ -33,7 +33,7 @@ data class SourceVerificationOutput(
  * `ConfigHostTrust`, `SourceRequestHeaderSanitizer`, `CryptographySourceSessionCryptography`, and
  * `RoomPersistenceSimulator`.
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LargeClass")
 class SourceStageVerifier(
     private val document: SourceConfigDocument,
     private val uaProfile: UaProfile = UaProfile.OKHTTP_5_3_2,
@@ -95,7 +95,7 @@ class SourceStageVerifier(
         transport.clearTraces()
         val findings = mutableListOf<HealthFinding>()
         val metrics = LinkedHashMap<String, String>()
-        val startPage = config.endpoints["home"]?.pageStart ?: config.pagination.start
+        val startPage = config.pagination.start
         val homeRes = client.home(startPage)
         val homeTraces = transport.snapshotTraces()
         findings += FailureClassifier.detectDomainDrift(STAGE_1, homeTraces)
@@ -274,7 +274,7 @@ class SourceStageVerifier(
         val keyword = deriveSearchKeyword(config, homeItems)
         metrics["keyword"] = keyword
 
-        val startPage = config.endpoints["search"]?.pageStart ?: config.pagination.start
+        val startPage = config.pagination.start
         val searchRes = client.search(keyword, startPage, FilterSelections.EMPTY)
         val traces = transport.snapshotTraces()
         val postRedirects = FailureClassifier.detectPostRedirectBroken(STAGE_2, traces)
@@ -334,6 +334,7 @@ class SourceStageVerifier(
         )
     }
 
+    @Suppress("LongParameterList")
     private suspend fun exerciseConfiguredFilters(
         config: SourceConfig,
         client: GenericSourceClient,
@@ -421,8 +422,10 @@ class SourceStageVerifier(
             firstFeatured?.let {
                 CanonicalUrlNormalizer.extractOrigin(it.url)?.host
             }
-        if (firstFeatured != null && homeHost != null && featuredHost != null && homeHost != featuredHost) {
-            val featRes = client.details(firstFeatured.toManga())
+        val distinctFeatured =
+            firstFeatured?.takeIf { homeHost != null && featuredHost != null && homeHost != featuredHost }
+        if (distinctFeatured != null) {
+            val featRes = client.details(distinctFeatured.toManga())
             metrics["featuredHostDetailsOk"] = (featRes is AppResult.Success).toString()
         }
 
@@ -693,6 +696,7 @@ class SourceStageVerifier(
         return isHttp && !hasInvalidTokens && CanonicalUrlNormalizer.extractOrigin(trimmed) != null
     }
 
+    @Suppress("ReturnCount")
     private fun isMonotonicChapterOrderSane(chapters: List<Chapter>): Boolean {
         val numbers = chapters.mapNotNull { parseChapterNumber(it.number) ?: parseChapterNumber(it.name) }
         if (numbers.size < MIN_ORDER_CHECK_COUNT) return true
@@ -740,6 +744,7 @@ class SourceStageVerifier(
         }
     }
 
+    @Suppress("ReturnCount")
     private fun buildHarvestedSample(
         config: SourceConfig,
         manga: Manga?,

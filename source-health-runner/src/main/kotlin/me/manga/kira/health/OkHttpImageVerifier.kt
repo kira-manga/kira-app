@@ -283,7 +283,7 @@ class OkHttpImageVerifier(
             attempt.status in HTTP_OK_START..HTTP_OK_END &&
             FailureClassifier.isValidImageBytes(attempt.bytes)
 
-    @Suppress("LongMethod", "ReturnCount", "NestedBlockDepth")
+    @Suppress("LongMethod", "ReturnCount", "NestedBlockDepth", "CyclomaticComplexMethod")
     private fun fetchImageBytes(
         url: String,
         headers: Map<String, String>,

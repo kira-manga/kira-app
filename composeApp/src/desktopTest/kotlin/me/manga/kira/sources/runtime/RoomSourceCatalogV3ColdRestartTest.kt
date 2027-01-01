@@ -33,6 +33,7 @@ import kotlin.test.assertIs
  * genuine per-source signatures in `source_catalog_entries`, survive process restart without
  * reverting to `BUNDLED`, preserve kill-switches, and recover rejected sources on `304 NotModified`.
  */
+@Suppress("FunctionNaming", "MagicNumber")
 class RoomSourceCatalogV3ColdRestartTest {
     @Suppress("LongMethod")
     @Test

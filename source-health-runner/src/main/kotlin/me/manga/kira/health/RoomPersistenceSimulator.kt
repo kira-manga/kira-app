@@ -7,6 +7,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -95,7 +96,7 @@ data class Stage6Inputs(
  * + `IncrementalSourceCatalogManager` upgrade dry-runs (Stage 6) using `BundledSQLiteDriver` with
  * `PRAGMA foreign_keys = ON`.
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "MagicNumber", "LongParameterList")
 object RoomPersistenceSimulator {
     private const val MAX_STAGE3_CHAPTERS = 10
     private const val DEFAULT_SEED_TS = 1_700_000_000_000L
@@ -142,7 +143,7 @@ object RoomPersistenceSimulator {
             check(savedByKey != null) { "Canonical lookup returned null for ${workKey.canonicalKey}" }
             val allForApi = db.mangaDao().getMangaByApi(config.api)
             check(allForApi.size == 1) { "Expected 1 saved_manga row, found ${allForApi.size}" }
-            val savedChapters = db.chapterDao().getChaptersForMangaOnce(savedByKey.id)
+            val savedChapters = db.backupDao().getChaptersForManga(savedByKey.id)
 
             val oldHost = config.previousHosts.firstOrNull()?.takeIf { it.isNotBlank() } ?: SYNTHETIC_LEGACY_HOST
             val oldDomainOk = verifyOldDomainResolution(db, repo, config, descriptor, oldHost)
@@ -249,9 +250,9 @@ object RoomPersistenceSimulator {
                     .build()
 
             // Trigger MIGRATION_17_18 and verify post-migration state.
-            val migratedMangas = db.backupDao().getAllSavedMangaOnce()
-            val migratedChapters = db.backupDao().getAllSavedChaptersOnce()
-            val migratedDownloads = db.chapterDownloadingDao().getAllDownloadsOnce()
+            val migratedMangas = db.backupDao().getAllSavedManga()
+            val migratedChapters = migratedMangas.flatMap { db.backupDao().getChaptersForManga(it.id) }
+            val migratedDownloads = db.chapterDownloadingDao().observeAllDownloads().first()
             val fkAfterMigration = countForeignKeyViolationsOnOpenDb(dbFile)
 
             val store =
@@ -269,16 +270,16 @@ object RoomPersistenceSimulator {
                 IncrementalSourceCatalogManager(
                     store = store,
                     verifier = inputs.signatureVerifier,
-                    validator = DefaultSourceConfigValidator(DefaultStrategyRegistry),
+                    validator = DefaultSourceConfigValidator(DefaultStrategyRegistry()),
                     remote = inputs.remoteCatalog,
                 )
             val refreshResult = manager.refresh(force = true)
             val catalogOk = refreshResult is AppResult.Success
             val diag = manager.diagnostics.value
 
-            val postCatalogMangas = db.backupDao().getAllSavedMangaOnce()
-            val postCatalogChapters = db.backupDao().getAllSavedChaptersOnce()
-            val postCatalogDownloads = db.chapterDownloadingDao().getAllDownloadsOnce()
+            val postCatalogMangas = db.backupDao().getAllSavedManga()
+            val postCatalogChapters = postCatalogMangas.flatMap { db.backupDao().getChaptersForManga(it.id) }
+            val postCatalogDownloads = db.chapterDownloadingDao().observeAllDownloads().first()
 
             db.close()
             db = null
@@ -310,7 +311,7 @@ object RoomPersistenceSimulator {
                 foreignKeyViolations = totalFkViolations,
                 catalogUpgradeSucceeded = catalogOk,
                 catalogOrigin = diag.origin.name,
-                catalogRevision = diag.activeRevision,
+                catalogRevision = diag.catalogRevision,
                 preservedRowChecksPassed = preserved,
                 errorMessage =
                     if (status == StageStatus.PASS) {

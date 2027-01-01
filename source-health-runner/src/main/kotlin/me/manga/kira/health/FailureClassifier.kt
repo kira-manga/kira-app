@@ -4,6 +4,7 @@ import com.fleeksoft.ksoup.Ksoup
 import me.manga.kira.core.error.AppError
 import me.manga.kira.core.identity.CanonicalUrlNormalizer
 
+@Suppress("TooManyFunctions", "MagicNumber")
 object FailureClassifier {
     private const val HTTP_REDIRECT_START = 300
     private const val HTTP_REDIRECT_END = 399
@@ -82,26 +83,36 @@ object FailureClassifier {
     fun detectDomainDrift(
         stage: String,
         traces: List<ProbeTrace>,
-    ): List<HealthFinding> {
-        val findings = mutableListOf<HealthFinding>()
-        for (trace in traces) {
-            val location = trace.location ?: continue
-            if (trace.method != "GET" || trace.status !in HTTP_REDIRECT_START..HTTP_REDIRECT_END) continue
-            val fromHost = CanonicalUrlNormalizer.extractOrigin(trace.url)?.host?.removePrefix("www.")
-            val toHost = CanonicalUrlNormalizer.extractOrigin(location)?.host?.removePrefix("www.")
+    ): List<HealthFinding> =
+        traces.mapNotNull { trace ->
+            val location = trace.location
+            val isGetRedirect =
+                trace.method == "GET" &&
+                    trace.status in HTTP_REDIRECT_START..HTTP_REDIRECT_END
+            val fromHost =
+                if (location != null && isGetRedirect) {
+                    CanonicalUrlNormalizer.extractOrigin(trace.url)?.host?.removePrefix("www.")
+                } else {
+                    null
+                }
+            val toHost =
+                if (location != null && isGetRedirect) {
+                    CanonicalUrlNormalizer.extractOrigin(location)?.host?.removePrefix("www.")
+                } else {
+                    null
+                }
             if (fromHost != null && toHost != null && fromHost != toHost) {
-                findings +=
-                    HealthFinding(
-                        stage = stage,
-                        code = DiagnosticCode.DOMAIN_DRIFT,
-                        message = "GET redirect drifted host $fromHost -> $toHost (HTTP ${trace.status})",
-                        url = trace.url,
-                        status = trace.status,
-                    )
+                HealthFinding(
+                    stage = stage,
+                    code = DiagnosticCode.DOMAIN_DRIFT,
+                    message = "GET redirect drifted host $fromHost -> $toHost (HTTP ${trace.status})",
+                    url = trace.url,
+                    status = trace.status,
+                )
+            } else {
+                null
             }
         }
-        return findings
-    }
 
     fun detectSinglePageLazyLoad(
         extractedPagesCount: Int,
@@ -131,20 +142,21 @@ object FailureClassifier {
         extraChallengeMarkers: List<String> = emptyList(),
     ): HealthFinding {
         val cfTrace = traces.lastOrNull { isCloudflareChallenge(it, extraChallengeMarkers) }
-        if (cfTrace != null) {
+        if (cfTrace != null || error is AppError.Network.CloudflareChallenge) {
+            val status = (error as? AppError.Network.CloudflareChallenge)?.statusCode ?: cfTrace?.status
             return HealthFinding(
                 stage = stage,
                 code = DiagnosticCode.CF_CHALLENGE,
-                message = "Cloudflare/anti-bot challenge detected (HTTP ${cfTrace.status})",
-                url = cfTrace.url,
-                status = cfTrace.status,
+                message = "Cloudflare/anti-bot challenge detected (HTTP ${status ?: "?"})",
+                url = cfTrace?.url ?: traces.lastOrNull()?.url,
+                status = status,
             )
         }
         val postRedirect = detectPostRedirectBroken(stage, traces).firstOrNull()
         if (postRedirect != null) return postRedirect
 
         val lastTrace = traces.lastOrNull()
-        val httpStatus = (error as? AppError.Network.Http)?.code ?: lastTrace?.status
+        val httpStatus = (error as? AppError.Network.Http)?.statusCode ?: lastTrace?.status
         return when {
             httpStatus == HTTP_UPGRADE_REQUIRED ->
                 HealthFinding(
@@ -163,7 +175,7 @@ object FailureClassifier {
                 HealthFinding(
                     stage = stage,
                     code = DiagnosticCode.ENCRYPTED_ACCESS_REQUIRED,
-                    message = "Encrypted reader endpoint requires session/access token (${error.message})",
+                    message = "Encrypted reader endpoint requires session/access token ($error)",
                     url = lastTrace?.url,
                     status = httpStatus,
                 )
@@ -179,7 +191,7 @@ object FailureClassifier {
                 HealthFinding(
                     stage = stage,
                     code = DiagnosticCode.NETWORK_TIMEOUT_OR_DNS,
-                    message = "Network timeout or DNS error: ${error.message}",
+                    message = "Network timeout or DNS error: $error",
                     url = lastTrace?.url,
                     status = httpStatus,
                 )
@@ -195,7 +207,7 @@ object FailureClassifier {
                 HealthFinding(
                     stage = stage,
                     code = DiagnosticCode.PARSER_EMPTY,
-                    message = "Engine failure: ${error.message}",
+                    message = "Engine failure: $error",
                     url = lastTrace?.url,
                     status = httpStatus,
                 )

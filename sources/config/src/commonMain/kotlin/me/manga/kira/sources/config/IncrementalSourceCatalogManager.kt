@@ -48,7 +48,7 @@ import kotlin.time.ExperimentalTime
  *   retaining the previously accepted revision), verifies per-source Ed25519 signature + SHA-256,
  *   and runs per-source validation (`validateSingleSource`).
  */
-@Suppress("TooManyFunctions", "LongParameterList")
+@Suppress("TooManyFunctions", "LongParameterList", "LargeClass")
 class IncrementalSourceCatalogManager(
     private val store: SourceCatalogStore,
     verifier: SourceCatalogSignatureVerifier,
@@ -524,6 +524,7 @@ class IncrementalSourceCatalogManager(
         }
     }
 
+    @Suppress("LongMethod")
     private suspend fun commitIsolatedCatalog(
         signed: SignedSourceCatalogManifest,
         manifest: SourceCatalogManifest,
