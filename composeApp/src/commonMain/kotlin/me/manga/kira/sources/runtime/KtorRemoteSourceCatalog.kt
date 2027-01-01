@@ -94,7 +94,7 @@ class KtorRemoteSourceCatalog(
                 }
                 request.etag?.let { header(HttpHeaders.IfNoneMatch, "\"$it\"") }
             }.execute { response ->
-                if (request.allowNotFoundFallback && response.status == HttpStatusCode.NotFound) {
+                if (request.allowNotFoundFallback && response.status.shouldFallbackToV2()) {
                     return@execute null
                 }
                 if (response.status == HttpStatusCode.NotModified) {
@@ -153,7 +153,7 @@ class KtorRemoteSourceCatalog(
         allowNotFoundFallback: Boolean,
     ): SourceRevisionArtifact? =
         httpClient.prepareGet(url).execute { response ->
-            if (allowNotFoundFallback && response.status == HttpStatusCode.NotFound) {
+            if (allowNotFoundFallback && response.status.shouldFallbackToV2()) {
                 return@execute null
             }
             response.requireOkStatus("source revision")
@@ -239,6 +239,11 @@ class KtorRemoteSourceCatalog(
             "source-catalog response must be application/json"
         }
     }
+
+    private fun HttpStatusCode.shouldFallbackToV2(): Boolean =
+        this == HttpStatusCode.NotFound ||
+            this == HttpStatusCode.Unauthorized ||
+            this == HttpStatusCode.Forbidden
 
     private companion object {
         const val MANIFEST_V3_PATH = "/api/v3/source-config/manifest"

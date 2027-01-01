@@ -187,6 +187,48 @@ class KtorRemoteSourceCatalogTest {
             }
         }
 
+    @Test
+    fun v3_unauthorized_from_pre_v3_security_filter_falls_back_cleanly_to_v2() =
+        runTest {
+            val seenPaths = mutableListOf<String>()
+            withCatalogClient({ request ->
+                seenPaths += request.url.encodedPath
+                if (request.url.encodedPath.startsWith("/api/v3/")) {
+                    respondError(HttpStatusCode.Unauthorized)
+                } else {
+                    respond(MANIFEST, HttpStatusCode.OK, manifestHeaders())
+                }
+            }) { client ->
+                val result = assertIs<SourceCatalogManifestResult.Modified>(catalog(client).fetchManifest(null))
+                assertEquals(MANIFEST, result.manifest.payload)
+                assertEquals(
+                    listOf("/api/v3/source-config/manifest", "/api/v2/source-config/manifest"),
+                    seenPaths,
+                )
+            }
+
+            val entry = entry()
+            val seenSourcePaths = mutableListOf<String>()
+            withCatalogClient({ request ->
+                seenSourcePaths += request.url.encodedPath
+                if (request.url.encodedPath.startsWith("/api/v3/")) {
+                    respondError(HttpStatusCode.Unauthorized)
+                } else {
+                    respond(SOURCE, HttpStatusCode.OK, sourceHeaders(entry))
+                }
+            }) { client ->
+                val artifact = catalog(client).fetchSource(entry)
+                assertEquals(SOURCE, artifact.payload)
+                assertEquals(
+                    listOf(
+                        "/api/v3/source-config/sources/Team%20X/revisions/7",
+                        "/api/v2/source-config/sources/Team%20X/revisions/7",
+                    ),
+                    seenSourcePaths,
+                )
+            }
+        }
+
     private companion object {
         const val RETRY_AFTER_SECONDS = 120L
     }

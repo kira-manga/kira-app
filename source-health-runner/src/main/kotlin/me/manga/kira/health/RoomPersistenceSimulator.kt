@@ -318,7 +318,8 @@ object RoomPersistenceSimulator {
                     if (status == StageStatus.PASS) {
                         null
                     } else {
-                        "fkViolations=$totalFkViolations catalogOk=$catalogOk preserved=$preserved"
+                        "fkViolations=$totalFkViolations catalogOk=$catalogOk preserved=$preserved " +
+                            "lastSyncError=${diag.lastSyncError}"
                     },
                 elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNs),
             )
