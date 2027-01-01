@@ -17,11 +17,64 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 work="$(mktemp -d "${RUNNER_TEMP:?}/kira-ios-release.XXXXXX")"
-trap 'rm -rf -- "$work"' EXIT
+mv "$ROOT/xtool.yml" "$work/xtool.debug.yml"
+restore_manifest() {
+  if [[ -f "$work/xtool.debug.yml" ]]; then
+    mv "$work/xtool.debug.yml" "$ROOT/xtool.yml"
+  fi
+  rm -rf -- "$work" "$ROOT/xtool.release.yml"
+}
+trap restore_manifest EXIT
+
+# Decode provisioning profile if KIRA_PROFILE_PLIST is not already materialized, then
+# build the resolved Release entitlements XML plist (merging profile entitlements with
+# source entitlements and expanding $(APS_ENVIRONMENT) -> production).
+profile_plist="${KIRA_PROFILE_PLIST:-$work/profile.plist}"
+if [[ ! -f "$profile_plist" ]]; then
+  openssl smime -verify -noverify -inform DER \
+    -in "$KIRA_SECRET_DIR/distribution.mobileprovision" \
+    -out "$profile_plist" >/dev/null 2>&1 || \
+    openssl cms -verify -noverify -inform DER \
+      -in "$KIRA_SECRET_DIR/distribution.mobileprovision" \
+      -out "$profile_plist" >/dev/null 2>&1
+fi
+
+python3 - "$profile_plist" "$KIRA_SOURCE_ENTITLEMENTS" "$work/release.entitlements" "$work/team.txt" <<'PY'
+import plistlib, sys
+from pathlib import Path
+
+profile_path, source_ent_path, out_ent_path, team_out = map(Path, sys.argv[1:5])
+profile = plistlib.loads(profile_path.read_bytes())
+profile_ent = dict(profile["Entitlements"])
+source_ent = plistlib.loads(source_ent_path.read_bytes())
+
+team = profile["TeamIdentifier"][0]
+app_id = profile_ent["application-identifier"]
+assert app_id.endswith(".me.manga.kira"), f"Unexpected distribution AppID: {app_id}"
+assert profile_ent.get("get-task-allow") is False, "Distribution profile must set get-task-allow=false"
+assert profile_ent.get("beta-reports-active") is True, "Distribution profile must grant beta-reports-active=true"
+assert profile_ent.get("aps-environment") == "production", "Distribution profile must grant aps-environment=production"
+
+merged = dict(profile_ent)
+for key, value in source_ent.items():
+    if isinstance(value, str):
+        value = value.replace("$(APS_ENVIRONMENT)", "production")
+    merged[key] = value
+merged["application-identifier"] = app_id
+merged["com.apple.developer.team-identifier"] = team
+merged["aps-environment"] = "production"
+merged["get-task-allow"] = False
+merged["beta-reports-active"] = True
+
+out_ent_path.write_bytes(plistlib.dumps(merged, fmt=plistlib.FMT_XML, sort_keys=True))
+team_out.write_text(team, encoding="utf-8")
+print(f"Prepared Release entitlements for {app_id} (team {team}, aps-environment=production)")
+PY
+team_id="$(cat "$work/team.txt")"
 
 # Materialize a Release xtool manifest bound to the committed version and ASC build number.
-python3 - "$ROOT/xtool.yml" "$work/xtool-release.yml" \
-  "$KIRA_VERSION_NAME" "$KIRA_BUILD_NUMBER" "$KIRA_SOURCE_ENTITLEMENTS" <<'PY'
+python3 - "$work/xtool.debug.yml" "$work/xtool-release.yml" \
+  "$KIRA_VERSION_NAME" "$KIRA_BUILD_NUMBER" "$work/release.entitlements" <<'PY'
 import sys, yaml
 
 src, dst, version_name, build_number, entitlements = sys.argv[1:6]
@@ -37,8 +90,10 @@ overrides = host.setdefault("infoOverrides", {})
 overrides["CFBundleIdentifier"] = "me.manga.kira"
 overrides["CFBundleShortVersionString"] = version_name
 overrides["CFBundleVersion"] = build_number
+overrides["KiraAppStoreID"] = "6792232678"
 overrides["KiraCrashDiagnosticsEnabled"] = "NO"
 overrides["KiraFirebaseServicesEnabled"] = True
+overrides["ITSAppUsesNonExemptEncryption"] = False
 overrides["CFBundleDisplayName"] = "Kira Manga"
 overrides["CFBundleURLTypes"] = [{
     "CFBundleURLName": "me.manga.kira.source-activation",
@@ -56,24 +111,13 @@ with open(dst, "w") as handle:
     yaml.safe_dump(data, handle, sort_keys=False)
 PY
 
-cp "$work/xtool-release.yml" "$ROOT/xtool.release.yml"
-trap 'rm -rf -- "$work" "$ROOT/xtool.release.yml"' EXIT
-
-# Build Release arm64 iPhoneOS bundle via xtool (using our prepared Kotlin/Native ios_arm64 overlay).
-mv "$ROOT/xtool.yml" "$work/xtool.debug.yml"
-restore_manifest() {
-  if [[ -f "$work/xtool.debug.yml" ]]; then
-    mv "$work/xtool.debug.yml" "$ROOT/xtool.yml"
-  fi
-  rm -rf -- "$work" "$ROOT/xtool.release.yml"
-}
-trap restore_manifest EXIT
-
 cp "$work/xtool-release.yml" "$ROOT/xtool.yml"
+rm -rf "$ROOT/xtool/Kira.app" "$ROOT/xtool/Kira.app.dSYM"
 TERM=dumb xtool dev build --configuration release --triple arm64-apple-ios </dev/null
 
 app_bundle="$ROOT/xtool/Kira.app"
-[[ -d "$app_bundle" ]] || { echo "::error::xtool release build produced no $app_bundle" >&2; exit 1; }
+binary="$app_bundle/Kira"
+[[ -d "$app_bundle" && -x "$binary" ]] || { echo "::error::xtool release build produced no $binary" >&2; exit 1; }
 
 # Bundle the real Store Firebase plist (Release only).
 cp "$KIRA_FIREBASE_PLIST" "$app_bundle/GoogleService-Info.plist"
@@ -86,12 +130,39 @@ chmod 0644 "$app_bundle/embedded.mobileprovision"
 # Stamp App Store metadata keys and SDK version via darwinkit.
 x86sim dev ship stamp "$app_bundle" "$KIRA_BUILD_NUMBER"
 
-# Sign with the distribution .p12 certificate and production entitlements via rcodesign.
+# Ensure Store Info.plist carries exact resolved Release values (no unexpanded Xcode variables).
+python3 - "$app_bundle/Info.plist" "$KIRA_VERSION_NAME" "$KIRA_BUILD_NUMBER" <<'PY'
+import plistlib, sys
+from pathlib import Path
+
+info_path = Path(sys.argv[1])
+version_name, build_number = sys.argv[2], sys.argv[3]
+info = plistlib.loads(info_path.read_bytes())
+info["CFBundleIdentifier"] = "me.manga.kira"
+info["CFBundleDisplayName"] = "Kira Manga"
+info["CFBundleShortVersionString"] = version_name
+info["CFBundleVersion"] = build_number
+info["KiraAppStoreID"] = "6792232678"
+info["KiraCrashDiagnosticsEnabled"] = "NO"
+info["KiraFirebaseServicesEnabled"] = True
+info["ITSAppUsesNonExemptEncryption"] = False
+info["BGTaskSchedulerPermittedIdentifiers"] = [
+    "me.manga.kira.download.processing",
+    "me.manga.kira.download.continued",
+    "me.manga.kira.library.refresh",
+]
+info_path.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
+PY
+
+# Sign with the distribution .p12 certificate and resolved production entitlements via rcodesign.
 rcodesign sign \
   --p12-file "$KIRA_SECRET_DIR/distribution.p12" \
   --p12-password-file "$KIRA_SECRET_DIR/distribution-password" \
-  --entitlements-xml-path "$KIRA_SOURCE_ENTITLEMENTS" \
+  --team-name "$team_id" \
+  --entitlements-xml-file "Kira:$work/release.entitlements" \
   "$app_bundle"
+
+rcodesign verify "$binary" >/dev/null
 
 # Assemble .xcarchive (with dSYMs) for archival & validation parity.
 rm -rf "$KIRA_ARCHIVE_PATH" "$KIRA_EXPORT_PATH"
@@ -105,6 +176,28 @@ x86sim dev ship xcarchive "$app_bundle" --out "$KIRA_ARCHIVE_PATH" \
     cp -a "$ROOT/xtool/Kira.app.dSYM" "$KIRA_ARCHIVE_PATH/dSYMs/Kira.app.dSYM"
   fi
 }
+
+if [[ ! -f "$KIRA_ARCHIVE_PATH/Info.plist" ]]; then
+  python3 - "$KIRA_ARCHIVE_PATH/Info.plist" "$KIRA_VERSION_NAME" "$KIRA_BUILD_NUMBER" <<'PY'
+import plistlib, sys
+from pathlib import Path
+
+out_path = Path(sys.argv[1])
+version_name, build_number = sys.argv[2], sys.argv[3]
+archive_info = {
+    "ArchiveVersion": 2,
+    "Name": "Kira",
+    "SchemeName": "iosApp",
+    "ApplicationProperties": {
+        "ApplicationPath": "Applications/Kira.app",
+        "CFBundleIdentifier": "me.manga.kira",
+        "CFBundleShortVersionString": version_name,
+        "CFBundleVersion": build_number,
+    },
+}
+out_path.write_bytes(plistlib.dumps(archive_info, fmt=plistlib.FMT_XML, sort_keys=True))
+PY
+fi
 
 # Package signed IPA and run darwinkit's offline App Store Connect validator.
 ipa_stage="$work/ipa-stage"

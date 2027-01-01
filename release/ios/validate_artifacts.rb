@@ -3,6 +3,7 @@ require "json"
 require "open3"
 require "rbconfig"
 require "tmpdir"
+require "yaml"
 require_relative "lib/plist_reader"
 require_relative "lib/libwebp_notices"
 require_relative "../version"
@@ -50,6 +51,35 @@ def darwin_host?
   RbConfig::CONFIG["host_os"].include?("darwin")
 end
 
+def linux_llvm_tool(base)
+  ENV.fetch("PATH", "").split(File::PATH_SEPARATOR).each do |dir|
+    %W[#{base}-18 #{base}].each do |candidate|
+      path = File.join(dir, candidate)
+      return candidate if File.file?(path) && File.executable?(path)
+    end
+  end
+  base
+end
+
+def find_entitlements_plist_lines(node)
+  case node
+  when Hash
+    lines = node["entitlements_plist"]
+    return lines if lines.is_a?(Array) && !lines.empty?
+
+    node.each_value do |value|
+      found = find_entitlements_plist_lines(value)
+      return found if found
+    end
+  when Array
+    node.each do |item|
+      found = find_entitlements_plist_lines(item)
+      return found if found
+    end
+  end
+  nil
+end
+
 def decode_profile(app_path, destination)
   embedded = File.join(app_path, "embedded.mobileprovision")
   raise "Embedded provisioning profile is missing" unless File.file?(embedded)
@@ -64,15 +94,18 @@ def decode_profile(app_path, destination)
   KiraRelease::PlistReader.read(destination)
 end
 
-def signed_entitlements(app_path)
+def signed_entitlements(app_path, binary_path)
   stdout = if darwin_host?
     out, _stderr, status = Open3.capture3("codesign", "-d", "--entitlements", ":-", app_path)
     raise "Signed entitlements could not be read" unless status.success?
     out
   else
-    out, _stderr, status = Open3.capture3("rcodesign", "extract", "--data", "entitlements", app_path)
+    out, _stderr, status = Open3.capture3("rcodesign", "print-signature-info", binary_path)
     raise "Signed entitlements could not be read" unless status.success?
-    out
+    parsed = YAML.safe_load(out, aliases: false)
+    lines = find_entitlements_plist_lines(parsed)
+    raise "Signed entitlements XML was not found in code signature" unless lines
+    lines.join("\n") + "\n"
   end
 
   Dir.mktmpdir("kira-entitlements") do |directory|
@@ -104,7 +137,7 @@ def validate_no_advertising_identity(binary_path)
   linked_libraries = if darwin_host?
     capture("otool", "-L", binary_path)
   else
-    capture("llvm-objdump", "--macho", "--dylibs-used", binary_path)
+    capture(linux_llvm_tool("llvm-objdump"), "--macho", "--dylibs-used", binary_path)
   end
   raise "Artifact links Apple's advertising-identifier framework" if linked_libraries.include?("AdSupport.framework")
 
@@ -138,26 +171,27 @@ def validate_app(app_path, build_number, expected_profile_uuid, expected_applica
   validate_firebase(app_path)
   KiraRelease::LibwebpNotices.validate_app!(app_path)
 
+  binary_path = File.join(app_path, info.fetch("CFBundleExecutable"))
   sig_ok = if darwin_host?
     command_success?("codesign", "--verify", "--deep", "--strict", app_path)
   else
-    command_success?("rcodesign", "verify", app_path)
+    command_success?("rcodesign", "verify", binary_path)
   end
   raise "App code signature verification failed" unless sig_ok
-  lipo_cmd = darwin_host? ? "lipo" : "llvm-lipo"
-  architectures = capture(lipo_cmd, "-archs", File.join(app_path, info.fetch("CFBundleExecutable"))).split
+  lipo_cmd = darwin_host? ? "lipo" : linux_llvm_tool("llvm-lipo")
+  architectures = capture(lipo_cmd, "-archs", binary_path).split
   raise "Artifact does not contain arm64 device code" unless architectures.include?("arm64")
   raise "Artifact contains non-device architectures" unless architectures == ["arm64"]
-  validate_no_advertising_identity(File.join(app_path, info.fetch("CFBundleExecutable")))
+  validate_no_advertising_identity(binary_path)
 
   profile = decode_profile(app_path, profile_output)
-  entitlements = signed_entitlements(app_path)
+  entitlements = signed_entitlements(app_path, binary_path)
   validate_profile_and_entitlements(profile, entitlements, expected_profile_uuid, expected_application_identifier)
-  [info, File.join(app_path, info.fetch("CFBundleExecutable"))]
+  [info, binary_path]
 end
 
 def uuids(path)
-  tool = darwin_host? ? "dwarfdump" : "llvm-dwarfdump"
+  tool = darwin_host? ? "dwarfdump" : linux_llvm_tool("llvm-dwarfdump")
   output = capture(tool, "--uuid", path)
   output.scan(/UUID: ([0-9A-Fa-f-]+)/).flatten.map(&:upcase).sort
 end
