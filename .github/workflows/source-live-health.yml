@@ -3,6 +3,10 @@ name: Live Source Health & Migration Dry-Run
 on:
   schedule:
     - cron: "17 */6 * * *"
+  pull_request:
+    paths:
+      - "source-health-runner/**"
+      - ".github/workflows/source-live-health.yml"
   workflow_dispatch:
     inputs:
       mode:
