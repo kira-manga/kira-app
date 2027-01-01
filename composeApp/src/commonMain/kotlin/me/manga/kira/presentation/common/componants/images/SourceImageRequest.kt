@@ -137,28 +137,29 @@ fun rememberSourceImageRequest(
             snapshot.descriptors.firstOrNull { it.api == api && it.siteState == "WORKING" }
         }.distinctUntilChanged()
     }.collectAsState(initial = sourceRegistry.descriptor(api)?.takeIf { it.siteState == "WORKING" })
-    val catalogBacked = descriptor != null
+    val currentDescriptor = descriptor
+    val catalogBacked = currentDescriptor != null
     val localUrl = url.startsWith("file://") || url.startsWith("/")
     val requestUrl = if (catalogBacked || localUrl) url else ""
     val cachedHeadersMap by dataStore.cachedHeadersState.collectAsState()
     val cachedForApi = cachedHeadersMap[api]
     val initialHeaders =
-        remember(api, descriptor, cachedForApi) {
-            val staticHeaders = descriptor?.let { it.headers + it.imageHeaders }.orEmpty()
-            if (descriptor == null || !descriptor.usesCapturedHeaders) {
+        remember(api, currentDescriptor, cachedForApi) {
+            val staticHeaders = currentDescriptor?.let { it.headers + it.imageHeaders }.orEmpty()
+            if (currentDescriptor == null || !currentDescriptor.usesCapturedHeaders) {
                 staticHeaders
             } else {
                 staticHeaders + cachedForApi.orEmpty()
             }
         }
-    var headersSnapshot by remember(api, descriptor, initialHeaders) {
+    var headersSnapshot by remember(api, currentDescriptor, initialHeaders) {
         mutableStateOf(initialHeaders)
     }
 
-    LaunchedEffect(api, descriptor, cachedForApi == null) {
-        if (descriptor != null && descriptor.usesCapturedHeaders && cachedForApi == null) {
+    LaunchedEffect(api, currentDescriptor, cachedForApi == null) {
+        if (currentDescriptor != null && currentDescriptor.usesCapturedHeaders && cachedForApi == null) {
             headersSnapshot =
-                sourceImageHeaders(descriptor) {
+                sourceImageHeaders(currentDescriptor) {
                     dataStore.getHeadersForApi(api).orEmpty()
                 }
         }

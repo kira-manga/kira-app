@@ -94,7 +94,9 @@ class ConfigHostTrust(
             val entry = buildApiEntry(cfg)
             byApi[cfg.api] = entry
             for (declared in entry.allOwnedHosts) {
-                exactHostToApi.putIfAbsent(declared, cfg.api)
+                if (declared !in exactHostToApi) {
+                    exactHostToApi[declared] = cfg.api
+                }
                 orderedHostEntries += declared to cfg.api
             }
         }

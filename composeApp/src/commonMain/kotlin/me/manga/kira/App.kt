@@ -422,7 +422,7 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
                 val apiHeaders: suspend (String) -> Map<String, String> = { api ->
                     if (coilSourceRegistry.isConfigBacked(api)) {
                         sourceImageHeaders(coilSourceRegistry.descriptor(api)) {
-                            coilHeaderStore.cachedHeadersForApi(api)
+                            coilHeaderStore.cachedHeadersForApi(api).orEmpty()
                         }
                     } else {
                         emptyMap()
