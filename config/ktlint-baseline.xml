@@ -775,9 +775,6 @@
         <error line="3" column="1" source="standard:import-ordering" />
         <error line="17" column="38" source="standard:multiline-expression-wrapping" />
     </file>
-    <file name="composeApp/src/commonMain/kotlin/me/manga/kira/di/SourcesReworkModule.kt">
-        <error line="117" column="35" source="standard:multiline-expression-wrapping" />
-    </file>
     <file name="composeApp/src/commonMain/kotlin/me/manga/kira/di/StatisticsReworkModule.kt">
         <error line="85" column="38" source="standard:multiline-expression-wrapping" />
     </file>
@@ -841,13 +838,6 @@
         <error line="97" column="27" source="standard:multiline-expression-wrapping" />
         <error line="106" column="17" source="standard:multiline-expression-wrapping" />
         <error line="116" column="19" source="standard:multiline-expression-wrapping" />
-    </file>
-    <file name="composeApp/src/commonMain/kotlin/me/manga/kira/navigation/routes/ChapterImagesReworkScreenRoute.kt">
-        <error line="19" column="1" source="standard:no-unused-imports" />
-        <error line="63" column="5" source="standard:function-naming" />
-        <error line="91" column="27" source="standard:multiline-expression-wrapping" />
-        <error line="100" column="17" source="standard:multiline-expression-wrapping" />
-        <error line="110" column="19" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="composeApp/src/commonMain/kotlin/me/manga/kira/navigation/routes/ComplaintBackendActionHostOwner.kt">
         <error line="16" column="18" source="standard:class-signature" />
@@ -1112,44 +1102,6 @@
         <error line="34" column="28" source="standard:condition-wrapping" />
         <error line="37" column="65" source="standard:function-signature" />
         <error line="37" column="65" source="standard:multiline-expression-wrapping" />
-    </file>
-    <file name="composeApp/src/commonMain/kotlin/me/manga/kira/sources/runtime/RoomSourceCatalogProjection.kt">
-        <error line="11" column="35" source="standard:class-signature" />
-        <error line="11" column="68" source="standard:class-signature" />
-        <error line="11" column="105" source="standard:class-signature" />
-        <error line="18" column="23" source="standard:chain-method-continuation" />
-        <error line="18" column="47" source="standard:argument-list-wrapping" />
-        <error line="18" column="59" source="standard:argument-list-wrapping" />
-        <error line="18" column="77" source="standard:argument-list-wrapping" />
-        <error line="18" column="102" source="standard:chain-method-continuation" />
-        <error line="18" column="109" source="standard:argument-list-wrapping" />
-        <error line="18" column="125" source="standard:argument-list-wrapping" />
-        <error line="18" column="141" source="standard:max-line-length" />
-        <error line="18" column="142" source="standard:argument-list-wrapping" />
-        <error line="18" column="143" source="standard:argument-list-wrapping" />
-        <error line="22" column="32" source="standard:if-else-wrapping" />
-        <error line="22" column="32" source="standard:multiline-if-else" />
-        <error line="23" column="14" source="standard:if-else-wrapping" />
-        <error line="23" column="14" source="standard:multiline-if-else" />
-        <error line="26" column="40" source="standard:function-signature" />
-        <error line="26" column="62" source="standard:function-signature" />
-        <error line="26" column="80" source="standard:function-signature" />
-        <error line="27" column="44" source="standard:condition-wrapping" />
-        <error line="34" column="46" source="standard:condition-wrapping" />
-        <error line="44" column="55" source="standard:function-signature" />
-        <error line="44" column="55" source="standard:multiline-expression-wrapping" />
-        <error line="45" column="17" source="standard:argument-list-wrapping" />
-        <error line="45" column="38" source="standard:argument-list-wrapping" />
-        <error line="45" column="56" source="standard:argument-list-wrapping" />
-        <error line="46" column="49" source="standard:argument-list-wrapping" />
-        <error line="46" column="68" source="standard:argument-list-wrapping" />
-        <error line="46" column="94" source="standard:argument-list-wrapping" />
-        <error line="50" column="36" source="standard:function-signature" />
-        <error line="50" column="52" source="standard:function-signature" />
-        <error line="50" column="71" source="standard:function-signature" />
-        <error line="50" column="98" source="standard:function-signature" />
-        <error line="52" column="42" source="standard:condition-wrapping" />
-        <error line="52" column="61" source="standard:condition-wrapping" />
     </file>
     <file name="composeApp/src/commonMain/kotlin/me/manga/kira/sources/runtime/RoomSourceCatalogStore.kt">
         <error line="32" column="5" source="standard:blank-line-before-declaration" />
@@ -1596,62 +1548,6 @@
         <error line="263" column="76" source="standard:function-signature" />
         <error line="266" column="82" source="standard:function-signature" />
     </file>
-    <file name="composeApp/src/commonTest/kotlin/me/manga/kira/sources/runtime/AzoraPilotParityTest.kt">
-        <error line="39" column="1" source="standard:no-empty-first-line-in-class-body" />
-        <error line="40" column="31" source="standard:statement-wrapping" />
-        <error line="40" column="56" source="standard:statement-wrapping" />
-        <error line="40" column="74" source="standard:statement-wrapping" />
-        <error line="59" column="24" source="standard:function-signature" />
-        <error line="59" column="80" source="standard:function-signature" />
-        <error line="59" column="120" source="standard:function-signature" />
-        <error line="59" column="123" source="standard:function-signature" />
-        <error line="62" column="53" source="standard:function-signature" />
-        <error line="62" column="53" source="standard:multiline-expression-wrapping" />
-        <error line="68" column="61" source="standard:function-signature" />
-        <error line="68" column="61" source="standard:multiline-expression-wrapping" />
-        <error line="72" column="25" source="standard:multiline-expression-wrapping" />
-        <error line="73" column="81" source="standard:statement-wrapping" />
-        <error line="73" column="89" source="standard:statement-wrapping" />
-        <error line="73" column="108" source="standard:statement-wrapping" />
-        <error line="74" column="13" source="standard:blank-line-before-declaration" />
-        <error line="74" column="39" source="standard:function-signature" />
-        <error line="74" column="52" source="standard:function-signature" />
-        <error line="74" column="80" source="standard:function-signature" />
-        <error line="84" column="65" source="standard:function-signature" />
-        <error line="84" column="65" source="standard:multiline-expression-wrapping" />
-        <error line="85" column="35" source="standard:multiline-expression-wrapping" />
-        <error line="88" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="102" column="62" source="standard:function-signature" />
-        <error line="102" column="62" source="standard:multiline-expression-wrapping" />
-        <error line="106" column="20" source="standard:multiline-expression-wrapping" />
-        <error line="123" column="73" source="standard:function-signature" />
-        <error line="123" column="73" source="standard:multiline-expression-wrapping" />
-        <error line="124" column="14" source="standard:argument-list-wrapping" />
-        <error line="124" column="24" source="standard:argument-list-wrapping" />
-        <error line="124" column="31" source="standard:argument-list-wrapping" />
-        <error line="124" column="36" source="standard:argument-list-wrapping" />
-        <error line="124" column="57" source="standard:argument-list-wrapping" />
-        <error line="124" column="74" source="standard:argument-list-wrapping" />
-        <error line="128" column="71" source="standard:function-signature" />
-        <error line="131" column="69" source="standard:function-signature" />
-        <error line="134" column="68" source="standard:function-signature" />
-        <error line="134" column="68" source="standard:multiline-expression-wrapping" />
-        <error line="135" column="14" source="standard:argument-list-wrapping" />
-        <error line="135" column="24" source="standard:argument-list-wrapping" />
-        <error line="135" column="31" source="standard:argument-list-wrapping" />
-        <error line="135" column="36" source="standard:argument-list-wrapping" />
-        <error line="135" column="57" source="standard:argument-list-wrapping" />
-        <error line="135" column="70" source="standard:argument-list-wrapping" />
-        <error line="135" column="78" source="standard:argument-list-wrapping" />
-        <error line="135" column="86" source="standard:argument-list-wrapping" />
-        <error line="135" column="94" source="standard:argument-list-wrapping" />
-        <error line="140" column="47" source="standard:function-signature" />
-        <error line="140" column="47" source="standard:multiline-expression-wrapping" />
-        <error line="146" column="77" source="standard:function-signature" />
-        <error line="146" column="77" source="standard:multiline-expression-wrapping" />
-        <error line="148" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="148" column="26" source="standard:chain-method-continuation" />
-    </file>
     <file name="composeApp/src/commonTest/kotlin/me/manga/kira/sources/runtime/DefaultSourceRegistryTest.kt">
         <error line="63" column="87" source="standard:function-signature" />
         <error line="63" column="87" source="standard:multiline-expression-wrapping" />
@@ -1900,45 +1796,6 @@
         <error line="217" column="144" source="standard:argument-list-wrapping" />
         <error line="217" column="149" source="standard:argument-list-wrapping" />
     </file>
-    <file name="composeApp/src/commonTest/kotlin/me/manga/kira/sources/runtime/FakeLegacyRepo.kt">
-        <error line="25" column="18" source="standard:property-naming" />
-        <error line="26" column="18" source="standard:property-naming" />
-        <error line="30" column="18" source="standard:property-naming" />
-        <error line="31" column="18" source="standard:property-naming" />
-        <error line="32" column="18" source="standard:property-naming" />
-        <error line="41" column="88" source="standard:function-signature" />
-        <error line="41" column="88" source="standard:multiline-expression-wrapping" />
-        <error line="47" column="86" source="standard:function-signature" />
-        <error line="53" column="33" source="standard:function-signature" />
-        <error line="53" column="44" source="standard:function-signature" />
-        <error line="53" column="74" source="standard:function-signature" />
-        <error line="53" column="107" source="standard:function-signature" />
-        <error line="60" column="5" source="standard:blank-line-before-declaration" />
-        <error line="62" column="44" source="standard:function-signature" />
-        <error line="62" column="44" source="standard:multiline-expression-wrapping" />
-        <error line="63" column="20" source="standard:argument-list-wrapping" />
-        <error line="63" column="41" source="standard:argument-list-wrapping" />
-        <error line="63" column="56" source="standard:argument-list-wrapping" />
-        <error line="64" column="69" source="standard:argument-list-wrapping" />
-        <error line="64" column="81" source="standard:argument-list-wrapping" />
-        <error line="64" column="98" source="standard:argument-list-wrapping" />
-        <error line="67" column="42" source="standard:function-signature" />
-        <error line="67" column="42" source="standard:multiline-expression-wrapping" />
-        <error line="68" column="20" source="standard:argument-list-wrapping" />
-        <error line="68" column="41" source="standard:argument-list-wrapping" />
-        <error line="68" column="56" source="standard:argument-list-wrapping" />
-        <error line="68" column="83" source="standard:argument-list-wrapping" />
-        <error line="71" column="31" source="standard:function-signature" />
-        <error line="71" column="31" source="standard:multiline-expression-wrapping" />
-        <error line="72" column="20" source="standard:argument-list-wrapping" />
-        <error line="72" column="41" source="standard:argument-list-wrapping" />
-        <error line="72" column="69" source="standard:argument-list-wrapping" />
-        <error line="73" column="52" source="standard:argument-list-wrapping" />
-        <error line="73" column="68" source="standard:argument-list-wrapping" />
-        <error line="73" column="93" source="standard:argument-list-wrapping" />
-        <error line="74" column="49" source="standard:argument-list-wrapping" />
-        <error line="75" column="20" source="standard:multiline-expression-wrapping" />
-    </file>
     <file name="composeApp/src/commonTest/kotlin/me/manga/kira/sources/runtime/FakeSourceIo.kt">
         <error line="14" column="19" source="standard:class-signature" />
         <error line="14" column="61" source="standard:class-signature" />
@@ -2059,61 +1916,6 @@
         <error line="146" column="23" source="standard:argument-list-wrapping" />
         <error line="146" column="30" source="standard:argument-list-wrapping" />
         <error line="193" column="52" source="standard:multiline-expression-wrapping" />
-    </file>
-    <file name="composeApp/src/commonTest/kotlin/me/manga/kira/sources/runtime/RegistryChapterPageProviderTest.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
-        <error line="42" column="1" source="standard:no-empty-first-line-in-class-body" />
-        <error line="43" column="32" source="standard:multiline-expression-wrapping" />
-        <error line="48" column="37" source="standard:class-signature" />
-        <error line="48" column="79" source="standard:class-signature" />
-        <error line="52" column="9" source="standard:blank-line-before-declaration" />
-        <error line="53" column="9" source="standard:blank-line-before-declaration" />
-        <error line="63" column="57" source="standard:function-signature" />
-        <error line="65" column="9" source="standard:blank-line-before-declaration" />
-        <error line="66" column="9" source="standard:blank-line-before-declaration" />
-        <error line="67" column="9" source="standard:blank-line-before-declaration" />
-        <error line="67" column="37" source="standard:function-signature" />
-        <error line="67" column="37" source="standard:parameter-list-wrapping" />
-        <error line="67" column="52" source="standard:function-signature" />
-        <error line="67" column="52" source="standard:parameter-list-wrapping" />
-        <error line="67" column="63" source="standard:function-signature" />
-        <error line="67" column="63" source="standard:parameter-list-wrapping" />
-        <error line="67" column="88" source="standard:function-signature" />
-        <error line="67" column="88" source="standard:parameter-list-wrapping" />
-        <error line="67" column="130" source="standard:argument-list-wrapping" />
-        <error line="67" column="141" source="standard:argument-list-wrapping" />
-        <error line="67" column="141" source="standard:max-line-length" />
-        <error line="68" column="9" source="standard:blank-line-before-declaration" />
-        <error line="69" column="9" source="standard:blank-line-before-declaration" />
-        <error line="69" column="28" source="standard:function-signature" />
-        <error line="69" column="42" source="standard:function-signature" />
-        <error line="69" column="58" source="standard:function-signature" />
-        <error line="69" column="91" source="standard:function-signature" />
-        <error line="69" column="91" source="standard:multiline-expression-wrapping" />
-        <error line="76" column="38" source="standard:class-signature" />
-        <error line="76" column="51" source="standard:class-signature" />
-        <error line="76" column="89" source="standard:class-signature" />
-        <error line="78" column="9" source="standard:blank-line-before-declaration" />
-        <error line="84" column="43" source="standard:function-signature" />
-        <error line="84" column="43" source="standard:multiline-expression-wrapping" />
-        <error line="117" column="83" source="standard:function-signature" />
-        <error line="117" column="83" source="standard:multiline-expression-wrapping" />
-        <error line="121" column="21" source="standard:multiline-expression-wrapping" />
-        <error line="135" column="57" source="standard:function-signature" />
-        <error line="135" column="57" source="standard:multiline-expression-wrapping" />
-        <error line="144" column="68" source="standard:function-signature" />
-        <error line="144" column="68" source="standard:multiline-expression-wrapping" />
-        <error line="154" column="73" source="standard:function-signature" />
-        <error line="154" column="73" source="standard:multiline-expression-wrapping" />
-        <error line="160" column="23" source="standard:multiline-expression-wrapping" />
-        <error line="169" column="77" source="standard:function-signature" />
-        <error line="169" column="77" source="standard:multiline-expression-wrapping" />
-        <error line="173" column="29" source="standard:multiline-expression-wrapping" />
-        <error line="186" column="69" source="standard:function-signature" />
-        <error line="186" column="69" source="standard:multiline-expression-wrapping" />
-        <error line="191" column="27" source="standard:multiline-expression-wrapping" />
-        <error line="204" column="74" source="standard:function-signature" />
-        <error line="204" column="74" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="composeApp/src/commonTest/kotlin/me/manga/kira/sources/runtime/SourceImageHeadersTest.kt">
         <error line="15" column="26" source="standard:multiline-expression-wrapping" />
@@ -2590,19 +2392,6 @@
         <error line="311" column="71" source="standard:chain-method-continuation" />
         <error line="322" column="98" source="standard:function-signature" />
         <error line="322" column="98" source="standard:multiline-expression-wrapping" />
-    </file>
-    <file name="composeApp/src/desktopTest/kotlin/me/manga/kira/sources/runtime/LekmangaFilterParityTest.kt">
-        <error line="53" column="35" source="standard:function-signature" />
-        <error line="53" column="48" source="standard:function-signature" />
-        <error line="53" column="76" source="standard:function-signature" />
-        <error line="165" column="38" source="standard:chain-method-continuation" />
-        <error line="165" column="47" source="standard:chain-method-continuation" />
-        <error line="165" column="56" source="standard:chain-method-continuation" />
-        <error line="165" column="66" source="standard:chain-method-continuation" />
-        <error line="179" column="38" source="standard:chain-method-continuation" />
-        <error line="179" column="47" source="standard:chain-method-continuation" />
-        <error line="179" column="56" source="standard:chain-method-continuation" />
-        <error line="179" column="66" source="standard:chain-method-continuation" />
     </file>
     <file name="composeApp/src/desktopTest/kotlin/me/manga/kira/sources/runtime/RoomDownloadCatalogAdmissionTest.kt">
         <error line="26" column="77" source="standard:function-signature" />
@@ -5605,44 +5394,6 @@
     <file name="data/remote/src/androidMain/kotlin/me/manga/kira/data/remote/complaint/AndroidComplaintMutationInterceptor.kt">
         <error line="85" column="79" source="standard:condition-wrapping" />
     </file>
-    <file name="data/remote/src/androidMain/kotlin/me/manga/kira/data/remote/ktor/HttpClientFactory.android.kt">
-        <error line="28" column="36" source="standard:function-signature" />
-        <error line="28" column="36" source="standard:multiline-expression-wrapping" />
-        <error line="30" column="14" source="standard:chain-method-continuation" />
-        <error line="30" column="24" source="standard:chain-method-continuation" />
-        <error line="30" column="28" source="standard:chain-method-continuation" />
-        <error line="30" column="39" source="standard:chain-method-continuation" />
-        <error line="31" column="17" source="standard:chain-method-continuation" />
-        <error line="54" column="29" source="standard:function-signature" />
-        <error line="54" column="54" source="standard:function-signature" />
-        <error line="54" column="78" source="standard:function-signature" />
-    </file>
-    <file name="data/remote/src/commonMain/kotlin/me/manga/kira/data/remote/api/ApiClient.kt">
-        <error line="28" column="17" source="standard:class-signature" />
-        <error line="28" column="51" source="standard:class-signature" />
-        <error line="29" column="1" source="standard:no-empty-first-line-in-class-body" />
-        <error line="30" column="49" source="standard:function-signature" />
-        <error line="33" column="21" source="standard:function-signature" />
-        <error line="33" column="34" source="standard:function-signature" />
-        <error line="33" column="62" source="standard:function-signature" />
-        <error line="38" column="21" source="standard:function-signature" />
-        <error line="38" column="34" source="standard:function-signature" />
-        <error line="38" column="49" source="standard:function-signature" />
-        <error line="43" column="25" source="standard:function-signature" />
-        <error line="43" column="38" source="standard:function-signature" />
-        <error line="43" column="79" source="standard:function-signature" />
-        <error line="49" column="55" source="standard:function-signature" />
-        <error line="56" column="23" source="standard:function-signature" />
-        <error line="56" column="23" source="standard:multiline-expression-wrapping" />
-        <error line="72" column="23" source="standard:function-signature" />
-        <error line="72" column="23" source="standard:multiline-expression-wrapping" />
-        <error line="82" column="23" source="standard:function-signature" />
-        <error line="82" column="23" source="standard:multiline-expression-wrapping" />
-        <error line="89" column="27" source="standard:function-signature" />
-        <error line="89" column="40" source="standard:function-signature" />
-        <error line="89" column="81" source="standard:function-signature" />
-        <error line="89" column="92" source="standard:function-signature" />
-    </file>
     <file name="data/remote/src/commonMain/kotlin/me/manga/kira/data/remote/complaint/ComplaintHistoryTarget.kt">
         <error line="31" column="40" source="standard:condition-wrapping" />
         <error line="42" column="48" source="standard:condition-wrapping" />
@@ -6086,21 +5837,6 @@
         <error line="50" column="54" source="standard:function-signature" />
         <error line="50" column="54" source="standard:multiline-expression-wrapping" />
     </file>
-    <file name="data/src/commonMain/kotlin/me/manga/kira/data/mapper/HomeMappers.kt">
-        <error line="41" column="1" source="standard:no-consecutive-comments" />
-        <error line="53" column="63" source="standard:function-signature" />
-        <error line="53" column="63" source="standard:multiline-expression-wrapping" />
-        <error line="72" column="69" source="standard:function-signature" />
-        <error line="72" column="69" source="standard:multiline-expression-wrapping" />
-        <error line="84" column="63" source="standard:function-signature" />
-        <error line="84" column="63" source="standard:multiline-expression-wrapping" />
-        <error line="102" column="90" source="standard:function-signature" />
-        <error line="102" column="90" source="standard:multiline-expression-wrapping" />
-        <error line="119" column="64" source="standard:function-signature" />
-        <error line="126" column="53" source="standard:function-signature" />
-        <error line="126" column="53" source="standard:multiline-expression-wrapping" />
-        <error line="208" column="66" source="standard:function-signature" />
-    </file>
     <file name="data/src/commonMain/kotlin/me/manga/kira/data/mapper/LibraryMappers.kt">
         <error line="3" column="1" source="standard:import-ordering" />
         <error line="21" column="56" source="standard:function-signature" />
@@ -6117,20 +5853,6 @@
         <error line="29" column="69" source="standard:multiline-expression-wrapping" />
         <error line="31" column="15" source="standard:multiline-expression-wrapping" />
         <error line="37" column="22" source="standard:multiline-expression-wrapping" />
-    </file>
-    <file name="data/src/commonMain/kotlin/me/manga/kira/data/mapper/MangaDetailsMappers.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
-        <error line="66" column="57" source="standard:function-signature" />
-        <error line="66" column="57" source="standard:multiline-expression-wrapping" />
-        <error line="80" column="54" source="standard:function-signature" />
-        <error line="80" column="54" source="standard:multiline-expression-wrapping" />
-        <error line="95" column="62" source="standard:function-signature" />
-        <error line="95" column="62" source="standard:multiline-expression-wrapping" />
-        <error line="153" column="85" source="standard:function-signature" />
-        <error line="153" column="85" source="standard:multiline-expression-wrapping" />
-        <error line="171" column="46" source="standard:function-signature" />
-        <error line="171" column="61" source="standard:function-signature" />
-        <error line="171" column="76" source="standard:function-signature" />
     </file>
     <file name="data/src/commonMain/kotlin/me/manga/kira/data/mapper/SourcesMappers.kt">
         <error line="47" column="37" source="standard:function-signature" />
@@ -7058,26 +6780,6 @@
         <error line="104" column="51" source="standard:multiline-expression-wrapping" />
         <error line="105" column="24" source="standard:multiline-expression-wrapping" />
     </file>
-    <file name="data/src/commonTest/kotlin/me/manga/kira/data/repository/AzoraHomeSearchRoutingTest.kt">
-        <error line="225" column="88" source="standard:function-signature" />
-        <error line="225" column="88" source="standard:multiline-expression-wrapping" />
-        <error line="229" column="20" source="standard:multiline-expression-wrapping" />
-        <error line="230" column="33" source="standard:multiline-expression-wrapping" />
-        <error line="492" column="73" source="standard:function-signature" />
-        <error line="566" column="22" source="standard:property-naming" />
-        <error line="567" column="22" source="standard:property-naming" />
-        <error line="571" column="22" source="standard:property-naming" />
-        <error line="572" column="22" source="standard:property-naming" />
-        <error line="573" column="22" source="standard:property-naming" />
-        <error line="609" column="9" source="standard:blank-line-before-declaration" />
-        <error line="647" column="9" source="standard:blank-line-before-declaration" />
-        <error line="648" column="9" source="standard:blank-line-before-declaration" />
-        <error line="649" column="9" source="standard:blank-line-before-declaration" />
-        <error line="678" column="9" source="standard:blank-line-before-declaration" />
-        <error line="716" column="9" source="standard:blank-line-before-declaration" />
-        <error line="717" column="9" source="standard:blank-line-before-declaration" />
-        <error line="718" column="9" source="standard:blank-line-before-declaration" />
-    </file>
     <file name="data/src/commonTest/kotlin/me/manga/kira/data/repository/CbzCallerTestData.kt">
         <error line="15" column="42" source="standard:multiline-expression-wrapping" />
         <error line="19" column="36" source="standard:function-signature" />
@@ -7253,132 +6955,6 @@
         <error line="74" column="26" source="standard:multiline-expression-wrapping" />
         <error line="77" column="30" source="standard:multiline-expression-wrapping" />
         <error line="80" column="30" source="standard:multiline-expression-wrapping" />
-    </file>
-    <file name="data/src/commonTest/kotlin/me/manga/kira/data/repository/GenericFilterRoutingTest.kt">
-        <error line="236" column="22" source="standard:property-naming" />
-        <error line="237" column="22" source="standard:property-naming" />
-        <error line="241" column="22" source="standard:property-naming" />
-        <error line="242" column="22" source="standard:property-naming" />
-        <error line="243" column="22" source="standard:property-naming" />
-        <error line="244" column="22" source="standard:property-naming" />
-    </file>
-    <file name="data/src/commonTest/kotlin/me/manga/kira/data/repository/HomeSearchDataTest.kt">
-        <error line="56" column="1" source="standard:no-empty-first-line-in-class-body" />
-        <error line="59" column="35" source="standard:multiline-expression-wrapping" />
-        <error line="81" column="22" source="standard:property-naming" />
-        <error line="82" column="22" source="standard:property-naming" />
-        <error line="86" column="22" source="standard:property-naming" />
-        <error line="87" column="22" source="standard:property-naming" />
-        <error line="88" column="22" source="standard:property-naming" />
-        <error line="89" column="22" source="standard:property-naming" />
-        <error line="98" column="103" source="standard:function-signature" />
-        <error line="101" column="96" source="standard:function-signature" />
-        <error line="104" column="87" source="standard:function-signature" />
-        <error line="112" column="111" source="standard:function-signature" />
-        <error line="116" column="9" source="standard:blank-line-before-declaration" />
-        <error line="117" column="9" source="standard:blank-line-before-declaration" />
-        <error line="117" column="48" source="standard:statement-wrapping" />
-        <error line="117" column="64" source="standard:statement-wrapping" />
-        <error line="117" column="74" source="standard:statement-wrapping" />
-        <error line="135" column="34" source="standard:class-signature" />
-        <error line="135" column="66" source="standard:class-signature" />
-        <error line="136" column="28" source="standard:multiline-expression-wrapping" />
-        <error line="151" column="9" source="standard:blank-line-before-declaration" />
-        <error line="152" column="9" source="standard:blank-line-before-declaration" />
-        <error line="153" column="9" source="standard:blank-line-before-declaration" />
-        <error line="153" column="47" source="standard:function-signature" />
-        <error line="153" column="61" source="standard:function-signature" />
-        <error line="153" column="77" source="standard:function-signature" />
-        <error line="159" column="9" source="standard:blank-line-before-declaration" />
-        <error line="159" column="68" source="standard:function-signature" />
-        <error line="161" column="9" source="standard:blank-line-before-declaration" />
-        <error line="161" column="76" source="standard:function-signature" />
-        <error line="163" column="9" source="standard:blank-line-before-declaration" />
-        <error line="163" column="82" source="standard:function-signature" />
-        <error line="165" column="9" source="standard:blank-line-before-declaration" />
-        <error line="165" column="9" source="standard:spacing-between-declarations-with-comments" />
-        <error line="166" column="60" source="standard:function-signature" />
-        <error line="166" column="74" source="standard:function-signature" />
-        <error line="166" column="91" source="standard:function-signature" />
-        <error line="166" column="103" source="standard:function-signature" />
-        <error line="167" column="9" source="standard:blank-line-before-declaration" />
-        <error line="167" column="65" source="standard:function-signature" />
-        <error line="167" column="82" source="standard:function-signature" />
-        <error line="167" column="107" source="standard:function-signature" />
-        <error line="167" column="127" source="standard:function-signature" />
-        <error line="168" column="9" source="standard:blank-line-before-declaration" />
-        <error line="168" column="52" source="standard:function-signature" />
-        <error line="168" column="66" source="standard:function-signature" />
-        <error line="168" column="88" source="standard:function-signature" />
-        <error line="169" column="9" source="standard:blank-line-before-declaration" />
-        <error line="170" column="9" source="standard:blank-line-before-declaration" />
-        <error line="171" column="9" source="standard:blank-line-before-declaration" />
-        <error line="172" column="9" source="standard:blank-line-before-declaration" />
-        <error line="184" column="34" source="standard:function-signature" />
-        <error line="184" column="34" source="standard:multiline-expression-wrapping" />
-        <error line="195" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="202" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="227" column="19" source="standard:multiline-expression-wrapping" />
-        <error line="238" column="26" source="standard:multiline-expression-wrapping" />
-        <error line="259" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="260" column="26" source="standard:argument-list-wrapping" />
-        <error line="260" column="43" source="standard:argument-list-wrapping" />
-        <error line="260" column="56" source="standard:argument-list-wrapping" />
-        <error line="261" column="28" source="standard:argument-list-wrapping" />
-        <error line="261" column="43" source="standard:argument-list-wrapping" />
-        <error line="261" column="60" source="standard:argument-list-wrapping" />
-        <error line="268" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="269" column="26" source="standard:argument-list-wrapping" />
-        <error line="269" column="43" source="standard:argument-list-wrapping" />
-        <error line="269" column="62" source="standard:argument-list-wrapping" />
-        <error line="269" column="85" source="standard:argument-list-wrapping" />
-        <error line="290" column="35" source="standard:class-signature" />
-        <error line="290" column="86" source="standard:class-signature" />
-        <error line="292" column="9" source="standard:blank-line-before-declaration" />
-        <error line="293" column="9" source="standard:blank-line-before-declaration" />
-        <error line="294" column="9" source="standard:blank-line-before-declaration" />
-        <error line="294" column="73" source="standard:function-signature" />
-        <error line="296" column="9" source="standard:blank-line-before-declaration" />
-        <error line="306" column="9" source="standard:blank-line-before-declaration" />
-        <error line="307" column="9" source="standard:blank-line-before-declaration" />
-        <error line="307" column="37" source="standard:function-signature" />
-        <error line="307" column="52" source="standard:function-signature" />
-        <error line="307" column="63" source="standard:function-signature" />
-        <error line="307" column="88" source="standard:function-signature" />
-        <error line="308" column="9" source="standard:blank-line-before-declaration" />
-        <error line="309" column="9" source="standard:blank-line-before-declaration" />
-        <error line="309" column="28" source="standard:function-signature" />
-        <error line="309" column="42" source="standard:function-signature" />
-        <error line="309" column="58" source="standard:function-signature" />
-        <error line="323" column="42" source="standard:function-signature" />
-        <error line="323" column="42" source="standard:multiline-expression-wrapping" />
-        <error line="324" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="326" column="20" source="standard:multiline-expression-wrapping" />
-        <error line="348" column="53" source="standard:function-signature" />
-        <error line="348" column="53" source="standard:multiline-expression-wrapping" />
-        <error line="349" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="365" column="65" source="standard:function-signature" />
-        <error line="365" column="65" source="standard:multiline-expression-wrapping" />
-        <error line="366" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="382" column="47" source="standard:function-signature" />
-        <error line="382" column="47" source="standard:multiline-expression-wrapping" />
-        <error line="388" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="390" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="411" column="20" source="standard:multiline-expression-wrapping" />
-    </file>
-    <file name="data/src/commonTest/kotlin/me/manga/kira/data/repository/LegacySourceFlowTest.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
-        <error line="27" column="1" source="standard:no-empty-first-line-in-class-body" />
-        <error line="29" column="73" source="standard:function-signature" />
-        <error line="29" column="73" source="standard:multiline-expression-wrapping" />
-        <error line="40" column="79" source="standard:function-signature" />
-        <error line="40" column="79" source="standard:multiline-expression-wrapping" />
-        <error line="48" column="79" source="standard:function-signature" />
-        <error line="48" column="79" source="standard:multiline-expression-wrapping" />
-        <error line="55" column="82" source="standard:function-signature" />
-        <error line="55" column="82" source="standard:multiline-expression-wrapping" />
-        <error line="66" column="72" source="standard:function-signature" />
-        <error line="66" column="72" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="data/src/commonTest/kotlin/me/manga/kira/data/repository/LibraryRepoTestFakes.kt">
         <error line="209" column="5" source="standard:blank-line-before-declaration" />
@@ -15639,19 +15215,6 @@
         <error line="50" column="29" source="standard:function-signature" />
         <error line="50" column="45" source="standard:function-signature" />
     </file>
-    <file name="sources/contracts/src/commonMain/kotlin/me/manga/kira/sources/contracts/SourceCatalog.kt">
-        <error line="78" column="25" source="standard:class-signature" />
-        <error line="78" column="66" source="standard:class-signature" />
-        <error line="99" column="5" source="standard:blank-line-before-declaration" />
-        <error line="100" column="5" source="standard:blank-line-before-declaration" />
-        <error line="101" column="5" source="standard:blank-line-before-declaration" />
-        <error line="102" column="5" source="standard:blank-line-before-declaration" />
-        <error line="102" column="28" source="standard:function-signature" />
-        <error line="102" column="41" source="standard:function-signature" />
-        <error line="102" column="63" source="standard:function-signature" />
-        <error line="102" column="79" source="standard:function-signature" />
-        <error line="103" column="5" source="standard:blank-line-before-declaration" />
-    </file>
     <file name="sources/contracts/src/commonMain/kotlin/me/manga/kira/sources/contracts/SourceConfigParser.kt">
         <error line="17" column="30" source="standard:multiline-expression-wrapping" />
         <error line="21" column="32" source="standard:multiline-expression-wrapping" />
@@ -15661,13 +15224,6 @@
         <error line="33" column="61" source="standard:multiline-expression-wrapping" />
         <error line="40" column="72" source="standard:function-signature" />
         <error line="40" column="72" source="standard:multiline-expression-wrapping" />
-    </file>
-    <file name="sources/contracts/src/commonMain/kotlin/me/manga/kira/sources/contracts/SourceUpdate.kt">
-        <error line="39" column="23" source="standard:class-signature" />
-        <error line="39" column="43" source="standard:class-signature" />
-        <error line="39" column="61" source="standard:class-signature" />
-        <error line="45" column="23" source="standard:class-signature" />
-        <error line="45" column="41" source="standard:class-signature" />
     </file>
     <file name="sources/contracts/src/commonMain/kotlin/me/manga/kira/sources/contracts/Strategies.kt">
         <error line="1" column="1" source="standard:filename" />
@@ -15811,50 +15367,6 @@
         <error line="33" column="72" source="standard:function-signature" />
         <error line="114" column="43" source="standard:multiline-expression-wrapping" />
         <error line="155" column="43" source="standard:multiline-expression-wrapping" />
-    </file>
-    <file name="sources/legacy/src/commonMain/kotlin/me/manga/kira/domain/model/ChapterItem.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
-    </file>
-    <file name="sources/legacy/src/commonMain/kotlin/me/manga/kira/presentation/features/library/domain/LibraryRepository.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
-    </file>
-    <file name="sources/legacy/src/commonMain/kotlin/me/manga/kira/presentation/features/repo_settings/domain/SourcesRepository.kt">
-        <error line="1" column="9" source="standard:package-name" />
-        <error line="84" column="1" source="standard:no-empty-first-line-in-class-body" />
-        <error line="104" column="17" source="standard:backing-property-naming" />
-        <error line="111" column="17" source="standard:backing-property-naming" />
-        <error line="135" column="19" source="standard:chain-method-continuation" />
-        <error line="140" column="13" source="standard:chain-method-continuation" />
-        <error line="143" column="63" source="standard:function-expression-body" />
-        <error line="159" column="13" source="standard:chain-method-continuation" />
-        <error line="169" column="19" source="standard:chain-method-continuation" />
-        <error line="187" column="13" source="standard:chain-method-continuation" />
-        <error line="237" column="20" source="standard:multiline-expression-wrapping" />
-        <error line="259" column="12" source="standard:chain-method-continuation" />
-        <error line="263" column="28" source="standard:function-signature" />
-        <error line="263" column="44" source="standard:function-signature" />
-        <error line="263" column="60" source="standard:function-signature" />
-        <error line="286" column="19" source="standard:multiline-expression-wrapping" />
-        <error line="286" column="26" source="standard:chain-method-continuation" />
-        <error line="316" column="37" source="standard:function-signature" />
-        <error line="316" column="51" source="standard:function-signature" />
-        <error line="316" column="67" source="standard:function-signature" />
-        <error line="328" column="62" source="standard:function-expression-body" />
-        <error line="330" column="23" source="standard:chain-method-continuation" />
-        <error line="464" column="1" source="standard:no-consecutive-blank-lines" />
-    </file>
-    <file name="sources/legacy/src/desktopTest/kotlin/me/manga/kira/presentation/features/library/domain/LibraryRepositoryCoverGuardTest.kt">
-        <error line="26" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="26" column="26" source="standard:chain-method-continuation" />
-        <error line="31" column="30" source="standard:multiline-expression-wrapping" />
-        <error line="43" column="73" source="standard:function-signature" />
-        <error line="43" column="73" source="standard:multiline-expression-wrapping" />
-        <error line="54" column="82" source="standard:function-signature" />
-        <error line="54" column="82" source="standard:multiline-expression-wrapping" />
-        <error line="66" column="37" source="standard:class-signature" />
-        <error line="66" column="67" source="standard:class-signature" />
-        <error line="66" column="94" source="standard:class-signature" />
-        <error line="66" column="111" source="standard:class-signature" />
     </file>
     <file name="ui/src/androidMain/kotlin/me/manga/kira/ui/util/BackHandler.android.kt">
         <error line="12" column="12" source="standard:function-naming" />

@@ -87,7 +87,6 @@ kotlin {
             // packages (me.manga.kira.presentation.features.download.* / core.util.data_classes) on
             // the move, so this edge replaces the part of the :shared dep that served them.
             implementation(project(":data:download"))
-            implementation(project(":sources:legacy"))
 
             // NOTE: the transitional :data -> :shared edge is GONE (strangler-fig Phase 5). Every
             // legacy type :data used to reach through :shared has relocated: SourcesRepository/
@@ -102,6 +101,7 @@ kotlin {
             implementation(project(":sources:contracts"))
 
             implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kermit)
             implementation(libs.okio)
             api(libs.kotlinx.datetime)
 

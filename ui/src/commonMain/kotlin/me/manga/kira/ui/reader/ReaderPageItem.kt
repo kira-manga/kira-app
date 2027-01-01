@@ -16,8 +16,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -56,9 +59,12 @@ internal fun ReaderPageItem(
     contentScale: ContentScale = ContentScale.FillWidth,
     sourceApi: String? = null,
 ) {
-    // Coil's Compose model equality ignores request Extras. An ownership-only change must still
-    // cancel the old painter and execute a fresh request, WITHOUT changing either cache key.
-    key(progressHandle, sourceApi) {
+    // Coil's Compose model equality ignores request Extras. An ownership-only change, manual Retry
+    // tap, or return from WebView CF solver must still cancel the old painter and execute a fresh
+    // request through CoilSourceHeaderInterceptor so newly captured cookies replace stale headers.
+    val headerRefreshKey = LocalReaderHeaderRefreshKey.current
+    var retryNonce by remember(page.url, sourceApi) { mutableIntStateOf(0) }
+    key(progressHandle, sourceApi, headerRefreshKey, retryNonce) {
         val request = rememberReaderPageRequest(page, progressHandle, sourceApi)
         SubcomposeAsyncImage(
             model = request,
@@ -67,8 +73,11 @@ internal fun ReaderPageItem(
             contentScale = contentScale,
             loading = { ReaderPageLoading(screenHeightDb, progress) },
             error = {
-                val errorPainter = painter
-                ReaderPageError(screenHeightDb, onRetry = { errorPainter.restart() }, onOpenInWebView = onOpenInWebView)
+                ReaderPageError(
+                    screenHeightDb = screenHeightDb,
+                    onRetry = { retryNonce++ },
+                    onOpenInWebView = onOpenInWebView,
+                )
             },
         )
     }

@@ -64,23 +64,23 @@ class IncrementalSourceCatalogManager(
     override val diagnostics: StateFlow<SourceCatalogDiagnostics> = catalogDiagnostics.asStateFlow()
     override fun activeDocument(): SourceConfigDocument = active.value
 
-    override suspend fun refresh(): AppResult<SourceConfigDocument> = selectCatalog(fetchRemote = true)
+    override suspend fun refresh(): AppResult<SourceConfigDocument> = selectCatalog(true, false)
 
-    /**
-     * Reverify and publish the local selection without requesting remote manifests or source artifacts.
-     * Shares refresh serialization and cancellation reconciliation; changed selections still require
-     * the store's guarded commit. Success is not a retained permission for a later download attempt.
-     */
-    suspend fun restoreLocalSelection(): AppResult<SourceConfigDocument> = selectCatalog(fetchRemote = false)
+    override suspend fun refresh(force: Boolean): AppResult<SourceConfigDocument> = selectCatalog(true, force)
 
-    private suspend fun selectCatalog(fetchRemote: Boolean): AppResult<SourceConfigDocument> =
+    override suspend fun restoreLocalSelection(): AppResult<SourceConfigDocument> = selectCatalog(false, false)
+
+    private suspend fun selectCatalog(
+        fetchRemote: Boolean,
+        force: Boolean,
+    ): AppResult<SourceConfigDocument> =
         refreshLock.withLock {
             updateState.value = UpdateState.Refreshing
             try {
                 val base = prepareBase(store.readSelection())
                 publishCommitted(base.publication, base.expected)
                 if (fetchRemote) {
-                    val result = remote.fetchManifest(base.publication.catalog.stored?.manifest?.metadata?.checksum)
+                    val result = remote.fetchManifest(base.etag, force)
                     if (result is SourceCatalogManifestResult.Modified) acceptRemote(result.manifest)
                 }
                 updateState.value = UpdateState.Active(active.value.revision, checkNotNull(retained).origin)
@@ -277,3 +277,10 @@ private fun requireArtifactBudget(artifacts: List<SourceRevisionArtifact>, manif
     val bytes = manifest.encodeToByteArray().size.toLong() + artifacts.sumOf { it.payload.encodeToByteArray().size.toLong() }
     require(bytes <= SourceSelectionLimits.EVIDENCE_BYTES)
 }
+
+private val SelectionPreparation.etag: String?
+    get() =
+        publication.catalog.stored
+            ?.manifest
+            ?.metadata
+            ?.checksum

@@ -46,7 +46,7 @@ import coil3.disk.DiskCache
 import coil3.network.NetworkHeaders
 import coil3.request.maxBitmapSize
 import coil3.size.Size
-import kotlinx.coroutines.delay
+import me.manga.kira.sources.config.SourceCatalogRefreshScheduler
 import me.manga.kira.platform.filesystem.AppFileSystem
 import me.manga.kira.platform.image.ImageDecoderRegistry
 import me.manga.kira.presentation.common.componants.images.PageProgressInterceptor
@@ -312,14 +312,14 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 @Suppress("FunctionNaming", "ktlint:standard:function-naming")
 private fun PostFirstFrameStartupTasks() {
+    SourceCatalogRefreshEffect()
+
     var firstFramePresented by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         withFrameNanos { }
         firstFramePresented = true
     }
     if (!firstFramePresented) return
-
-    SourceCatalogRefreshEffect()
 
     // Restart-freeze fix (2026-06-02): on every launch, reconcile downloads orphaned in
     // RUNNING / COMPRESSING by a previous (killed) process — reset them to QUEUED and re-trigger the
@@ -351,28 +351,27 @@ private fun PostFirstFrameStartupTasks() {
 }
 
 /**
- * Revalidates the signed source catalog immediately whenever the app enters the foreground, then
- * at a bounded cadence while it stays visible. Lifecycle cancellation stops both polling and an
- * in-flight request in the background. Conditional ETags keep unchanged polls cheap, while the
- * request's `Cache-Control: no-cache` guarantees an operational-mode change reaches this process
- * instead of waiting for the shared HTTP cache's freshness window.
+ * Restores the verified Room catalog immediately on cold start before the first network render,
+ * then runs a background remote refresh with Retry-After and capped exponential backoff.
+ * Foreground resumes are throttled (>= 5 min after success, >= 60s after failure) without a
+ * fixed 60s polling loop or unconditional `Cache-Control: no-cache`.
+ * Lifecycle cancellation stops in-flight retries when the app leaves the foreground.
+ * Backoff resets on foreground resume or explicit manual refresh (`force = true`).
  */
 @Composable
 @Suppress("FunctionNaming", "ktlint:standard:function-naming")
 private fun SourceCatalogRefreshEffect() {
     val lifecycleOwner = LocalLifecycleOwner.current
     val sourceUpdateManager: SourceUpdateManager = koinInject()
-    LaunchedEffect(lifecycleOwner, sourceUpdateManager) {
+    val scheduler = remember(sourceUpdateManager) { SourceCatalogRefreshScheduler(sourceUpdateManager) }
+    LaunchedEffect(lifecycleOwner, scheduler) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                sourceUpdateManager.refresh()
-                delay(SOURCE_CATALOG_REFRESH_INTERVAL_MILLIS)
-            }
+            scheduler.onForegroundSession()
         }
     }
 }
 
-private const val SOURCE_CATALOG_REFRESH_INTERVAL_MILLIS = 60_000L
+// Catalog refresh throttle and backoff constants live in SourceCatalogRefreshScheduler.
 
 @Composable
 @Suppress("FunctionNaming", "ktlint:standard:function-naming")
@@ -410,20 +409,21 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
                 networkFetcherFactory?.let { add(it) }
                 decoderFactories.forEach { add(it) }
                 add(PageProgressInterceptor(pageProgressRepository))
+                val apiHeaders: suspend (String) -> Map<String, String> = { api ->
+                    if (coilSourceRegistry.isConfigBacked(api)) {
+                        sourceImageHeaders(coilSourceRegistry.descriptor(api)) {
+                            coilHeaderStore.getHeadersForApi(api).orEmpty()
+                        }
+                    } else {
+                        emptyMap()
+                    }
+                }
                 add(
                     CoilSourceHeaderInterceptor(
                         ownsHost = coilConfigHostTrust::ownsHost,
                         apiForHost = coilConfigHostTrust::apiForHost,
-                        headersForHost = { host ->
-                            val api = coilConfigHostTrust.apiForHost(host)
-                            if (api != null && coilSourceRegistry.isConfigBacked(api)) {
-                                sourceImageHeaders(coilSourceRegistry.descriptor(api)) {
-                                    coilHeaderStore.getHeadersForApi(api).orEmpty()
-                                }
-                            } else {
-                                emptyMap()
-                            }
-                        },
+                        headersForApi = apiHeaders,
+                        headersForHost = { h -> coilConfigHostTrust.apiForHost(h)?.let { apiHeaders(it) }.orEmpty() },
                     ),
                 )
             }.diskCache { DiskCache.Builder().directory(imageCacheDir).build() }

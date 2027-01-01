@@ -8,34 +8,10 @@ import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logging
 import io.ktor.serialization.kotlinx.json.json
 import me.manga.kira.core.android.androidAppContextOrNull
-import okhttp3.Interceptor
 import okio.Path
 import okio.Path.Companion.toPath
 import java.io.File
 import java.util.concurrent.TimeUnit
-
-/**
- * Network interceptor that mirrors source's `forceCacheForDados()` (AppModule
- * `.addNetworkInterceptor(forceCacheForDados())`): for responses whose URL starts with
- * `https://api2.manhastro.net/dados` it rewrites `Cache-Control` to `public, max-age=86400`
- * (1 day) and strips `Pragma`, so the manhastro `/dados` payloads are treated as cacheable
- * for a day. All other responses pass through unchanged. Ported verbatim from the Android
- * source (`core/network_cache/forceCacheForDados.kt`).
- */
-private const val DADOS_URL_PREFIX = "https://api2.manhastro.net/dados"
-private const val DADOS_CACHE_CONTROL = "public, max-age=86400" // 1 day
-
-private fun forceCacheForDados() = Interceptor { chain ->
-    val response = chain.proceed(chain.request())
-    if (chain.request().url.toString().startsWith(DADOS_URL_PREFIX)) {
-        response.newBuilder()
-            .header("Cache-Control", DADOS_CACHE_CONTROL)
-            .removeHeader("Pragma")
-            .build()
-    } else {
-        response
-    }
-}
 
 /**
  * Debug/release signal for HTTP logging on Android.
@@ -51,7 +27,10 @@ private object HttpLoggingFlag
 
 actual val isHttpLoggingEnabled: Boolean = HttpLoggingFlag::class.java.desiredAssertionStatus()
 
-actual fun createHttpClient(cacheResponses: Boolean, followRedirects: Boolean): HttpClient {
+actual fun createHttpClient(
+    cacheResponses: Boolean,
+    followRedirects: Boolean,
+): HttpClient {
     val cache = if (cacheResponses) createPersistentHttpCache(httpCacheDirectory()) else null
     return HttpClient(OkHttp) {
         this.followRedirects = followRedirects
@@ -71,15 +50,12 @@ actual fun createHttpClient(cacheResponses: Boolean, followRedirects: Boolean): 
             connectTimeoutMillis = 30_000
             socketTimeoutMillis = 60_000
         }
-        // Preserve forced /dados caching within the common live/disk metadata budget.
         installManagedHttpCache(cache)
         engine {
             config {
                 retryOnConnectionFailure(true)
                 pingInterval(15, TimeUnit.SECONDS)
             }
-            // Mirrors source AppModule `.addNetworkInterceptor(forceCacheForDados())`.
-            addNetworkInterceptor(forceCacheForDados())
         }
     }.attachResponseCache(cache)
 }

@@ -61,7 +61,7 @@ jobs:
             :data:local:desktopTest :data:remote:desktopTest :data:download:desktopTest \
             :platform:desktopTest :presentation:desktopTest :composeApp:desktopTest \
             :ui:desktopTest :sources:engine:desktopTest :sources:config:desktopTest \
-            :sources:legacy:desktopTest :app:testDebugUnitTest :app:testReleaseBundleIdentity \
+            :app:testDebugUnitTest :app:testReleaseBundleIdentity \
             :ui:checkLocaleKeyParity :composeApp:checkLocaleKeyParity --stacktrace
       - name: Preserve test evidence even when a test fails
         id: preserve-evidence

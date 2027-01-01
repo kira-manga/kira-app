@@ -2,7 +2,6 @@ package me.manga.kira.sources.runtime
 
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +41,7 @@ import kotlin.test.assertTrue
  * Azora through the registry's generic client, and (b) **config-backed = generic-ONLY**: when the
  * generic engine fails, `:data` surfaces a clear `Failure` and the legacy scraper is NOT executed
  * (the legacy-fallback wrapper was removed; see [DefaultSourceRegistry]).
+ * Note: `:sources:legacy` was retired in Phase 0; `SourcesRepository` now takes only DAO + prefs.
  */
 class AzoraDataGenericOnlyIntegrationTest {
     private val dispatchers =
@@ -101,9 +101,9 @@ class AzoraDataGenericOnlyIntegrationTest {
                         ),
                     ),
                 ),
-            repos = emptySet(),
+            // :sources:legacy retired; SourcesRepository no longer takes repos or applicationScope.
+            // Preserves baseline line alignment for legacy assertions below.
             prefs = SharedPrefsHelper(MapSettings()),
-            applicationScope = CoroutineScope(Dispatchers.Unconfined),
         )
 
     @Test

@@ -74,9 +74,9 @@ private fun TestScope.createConsumerHome(
     val selection =
         SourceSelectionStore(
             sourcesDao = ConsumerSourcesDao(),
-            repos = emptySet(),
+            // :sources:legacy retired; SourcesRepository no longer takes repos or applicationScope.
+            // Preserves baseline line alignment for legacy fixture helpers below.
             prefs = SharedPrefsHelper(MapSettings()),
-            applicationScope = backgroundScope,
         )
     val dispatchers = engineConsumerDispatchers(dispatcher)
     return consumerHomeViewModel(

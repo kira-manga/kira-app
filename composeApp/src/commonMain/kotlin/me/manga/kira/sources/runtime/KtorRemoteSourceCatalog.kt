@@ -24,11 +24,7 @@ import me.manga.kira.sources.contracts.SourceCatalogManifestResult
 import me.manga.kira.sources.contracts.SourceRevisionArtifact
 
 /** Structured error for HTTP 429/503 responses carrying an optional bounded integer Retry-After delay. */
-class SourceCatalogRateLimitedException(
-    val statusCode: Int,
-    val retryAfterSeconds: Long?,
-    message: String,
-) : IllegalStateException(message)
+typealias SourceCatalogRateLimitedException = me.manga.kira.sources.contracts.SourceCatalogRateLimitedException
 
 /** Scoped HTTPS transport bounding decoded catalog bytes; the borrowed client must omit HttpCache. */
 class KtorRemoteSourceCatalog(
@@ -43,14 +39,23 @@ class KtorRemoteSourceCatalog(
     private val baseUrl = configuration.baseUrl.takeIf { configuration.enabled }?.let(::validatedBaseUrl)
     private val appVersion = configuration.appVersion
 
-    override suspend fun fetchManifest(etag: String?): SourceCatalogManifestResult {
+    override suspend fun fetchManifest(etag: String?): SourceCatalogManifestResult =
+        fetchManifest(
+            etag = etag,
+            force = false,
+        )
+
+    override suspend fun fetchManifest(
+        etag: String?,
+        force: Boolean,
+    ): SourceCatalogManifestResult {
         val origin = baseUrl ?: return SourceCatalogManifestResult.Unavailable
         return httpClient
             .prepareGet(origin + MANIFEST_PATH) {
                 parameter("appVersion", appVersion)
-                // Operational-mode changes must be revalidated with the authority on every
-                // foreground poll. The ETag still makes an unchanged catalog a cheap 304.
-                header(HttpHeaders.CacheControl, "no-cache")
+                if (force) {
+                    header(HttpHeaders.CacheControl, "no-cache")
+                }
                 etag?.let { header(HttpHeaders.IfNoneMatch, "\"$it\"") }
             }.execute { response ->
                 if (response.status == HttpStatusCode.NotModified) {
@@ -175,17 +180,6 @@ class KtorRemoteSourceCatalog(
         }
     }
 
-    private fun validatedBaseUrl(value: String): String {
-        val parsed = Url(value)
-        require(parsed.protocol.name == "https" && parsed.user == null && parsed.password == null) {
-            "source-config base URL must be credential-free HTTPS"
-        }
-        require(parsed.parameters.isEmpty() && parsed.fragment.isEmpty()) {
-            "source-config base URL must not contain query or fragment"
-        }
-        return value.trimEnd('/')
-    }
-
     private companion object {
         const val MANIFEST_PATH = "/api/v2/source-config/manifest"
         const val SOURCE_PATH = "/api/v2/source-config/sources"
@@ -196,4 +190,15 @@ class KtorRemoteSourceCatalog(
         const val READ_CHUNK_BYTES = 8 * 1024
         const val MAX_RETRY_AFTER_SECONDS = 86_400L
     }
+}
+
+private fun validatedBaseUrl(value: String): String {
+    val parsed = Url(value)
+    require(parsed.protocol.name == "https" && parsed.user == null && parsed.password == null) {
+        "source-config base URL must be credential-free HTTPS"
+    }
+    require(parsed.parameters.isEmpty() && parsed.fragment.isEmpty()) {
+        "source-config base URL must not contain query or fragment"
+    }
+    return value.trimEnd('/')
 }

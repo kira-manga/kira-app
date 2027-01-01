@@ -15,8 +15,24 @@ func readerIsHostTrusted(_ host: String?, trustedHosts: Set<String>) -> Bool {
     guard let raw = host?.trimmingCharacters(in: .whitespaces).lowercased(), !raw.isEmpty else { return false }
     return trustedHosts.contains { declared in
         let normalized = declared.trimmingCharacters(in: .whitespaces).lowercased()
-        return !normalized.isEmpty && (raw == normalized || raw.hasSuffix(".\(normalized)"))
+        return !normalized.isEmpty && raw == normalized
     }
+}
+
+private func readerEffectivePort(for url: URL) -> Int? {
+    if let port = url.port { return port }
+    switch url.scheme?.lowercased() {
+    case "https": return 443
+    case "http": return 80
+    default: return nil
+    }
+}
+
+private func readerIsSchemeDowngrade(from previousURL: URL?, to nextURL: URL?) -> Bool {
+    guard let prevScheme = previousURL?.scheme?.lowercased(), prevScheme == "https" else {
+        return false
+    }
+    return nextURL?.scheme?.lowercased() != "https"
 }
 
 func readerSanitizedHeaders(_ headers: [String: String], for url: URL, trustedHosts: Set<String>) -> [String: String] {
@@ -24,8 +40,19 @@ func readerSanitizedHeaders(_ headers: [String: String], for url: URL, trustedHo
     return headers.filter { !readerIsSensitiveHeader($0.key) }
 }
 
-func readerSanitizedRedirectRequest(_ request: URLRequest, trustedHosts: Set<String>) -> URLRequest {
-    if let url = request.url, readerIsHostTrusted(url.host, trustedHosts: trustedHosts) {
+func readerSanitizedRedirectRequest(
+    _ request: URLRequest,
+    from previousURL: URL? = nil,
+    originalURL: URL? = nil,
+    trustedHosts: Set<String>
+) -> URLRequest {
+    let downgraded = readerIsSchemeDowngrade(from: previousURL, to: request.url)
+        || readerIsSchemeDowngrade(from: originalURL, to: request.url)
+    let portChanged: Bool = {
+        guard let prev = previousURL, let next = request.url else { return false }
+        return readerEffectivePort(for: prev) != readerEffectivePort(for: next)
+    }()
+    if !downgraded, !portChanged, let url = request.url, readerIsHostTrusted(url.host, trustedHosts: trustedHosts) {
         return request
     }
     var sanitized = request

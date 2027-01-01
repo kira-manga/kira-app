@@ -1,8 +1,6 @@
 package me.manga.kira.data.repository
 
 import com.russhwolf.settings.MapSettings
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -42,9 +40,7 @@ class ConfigOnlySourceRoutingTest {
     private fun legacySources(dao: StatefulSourcesDao) =
         LegacySourcesRepository(
             sourcesDao = dao,
-            repos = emptySet(), // the point: NO compiled repo exists for this api
             prefs = SharedPrefsHelper(MapSettings()),
-            applicationScope = CoroutineScope(Dispatchers.Unconfined),
         )
 
     private fun registry() =

@@ -83,7 +83,14 @@ final class ReaderPageTransport: NSObject, ReaderPageDownloading, URLSessionDown
         lock.lock()
         let trustedHosts = transfers[task.taskIdentifier]?.trustedHosts ?? []
         lock.unlock()
-        completionHandler(readerSanitizedRedirectRequest(request, trustedHosts: trustedHosts))
+        completionHandler(
+            readerSanitizedRedirectRequest(
+                request,
+                from: response.url,
+                originalURL: task.originalRequest?.url,
+                trustedHosts: trustedHosts
+            )
+        )
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,

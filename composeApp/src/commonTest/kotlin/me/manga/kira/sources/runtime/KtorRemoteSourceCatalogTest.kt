@@ -19,6 +19,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class KtorRemoteSourceCatalogTest {
@@ -29,11 +30,20 @@ class KtorRemoteSourceCatalogTest {
             withCatalogClient({ request ->
                 assertEquals("/api/v2/source-config/manifest", request.url.encodedPath)
                 assertEquals("1.2.3", request.url.parameters["appVersion"])
-                assertEquals("no-cache", request.headers[HttpHeaders.CacheControl])
+                assertNull(request.headers[HttpHeaders.CacheControl])
                 assertEquals("\"$checksum\"", request.headers[HttpHeaders.IfNoneMatch])
                 respondError(HttpStatusCode.NotModified)
             }) { client ->
                 assertIs<SourceCatalogManifestResult.NotModified>(catalog(client).fetchManifest(checksum))
+            }
+            withCatalogClient({ request ->
+                assertEquals("no-cache", request.headers[HttpHeaders.CacheControl])
+                assertEquals("\"$checksum\"", request.headers[HttpHeaders.IfNoneMatch])
+                respondError(HttpStatusCode.NotModified)
+            }) { client ->
+                assertIs<SourceCatalogManifestResult.NotModified>(
+                    catalog(client).fetchManifest(checksum, force = true),
+                )
             }
         }
 

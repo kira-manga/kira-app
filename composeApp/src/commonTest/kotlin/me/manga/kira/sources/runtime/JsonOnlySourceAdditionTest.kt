@@ -18,7 +18,6 @@ import me.manga.kira.sources.contracts.model.SourceConfig
 import me.manga.kira.sources.contracts.model.SourceConfigDocument
 import me.manga.kira.sources.engine.DefaultSourceConfigValidator
 import me.manga.kira.sources.engine.DefaultStrategyRegistry
-import me.manga.kira.sources_repositry.data.MangaSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -106,12 +105,6 @@ class JsonOnlySourceAdditionTest {
                 is AppResult.Failure -> fail("bundled document must parse: ${parsed.error}")
             }
         return real.copy(sources = real.sources + synthetic)
-    }
-
-    @Test
-    fun the_synthetic_api_has_no_enum_entry_no_compiled_wiring() {
-        // The precondition that makes this test meaningful: nothing in the Kotlin world knows this api.
-        assertTrue(MangaSource.entries.none { it.API == syntheticApi })
     }
 
     @Test

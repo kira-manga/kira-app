@@ -80,11 +80,8 @@ kotlin {
             implementation(project(":platform"))
             // DAO/entity types the engine reads/writes.
             implementation(project(":data:local"))
-            // Scrapers (BaseMangaRepository + the concrete repos the engine news up) + MangaSource +
-            // the legacy LibraryRepository/SourcesRepository the engine calls (relocated here in
-            // Phase 5). core.cbz.OptimizedCbzManager now resolves from :platform. The transitional
-            // :data:download -> :shared edge is therefore GONE — the engine no longer touches :shared.
-            implementation(project(":sources:legacy"))
+            // :domain provides FileService, LibraryMetadataRepository, and identity models for LibraryRepository.
+            api(project(":domain"))
 
             implementation(libs.kotlinx.coroutines.core)
             // Runtime JSON for the download manifest (no @Serializable — see plugins note).
