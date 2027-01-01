@@ -2,12 +2,12 @@ package me.manga.kira.ui.sourcecatalog
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasScrollToNodeAction
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.v2.runComposeUiTest
 import me.manga.kira.ui.generated.resources.Res
 import me.manga.kira.ui.generated.resources.back
@@ -45,7 +45,7 @@ class SourceCatalogDiagnosticsScreenTest {
 
             onNodeWithText(title).assertIsDisplayed()
             onNodeWithText(origin).assertIsDisplayed()
-            onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Azora"))
+            onNode(hasScrollToIndexAction()).performScrollToIndex(BUNDLED_FIRST_SOURCE_INDEX)
             onNodeWithText("Azora").assertIsDisplayed()
             onNodeWithContentDescription(back).performClick()
             assertEquals(1, backTaps)
@@ -68,12 +68,10 @@ class SourceCatalogDiagnosticsScreenTest {
             }
 
             onNodeWithText(origin).assertIsDisplayed()
-            onNode(hasScrollToNodeAction()).performScrollToNode(hasText(checksum))
-            onNodeWithText(checksum).assertIsDisplayed()
-            onNode(hasScrollToNodeAction()).performScrollToNode(hasText(previousChecksum))
-            onNodeWithText(previousChecksum).assertIsDisplayed()
-            onNode(hasScrollToNodeAction()).performScrollToNode(hasText("prod-2026-01"))
-            onNodeWithText("prod-2026-01").assertIsDisplayed()
+            onNode(hasScrollToIndexAction()).performScrollToIndex(MANIFEST_CARD_INDEX)
+            onNodeWithText(checksum).performScrollTo().assertIsDisplayed()
+            onNodeWithText(previousChecksum).performScrollTo().assertIsDisplayed()
+            onNodeWithText("prod-2026-01").performScrollTo().assertIsDisplayed()
         }
 
     @Test
@@ -168,4 +166,9 @@ class SourceCatalogDiagnosticsScreenTest {
             checksum = checksum,
             signingKeyId = sourceRevision?.let { "prod-2026-01" },
         )
+
+    private companion object {
+        const val BUNDLED_FIRST_SOURCE_INDEX = 4
+        const val MANIFEST_CARD_INDEX = 4
+    }
 }

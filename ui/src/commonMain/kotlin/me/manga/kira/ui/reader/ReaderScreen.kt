@@ -111,9 +111,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.withTimeoutOrNull
 import net.engawapg.lib.zoomable.ExperimentalZoomableApi
 import net.engawapg.lib.zoomable.rememberZoomState
 import net.engawapg.lib.zoomable.zoomableWithScroll
@@ -2031,6 +2033,7 @@ private const val READER_PROACTIVE_APPEND_PAGES = 3
 private const val READER_TAIL_QUARTER_NUMERATOR = 3
 private const val READER_TAIL_QUARTER_DENOMINATOR = 4
 private const val READER_LOOKAHEAD_PREFETCH_COUNT = 3
+private const val READER_PREFETCH_TIMEOUT_MS = 15_000L
 
 @Suppress("FunctionNaming", "ktlint:standard:function-naming")
 @Composable
@@ -2096,6 +2099,7 @@ private fun ReaderVerticalLookaheadPrefetch(
     val context = LocalPlatformContext.current
     val windowWidthPx = LocalWindowInfo.current.containerSize.width
     val headerRefreshKey = LocalReaderHeaderRefreshKey.current
+    val prefetchScope = rememberCoroutineScope()
     val activePrefetches = remember { LinkedHashMap<String, Job>() }
     DisposableEffect(Unit) {
         onDispose {
@@ -2117,7 +2121,8 @@ private fun ReaderVerticalLookaheadPrefetch(
         staleKeys.forEach { key -> activePrefetches.remove(key)?.cancel() }
         val imageLoader = SingletonImageLoader.get(context)
         windowPages.forEach { page ->
-            if (page.url !in activePrefetches) {
+            val existing = activePrefetches[page.url]
+            if (existing == null || existing.isCancelled) {
                 val request =
                     buildReaderPageRequest(
                         context = context,
@@ -2126,8 +2131,10 @@ private fun ReaderVerticalLookaheadPrefetch(
                         sourceApi = sourceApi,
                     )
                 activePrefetches[page.url] =
-                    launch {
-                        imageLoader.execute(request)
+                    prefetchScope.launch(Dispatchers.Default) {
+                        withTimeoutOrNull(READER_PREFETCH_TIMEOUT_MS) {
+                            imageLoader.execute(request)
+                        }
                     }
             }
         }
