@@ -29,9 +29,10 @@ internal fun SourcesEntity.toSourceTab(descriptor: RuntimeSourceDescriptor): Sou
     )
 
 /** Accepted descriptors are validated; an unknown operational state must still fail closed. */
-internal fun RuntimeSourceDescriptor.toSiteState(): SiteState {
-    return SiteState.entries.firstOrNull { it.name == siteState } ?: SiteState.STOPPED
-}
+internal fun RuntimeSourceDescriptor.toSiteState(): SiteState =
+    SiteState.entries
+        .firstOrNull { it.name == siteState }
+        ?: SiteState.STOPPED
 
 /**
  * Map the persisted [SourceState] enum -> the domain [SiteState] enum.

@@ -83,13 +83,15 @@ class HomeSearchDataTest {
 
         override suspend fun getBaseUrlFor(name: String): String? = rows.firstOrNull { it.name == name }?.baseUrl
 
-        override fun getSiteStateByName(name: String): Flow<SourceState?> {
-            return flowOf(rows.firstOrNull { it.name == name }?.siteState)
-        }
+        override fun getSiteStateByName(name: String): Flow<SourceState?> =
+            flowOf(
+                rows.firstOrNull { it.name == name }?.siteState,
+            )
 
-        override suspend fun getSiteStateByNameSync(name: String): SourceState? {
-            return rows.firstOrNull { it.name == name }?.siteState
-        }
+        override suspend fun getSiteStateByNameSync(name: String): SourceState? =
+            rows
+                .firstOrNull { it.name == name }
+                ?.siteState
 
         override suspend fun updateBaseUrlAndVersionByName(
             name: String,
@@ -179,9 +181,12 @@ class HomeSearchDataTest {
 
         override fun isConfigBacked(api: String): Boolean = api in clients
 
-        override fun descriptor(api: String): RuntimeSourceDescriptor? {
-            return if (api in clients) fakeDescriptor(api) else null
-        }
+        override fun descriptor(api: String): RuntimeSourceDescriptor? =
+            if (api in clients) {
+                fakeDescriptor(api)
+            } else {
+                null
+            }
 
         override fun genericDescriptors(): List<RuntimeSourceDescriptor> = clients.keys.map(::fakeDescriptor)
     }

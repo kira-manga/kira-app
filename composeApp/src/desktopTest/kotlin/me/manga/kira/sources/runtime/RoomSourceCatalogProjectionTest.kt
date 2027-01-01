@@ -102,7 +102,9 @@ class RoomSourceCatalogProjectionTest {
                 val throwingMangaDao =
                     object : MangaDao by fixture.db.mangaDao() {
                         override suspend fun getMangaByApi(api: String): List<SavedMangaEntity> =
-                            error("simulated corrupt image row")
+                            error(
+                                "simulated corrupt image row",
+                            )
                     }
                 val migrator =
                     SourceUrlMigrator(
