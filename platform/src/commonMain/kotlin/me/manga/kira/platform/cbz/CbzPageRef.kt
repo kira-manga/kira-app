@@ -170,7 +170,7 @@ class BoundedFileHandleSliceSource(
  * Returns `null` when any image entry uses DEFLATE (or ZIP64 / unsupported structure), signaling
  * the caller to fall back cleanly to [CbzReader.extractImages].
  */
-internal object DirectCbzStoreInspector {
+object DirectCbzStoreInspector {
     private const val EOCD_SIGNATURE = 0x06054b50
     private const val CD_SIGNATURE = 0x02014b50
     private const val LFH_SIGNATURE = 0x04034b50
