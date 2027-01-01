@@ -33,7 +33,7 @@ internal fun DetailsState.withLibraryFailure(failure: AppError): DetailsState = 
     isInLibrary = false,
     savedOwner = null,
     libraryError = failure,
-    error = failure,
+    error = failure.takeUnless(AppError::isUnownedHostPolicyRejection),
 )
 
 internal fun DetailsState.showWorkDetails(fetched: MangaDetails, adult: Boolean): DetailsState = copy(
@@ -45,7 +45,7 @@ internal fun DetailsState.showWorkDetails(fetched: MangaDetails, adult: Boolean)
     ),
     details = fetched.expireNewBadges(nowMs()),
     isLoading = false,
-    error = libraryError,
+    error = blockingLibraryError(),
     isAdult = adult,
     adultGateStep = when {
         !adult -> AdultGateStep.None

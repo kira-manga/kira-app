@@ -83,7 +83,7 @@ private const val MB_CHAPTERS = """
 """
 
 private const val MB_READER = """
-<html><body><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"initialChapter":{"images":["https://rx.qvzrd.org/a.webp","https://rx.qvzrd.org/b.webp"]}}}}</script></body></html>
+<html><body><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"initialChapter":{"pages":[{"url":"https://rx.qvzrd.org/a.webp","width":720,"height":850},{"url":"https://rx.qvzrd.org/b.webp","width":720,"height":850}]}}}}</script></body></html>
 """
 
 // ---- Zazamanga real captured HTML (Madara) ----

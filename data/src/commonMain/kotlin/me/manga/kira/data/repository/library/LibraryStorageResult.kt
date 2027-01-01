@@ -34,7 +34,7 @@ internal suspend fun <T> libraryStorageResult(block: suspend () -> T): AppResult
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (failure: LibraryWriteException) {
-        AppResult.Failure(AppError.Storage.Constraint(failure.rejection.name, failure))
+        AppResult.Failure(AppError.Storage.Constraint(failure.storageConstraintDescription(), failure))
     } catch (failure: Exception) {
         AppResult.Failure(AppError.Storage.Io(failure))
     }

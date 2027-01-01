@@ -220,10 +220,19 @@ const val CONFIG_BACKED_SOURCES_JSON: String = """
       "icon": { "resourceKey": "lekmanga" },
       "language": "(AR)",
       "displayName": "Lekmanga",
-      "baseUrl": "https://lek-manga.net",
-      "imageBase": "https://io.lek-manga.net",
+      "baseUrl": "https://mangaleknet.com",
+      "imageBase": "https://mangaleknet.com",
+      "trustedHosts": [
+        "mangalek.mangaleknet.com", "tempsolo.mangalik.net", "leksolo.mangalik.net",
+        "s2solo.mangalik.net", "s3solo.mangalik.net", "s4solo.mangalik.net", "s5solo.mangalik.net",
+        "s6solo.mangalik.net", "s7solo.mangalik.net", "s8solo.mangalik.net", "io.mangalik.net",
+        "mangalik.net", "lek-manga.net"
+      ],
       "engine": "generic",
       "usesCapturedHeaders": true,
+      "headers": {
+        "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+      },
       "pagination": { "type": "page-number", "param": "page", "start": 1 },
       "endpoints": {
         "home":     { "url": "{baseUrl}/page/{page}/", "format": "html", "listSelector": ".page-item-detail.manga" },
@@ -289,7 +298,7 @@ const val CONFIG_BACKED_SOURCES_JSON: String = """
         "item.recentChapters": { "listSelector": ".list-chapter .chapter-item" },
 
         "detail.title":       { "selector": "div.post-title h1", "attr": "text" },
-        "detail.cover":       { "selector": "div.summary_image img", "attr": "src" },
+        "detail.cover":       { "selector": "div.summary_image img", "attr": "abs:src" },
         "detail.rating":      { "selector": "span#averagerate", "attr": "text", "transform": [ { "fn": "default", "args": { "value": "0" } } ] },
         "detail.description": { "selector": "div.summary__content", "attr": "text", "transform": [ { "fn": "trim" } ] },
         "detail.author":      { "selector": "div.author-content", "attr": "text" },
@@ -301,7 +310,7 @@ const val CONFIG_BACKED_SOURCES_JSON: String = """
         "chapter.name":   { "selector": "a", "attr": "text", "transform": [ { "fn": "trim" } ] },
         "chapter.url":    { "selector": "a", "attr": "abs:href" },
 
-        "page.image":     { "selector": "", "attr": "src" }
+        "page.image":     { "attr": "abs:src", "lazyAttrChain": [ "abs:data-src" ], "transform": [ { "fn": "trim" } ] }
       }
     },
     {
@@ -309,8 +318,11 @@ const val CONFIG_BACKED_SOURCES_JSON: String = """
       "icon": { "resourceKey": "team_x" },
       "language": "(AR)",
       "displayName": "Team X",
-      "baseUrl": "https://olympustaff.com",
-      "imageBase": "https://olympustaff.com",
+      "baseUrl": "https://fareeqx.com",
+      "imageBase": "https://fareeqx.com",
+      "previousHosts": [ "olympustaff.com" ],
+      "previousImageHosts": [ "olympustaff.com" ],
+      "trustedHosts": [ "cdn.fareeqx.com", "olympustaff.com" ],
       "engine": "generic",
       "usesCapturedHeaders": true,
       "pagination": { "type": "page-number", "param": "page", "start": 1 },
@@ -324,7 +336,7 @@ const val CONFIG_BACKED_SOURCES_JSON: String = """
       },
       "fields": {
         "item.title": { "selector": "div.info a h3", "attr": "text", "fallbackSelectors": [ "h4" ] },
-        "item.url":   { "selector": "", "attr": "abs:href", "fallbackSelectors": [ "div.info a" ] },
+        "item.url":   { "attr": "abs:href", "fallbackSelectors": [ "div.info a" ], "transform": [ { "fn": "replace", "args": { "from": "https://olympustaff.com/", "to": "https://fareeqx.com/" } }, { "fn": "replace", "args": { "from": "http://olympustaff.com/", "to": "https://fareeqx.com/" } } ] },
         "item.cover": { "selector": "div.imgu a img", "attr": "src", "fallbackSelectors": [ "img" ] },
 
         "featured.item.title": { "selector": ".entry-title a", "attr": "text" },
@@ -399,16 +411,17 @@ const val CONFIG_BACKED_SOURCES_JSON: String = """
       "icon": { "resourceKey": "3asq" },
       "language": "(AR)",
       "displayName": "3asq",
-      "baseUrl": "https://3asq.org",
-      "imageBase": "https://3asq.org",
+      "baseUrl": "https://3asq.online",
+      "imageBase": "https://3asq.online",
+      "previousHosts": [ "3asq.org" ],
+      "previousImageHosts": [ "3asq.org" ],
       "engine": "generic",
       "usesCapturedHeaders": true,
       "pagination": { "type": "page-number", "param": "page", "start": 1 },
       "endpoints": {
         "home":     { "url": "{baseUrl}/manga/page/{page}/?m_orderby=latest", "format": "html", "listSelector": ".page-item-detail.manga" },
         "featured": { "url": "{baseUrl}/manga/page/{page}/?m_orderby=views", "format": "html", "listSelector": ".page-item-detail.manga" },
-        "search":   { "url": "{baseUrl}/wp-admin/admin-ajax.php", "method": "post-form", "format": "html", "listSelector": "div.row.c-tabs-item__content",
-          "formBody": { "action": "madara_load_more", "vars[s]": "{query}", "vars[posts_per_page]": "20", "template": "madara-core/content/content-search" } },
+        "search":   { "url": "{baseUrl}/?s={queryEncoded}&post_type=wp-manga", "format": "html", "listSelector": "div.row.c-tabs-item__content" },
         "details":  { "url": "{itemUrl}", "format": "html" },
         "chapters": { "url": "{itemUrl}ajax/chapters", "method": "post-form", "format": "html", "listSelector": "ul.main.version-chap.no-volumn li.wp-manga-chapter", "formBody": { "action": "manga_get_chapters" } },
         "pages":    { "url": "{chapterUrl}", "format": "html", "listSelector": "img.wp-manga-chapter-img" }
@@ -416,10 +429,10 @@ const val CONFIG_BACKED_SOURCES_JSON: String = """
       "fields": {
         "item.title": { "selector": ".item-thumb a", "attr": "title", "fallbackSelectors": [ ".tab-thumb a" ] },
         "item.url":   { "selector": ".item-thumb a", "attr": "abs:href", "fallbackSelectors": [ ".tab-thumb a" ] },
-        "item.cover": { "selector": ".item-thumb img", "attr": "abs:src", "fallbackSelectors": [ ".tab-thumb img" ] },
+        "item.cover": { "selector": ".item-thumb img", "attr": "abs:data-src", "lazyAttrChain": [ "abs:src" ], "fallbackSelectors": [ ".tab-thumb img" ] },
 
         "detail.title":       { "selector": "div.post-title h1", "attr": "text" },
-        "detail.cover":       { "selector": "div.summary_image img", "attr": "abs:src" },
+        "detail.cover":       { "selector": "div.summary_image img", "attr": "abs:data-src", "lazyAttrChain": [ "abs:src" ] },
         "detail.rating":      { "selector": "span#averagerate", "attr": "text", "transform": [ { "fn": "default", "args": { "value": "0" } } ] },
         "detail.description": { "selector": "meta[name=description]", "attr": "content" },
         "detail.author":      { "selector": "div.summary-heading:contains(الكاتب) + div.summary-content a", "attr": "text" },
@@ -430,7 +443,7 @@ const val CONFIG_BACKED_SOURCES_JSON: String = """
         "chapter.number": { "selector": "a", "attr": "text", "transform": [ { "fn": "regex-extract", "args": { "pattern": "\\d+(\\.\\d+)?", "which": "last" } } ] },
         "chapter.url":    { "selector": "a", "attr": "abs:href" },
 
-        "page.image": { "selector": "", "attr": "abs:src" }
+        "page.image": { "selector": "", "attr": "abs:data-src", "lazyAttrChain": [ "abs:src" ], "transform": [ { "fn": "trim" } ] }
       }
     },
     {
@@ -494,7 +507,7 @@ const val CONFIG_BACKED_SOURCES_JSON: String = """
         "search":   { "url": "https://api.mangak.io/titles/search?q={queryEncoded}", "format": "json", "root": "data.items" },
         "details":  { "url": "{itemUrl}", "format": "json" },
         "chapters": { "url": "{itemUrl}/chapters", "format": "json", "root": "data.chapters" },
-        "pages":    { "url": "{chapterUrl}", "format": "script-json", "root": "props.pageProps.initialChapter.images" }
+        "pages":    { "url": "{chapterUrl}", "format": "script-json", "root": "props.pageProps.initialChapter.pages" }
       },
       "fields": {
         "item.title":  { "path": "name" },
@@ -513,7 +526,7 @@ const val CONFIG_BACKED_SOURCES_JSON: String = """
         "chapter.url":    { "path": "url" },
         "chapter.date":   { "path": "updated_at", "dateStrategy": "iso" },
 
-        "page.image": { "path": "" }
+        "page.image": { "path": "url" }
       }
     },
     {
