@@ -462,12 +462,14 @@ class SourceHealthRunnerTest {
                     ),
                 )
 
+            val bundledJson = """{"schemaVersion":1,"revision":1,"sources":[$sourcePayload]}"""
             val report =
                 RoomPersistenceSimulator.runStage6MigrationDryRun(
                     Stage6Inputs(
                         samples = samples,
                         remoteCatalog = remote,
                         signatureVerifier = verifier,
+                        bundledJson = bundledJson,
                     ),
                 )
 

@@ -80,7 +80,7 @@ class OkHttpSourceTransport(
             if (!isRedirect || hops >= MAX_REDIRECTS) {
                 return response.copy(finalUrl = currentUrl)
             }
-            val nextUrl = resolveRedirectUrl(currentUrl, location!!) ?: return response.copy(finalUrl = currentUrl)
+            val nextUrl = resolveRedirectUrl(currentUrl, location) ?: return response.copy(finalUrl = currentUrl)
             val prevOrigin = CanonicalUrlNormalizer.extractOrigin(currentUrl)
             val nextOrigin = CanonicalUrlNormalizer.extractOrigin(nextUrl)
             if (prevOrigin != nextOrigin) {

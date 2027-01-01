@@ -334,7 +334,7 @@ class OkHttpImageVerifier(
                         )
                     }
                     val nextUrl =
-                        OkHttpSourceTransport.resolveRedirectUrl(currentUrl, location!!)
+                        OkHttpSourceTransport.resolveRedirectUrl(currentUrl, location)
                             ?: return ImageFetchAttempt(response.code, bytes, traces, null)
                     val prevOrigin = CanonicalUrlNormalizer.extractOrigin(currentUrl)
                     val nextOrigin = CanonicalUrlNormalizer.extractOrigin(nextUrl)
