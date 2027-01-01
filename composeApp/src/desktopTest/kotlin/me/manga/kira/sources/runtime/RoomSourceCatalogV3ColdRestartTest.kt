@@ -118,14 +118,18 @@ class RoomSourceCatalogV3ColdRestartTest {
                         assertEquals(11L, restarted.activeDocument().revision)
                         assertEquals(UpdateState.Origin.CACHE, restarted.diagnostics.value.origin)
                         assertEquals(listOf("alpha", "beta"), restarted.activeDocument().sources.map { it.api })
-                        val byApi = restarted.diagnostics.value.activeSources.associateBy { it.api }
+                        val byApi =
+                            restarted.diagnostics.value.activeSources
+                                .associateBy { it.api }
                         assertEquals(1L, byApi.getValue("alpha").sourceRevision)
                         assertEquals(2L, byApi.getValue("beta").sourceRevision)
                         assertEquals(1, restarted.diagnostics.value.inactiveSourceCount)
 
                         // Next refresh receives 304 NotModified -> retries lagging "alpha" and upgrades it to rev 2!
                         assertIs<AppResult.Success<SourceConfigDocument>>(restarted.refresh())
-                        val afterRetry = restarted.diagnostics.value.activeSources.associateBy { it.api }
+                        val afterRetry =
+                            restarted.diagnostics.value.activeSources
+                                .associateBy { it.api }
                         assertEquals(2L, afterRetry.getValue("alpha").sourceRevision)
                         assertEquals(2L, afterRetry.getValue("beta").sourceRevision)
                         assertEquals(null, restarted.diagnostics.value.lastSyncError)
@@ -142,8 +146,9 @@ class RoomSourceCatalogV3ColdRestartTest {
         val base = BundledSQLiteDriver()
         val driver =
             object : SQLiteDriver by base {
-                override fun open(fileName: String): SQLiteConnection =
-                    base.open(fileName).also { it.execSQL("PRAGMA foreign_keys = ON") }
+                override fun open(fileName: String): SQLiteConnection = base.open(fileName).also {
+                    it.execSQL("PRAGMA foreign_keys = ON")
+                }
             }
         return Room
             .databaseBuilder<MangaDatabase>(name = dbFile.absolutePath)
@@ -261,7 +266,7 @@ class RoomSourceCatalogV3ColdRestartTest {
         const val HEX_RADIX = 16
         const val CHECKSUM_LEN = 64
         const val BUNDLED_FLOOR_JSON =
-            """{"schemaVersion":1,"revision":5,"sources":[{"api":"floor","language":"en",""" +
-                """"baseUrl":"https://floor.test","engine":"generic"}]}"""
+            """{"schemaVersion":1,"revision":5,"sources":[{"api":"alpha","language":"en",""" +
+                """"baseUrl":"https://alpha.test","engine":"generic"}]}"""
     }
 }

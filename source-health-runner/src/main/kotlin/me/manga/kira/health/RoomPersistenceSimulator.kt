@@ -349,7 +349,12 @@ object RoomPersistenceSimulator {
         schemaFile: File,
         samples: List<HarvestedWorkSample>,
     ): V17SeedCounts {
-        val schemaJson = Json.parseToJsonElement(schemaFile.readText()).jsonObject.getValue("database").jsonObject
+        val schemaJson =
+            Json
+                .parseToJsonElement(schemaFile.readText())
+                .jsonObject
+                .getValue("database")
+                .jsonObject
         val effectiveSamples = if (samples.isNotEmpty()) samples else defaultOfflineSamples()
         var seededManga = 0
         var seededChapters = 0
@@ -430,10 +435,16 @@ object RoomPersistenceSimulator {
         entity: JsonObject,
     ) {
         val table = entity.getValue("tableName").jsonPrimitive.content
+
         fun expand(sql: String): String = sql.replace("\${TABLE_NAME}", table)
         connection.execSQL(expand(entity.getValue("createSql").jsonPrimitive.content))
         entity["indices"]?.jsonArray?.forEach { index ->
-            connection.execSQL(expand(index.jsonObject.getValue("createSql").jsonPrimitive.content))
+            val createSql =
+                index.jsonObject
+                    .getValue("createSql")
+                    .jsonPrimitive
+                    .content
+            connection.execSQL(expand(createSql))
         }
     }
 

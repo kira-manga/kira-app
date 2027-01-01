@@ -239,7 +239,11 @@ fun parseCliArgs(
         if (apisRaw.isBlank() || apisRaw.equals("all", ignoreCase = true)) {
             emptySet()
         } else {
-            apisRaw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            apisRaw
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
         }
 
     return RunnerCliOptions(

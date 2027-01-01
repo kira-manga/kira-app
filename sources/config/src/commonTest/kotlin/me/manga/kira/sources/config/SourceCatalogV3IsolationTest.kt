@@ -298,7 +298,13 @@ class SourceCatalogV3IsolationTest {
                     previousRevision = 10,
                 )
             val strictVerifier =
-                strictSignatureVerifier(mapOf(("a" to 1L) to "sig-a-rev1", ("b" to 2L) to "sig-b-rev2"))
+                strictSignatureVerifier(
+                    mapOf(
+                        ("a" to 1L) to "sig-a-rev1",
+                        ("b" to 1L) to "sig-b-rev1",
+                        ("b" to 2L) to "sig-b-rev2",
+                    ),
+                )
             val remote = FakeRemote(SourceCatalogManifestResult.Modified(manifest), mapOf("b" to artifact("b", 2)))
             val first = IncrementalSourceCatalogManager(store, strictVerifier, SchemaOnlyValidator, remote)
             assertIs<AppResult.Success<SourceConfigDocument>>(first.refresh())
@@ -313,7 +319,9 @@ class SourceCatalogV3IsolationTest {
             assertIs<AppResult.Success<SourceConfigDocument>>(restarted.restoreLocalSelection())
             assertEquals(11L, restarted.activeDocument().revision)
             assertEquals(UpdateState.Origin.CACHE, restarted.diagnostics.value.origin)
-            val byApi = restarted.diagnostics.value.activeSources.associateBy { it.api }
+            val byApi =
+                restarted.diagnostics.value.activeSources
+                    .associateBy { it.api }
             assertEquals(1L, byApi.getValue("a").sourceRevision)
             assertEquals(2L, byApi.getValue("b").sourceRevision)
         }
@@ -352,7 +360,13 @@ class SourceCatalogV3IsolationTest {
                     previousRevision = 10,
                 )
             val strictVerifier =
-                strictSignatureVerifier(mapOf(("a" to 2L) to "sig-a-rev2", ("b" to 1L) to "sig-b-rev1"))
+                strictSignatureVerifier(
+                    mapOf(
+                        ("a" to 1L) to "sig-a-rev1",
+                        ("a" to 2L) to "sig-a-rev2",
+                        ("b" to 1L) to "sig-b-rev1",
+                    ),
+                )
             val remote = FakeRemote(SourceCatalogManifestResult.Modified(manifest), mapOf("a" to artifact("a", 2)))
             val first = IncrementalSourceCatalogManager(store, strictVerifier, SchemaOnlyValidator, remote)
             assertIs<AppResult.Success<SourceConfigDocument>>(first.refresh())
@@ -368,7 +382,9 @@ class SourceCatalogV3IsolationTest {
             assertEquals(11L, restarted.activeDocument().revision)
             assertEquals(UpdateState.Origin.CACHE, restarted.diagnostics.value.origin)
             assertEquals(listOf("a", "b"), restarted.activeDocument().sources.map { it.api })
-            val byApi = restarted.diagnostics.value.activeSources.associateBy { it.api }
+            val byApi =
+                restarted.diagnostics.value.activeSources
+                    .associateBy { it.api }
             assertEquals(2L, byApi.getValue("a").sourceRevision)
             assertEquals(1L, byApi.getValue("b").sourceRevision)
         }
@@ -397,7 +413,14 @@ class SourceCatalogV3IsolationTest {
                     previousRevision = 10,
                     removedApis = listOf("tombstoned"),
                 )
-            val strictVerifier = strictSignatureVerifier(mapOf(("a" to 1L) to "sig-a-rev1"))
+            val strictVerifier =
+                strictSignatureVerifier(
+                    mapOf(
+                        ("a" to 1L) to "sig-a-rev1",
+                        ("killed" to 1L) to "sig-k-rev1",
+                        ("tombstoned" to 1L) to "sig-t-rev1",
+                    ),
+                )
             val first =
                 IncrementalSourceCatalogManager(
                     store,
@@ -446,18 +469,20 @@ class SourceCatalogV3IsolationTest {
 
             // First refresh: "a" fails fetch transiently while "b" activates on manifest rev 11.
             assertIs<AppResult.Success<SourceConfigDocument>>(manager.refresh())
-            assertEquals(1L, manager.diagnostics.value.activeSources.first { it.api == "a" }.sourceRevision)
-            assertEquals(
-                SourceSyncStatus.REJECTED,
-                manager.diagnostics.value.activeSources.first { it.api == "a" }.syncStatus,
-            )
+            val firstA =
+                manager.diagnostics.value.activeSources
+                    .first { it.api == "a" }
+            assertEquals(1L, firstA.sourceRevision)
+            assertEquals(SourceSyncStatus.REJECTED, firstA.syncStatus)
             assertNotNull(manager.diagnostics.value.lastSyncError)
 
             // Server stays on manifest rev 11 (304 NotModified), and "a" artifact is now reachable!
             remote.manifestResult = SourceCatalogManifestResult.NotModified
             artifacts["a"] = artifact("a", 2)
             assertIs<AppResult.Success<SourceConfigDocument>>(manager.refresh())
-            val byApi = manager.diagnostics.value.activeSources.associateBy { it.api }
+            val byApi =
+                manager.diagnostics.value.activeSources
+                    .associateBy { it.api }
             assertEquals(2L, byApi.getValue("a").sourceRevision)
             assertEquals(SourceSyncStatus.UP_TO_DATE, byApi.getValue("a").syncStatus)
             assertEquals(2L, byApi.getValue("b").sourceRevision)

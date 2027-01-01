@@ -415,7 +415,10 @@ class SourceStageVerifier(
         // Also check featured[0] when it lives on a distinct host from home[0].
         val firstFeatured = featuredItems.firstOrNull()
         val homeHost = CanonicalUrlNormalizer.extractOrigin(primaryManga.url)?.host
-        val featuredHost = firstFeatured?.let { CanonicalUrlNormalizer.extractOrigin(it.url)?.host }
+        val featuredHost =
+            firstFeatured?.let {
+                CanonicalUrlNormalizer.extractOrigin(it.url)?.host
+            }
         if (firstFeatured != null && homeHost != null && featuredHost != null && homeHost != featuredHost) {
             val featRes = client.details(firstFeatured.toManga())
             metrics["featuredHostDetailsOk"] = (featRes is AppResult.Success).toString()
@@ -705,8 +708,7 @@ class SourceStageVerifier(
         return dominant >= MIN_MONOTONIC_RATIO
     }
 
-    private fun parseChapterNumber(raw: String): Double? =
-        CHAPTER_NUMBER_REGEX.find(raw)?.value?.toDoubleOrNull()
+    private fun parseChapterNumber(raw: String): Double? = CHAPTER_NUMBER_REGEX.find(raw)?.value?.toDoubleOrNull()
 
     private fun emptyResultFinding(
         stage: String,

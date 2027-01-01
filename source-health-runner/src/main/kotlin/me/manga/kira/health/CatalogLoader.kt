@@ -128,7 +128,8 @@ object CatalogLoader {
         override suspend fun fetchManifest(etag: String?): SourceCatalogManifestResult =
             SourceCatalogManifestResult.Unavailable
 
-        override suspend fun fetchSource(entry: SourceCatalogEntry): SourceRevisionArtifact =
+        override suspend fun fetchSource(entry: SourceCatalogEntry): SourceRevisionArtifact {
             error("Offline/bundled mode does not fetch remote source revisions")
+        }
     }
 }

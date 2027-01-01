@@ -43,7 +43,13 @@ suspend fun executeSourceHealthSuite(options: RunnerCliOptions): SourceHealthRep
                                     stage = "Offline Config Schema Check",
                                     status = StageStatus.PASS,
                                     elapsedMs = 0L,
-                                    metrics = mapOf("endpoints" to config.endpoints.keys.sorted().joinToString(",")),
+                                    metrics =
+                                        mapOf(
+                                            "endpoints" to
+                                                config.endpoints.keys
+                                                    .sorted()
+                                                    .joinToString(","),
+                                        ),
                                 ),
                             ),
                     )

@@ -209,11 +209,13 @@ object FailureClassifier {
             else -> StageStatus.PASS
         }
 
-    private fun isJpeg(bytes: ByteArray): Boolean =
-        bytes[0] == JPEG_B0 && bytes[1] == JPEG_B1 && bytes[2] == JPEG_B2
+    private fun isJpeg(bytes: ByteArray): Boolean = bytes[0] == JPEG_B0 && bytes[1] == JPEG_B1 && bytes[2] == JPEG_B2
 
     private fun isPng(bytes: ByteArray): Boolean =
-        bytes[0] == PNG_B0 && bytes[1] == PNG_B1 && bytes[2] == PNG_B2 && bytes[3] == PNG_B3
+        bytes[0] == PNG_B0 &&
+            bytes[1] == PNG_B1 &&
+            bytes[2] == PNG_B2 &&
+            bytes[3] == PNG_B3
 
     private fun isWebp(bytes: ByteArray): Boolean =
         bytes[0] == 'R'.code.toByte() &&

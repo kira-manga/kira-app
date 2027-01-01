@@ -72,7 +72,10 @@ class OkHttpSourceTransport(
         while (true) {
             val stepRequest = initialRequest.copy(url = currentUrl, headers = currentHeaders)
             val response = executeSingleHop(stepRequest, MAX_TEXT_RESPONSE_BYTES, redactHeaders = false)
-            val location = response.headers.entries.firstOrNull { it.key.equals("Location", ignoreCase = true) }?.value
+            val location =
+                response.headers.entries
+                    .firstOrNull { it.key.equals("Location", ignoreCase = true) }
+                    ?.value
             val isRedirect = response.status in HTTP_REDIRECT_START..HTTP_REDIRECT_END && !location.isNullOrBlank()
             if (!isRedirect || hops >= MAX_REDIRECTS) {
                 return response.copy(finalUrl = currentUrl)
@@ -195,7 +198,10 @@ class OkHttpSourceTransport(
             location: String,
         ): String? =
             runCatching {
-                java.net.URI(currentUrl).resolve(location.trim()).toString()
+                java.net
+                    .URI(currentUrl)
+                    .resolve(location.trim())
+                    .toString()
             }.getOrNull()
 
         internal fun readBoundedBytes(

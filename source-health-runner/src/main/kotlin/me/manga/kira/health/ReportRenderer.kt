@@ -9,8 +9,9 @@ object ReportRenderer {
             encodeDefaults = true
         }
 
-    fun renderJson(report: SourceHealthReport): String =
-        prettyJson.encodeToString(SourceHealthReport.serializer(), report) + "\n"
+    fun renderJson(report: SourceHealthReport): String {
+        return prettyJson.encodeToString(SourceHealthReport.serializer(), report) + "\n"
+    }
 
     @Suppress("LongMethod")
     fun renderMarkdown(report: SourceHealthReport): String =
