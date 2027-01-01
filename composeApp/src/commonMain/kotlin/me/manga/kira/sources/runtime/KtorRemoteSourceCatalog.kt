@@ -39,6 +39,12 @@ class KtorRemoteSourceCatalog(
     private val baseUrl = configuration.baseUrl.takeIf { configuration.enabled }?.let(::validatedBaseUrl)
     private val appVersion = configuration.appVersion
 
+    override suspend fun fetchManifest(etag: String?): SourceCatalogManifestResult =
+        fetchManifest(
+            etag = etag,
+            force = false,
+        )
+
     override suspend fun fetchManifest(
         etag: String?,
         force: Boolean,
@@ -174,17 +180,6 @@ class KtorRemoteSourceCatalog(
         }
     }
 
-    private fun validatedBaseUrl(value: String): String {
-        val parsed = Url(value)
-        require(parsed.protocol.name == "https" && parsed.user == null && parsed.password == null) {
-            "source-config base URL must be credential-free HTTPS"
-        }
-        require(parsed.parameters.isEmpty() && parsed.fragment.isEmpty()) {
-            "source-config base URL must not contain query or fragment"
-        }
-        return value.trimEnd('/')
-    }
-
     private companion object {
         const val MANIFEST_PATH = "/api/v2/source-config/manifest"
         const val SOURCE_PATH = "/api/v2/source-config/sources"
@@ -195,4 +190,15 @@ class KtorRemoteSourceCatalog(
         const val READ_CHUNK_BYTES = 8 * 1024
         const val MAX_RETRY_AFTER_SECONDS = 86_400L
     }
+}
+
+private fun validatedBaseUrl(value: String): String {
+    val parsed = Url(value)
+    require(parsed.protocol.name == "https" && parsed.user == null && parsed.password == null) {
+        "source-config base URL must be credential-free HTTPS"
+    }
+    require(parsed.parameters.isEmpty() && parsed.fragment.isEmpty()) {
+        "source-config base URL must not contain query or fragment"
+    }
+    return value.trimEnd('/')
 }
