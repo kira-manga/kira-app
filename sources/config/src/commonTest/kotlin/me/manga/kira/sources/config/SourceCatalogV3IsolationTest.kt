@@ -275,6 +275,209 @@ class SourceCatalogV3IsolationTest {
             assertEquals(listOf("a"), healManager.activeDocument().sources.map { it.api })
         }
 
+    @Test
+    fun cold_restart_preserves_rejected_kept_previous_without_reverting_to_bundled() =
+        runTest {
+            val stored =
+                storedCatalog(
+                    10,
+                    listOf(
+                        entry("a", 1).copy(sourceSignature = "sig-a-rev1") to artifact("a", 1),
+                        entry("b", 1).copy(sourceSignature = "sig-b-rev1") to artifact("b", 1),
+                    ),
+                )
+            val store = FakeCatalogStore(stored)
+            val manifest =
+                signedV3Manifest(
+                    revision = 11,
+                    entries =
+                        listOf(
+                            entry("a", 2).copy(sourceSignature = "sig-a-rev2"),
+                            entry("b", 2).copy(sourceSignature = "sig-b-rev2"),
+                        ),
+                    previousRevision = 10,
+                )
+            val strictVerifier =
+                strictSignatureVerifier(mapOf(("a" to 1L) to "sig-a-rev1", ("b" to 2L) to "sig-b-rev2"))
+            val remote = FakeRemote(SourceCatalogManifestResult.Modified(manifest), mapOf("b" to artifact("b", 2)))
+            val first = IncrementalSourceCatalogManager(store, strictVerifier, SchemaOnlyValidator, remote)
+            assertIs<AppResult.Success<SourceConfigDocument>>(first.refresh())
+
+            val restarted =
+                IncrementalSourceCatalogManager(
+                    store,
+                    strictVerifier,
+                    SchemaOnlyValidator,
+                    FakeRemote(SourceCatalogManifestResult.Unavailable),
+                )
+            assertIs<AppResult.Success<SourceConfigDocument>>(restarted.restoreLocalSelection())
+            assertEquals(11L, restarted.activeDocument().revision)
+            assertEquals(UpdateState.Origin.CACHE, restarted.diagnostics.value.origin)
+            val byApi = restarted.diagnostics.value.activeSources.associateBy { it.api }
+            assertEquals(1L, byApi.getValue("a").sourceRevision)
+            assertEquals(2L, byApi.getValue("b").sourceRevision)
+        }
+
+    @Test
+    fun cold_restart_preserves_incompatible_kept_previous_and_omits_brand_new_incompatible_source() =
+        runTest {
+            val stored =
+                storedCatalog(
+                    10,
+                    listOf(
+                        entry("a", 1).copy(sourceSignature = "sig-a-rev1") to artifact("a", 1),
+                        entry("b", 1).copy(sourceSignature = "sig-b-rev1") to artifact("b", 1),
+                    ),
+                )
+            val store = FakeCatalogStore(stored)
+            val manifest =
+                signedV3Manifest(
+                    revision = 11,
+                    entries =
+                        listOf(
+                            entry("a", 2).copy(sourceSignature = "sig-a-rev2"),
+                            entry("b", 2).copy(
+                                minEngineVersion = 99,
+                                requiredCapabilities = listOf("future:cap"),
+                                fallback = null,
+                                sourceSignature = "sig-b-rev2",
+                            ),
+                            entry("brand_new", 1).copy(
+                                minEngineVersion = 99,
+                                requiredCapabilities = listOf("future:cap"),
+                                fallback = null,
+                                sourceSignature = "sig-new-rev1",
+                            ),
+                        ),
+                    previousRevision = 10,
+                )
+            val strictVerifier =
+                strictSignatureVerifier(mapOf(("a" to 2L) to "sig-a-rev2", ("b" to 1L) to "sig-b-rev1"))
+            val remote = FakeRemote(SourceCatalogManifestResult.Modified(manifest), mapOf("a" to artifact("a", 2)))
+            val first = IncrementalSourceCatalogManager(store, strictVerifier, SchemaOnlyValidator, remote)
+            assertIs<AppResult.Success<SourceConfigDocument>>(first.refresh())
+
+            val restarted =
+                IncrementalSourceCatalogManager(
+                    store,
+                    strictVerifier,
+                    SchemaOnlyValidator,
+                    FakeRemote(SourceCatalogManifestResult.Unavailable),
+                )
+            assertIs<AppResult.Success<SourceConfigDocument>>(restarted.restoreLocalSelection())
+            assertEquals(11L, restarted.activeDocument().revision)
+            assertEquals(UpdateState.Origin.CACHE, restarted.diagnostics.value.origin)
+            assertEquals(listOf("a", "b"), restarted.activeDocument().sources.map { it.api })
+            val byApi = restarted.diagnostics.value.activeSources.associateBy { it.api }
+            assertEquals(2L, byApi.getValue("a").sourceRevision)
+            assertEquals(1L, byApi.getValue("b").sourceRevision)
+        }
+
+    @Test
+    fun cold_restart_keeps_killed_and_removed_sources_disabled_even_when_sibling_failed_fetch() =
+        runTest {
+            val stored =
+                storedCatalog(
+                    10,
+                    listOf(
+                        entry("a", 1).copy(sourceSignature = "sig-a-rev1") to artifact("a", 1),
+                        entry("killed", 1).copy(sourceSignature = "sig-k-rev1") to artifact("killed", 1),
+                        entry("tombstoned", 1).copy(sourceSignature = "sig-t-rev1") to artifact("tombstoned", 1),
+                    ),
+                )
+            val store = FakeCatalogStore(stored)
+            val manifest =
+                signedV3Manifest(
+                    revision = 11,
+                    entries =
+                        listOf(
+                            entry("a", 2).copy(sourceSignature = "sig-a-rev2"),
+                            entry("killed", 1, lifecycle = "disabled").copy(sourceSignature = "sig-k-rev1"),
+                        ),
+                    previousRevision = 10,
+                    removedApis = listOf("tombstoned"),
+                )
+            val strictVerifier = strictSignatureVerifier(mapOf(("a" to 1L) to "sig-a-rev1"))
+            val first =
+                IncrementalSourceCatalogManager(
+                    store,
+                    strictVerifier,
+                    SchemaOnlyValidator,
+                    FakeRemote(SourceCatalogManifestResult.Modified(manifest)),
+                )
+            assertIs<AppResult.Success<SourceConfigDocument>>(first.refresh())
+
+            val restarted =
+                IncrementalSourceCatalogManager(
+                    store,
+                    strictVerifier,
+                    SchemaOnlyValidator,
+                    FakeRemote(SourceCatalogManifestResult.Unavailable),
+                )
+            assertIs<AppResult.Success<SourceConfigDocument>>(restarted.restoreLocalSelection())
+            assertEquals(11L, restarted.activeDocument().revision)
+            assertEquals(UpdateState.Origin.CACHE, restarted.diagnostics.value.origin)
+            assertEquals(listOf("a"), restarted.activeDocument().sources.map { it.api })
+            assertEquals(1, restarted.diagnostics.value.inactiveSourceCount)
+            assertEquals(1, restarted.diagnostics.value.removedSourceCount)
+        }
+
+    @Test
+    fun transient_source_fetch_failure_recovers_on_next_refresh_even_when_manifest_returns_304() =
+        runTest {
+            val stored =
+                storedCatalog(
+                    10,
+                    listOf(
+                        entry("a", 1) to artifact("a", 1),
+                        entry("b", 1) to artifact("b", 1),
+                    ),
+                )
+            val store = FakeCatalogStore(stored)
+            val manifest11 =
+                signedV3Manifest(
+                    revision = 11,
+                    entries = listOf(entry("a", 2), entry("b", 2)),
+                    previousRevision = 10,
+                )
+            val artifacts = mutableMapOf("b" to artifact("b", 2))
+            val remote = FakeRemote(SourceCatalogManifestResult.Modified(manifest11), artifacts)
+            val manager = manager(store, remote)
+
+            // First refresh: "a" fails fetch transiently while "b" activates on manifest rev 11.
+            assertIs<AppResult.Success<SourceConfigDocument>>(manager.refresh())
+            assertEquals(1L, manager.diagnostics.value.activeSources.first { it.api == "a" }.sourceRevision)
+            assertEquals(
+                SourceSyncStatus.REJECTED,
+                manager.diagnostics.value.activeSources.first { it.api == "a" }.syncStatus,
+            )
+            assertNotNull(manager.diagnostics.value.lastSyncError)
+
+            // Server stays on manifest rev 11 (304 NotModified), and "a" artifact is now reachable!
+            remote.manifestResult = SourceCatalogManifestResult.NotModified
+            artifacts["a"] = artifact("a", 2)
+            assertIs<AppResult.Success<SourceConfigDocument>>(manager.refresh())
+            val byApi = manager.diagnostics.value.activeSources.associateBy { it.api }
+            assertEquals(2L, byApi.getValue("a").sourceRevision)
+            assertEquals(SourceSyncStatus.UP_TO_DATE, byApi.getValue("a").syncStatus)
+            assertEquals(2L, byApi.getValue("b").sourceRevision)
+            assertEquals(null, manager.diagnostics.value.lastSyncError)
+        }
+
+    private fun strictSignatureVerifier(expectedSignatures: Map<Pair<String, Long>, String>) =
+        object : me.manga.kira.sources.contracts.SourceCatalogSignatureVerifier {
+            override fun verifyManifest(manifest: SignedSourceCatalogManifest): Boolean = true
+
+            override fun verifySource(
+                entry: SourceCatalogEntry,
+                artifact: me.manga.kira.sources.contracts.SourceRevisionArtifact,
+            ): Boolean =
+                entry.api == artifact.api &&
+                    entry.sourceRevision == artifact.sourceRevision &&
+                    entry.checksum == artifact.checksum &&
+                    expectedSignatures[entry.api to entry.sourceRevision] == entry.sourceSignature
+        }
+
     private fun signedV3Manifest(
         revision: Long,
         entries: List<SourceCatalogEntry>,

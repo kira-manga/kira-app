@@ -115,7 +115,7 @@ gradle.projectsEvaluated {
     // :sources is an implicit Gradle parent, with no invented build.gradle.kts input.
     def owners = gradle.rootProject.allprojects.sort { it.path }
     def ownerPaths = owners.collect { it.path }
-    require(ownerPaths == (kmp + [':', ':app', ':desktopApp', ':sources']).sort(), 'Unexpected capture project set')
+    require(ownerPaths == (kmp + [':', ':app', ':desktopApp', ':sources', ':source-health-runner']).sort(), 'Unexpected capture project set')
     def ownerDirectory = { projectPath -> projectPath == ':' ? 'root' : projectPath.substring(1).replace(':', '/') }
     def ownerReceipt = { projectPath -> new File(root, 'evidence/' + phase + '-projects/' + ownerDirectory(projectPath) + '/resolution.json') }
     def ownerTasks = owners.collect { owner ->

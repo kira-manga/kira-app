@@ -18,7 +18,8 @@ class ToolchainInputsTest < Minitest::Test
     .github/workflows/ci.yml .github/workflows/android-internal-testing.yml
     .github/workflows/testflight.yml .github/workflows/internal-testing-release.yml
     .github/workflows/mobile-release-checks.yml .github/workflows/toolchain-input-capture.yml
-    .github/workflows/source-runtime-checks.yml .github/workflows/testflight-existing-build.yml
+    .github/workflows/source-runtime-checks.yml .github/workflows/source-live-health.yml
+    .github/workflows/testflight-existing-build.yml
     .github/workflows/ui-tests.yml .github/workflows/install-physical-ios.yml
     iosApp/Package.resolved iosApp/project.yml
   ].freeze

@@ -89,11 +89,18 @@ internal class SourceCatalogVerifier(
         if (!boundedStoredEvidence(stored)) return reject("catalog evidence exceeds local budget")
         val parsed = manifest(stored.manifest) ?: return null
         val entries = parsed.sources.filter { it.lifecycle == "active" }
+        val activeApis = entries.mapTo(hashSetOf()) { it.api }
         val byApi = stored.sources.associateBy { it.api }
-        if (byApi.size != stored.sources.size || byApi.size != entries.size) {
+        val allowPartialV3 = parsed.schemaVersion >= V3_MANIFEST_SCHEMA_VERSION || stored.effectiveEntries.isNotEmpty()
+        val invalidShape =
+            byApi.size != stored.sources.size ||
+                byApi.keys.any { it !in activeApis } ||
+                (!allowPartialV3 && byApi.size != entries.size)
+        if (invalidShape) {
             return reject("catalog is incomplete")
         }
-        val verified = verifyStoredEntries(entries, byApi) ?: return null
+        val effectiveByApi = stored.effectiveEntries.associateBy { it.api }
+        val verified = verifyStoredEntries(entries, byApi, effectiveByApi, allowPartialV3) ?: return null
         val document =
             SourceConfigDocument(
                 schemaVersion = parsed.sourceSchemaVersion,
@@ -116,21 +123,25 @@ internal class SourceCatalogVerifier(
     private fun verifyStoredEntries(
         entries: List<SourceCatalogEntry>,
         byApi: Map<String, SourceRevisionArtifact>,
+        effectiveByApi: Map<String, SourceCatalogEntry>,
+        allowPartialV3: Boolean,
     ): VerifiedEntries? {
         val configs = mutableListOf<SourceConfig>()
         val effectiveEntries = LinkedHashMap<String, SourceCatalogEntry>()
         var failure: String? = null
         for (entry in entries) {
             val artifact = byApi[entry.api]
-            val resolved = artifact?.let { resolveStoredEntry(entry, it) }
-            failure =
-                when {
-                    artifact == null -> "catalog is incomplete"
-                    resolved == null -> "source verification failed"
-                    else -> null
-                }
-            if (failure != null) break
-            val (effectiveEntry, config) = checkNotNull(resolved)
+            if (artifact == null) {
+                if (allowPartialV3) continue
+                failure = "catalog is incomplete"
+                break
+            }
+            val resolved = resolveStoredEntry(entry, artifact, effectiveByApi[entry.api])
+            if (resolved == null) {
+                failure = "source verification failed"
+                break
+            }
+            val (effectiveEntry, config) = resolved
             effectiveEntries[entry.api] = effectiveEntry
             configs += config
         }
@@ -140,6 +151,7 @@ internal class SourceCatalogVerifier(
     private fun resolveStoredEntry(
         entry: SourceCatalogEntry,
         artifact: SourceRevisionArtifact,
+        persistedEffective: SourceCatalogEntry?,
     ): Pair<SourceCatalogEntry, SourceConfig>? {
         val primary =
             if (isEntryCompatible(entry, localEngineVersion, supportedCapabilities)) {
@@ -147,12 +159,33 @@ internal class SourceCatalogVerifier(
             } else {
                 null
             }
-        if (primary != null) return primary
-        val fallbackEntry =
-            entry
-                .asFallbackEntry()
-                ?.takeIf { it.minEngineVersion <= localEngineVersion }
-        return fallbackEntry?.let { fb -> source(fb, artifact)?.let { fb to it } }
+        val fallbackResolved =
+            if (primary == null) {
+                entry
+                    .asFallbackEntry()
+                    ?.takeIf { it.minEngineVersion <= localEngineVersion }
+                    ?.let { fb -> source(fb, artifact)?.let { fb to it } }
+            } else {
+                null
+            }
+        val keptResolved =
+            if (primary == null && fallbackResolved == null) {
+                persistedEffective
+                    ?.takeIf { it.api == entry.api && it.engine == "generic" }
+                    ?.copy(lifecycle = entry.lifecycle, order = entry.order)
+                    ?.let { kept ->
+                        source(kept, artifact)
+                            ?.takeIf(::validateSingle)
+                            ?.let { kept to it }
+                    }
+            } else {
+                null
+            }
+        return primary ?: fallbackResolved ?: keptResolved
+    }
+
+    private companion object {
+        const val V3_MANIFEST_SCHEMA_VERSION = 2
     }
 
     private fun <T> reject(reason: String): T? {

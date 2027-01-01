@@ -60,7 +60,7 @@ class ToolchainInputVerifier
   SH
   # Native Gradle owns graph resolution. These source guards bind only reviewed inputs and order;
   # they do not manufacture metadata, lock state, or a successful platform graph observation.
-  GRADLE_PROJECT_DIRS = ["", "app", "composeApp", "desktopApp", "core", "domain", "data", "data/local", "data/remote", "data/download", "platform", "presentation", "ui", "sources/contracts", "sources/engine", "sources/config"].freeze
+  GRADLE_PROJECT_DIRS = ["", "app", "composeApp", "desktopApp", "core", "domain", "data", "data/local", "data/remote", "data/download", "platform", "presentation", "ui", "sources/contracts", "sources/engine", "sources/config", "source-health-runner"].freeze
   GRADLE_LOCK_DIRS = (GRADLE_PROJECT_DIRS + ["sources"]).freeze # Real implicit Gradle parent.
   GRADLE_HOST_LOCK_FILES = %w[composeApp desktopApp ui data platform].flat_map do |directory|
     %w[gradle.lockfile gradle-macos-arm64.lockfile].map { |name| "#{directory}/#{name}" }
@@ -469,7 +469,7 @@ class ToolchainInputVerifier
         check!(GRADLE_REQUIRED_ARGUMENTS.all? { |argument| arguments.count(argument) == 1 } &&
           arguments.all? { |argument|
             GRADLE_REQUIRED_ARGUMENTS.include?(argument) || GRADLE_OPTIONAL_ARGUMENTS.include?(argument) ||
-              argument.match?(/\A:[A-Za-z][A-Za-z0-9]*(?::[A-Za-z][A-Za-z0-9]*)*\z/)
+              argument.match?(/\A:[A-Za-z][A-Za-z0-9-]*(?::[A-Za-z][A-Za-z0-9-]*)*\z/)
           },
           "Gradle must consume strict locked inputs without updates, substitution, or alternate scripts")
         invocations << [index, arguments]

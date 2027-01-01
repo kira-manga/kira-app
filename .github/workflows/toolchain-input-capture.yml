@@ -139,7 +139,7 @@ jobs:
           root = pathlib.Path(os.environ['KIRA_APP61_ROOT'])
           projects = ['', 'app', 'composeApp', 'desktopApp', 'core', 'domain', 'data', 'data/local',
               'data/remote', 'data/download', 'platform', 'presentation', 'ui',
-              'sources/contracts', 'sources/engine', 'sources/config']
+              'sources/contracts', 'sources/engine', 'sources/config', 'source-health-runner']
           candidates = [pathlib.Path('gradle/verification-metadata.xml')]
           lock_projects = projects + ['sources']  # Real implicit parent; it has no build script.
           candidates += [p for directory in lock_projects for name in ['gradle.lockfile', 'buildscript-gradle.lockfile']

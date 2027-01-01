@@ -34,25 +34,73 @@ class RoomSourceCatalogStore(
         val manifest = (SourceConfigParser.parseManifest(signed.payload) as? AppResult.Success)?.value ?: return null
         if (manifest.sources.size > SourceCatalogLimits.SOURCES) return null
         val storedEntriesByApi = catalogDao.entries(manifest.catalogRevision).associateBy { it.api }
+        val activeEntries = manifest.sources.filter { it.lifecycle == "active" }
+        val allowPartialV3 = manifest.schemaVersion >= V3_MANIFEST_SCHEMA_VERSION
         val artifacts = mutableListOf<SourceRevisionArtifact>()
+        val effectiveEntries = mutableListOf<SourceCatalogEntry>()
         var bytes =
             signed.payload
                 .encodeToByteArray()
                 .size
                 .toLong()
-        for (entry in manifest.sources.filter { it.lifecycle == "active" }) {
-            val artifact =
-                findSource(entry.api, entry.sourceRevision, entry.checksum)
-                    ?: entry.fallback?.let { fb -> findSource(entry.api, fb.sourceRevision, fb.checksum) }
-                    ?: storedEntriesByApi[entry.api]?.let { storedEntry ->
-                        findSource(entry.api, storedEntry.sourceRevision, storedEntry.checksum)
-                    }
-                    ?: return null
+        for (entry in activeEntries) {
+            val storedEntry = storedEntriesByApi[entry.api]
+            val resolved = resolveStoredArtifact(entry, storedEntry)
+            if (resolved == null) {
+                if (allowPartialV3) continue
+                return null
+            }
+            val (effectiveEntry, artifact) = resolved
             bytes += artifact.payload.encodeToByteArray().size
             if (bytes > SourceCatalogLimits.EVIDENCE_BYTES) return null
             artifacts += artifact
+            effectiveEntries += effectiveEntry
         }
-        return StoredSourceCatalog(signed, artifacts)
+        val allMatchPrimary =
+            artifacts.size == activeEntries.size &&
+                activeEntries.zip(effectiveEntries).all { (manifestEntry, effective) ->
+                    manifestEntry.api == effective.api &&
+                        manifestEntry.sourceRevision == effective.sourceRevision &&
+                        manifestEntry.checksum == effective.checksum
+                }
+        return StoredSourceCatalog(
+            manifest = signed,
+            sources = artifacts,
+            effectiveEntries = if (allMatchPrimary) emptyList() else effectiveEntries,
+        )
+    }
+
+    private suspend fun resolveStoredArtifact(
+        entry: SourceCatalogEntry,
+        storedEntry: SourceCatalogEntryEntity?,
+    ): Pair<SourceCatalogEntry, SourceRevisionArtifact>? {
+        val fromStored =
+            storedEntry?.let { entity ->
+                findSource(entry.api, entity.sourceRevision, entity.checksum)?.let { artifact ->
+                    entity.toContract() to artifact
+                }
+            }
+        val fromPrimary =
+            if (fromStored == null) {
+                findSource(entry.api, entry.sourceRevision, entry.checksum)?.let { entry to it }
+            } else {
+                null
+            }
+        val fromFallback =
+            if (fromStored == null && fromPrimary == null) {
+                entry.asFallbackEntry()?.let { fallbackEntry ->
+                    findSource(entry.api, fallbackEntry.sourceRevision, fallbackEntry.checksum)?.let {
+                        fallbackEntry to it
+                    }
+                }
+            } else {
+                null
+            }
+        return fromStored ?: fromPrimary ?: fromFallback
+    }
+
+    private companion object {
+        const val V3_MANIFEST_SCHEMA_VERSION = 2
     }
 
     override suspend fun findSource(
@@ -118,4 +166,16 @@ internal fun SourceCatalogEntry.toEntity(catalogRevision: Long) =
         engine,
         sourceSigningKeyId,
         sourceSignature,
+    )
+
+internal fun SourceCatalogEntryEntity.toContract() =
+    SourceCatalogEntry(
+        api = api,
+        sourceRevision = sourceRevision,
+        checksum = checksum,
+        order = displayOrder,
+        lifecycle = lifecycle,
+        engine = engine,
+        sourceSigningKeyId = sourceSigningKeyId,
+        sourceSignature = sourceSignature,
     )

@@ -54,6 +54,8 @@
         "platform/gradle.lockfile": "9498477198c87c7939fd059cba746bf48fb04a3c20a06de6b267c4c3d2458118",
         "presentation/buildscript-gradle.lockfile": "8b30b614f19c3b6f43575c7fd28704ff2167606e52ea6940d88ea5fb9acd0110",
         "presentation/gradle.lockfile": "6c5281af179ec38ba527556ecd1ba3d3acf4fb91665e76ae8630beb94e9aba3e",
+        "source-health-runner/buildscript-gradle.lockfile": "8b30b614f19c3b6f43575c7fd28704ff2167606e52ea6940d88ea5fb9acd0110",
+        "source-health-runner/gradle.lockfile": "83901cb0e080e7b95e0fbf0ab19f9c8e694886fbb88c1b540e6355989d61bcdc",
         "sources/buildscript-gradle.lockfile": "8b30b614f19c3b6f43575c7fd28704ff2167606e52ea6940d88ea5fb9acd0110",
         "sources/config/buildscript-gradle.lockfile": "8b30b614f19c3b6f43575c7fd28704ff2167606e52ea6940d88ea5fb9acd0110",
         "sources/config/gradle.lockfile": "f19af59accb1a03c12634afae3a77de81717073d723b86a79dcde1c5f67d9366",
@@ -80,15 +82,16 @@
         "gradle/libs.versions.toml": "e6a465b467b3b2d312b2cca34509146d608cad567eb358ad70c33ae12f78bc2e",
         "platform/build.gradle.kts": "88de9859b66d47df9df0ff6765017939537a856292ed808697c4121f39109a94",
         "presentation/build.gradle.kts": "e084af1ba5a9906e7639f49f55d004075d91cf0c5cf32adcc493da960d432b92",
-        "settings.gradle.kts": "4b481cc4cc7ed0ac058ba8b7ab01dadcbb09c9d592bbfc1792e65be9868aa61a",
+        "settings.gradle.kts": "4cc2bb55a03d4d51af2aaefce74aabeb1fda4e11bb17d57acef6b781511cd9bb",
+        "source-health-runner/build.gradle.kts": "a505d83215ed50da28b3f870babbf4534b09cd9ddf5c6421aebaed908f675468",
         "sources/config/build.gradle.kts": "63db5f2564a6fdf21ccb7bdfa9bbafc8cdb395d08606a6f77417a1ae35ba203c",
         "sources/contracts/build.gradle.kts": "cd0ead53d56a2072fec38d047f0a6d2a8972e205ba15b005df2060907232597b",
         "sources/engine/build.gradle.kts": "486db70168cba48fadc3bb091742350dbdc34c130b24b196139b9d118233e052",
         "ui/build.gradle.kts": "83c84f6f1d0cd94df6cde744804d7e8abd3c2bfe7fe26184255ab3ade8792838"
       },
       "acquisition_files": {
-        ".github/workflows/toolchain-input-capture.yml": "e5f2026443041fd0c104eb37acf577fea69c8b165acaaa3d4a75f5f1037f13f2",
-        "scripts/release/capture-gradle-inputs.init.gradle": "e8988dd9c9b02ad065872e390f3a18a166019254c54d0b9fb4fc703560a2d2d1"
+        ".github/workflows/toolchain-input-capture.yml": "12f04a38f9d13e49a8b52587b91e19035a9a1489d0fd3fa0a57f2ebe4910bc29",
+        "scripts/release/capture-gradle-inputs.init.gradle": "c604e1af651a539e06d5385773aff2f71ccba5a65fa1e63d7ef1535245400fec"
       },
       "consumer_files": {
         ".github/workflows/source-runtime-checks.yml": "149e2b55b0abf3998a22d52327dbebc94d2cc1d389ce2877a53a07d92371ee81",

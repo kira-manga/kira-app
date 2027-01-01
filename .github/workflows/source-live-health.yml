@@ -1,0 +1,136 @@
+name: Live Source Health & Migration Dry-Run
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Execution mode for :source-health-runner
+        type: choice
+        required: true
+        default: live
+        options: [live, bundled, offline-dry-run]
+      apis:
+        description: Comma-separated API names or 'all'
+        type: string
+        required: true
+        default: all
+      ua_profile:
+        description: Default OkHttp User-Agent profile when SourceConfig.headers omits UA
+        type: choice
+        required: true
+        default: okhttp-5.3.2
+        options: [okhttp-5.3.2, okhttp-4.12.0]
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KIRA_PACKAGES_USER: ${{ github.actor }}
+  KIRA_SOURCE_CONFIG_BASE_URL: ${{ vars.KIRA_SOURCE_CONFIG_BASE_URL }}
+  KIRA_SOURCE_CONFIG_PINNED_KEYS: ${{ vars.KIRA_SOURCE_CONFIG_PINNED_KEYS }}
+
+jobs:
+  source-live-health:
+    name: Real-Runtime Live Source Health (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Verify pinned bootstrap inputs
+        run: /usr/bin/ruby scripts/release/verify-toolchain-inputs.rb
+
+      - name: Install verified Java runtime
+        run: /usr/bin/python3 -I -B scripts/release/install-toolchain-inputs.py java
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          cache-read-only: true
+
+      - name: Run :source-health-runner real-runtime suite
+        id: run-suite
+        env:
+          KIRA_PACKAGES_READ_TOKEN: ${{ secrets.KIRA_PACKAGES_READ_TOKEN }}
+          SOURCE_HEALTH_MODE: ${{ inputs.mode || 'live' }}
+          SOURCE_HEALTH_APIS: ${{ inputs.apis || 'all' }}
+          SOURCE_HEALTH_UA_PROFILE: ${{ inputs.ua_profile || 'okhttp-5.3.2' }}
+          SOURCE_HEALTH_CATALOG_BASE_URL: ${{ vars.KIRA_SOURCE_CONFIG_BASE_URL || 'https://api.kiramanga.me' }}
+          SOURCE_HEALTH_PINNED_KEYS: ${{ vars.KIRA_SOURCE_CONFIG_PINNED_KEYS }}
+          SOURCE_HEALTH_APP_VERSION: "1.0.7"
+          SOURCE_HEALTH_JSON_OUT: source-health-runner/build/reports/source-health-report.v1.json
+          SOURCE_HEALTH_MD_OUT: source-health-runner/build/reports/source-health-summary.md
+          SOURCE_HEALTH_FAIL_ON: hard
+        run: |
+          set +e
+          ./gradlew --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false :source-health-runner:run --stacktrace
+          exit_code=$?
+          echo "runner_exit_code=$exit_code" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Append health summary to GitHub Step Summary
+        if: ${{ always() }}
+        run: |
+          if [[ -f source-health-runner/build/reports/source-health-summary.md ]]; then
+            cat source-health-runner/build/reports/source-health-summary.md >> "$GITHUB_STEP_SUMMARY"
+            cat source-health-runner/build/reports/source-health-summary.md
+          else
+            echo "## Source Health Runner produced no summary report" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload source health JSON and Markdown reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: source-health-reports-${{ github.run_number }}
+          path: |
+            source-health-runner/build/reports/source-health-report.v1.json
+            source-health-runner/build/reports/source-health-summary.md
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Evaluate non-flaky health gate
+        if: ${{ always() }}
+        env:
+          RUNNER_EXIT_CODE: ${{ steps.run-suite.outputs.runner_exit_code }}
+          RUNNER_MODE: ${{ inputs.mode || 'live' }}
+        run: |
+          if [[ ! -f source-health-runner/build/reports/source-health-report.v1.json ]]; then
+            echo "::error::source-health-report.v1.json was not generated (exit=$RUNNER_EXIT_CODE)"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, os, sys
+          with open("source-health-runner/build/reports/source-health-report.v1.json") as fh:
+              report = json.load(fh)
+          stage6 = report["migrationDryRun"]["status"]
+          hard = report["hardFailedCount"]
+          challenge = report["challengeBlockedCount"]
+          passed = report["passedCount"]
+          total = report["sourcesEvaluated"]
+          print(f"Summary: total={total} pass={passed} hard_fail={hard} challenge_blocked={challenge} stage6={stage6}")
+          if stage6 != "PASS":
+              print("::error::Stage 6 real SQLite MIGRATION_17_18 + catalog upgrade dry-run FAILED!")
+              sys.exit(1)
+          if hard > 0:
+              print(f"::warning::{hard} live source(s) reported SCHEMA_OR_PARSE_BROKEN findings (see summary & artifact).")
+              if os.environ.get("RUNNER_MODE") == "offline-dry-run":
+                  sys.exit(1)
+          PY
+
+      - name: Stop owned Gradle workers before runtime cleanup
+        id: stop-owned-gradle
+        if: ${{ always() && env.KIRA_VERIFIED_JAVA_AREA != '' }}
+        run: ./gradlew --stop
+
+      - name: Remove owned verified runtime inputs
+        if: ${{ always() && (env.KIRA_VERIFIED_JAVA_AREA == '' || steps.stop-owned-gradle.outcome == 'success') }}
+        run: /usr/bin/python3 -I -B scripts/release/install-toolchain-inputs.py cleanup

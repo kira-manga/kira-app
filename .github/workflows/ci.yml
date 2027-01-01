@@ -80,7 +80,7 @@ jobs:
         env:
           KIRA_PACKAGES_READ_TOKEN: ${{ secrets.KIRA_PACKAGES_READ_TOKEN }}
         run: ./gradlew --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false :composeApp:compileAndroidMain :composeApp:compileKotlinDesktop --stacktrace
-      - name: Unit tests (all 14 desktopTest suites)
+      - name: Unit tests (all 14 desktopTest suites + :source-health-runner:test)
         # :data:download — the iOS background-download rule suite (recovery/finalize/retry/
         # resolve-ahead/manifest-store); :platform — CBZ path-rederivation etc.; :composeApp —
         # the pilot-source parity tests + push parser/router tests + the bundled-config
@@ -90,11 +90,11 @@ jobs:
         # :data:local (Room migration/DAO tests), :data:remote, :sources:contracts,
         # :sources:engine (the golden-fixture guard every source conversion relies on) and
         # :sources:config (config lifecycle/merger) must all gate CI.
-        # :sources:legacy — the dead-source cover-blanking regression guard
-        # (LibraryRepositoryCoverGuardTest, 2026-07 source-lifecycle hardening).
+        # :source-health-runner — deterministic offline unit tests for the real-runtime source
+        # health & migration dry-run suite.
         env:
           KIRA_PACKAGES_READ_TOKEN: ${{ secrets.KIRA_PACKAGES_READ_TOKEN }}
-        run: ./gradlew --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false :core:desktopTest :domain:desktopTest :data:desktopTest :data:local:desktopTest :data:remote:desktopTest :data:download:desktopTest :platform:desktopTest :presentation:desktopTest :composeApp:desktopTest :ui:desktopTest :sources:contracts:desktopTest :sources:engine:desktopTest :sources:config:desktopTest --stacktrace
+        run: ./gradlew --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false :core:desktopTest :domain:desktopTest :data:desktopTest :data:local:desktopTest :data:remote:desktopTest :data:download:desktopTest :platform:desktopTest :presentation:desktopTest :composeApp:desktopTest :ui:desktopTest :sources:contracts:desktopTest :sources:engine:desktopTest :sources:config:desktopTest :source-health-runner:test --stacktrace
       - name: Android host unit tests (all 4 androidHostTest suites)
         env:
           KIRA_PACKAGES_READ_TOKEN: ${{ secrets.KIRA_PACKAGES_READ_TOKEN }}
