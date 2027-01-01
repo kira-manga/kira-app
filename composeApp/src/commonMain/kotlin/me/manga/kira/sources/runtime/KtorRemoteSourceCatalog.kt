@@ -34,6 +34,7 @@ typealias SourceCatalogRateLimitedException = me.manga.kira.sources.contracts.So
  * `/api/v3/source-config/sources/{api}/revisions/{revision}`) and falls back cleanly to `/api/v2/`
  * if `/api/v3/` returns HTTP 404 (pre-v3 backend deployment).
  */
+@Suppress("TooManyFunctions")
 class KtorRemoteSourceCatalog(
     private val httpClient: HttpClient,
     configuration: SourceRemoteConfiguration,
@@ -60,43 +61,40 @@ class KtorRemoteSourceCatalog(
         val origin = baseUrl ?: return SourceCatalogManifestResult.Unavailable
         val v3 =
             fetchManifestAt(
-                url = origin + MANIFEST_V3_PATH,
-                queryName = "engineVersion",
-                queryValue = engineVersion.toString(),
-                etag = etag,
-                force = force,
-                allowNotFoundFallback = true,
+                ManifestRequest(
+                    url = origin + MANIFEST_V3_PATH,
+                    queryName = "engineVersion",
+                    queryValue = engineVersion.toString(),
+                    etag = etag,
+                    force = force,
+                    allowNotFoundFallback = true,
+                ),
             )
         return v3
             ?: requireNotNull(
                 fetchManifestAt(
-                    url = origin + MANIFEST_V2_PATH,
-                    queryName = "appVersion",
-                    queryValue = appVersion,
-                    etag = etag,
-                    force = force,
-                    allowNotFoundFallback = false,
+                    ManifestRequest(
+                        url = origin + MANIFEST_V2_PATH,
+                        queryName = "appVersion",
+                        queryValue = appVersion,
+                        etag = etag,
+                        force = force,
+                        allowNotFoundFallback = false,
+                    ),
                 ),
             )
     }
 
-    private suspend fun fetchManifestAt(
-        url: String,
-        queryName: String,
-        queryValue: String,
-        etag: String?,
-        force: Boolean,
-        allowNotFoundFallback: Boolean,
-    ): SourceCatalogManifestResult? =
+    private suspend fun fetchManifestAt(request: ManifestRequest): SourceCatalogManifestResult? =
         httpClient
-            .prepareGet(url) {
-                parameter(queryName, queryValue)
-                if (force) {
+            .prepareGet(request.url) {
+                parameter(request.queryName, request.queryValue)
+                if (request.force) {
                     header(HttpHeaders.CacheControl, "no-cache")
                 }
-                etag?.let { header(HttpHeaders.IfNoneMatch, "\"$it\"") }
+                request.etag?.let { header(HttpHeaders.IfNoneMatch, "\"$it\"") }
             }.execute { response ->
-                if (allowNotFoundFallback && response.status == HttpStatusCode.NotFound) {
+                if (request.allowNotFoundFallback && response.status == HttpStatusCode.NotFound) {
                     return@execute null
                 }
                 if (response.status == HttpStatusCode.NotModified) {
@@ -108,6 +106,15 @@ class KtorRemoteSourceCatalog(
                 val payload = response.boundedBody(MAX_MANIFEST_BYTES, "source-catalog manifest")
                 SourceCatalogManifestResult.Modified(SignedSourceCatalogManifest(payload, metadata))
             }
+
+    private data class ManifestRequest(
+        val url: String,
+        val queryName: String,
+        val queryValue: String,
+        val etag: String?,
+        val force: Boolean,
+        val allowNotFoundFallback: Boolean,
+    )
 
     private fun HttpResponse.manifestMetadata(): ConfigSignatureMetadata {
         val previousRevision = headers["X-Config-Previous-Revision"]?.toLong()

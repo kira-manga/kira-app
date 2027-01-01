@@ -147,5 +147,4 @@ private fun defaultMonotonicClock(): () -> Long {
 }
 
 @OptIn(ExperimentalTime::class)
-private fun defaultFutureIsoTimestamp(delayMs: Long): String =
-    (Clock.System.now() + delayMs.milliseconds).toString()
+private fun defaultFutureIsoTimestamp(delayMs: Long): String = (Clock.System.now() + delayMs.milliseconds).toString()

@@ -46,7 +46,8 @@ internal fun manifestErrors(
         if (manifest.generatedAt != signed.metadata.createdAt) add("catalog timestamp metadata mismatch")
         if (manifest.sources.size > SourceCatalogLimits.SOURCES) add("catalog exceeds local source bound")
         if (manifest.removedSources.size > SourceCatalogLimits.SOURCES) add("catalog exceeds local tombstone bound")
-        if (manifest.sources.map { it.api }.toSet().size != manifest.sources.size) add("duplicate source api")
+        val uniqueApis = manifest.sources.map { it.api }.toSet()
+        if (uniqueApis.size != manifest.sources.size) add("duplicate source api")
         if (manifest.sources.map { it.order } != manifest.sources.indices.toList()) {
             add("source order is not contiguous")
         }
@@ -112,10 +113,14 @@ internal fun chainAdvances(
     signed: SignedSourceCatalogManifest,
     floor: SourceCatalogAcceptanceFloor?,
 ): Boolean {
-    if (floor == null) return true
-    val previous = signed.metadata.previousRevision ?: return false
-    return previous >= floor.catalogRevision &&
-        (previous != floor.catalogRevision || signed.metadata.previousChecksum == floor.checksum)
+    val previous = signed.metadata.previousRevision
+    return when {
+        floor == null -> true
+        previous == null -> false
+        else ->
+            previous >= floor.catalogRevision &&
+                (previous != floor.catalogRevision || signed.metadata.previousChecksum == floor.checksum)
+    }
 }
 
 internal fun isEntryCompatible(

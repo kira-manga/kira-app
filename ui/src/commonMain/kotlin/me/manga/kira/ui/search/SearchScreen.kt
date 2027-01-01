@@ -124,6 +124,7 @@ import me.manga.kira.ui.generated.resources.search_tab_single
  * **H5 route-adapter note:** per-source cover requests stay in `:composeApp`; this screen takes a
  * [coverModel] slot (default plain `coverUrl`).
  */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 fun SearchScreen(
     viewModel: SearchViewModel,
@@ -151,6 +152,7 @@ fun SearchScreen(
 }
 
 /** Stateless host — split for previews/tests (same SRP split as the sibling rework screens). */
+@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SearchScreenContent(

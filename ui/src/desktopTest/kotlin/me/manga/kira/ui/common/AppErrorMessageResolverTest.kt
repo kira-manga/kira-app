@@ -1,3 +1,5 @@
+@file:Suppress("MagicNumber")
+
 package me.manga.kira.ui.common
 
 import me.manga.kira.core.error.AppError

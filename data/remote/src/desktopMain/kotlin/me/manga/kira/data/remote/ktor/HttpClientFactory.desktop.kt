@@ -26,7 +26,10 @@ private object HttpLoggingFlag
 
 actual val isHttpLoggingEnabled: Boolean = HttpLoggingFlag::class.java.desiredAssertionStatus()
 
-actual fun createHttpClient(cacheResponses: Boolean, followRedirects: Boolean): HttpClient {
+actual fun createHttpClient(
+    cacheResponses: Boolean,
+    followRedirects: Boolean,
+): HttpClient {
     val cache = if (cacheResponses) createPersistentHttpCache(httpCacheDirectory()) else null
     return HttpClient(CIO) {
         this.followRedirects = followRedirects

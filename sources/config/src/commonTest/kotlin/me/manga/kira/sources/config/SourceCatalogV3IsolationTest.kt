@@ -55,7 +55,9 @@ class SourceCatalogV3IsolationTest {
             assertIs<AppResult.Success<SourceConfigDocument>>(manager.refresh())
             assertEquals(11, manager.activeDocument().revision)
             assertEquals(listOf("a", "b", "c"), manager.activeDocument().sources.map { it.api })
-            val byApi = manager.diagnostics.value.activeSources.associateBy { it.api }
+            val byApi =
+                manager.diagnostics.value.activeSources
+                    .associateBy { it.api }
             assertEquals(1L, byApi.getValue("a").sourceRevision)
             assertEquals(SourceSyncStatus.REJECTED, byApi.getValue("a").syncStatus)
             assertNotNull(byApi.getValue("a").syncDetail)
@@ -102,10 +104,18 @@ class SourceCatalogV3IsolationTest {
             val manager = IncrementalSourceCatalogManager(store, FakeCatalogVerifier, rejectingAValidator, remote)
 
             assertIs<AppResult.Success<SourceConfigDocument>>(manager.refresh())
-            val byApi = manager.diagnostics.value.activeSources.associateBy { it.api }
+            val byApi =
+                manager.diagnostics.value.activeSources
+                    .associateBy { it.api }
             assertEquals(1L, byApi.getValue("a").sourceRevision)
             assertEquals(SourceSyncStatus.REJECTED, byApi.getValue("a").syncStatus)
-            assertTrue(byApi.getValue("a").syncDetail.orEmpty().contains("bad selector"))
+            assertTrue(
+                byApi
+                    .getValue("a")
+                    .syncDetail
+                    .orEmpty()
+                    .contains("bad selector"),
+            )
             assertEquals(2L, byApi.getValue("b").sourceRevision)
             assertEquals(SourceSyncStatus.UP_TO_DATE, byApi.getValue("b").syncStatus)
         }
@@ -137,7 +147,9 @@ class SourceCatalogV3IsolationTest {
 
             assertIs<AppResult.Success<SourceConfigDocument>>(manager.refresh())
             assertEquals(listOf("b"), remote.fetchedApis)
-            val byApi = manager.diagnostics.value.activeSources.associateBy { it.api }
+            val byApi =
+                manager.diagnostics.value.activeSources
+                    .associateBy { it.api }
             assertEquals(3L, byApi.getValue("a").sourceRevision)
             assertEquals(SourceSyncStatus.REJECTED, byApi.getValue("a").syncStatus)
             assertEquals(2L, byApi.getValue("b").sourceRevision)
@@ -186,7 +198,9 @@ class SourceCatalogV3IsolationTest {
 
             assertIs<AppResult.Success<SourceConfigDocument>>(manager.refresh())
             assertEquals(listOf("a"), remote.fetchedApis)
-            val byApi = manager.diagnostics.value.activeSources.associateBy { it.api }
+            val byApi =
+                manager.diagnostics.value.activeSources
+                    .associateBy { it.api }
             assertEquals(2L, byApi.getValue("a").sourceRevision)
             assertEquals(SourceSyncStatus.FALLBACK_ACTIVE, byApi.getValue("a").syncStatus)
             assertEquals(1L, byApi.getValue("b").sourceRevision)
@@ -222,7 +236,9 @@ class SourceCatalogV3IsolationTest {
             assertEquals(listOf("a"), manager.activeDocument().sources.map { it.api })
             assertEquals(1, manager.diagnostics.value.inactiveSourceCount)
             assertEquals(1, manager.diagnostics.value.removedSourceCount)
-            val sourceA = manager.diagnostics.value.activeSources.single()
+            val sourceA =
+                manager.diagnostics.value.activeSources
+                    .single()
             assertEquals(1L, sourceA.sourceRevision)
             assertEquals(SourceSyncStatus.REJECTED, sourceA.syncStatus)
         }
@@ -290,11 +306,13 @@ class SourceCatalogV3IsolationTest {
     private fun v3EntryJson(entry: SourceCatalogEntry): String {
         val caps = entry.requiredCapabilities.joinToString(",") { "\"$it\"" }
         val fb =
-            entry.fallback?.let {
-                ""","fallback":{"sourceRevision":${it.sourceRevision},"minEngineVersion":${it.minEngineVersion},""" +
-                    """"checksum":"${it.checksum}","sourceSigningKeyId":"${it.sourceSigningKeyId}",""" +
-                    """"sourceSignature":"${it.sourceSignature}"}"""
-            }.orEmpty()
+            entry.fallback
+                ?.let {
+                    ""","fallback":{"sourceRevision":${it.sourceRevision},""" +
+                        """"minEngineVersion":${it.minEngineVersion},""" +
+                        """"checksum":"${it.checksum}","sourceSigningKeyId":"${it.sourceSigningKeyId}",""" +
+                        """"sourceSignature":"${it.sourceSignature}"}"""
+                }.orEmpty()
         return """{"api":"${entry.api}","sourceRevision":${entry.sourceRevision},"checksum":"${entry.checksum}",""" +
             """"order":${entry.order},"lifecycle":"${entry.lifecycle}","engine":"${entry.engine}",""" +
             """"sourceSigningKeyId":"${entry.sourceSigningKeyId}","sourceSignature":"${entry.sourceSignature}",""" +

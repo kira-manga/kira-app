@@ -112,31 +112,13 @@ fun HomeReworkScreenRoute(
     val lifecycleState by backStackEntry.lifecycle.currentStateAsState()
     val startReadingEnabled = lifecycleState == Lifecycle.State.RESUMED
 
-    // Single solver on this shared Home/Search NavBackStackEntry so both surfaces never race over
-    // WebViewSolverReturn's SavedStateHandle entry; prefixed IDs route the return unambiguously.
     val solveCloudflare =
-        rememberCloudflareChallengeSolver(
+        rememberHomeAndSearchCloudflareSolver(
             navController = navController,
-            ownerEntry = backStackEntry,
-            onRetry = { requestId ->
-                when {
-                    requestId.startsWith(HOME_SOLVER_PREFIX) ->
-                        homeViewModel.submit(
-                            HomeIntent.OnCloudflareSolverReturned(requestId.removePrefix(HOME_SOLVER_PREFIX)),
-                        )
-                    requestId.startsWith(SEARCH_SOLVER_PREFIX) ->
-                        searchViewModel.submit(
-                            SearchIntent.OnCloudflareSolverReturned(requestId.removePrefix(SEARCH_SOLVER_PREFIX)),
-                        )
-                }
-            },
-            recoveryRequestId = { url, api ->
-                if (homeState.isSearching) {
-                    searchViewModel.cloudflareRecoveryRequestId(url, api)?.let { "$SEARCH_SOLVER_PREFIX$it" }
-                } else {
-                    homeViewModel.cloudflareRecoveryRequestId(url, api)?.let { "$HOME_SOLVER_PREFIX$it" }
-                }
-            },
+            backStackEntry = backStackEntry,
+            isSearching = homeState.isSearching,
+            homeViewModel = homeViewModel,
+            searchViewModel = searchViewModel,
         )
 
     // Source-aware cover slot kept in :composeApp (legacy types). The H4 leaf components honor only
@@ -281,6 +263,40 @@ fun HomeReworkScreenRoute(
 
 private const val HOME_SOLVER_PREFIX = "home:"
 private const val SEARCH_SOLVER_PREFIX = "search:"
+
+// Single solver on the shared Home/Search NavBackStackEntry so both surfaces never race over
+// WebViewSolverReturn's SavedStateHandle entry; prefixed IDs route the return unambiguously.
+@Composable
+private fun rememberHomeAndSearchCloudflareSolver(
+    navController: NavController,
+    backStackEntry: NavBackStackEntry,
+    isSearching: Boolean,
+    homeViewModel: HomeViewModel,
+    searchViewModel: SearchViewModel,
+): (String, String) -> Unit =
+    rememberCloudflareChallengeSolver(
+        navController = navController,
+        ownerEntry = backStackEntry,
+        onRetry = { requestId ->
+            when {
+                requestId.startsWith(HOME_SOLVER_PREFIX) ->
+                    homeViewModel.submit(
+                        HomeIntent.OnCloudflareSolverReturned(requestId.removePrefix(HOME_SOLVER_PREFIX)),
+                    )
+                requestId.startsWith(SEARCH_SOLVER_PREFIX) ->
+                    searchViewModel.submit(
+                        SearchIntent.OnCloudflareSolverReturned(requestId.removePrefix(SEARCH_SOLVER_PREFIX)),
+                    )
+            }
+        },
+        recoveryRequestId = { url, api ->
+            if (isSearching) {
+                searchViewModel.cloudflareRecoveryRequestId(url, api)?.let { "$SEARCH_SOLVER_PREFIX$it" }
+            } else {
+                homeViewModel.cloudflareRecoveryRequestId(url, api)?.let { "$HOME_SOLVER_PREFIX$it" }
+            }
+        },
+    )
 
 internal fun shouldShowNoSourceFallback(
     state: me.manga.kira.presentation.home.HomeState,

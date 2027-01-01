@@ -195,6 +195,7 @@ data class IosReaderSnapshot(
  * Composition closes the current renderer on native-slot disposal, including a temporary WebView
  * handoff; the remembered session can then start a replacement attachment.
  */
+@Suppress("LongParameterList")
 class ReaderNativeSession internal constructor(
     private val viewModel: ReaderViewModel,
     private val scope: CoroutineScope,

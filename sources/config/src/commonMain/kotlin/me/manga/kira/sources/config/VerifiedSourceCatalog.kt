@@ -20,7 +20,11 @@ internal data class VerifiedCatalog(
     val stored: StoredSourceCatalog?,
     val manifest: SourceCatalogManifest?,
     val effectiveEntriesByApi: Map<String, SourceCatalogEntry> =
-        manifest?.sources?.filter { it.lifecycle == "active" }?.associateBy { it.api }.orEmpty(),
+        manifest
+            ?.sources
+            ?.filter { it.lifecycle == "active" }
+            ?.associateBy { it.api }
+            .orEmpty(),
 )
 
 internal class SourceCatalogVerifier(
@@ -163,18 +167,20 @@ internal class SourceCatalogVerifier(
 }
 
 internal fun boundedStoredEvidence(stored: StoredSourceCatalog): Boolean {
-    if (stored.sources.size > SourceCatalogLimits.SOURCES ||
-        !bounded(stored.manifest.payload, SourceCatalogLimits.MANIFEST_BYTES)
-    ) {
-        return false
-    }
-    var bytes = stored.manifest.payload.encodeToByteArray().size.toLong()
-    for (artifact in stored.sources) {
-        if (!bounded(artifact.payload, SourceCatalogLimits.ARTIFACT_BYTES)) return false
-        bytes += artifact.payload.encodeToByteArray().size
-        if (bytes > SourceCatalogLimits.EVIDENCE_BYTES) return false
-    }
-    return true
+    val headerOk =
+        stored.sources.size <= SourceCatalogLimits.SOURCES &&
+            bounded(stored.manifest.payload, SourceCatalogLimits.MANIFEST_BYTES)
+    var bytes =
+        stored.manifest.payload
+            .encodeToByteArray()
+            .size
+            .toLong()
+    return headerOk &&
+        stored.sources.all { artifact ->
+            val ok = bounded(artifact.payload, SourceCatalogLimits.ARTIFACT_BYTES)
+            bytes += artifact.payload.encodeToByteArray().size
+            ok && bytes <= SourceCatalogLimits.EVIDENCE_BYTES
+        }
 }
 
 internal fun bounded(

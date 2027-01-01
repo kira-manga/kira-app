@@ -36,5 +36,8 @@ sealed interface SearchEffect : MviEffect {
     data class ShowError(val error: AppError) : SearchEffect
 
     /** Auto-CF challenge recovery for single-source search; route resolves active source URL/api. */
-    data class SolveCloudflareChallenge(val url: String = "", val api: String = "") : SearchEffect
+    data class SolveCloudflareChallenge(
+        val url: String = "",
+        val api: String = "",
+    ) : SearchEffect
 }

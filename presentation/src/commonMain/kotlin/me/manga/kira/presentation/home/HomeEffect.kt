@@ -55,13 +55,18 @@ sealed interface HomeEffect : MviEffect {
     data class NavigateToWebView(val url: String, val api: String) : HomeEffect
 
     /** Auto-CF challenge recovery: open WebView solver and retry feed fetch on return. */
-    data class SolveCloudflareChallenge(val url: String, val api: String) : HomeEffect
+    data class SolveCloudflareChallenge(
+        val url: String,
+        val api: String,
+    ) : HomeEffect
 
     /** Navigate to the Sources (edit-tabs) screen. */
     data object NavigateToSources : HomeEffect
 
     /** Show a non-blocking error toast / snackbar for a feed/featured fetch failure. */
-    data class ShowError(val error: AppError) : HomeEffect
+    data class ShowError(
+        val error: AppError,
+    ) : HomeEffect
 
     /** Show the help dialog / video. */
     data object ShowHelp : HomeEffect

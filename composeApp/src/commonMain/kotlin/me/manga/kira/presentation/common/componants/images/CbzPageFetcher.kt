@@ -35,6 +35,7 @@ internal class CbzPageFetcher(
         val fs = appFileSystem.fileSystem()
         val handle = fs.openReadOnly(canonicalTarget)
         val sliceSource =
+            @Suppress("TooGenericExceptionCaught")
             try {
                 val fileSize = handle.size()
                 require(ref.offset <= fileSize - ref.size) {

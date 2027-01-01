@@ -35,7 +35,11 @@ class RoomSourceCatalogStore(
         if (manifest.sources.size > SourceCatalogLimits.SOURCES) return null
         val storedEntriesByApi = catalogDao.entries(manifest.catalogRevision).associateBy { it.api }
         val artifacts = mutableListOf<SourceRevisionArtifact>()
-        var bytes = signed.payload.encodeToByteArray().size.toLong()
+        var bytes =
+            signed.payload
+                .encodeToByteArray()
+                .size
+                .toLong()
         for (entry in manifest.sources.filter { it.lifecycle == "active" }) {
             val artifact =
                 findSource(entry.api, entry.sourceRevision, entry.checksum)
@@ -99,11 +103,9 @@ internal fun SourceCatalogManifestEntity.toContract() =
         ),
     )
 
-internal fun SourceRevisionArtifact.toEntity() =
-    SourceRevisionArtifactEntity(api, sourceRevision, checksum, canonVersion, payload)
+internal fun SourceRevisionArtifact.toEntity() = SourceRevisionArtifactEntity(api, sourceRevision, checksum, canonVersion, payload)
 
-internal fun SourceRevisionArtifactEntity.toContract() =
-    SourceRevisionArtifact(api, sourceRevision, checksum, canonVersion, rawPayload)
+internal fun SourceRevisionArtifactEntity.toContract() = SourceRevisionArtifact(api, sourceRevision, checksum, canonVersion, rawPayload)
 
 internal fun SourceCatalogEntry.toEntity(catalogRevision: Long) =
     SourceCatalogEntryEntity(

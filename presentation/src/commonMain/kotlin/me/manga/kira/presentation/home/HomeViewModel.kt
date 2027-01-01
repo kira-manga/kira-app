@@ -329,7 +329,9 @@ class HomeViewModel(
                         // De-dup the first page too — a source can return the same manga twice within a
                         // single response; distinctBy the shared feedKey() keeps the LazyGrid/LazyColumn
                         // keys unique (Compose crashes on a duplicate key).
-                        state.value.activeTab?.api?.let(challengeBudget::recovered)
+                        state.value.activeTab
+                            ?.api
+                            ?.let(challengeBudget::recovered)
                         val deduped = items.distinctBy(HomeFeedItem::feedKey)
                         updateState {
                             it.copy(
@@ -353,13 +355,9 @@ class HomeViewModel(
                             )
                         }
                         val activeTab = state.value.activeTab
-                        if (
-                            error.isCloudflareChallenge() &&
-                            activeTab != null &&
-                            activeTab.baseUrl.isNotBlank() &&
-                            challengeRecovery.request(activeTab.api) { challengeBudget.acquire(activeTab.api) }
-                        ) {
-                            emit(HomeEffect.SolveCloudflareChallenge(url = activeTab.baseUrl, api = activeTab.api))
+                        if (shouldSolveCloudflare(error, activeTab)) {
+                            val tab = requireNotNull(activeTab)
+                            emit(HomeEffect.SolveCloudflareChallenge(url = tab.baseUrl, api = tab.api))
                         } else if (error !is AppError.Validation.NoEnabledSources && !sourceUnavailable) {
                             emit(HomeEffect.ShowError(error))
                         }
@@ -367,12 +365,26 @@ class HomeViewModel(
             }
     }
 
+    private fun shouldSolveCloudflare(
+        error: AppError,
+        activeTab: HomeSourceTab?,
+    ): Boolean {
+        val eligible = error.isCloudflareChallenge() && activeTab != null && activeTab.baseUrl.isNotBlank()
+        return eligible && challengeRecovery.request(activeTab.api) { challengeBudget.acquire(activeTab.api) }
+    }
+
     private fun onCloudflareSolverReturned(requestId: String) {
-        val recoveredApi = challengeRecovery.consume(requestId) ?: return
-        val activeTab = state.value.activeTab ?: return
-        if (activeTab.api != recoveredApi || state.value.siteState != SiteState.WORKING) return
-        fetchHome(reset = true)
-        fetchFeaturedFeed()
+        val recoveredApi = challengeRecovery.consume(requestId)
+        val activeTab = state.value.activeTab
+        val canRetry =
+            recoveredApi != null &&
+                activeTab != null &&
+                activeTab.api == recoveredApi &&
+                state.value.siteState == SiteState.WORKING
+        if (canRetry) {
+            fetchHome(reset = true)
+            fetchFeaturedFeed()
+        }
     }
 
     private fun fetchFeaturedFeed() {

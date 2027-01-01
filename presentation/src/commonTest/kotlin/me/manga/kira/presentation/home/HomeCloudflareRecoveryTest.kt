@@ -81,7 +81,11 @@ class HomeCloudflareRecoveryTest {
 
             vm.submit(HomeIntent.OnCloudflareSolverReturned(requestId))
 
-            assertEquals(listOf("Recovered"), vm.state.value.feed.map { it.title })
+            assertEquals(
+                listOf("Recovered"),
+                vm.state.value.feed
+                    .map { it.title },
+            )
             assertTrue(effects.none { it is HomeEffect.ShowError })
             collector.cancel()
         }
@@ -91,7 +95,9 @@ class HomeCloudflareRecoveryTest {
         val detailsRepo =
             object : MangaDetailsRepository {
                 override suspend fun fetchDetails(manga: Manga): AppResult<MangaDetails> =
-                    AppResult.Failure(AppError.Unexpected("unused"))
+                    AppResult.Failure(
+                        AppError.Unexpected("unused"),
+                    )
             }
         val sourcesRepo =
             object : SourcesRepository {

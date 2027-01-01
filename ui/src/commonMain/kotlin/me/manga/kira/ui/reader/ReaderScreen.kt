@@ -1459,37 +1459,7 @@ private fun ReaderVerticalList(
             listState.scrollToItem(target)
         }
     }
-    // Proactive next-chapter prefetch in continuous mode: append before the user hits the bottom
-    // boundary once they reach the last 3 pages or the last 25% of the tail chapter.
-    var lastProactiveAppendPageCount by remember { mutableStateOf(-1) }
-    LaunchedEffect(currentPageIndex, feedState.pages.size, feedState.canGoNext, feedState.isLoading) {
-        val totalPages = feedState.pages.size
-        if (!feedState.canGoNext || feedState.isLoading || totalPages == 0) return@LaunchedEffect
-        val tailChapterUrl = feedState.pageChapters.lastOrNull()
-        val tailStartIndex =
-            if (tailChapterUrl != null) {
-                feedState.pageChapters.indexOfFirst { it == tailChapterUrl }.coerceAtLeast(0)
-            } else {
-                0
-            }
-        val tailCount = (totalPages - tailStartIndex).coerceAtLeast(1)
-        val tailOffset = (currentPageIndex - tailStartIndex).coerceAtLeast(0)
-        val inLastThree = currentPageIndex >= (totalPages - READER_PROACTIVE_APPEND_PAGES).coerceAtLeast(0)
-        val inLastQuarterOfTail = tailOffset * 4 >= tailCount * 3
-        val readyToPrefetchNext =
-            (inLastThree || inLastQuarterOfTail) && (totalPages > 1 || listState.canScrollBackward)
-        if (readyToPrefetchNext && lastProactiveAppendPageCount != totalPages) {
-            lastProactiveAppendPageCount = totalPages
-            onAppendNext()
-        }
-    }
-    // Lightweight Coil lookahead prefetcher for the next 3 upcoming webtoon pages with matching
-    // width/header/cache keys, cancelling out-of-window prefetches cleanly.
-    ReaderVerticalLookaheadPrefetch(
-        pages = feedState.pages,
-        currentPageIndex = currentPageIndex,
-        sourceApi = feedState.manga?.api,
-    )
+    ReaderVerticalPrefetchEffects(feedState, currentPageIndex, listState.canScrollBackward, onAppendNext)
     // Auto-load the next chapter on scroll-to-end fallback (covers single-page chapters).
     var alreadyLoading by remember { mutableStateOf(false) }
     LaunchedEffect(listState) {
@@ -2058,8 +2028,65 @@ private fun pageIndicator(state: ReaderState): String? {
 }
 
 private const val READER_PROACTIVE_APPEND_PAGES = 3
+private const val READER_TAIL_QUARTER_NUMERATOR = 3
+private const val READER_TAIL_QUARTER_DENOMINATOR = 4
 private const val READER_LOOKAHEAD_PREFETCH_COUNT = 3
 
+@Suppress("FunctionNaming", "ktlint:standard:function-naming")
+@Composable
+private fun ReaderVerticalPrefetchEffects(
+    feedState: ReaderState,
+    currentPageIndex: Int,
+    canScrollBackward: Boolean,
+    onAppendNext: () -> Unit,
+) {
+    ReaderVerticalProactiveAppend(
+        feedState = feedState,
+        currentPageIndex = currentPageIndex,
+        canScrollBackward = canScrollBackward,
+        onAppendNext = onAppendNext,
+    )
+    ReaderVerticalLookaheadPrefetch(
+        pages = feedState.pages,
+        currentPageIndex = currentPageIndex,
+        sourceApi = feedState.manga?.api,
+    )
+}
+
+@Suppress("FunctionNaming", "ktlint:standard:function-naming")
+@Composable
+private fun ReaderVerticalProactiveAppend(
+    feedState: ReaderState,
+    currentPageIndex: Int,
+    canScrollBackward: Boolean,
+    onAppendNext: () -> Unit,
+) {
+    var lastProactiveAppendPageCount by remember { mutableStateOf(-1) }
+    LaunchedEffect(currentPageIndex, feedState.pages.size, feedState.canGoNext, feedState.isLoading) {
+        val totalPages = feedState.pages.size
+        if (!feedState.canGoNext || feedState.isLoading || totalPages == 0) return@LaunchedEffect
+        val tailChapterUrl = feedState.pageChapters.lastOrNull()
+        val tailStartIndex =
+            if (tailChapterUrl != null) {
+                feedState.pageChapters.indexOfFirst { it == tailChapterUrl }.coerceAtLeast(0)
+            } else {
+                0
+            }
+        val tailCount = (totalPages - tailStartIndex).coerceAtLeast(1)
+        val tailOffset = (currentPageIndex - tailStartIndex).coerceAtLeast(0)
+        val inLastThree = currentPageIndex >= (totalPages - READER_PROACTIVE_APPEND_PAGES).coerceAtLeast(0)
+        val inLastQuarterOfTail =
+            tailOffset * READER_TAIL_QUARTER_DENOMINATOR >= tailCount * READER_TAIL_QUARTER_NUMERATOR
+        val readyToPrefetchNext =
+            (inLastThree || inLastQuarterOfTail) && (totalPages > 1 || canScrollBackward)
+        if (readyToPrefetchNext && lastProactiveAppendPageCount != totalPages) {
+            lastProactiveAppendPageCount = totalPages
+            onAppendNext()
+        }
+    }
+}
+
+@Suppress("FunctionNaming", "ktlint:standard:function-naming")
 @Composable
 private fun ReaderVerticalLookaheadPrefetch(
     pages: List<Page>,

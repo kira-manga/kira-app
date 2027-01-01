@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName")
+
 package me.manga.kira.ui.common
 
 import androidx.compose.runtime.Composable
@@ -195,6 +197,8 @@ internal fun classifyPageLoadThrowable(throwable: Throwable?): AppError? {
     }
 }
 
+private const val HTTP_ERROR_MIN = 400
+private const val HTTP_ERROR_MAX = 599
 private val HTTP_STATUS_REGEX = Regex("""\bhttp\s+(\d{3})\b""")
 
 private fun extractHttpStatusCode(raw: String): Int? =
@@ -203,4 +207,4 @@ private fun extractHttpStatusCode(raw: String): Int? =
         ?.groupValues
         ?.getOrNull(1)
         ?.toIntOrNull()
-        ?.takeIf { it in 400..599 }
+        ?.takeIf { it in HTTP_ERROR_MIN..HTTP_ERROR_MAX }

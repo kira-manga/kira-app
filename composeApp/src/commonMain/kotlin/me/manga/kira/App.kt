@@ -304,7 +304,7 @@ import org.koin.compose.viewmodel.koinViewModel
  * debugging again.
  */
 
-/**
+/*
  * Resolves and runs non-visual launch work only after Compose has presented its first frame.
  *
  * This is especially important on a new iOS install: resolving [ReconcileDownloadsUseCase] also

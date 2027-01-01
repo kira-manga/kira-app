@@ -142,6 +142,7 @@ import me.manga.kira.ui.generated.resources.retry
  * string. The route adapter passes the source-aware request through it (and the per-tab icon
  * through [SourceTabsRow]'s `iconForTab`).
  */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
@@ -174,6 +175,7 @@ fun HomeScreen(
  * Stateless host — split from [HomeScreen] so previews and tests can feed canned state without a
  * real ViewModel. Same SRP split the rework `LibraryScreen` uses.
  */
+@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HomeScreenContent(

@@ -74,7 +74,11 @@ class ConfigHostTrust(
 
     /** Returns all lowercase config-declared trusted hosts for [api], or empty when absent. */
     fun trustedHostsForApi(api: String): Set<String> =
-        if (api.isBlank()) emptySet() else index().byApi[api]?.allOwnedHosts.orEmpty()
+        if (api.isBlank()) {
+            emptySet()
+        } else {
+            index().byApi[api]?.allOwnedHosts.orEmpty()
+        }
 
     /** Reverse lookup: the first active generic api claiming [host] (exact or dot-bounded subdomain). */
     fun apiForHost(host: String): String? {

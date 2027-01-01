@@ -181,9 +181,9 @@ private fun hasPortChange(
     previousUrl: String,
     nextUrl: String,
 ): Boolean {
-    val previous = runCatching { Url(previousUrl) }.getOrNull() ?: return true
-    val next = runCatching { Url(nextUrl) }.getOrNull() ?: return true
-    return effectivePort(previous) != effectivePort(next)
+    val previous = runCatching { Url(previousUrl) }.getOrNull()
+    val next = runCatching { Url(nextUrl) }.getOrNull()
+    return previous == null || next == null || effectivePort(previous) != effectivePort(next)
 }
 
 private fun isSameOrigin(

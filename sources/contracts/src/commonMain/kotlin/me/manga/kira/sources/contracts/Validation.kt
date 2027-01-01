@@ -38,7 +38,6 @@ data class ValidationResult(
     companion object {
         val OK = ValidationResult(isValid = true)
 
-        fun failed(errors: List<String>): ValidationResult =
-            ValidationResult(isValid = false, errors = errors)
+        fun failed(errors: List<String>): ValidationResult = ValidationResult(isValid = false, errors = errors)
     }
 }

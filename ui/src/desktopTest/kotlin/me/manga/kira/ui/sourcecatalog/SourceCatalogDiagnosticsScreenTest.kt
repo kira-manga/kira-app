@@ -71,7 +71,7 @@ class SourceCatalogDiagnosticsScreenTest {
         }
 
     @Test
-    fun refresh_now_and_copy_diagnostics_actions_invoke_callbacks_with_safe_report() =
+    fun refreshNowAndCopyDiagnosticsActionsInvokeCallbacksWithSafeReport() =
         runComposeUiTest {
             var refreshDesc = ""
             var copyDesc = ""

@@ -22,7 +22,10 @@ import kotlin.native.Platform
 @OptIn(ExperimentalNativeApi::class)
 actual val isHttpLoggingEnabled: Boolean = Platform.isDebugBinary
 
-actual fun createHttpClient(cacheResponses: Boolean, followRedirects: Boolean): HttpClient {
+actual fun createHttpClient(
+    cacheResponses: Boolean,
+    followRedirects: Boolean,
+): HttpClient {
     val cache = if (cacheResponses) ManagedHttpCache() else null
     return HttpClient(Darwin) {
         this.followRedirects = followRedirects

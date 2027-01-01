@@ -75,53 +75,7 @@ class CoilSourceHeaderInterceptorTest {
     fun unresolvedApiFailsClosedAndPrepopulatedFullPathRefererNormalizesToOriginOnly() =
         runTest(dispatcher) {
             val observed = mutableListOf<Map<String, String>>()
-            val tierTrust =
-                object : SourceHostTrust {
-                    override fun ownsHost(
-                        api: String,
-                        host: String,
-                    ): Boolean = api == "source-a" && (host == "origin.test" || host == "cdn.suffix.test")
-
-                    override fun allowsSensitiveHeaders(
-                        api: String,
-                        url: String,
-                    ): Boolean = api == "source-a" && url.startsWith("https://origin.test/")
-
-                    override fun allowsPublicTransportHeaders(
-                        api: String,
-                        url: String,
-                    ): Boolean =
-                        allowsSensitiveHeaders(api, url) ||
-                            (api == "source-a" && url.startsWith("https://cdn.suffix.test/"))
-                }
-            val loader =
-                ImageLoader
-                    .Builder(PlatformContext.INSTANCE)
-                    .diskCache(null)
-                    .components {
-                        add(
-                            CoilSourceHeaderInterceptor(
-                                hostTrust = tierTrust,
-                                apiForHost = { null },
-                                headersForHost = {
-                                    mapOf(
-                                        "Cookie" to "secret=1",
-                                        "Referer" to "https://origin.test/chapter/secret?token=abc",
-                                        "User-Agent" to "KiraTest/1.0",
-                                    )
-                                },
-                            ),
-                        )
-                        add(
-                            Interceptor { chain ->
-                                observed +=
-                                    chain.request.httpHeaders
-                                        .asMap()
-                                        .mapValues { it.value.joinToString(", ") }
-                                ErrorResult(null, chain.request, IllegalStateException("fixture end"))
-                            },
-                        )
-                    }.build()
+            val loader = buildTierInterceptorLoader(observed)
             try {
                 // 1) Inferred headers with resolvedApi == null must fail closed (strip Cookie, origin-only Referer).
                 loader.execute(
@@ -181,6 +135,55 @@ class CoilSourceHeaderInterceptorTest {
                 loader.shutdown()
             }
         }
+
+    private fun buildTierInterceptorLoader(observed: MutableList<Map<String, String>>): ImageLoader {
+        val tierTrust =
+            object : SourceHostTrust {
+                override fun ownsHost(
+                    api: String,
+                    host: String,
+                ): Boolean = api == "source-a" && (host == "origin.test" || host == "cdn.suffix.test")
+
+                override fun allowsSensitiveHeaders(
+                    api: String,
+                    url: String,
+                ): Boolean = api == "source-a" && url.startsWith("https://origin.test/")
+
+                override fun allowsPublicTransportHeaders(
+                    api: String,
+                    url: String,
+                ): Boolean =
+                    allowsSensitiveHeaders(api, url) ||
+                        (api == "source-a" && url.startsWith("https://cdn.suffix.test/"))
+            }
+        return ImageLoader
+            .Builder(PlatformContext.INSTANCE)
+            .diskCache(null)
+            .components {
+                add(
+                    CoilSourceHeaderInterceptor(
+                        hostTrust = tierTrust,
+                        apiForHost = { null },
+                        headersForHost = {
+                            mapOf(
+                                "Cookie" to "secret=1",
+                                "Referer" to "https://origin.test/chapter/secret?token=abc",
+                                "User-Agent" to "KiraTest/1.0",
+                            )
+                        },
+                    ),
+                )
+                add(
+                    Interceptor { chain ->
+                        observed +=
+                            chain.request.httpHeaders
+                                .asMap()
+                                .mapValues { it.value.joinToString(", ") }
+                        ErrorResult(null, chain.request, IllegalStateException("fixture end"))
+                    },
+                )
+            }.build()
+    }
 
     @Test
     fun prepopulatedSensitiveHeadersAreStrippedOnForeignHostAndMissingApi() =

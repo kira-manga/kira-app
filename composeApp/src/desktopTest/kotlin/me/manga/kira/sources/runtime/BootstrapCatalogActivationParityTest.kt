@@ -75,7 +75,9 @@ class BootstrapCatalogActivationParityTest {
             assertEquals(CATALOG_REVISION, result.value.revision)
             assertEquals(SOURCE_COUNT, result.value.sources.size)
             assertEquals(1, session.store.activations)
-            val diagByApi = session.manager.diagnostics.value.activeSources.associateBy { it.api }
+            val diagByApi =
+                session.manager.diagnostics.value.activeSources
+                    .associateBy { it.api }
             assertEquals(SourceSyncStatus.REJECTED, diagByApi.getValue(tamperedApi).syncStatus)
             assertNull(diagByApi.getValue(tamperedApi).sourceRevision)
             manifest.sources.dropLast(1).forEach { healthy ->

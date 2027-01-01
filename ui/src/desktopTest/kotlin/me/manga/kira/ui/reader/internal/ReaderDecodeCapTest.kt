@@ -35,17 +35,17 @@ class ReaderDecodeCapTest {
 
     @Test
     fun maxBitmapSizeEnforces12000PixelCeilingOnTallStripsAndUltraWideScreens() {
-        assertEquals(12_000, READER_DECODE_MAX_PIXEL_DIMENSION)
+        assertEquals(MAX_STRIP_PX, READER_DECODE_MAX_PIXEL_DIMENSION)
         assertEquals(
             Size(
                 Dimension.Pixels((PHONE_PORTRAIT_WIDTH_PX * READER_DECODE_WIDTH_HEADROOM).toInt()),
-                Dimension.Pixels(12_000),
+                Dimension.Pixels(MAX_STRIP_PX),
             ),
             readerDecodeMaxBitmapSize(PHONE_PORTRAIT_WIDTH_PX),
         )
-        assertEquals(12_000, readerDecodeMaxWidthPx(ULTRA_WIDE_WIDTH_PX))
+        assertEquals(MAX_STRIP_PX, readerDecodeMaxWidthPx(ULTRA_WIDE_WIDTH_PX))
         assertEquals(
-            Size(Dimension.Pixels(12_000), Dimension.Pixels(12_000)),
+            Size(Dimension.Pixels(MAX_STRIP_PX), Dimension.Pixels(MAX_STRIP_PX)),
             readerDecodeMaxBitmapSize(ULTRA_WIDE_WIDTH_PX),
         )
     }
@@ -54,5 +54,6 @@ class ReaderDecodeCapTest {
         const val PHONE_PORTRAIT_WIDTH_PX = 1080
         const val PHONE_PRO_WIDTH_PX = 1170
         const val ULTRA_WIDE_WIDTH_PX = 8000
+        const val MAX_STRIP_PX = 12_000
     }
 }
