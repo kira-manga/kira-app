@@ -55,16 +55,18 @@ class DirectCbzStoreInspectorTest {
                 val refs =
                     assertNotNull(
                         DirectCbzStoreInspector.inspectStorePages(FileSystem.SYSTEM, path, acceptingInspector),
+                        "DirectCbzStoreInspector.inspectStorePages returned null for valid STORE CBZ",
                     )
-                assertEquals(listOf("001.png", "002.png"), refs.map { it.entryName })
-                assertEquals("image/png", refs[0].mimeType)
+                assertEquals(listOf("001.png", "002.png"), refs.map { it.entryName }, "entry order mismatch")
+                assertEquals("image/png", refs[0].mimeType, "mimeType mismatch")
 
-                val parsed = assertNotNull(CbzPageRef.parseUri(refs[0].toUri()))
-                assertEquals(refs[0], parsed)
+                val uri = refs[0].toUri()
+                val parsed = assertNotNull(CbzPageRef.parseUri(uri), "parseUri returned null for $uri")
+                assertEquals(refs[0], parsed, "parsed CbzPageRef mismatch")
                 val handle = FileSystem.SYSTEM.openReadOnly(parsed.cbzPath.toPath())
                 val streamed =
                     BoundedFileHandleSliceSource(handle, parsed.offset, parsed.size).buffer().use { it.readByteArray() }
-                assertContentEquals(page1, streamed)
+                assertContentEquals(page1, streamed, "streamed slice bytes mismatch")
             } finally {
                 dir.deleteRecursively()
             }
@@ -100,13 +102,13 @@ class DirectCbzStoreInspectorTest {
         name: String,
         bytes: ByteArray,
     ) {
-        val crc = CRC32().apply { update(bytes) }.value
+        val crcValue = CRC32().apply { update(bytes) }.value
         val entry =
             ZipEntry(name).apply {
                 method = ZipEntry.STORED
                 size = bytes.size.toLong()
                 compressedSize = bytes.size.toLong()
-                this.crc = crc
+                crc = crcValue
             }
         zip.putNextEntry(entry)
         zip.write(bytes)

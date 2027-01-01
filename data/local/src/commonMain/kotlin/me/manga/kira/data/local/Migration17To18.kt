@@ -21,13 +21,30 @@ val MIGRATION_17_18: Migration =
         override fun migrate(connection: SQLiteConnection) {
             connection.execSQL("PRAGMA defer_foreign_keys = TRUE")
             val dbBaseUrls = readSourceBaseUrls(connection)
-            val mangaMerge = migrateSavedManga(connection, dbBaseUrls)
-            val chapterMerge = migrateSavedChapters(connection, dbBaseUrls, mangaMerge)
-            migrateChapterDownloads(connection, mangaMerge.idRemap, chapterMerge.idRemap)
-            migrateChapterArtifacts(connection, mangaMerge.idRemap, chapterMerge.idRemap)
-            migrateNotifications(connection, mangaMerge.idRemap, chapterMerge.idRemap)
+            // Read all v17 library/download/artifact/notification rows BEFORE dropping any table so
+            // SQLite's ON DELETE CASCADE (live when PRAGMA foreign_keys = ON) never wipes children.
+            val mangaPlan = planSavedMangaMigration(connection, dbBaseUrls)
+            val chapterPlan = planSavedChaptersMigration(connection, dbBaseUrls, mangaPlan.merge)
+            val downloadRows =
+                planChapterDownloadsMigration(connection, mangaPlan.merge.idRemap, chapterPlan.merge.idRemap)
+            val artifactRows =
+                planChapterArtifactsMigration(connection, mangaPlan.merge.idRemap, chapterPlan.merge.idRemap)
+            val notificationRows =
+                planNotificationsMigration(connection, mangaPlan.merge.idRemap, chapterPlan.merge.idRemap)
+
+            // Drop child tables before parent saved_manga, then rebuild parent -> children cleanly.
+            connection.execSQL("DROP TABLE `chapter_downloads`")
+            connection.execSQL("DROP TABLE `saved_chapters`")
+            connection.execSQL("DROP TABLE `saved_manga`")
+
+            createAndPopulateSavedMangaV18(connection, mangaPlan.rows)
+            createAndPopulateSavedChaptersV18(connection, chapterPlan.rows)
+            createAndPopulateDownloadsV18(connection, downloadRows)
+            rewriteChapterArtifacts(connection, artifactRows)
+            rewriteNotifications(connection, notificationRows)
+
             migrateReaderProgress(connection, dbBaseUrls)
-            migrateHistoryItems(connection, dbBaseUrls, mangaMerge.idRemap)
+            migrateHistoryItems(connection, dbBaseUrls, mangaPlan.merge.idRemap)
             migrateSourcesTable(connection)
             dropRetiredTablesAndPruneCatalog(connection)
         }
@@ -46,7 +63,8 @@ internal fun normalizeLocalPathsJson(rawJson: String): String {
     return if (decoded == null) {
         rawJson
     } else {
-        pathListJson.encodeToString(pathListSerializer, decoded.map(Migration17To18Lookup::normalizeRelativeOfflinePath))
+        val normalized = decoded.map(Migration17To18Lookup::normalizeRelativeOfflinePath)
+        pathListJson.encodeToString(pathListSerializer, normalized)
     }
 }
 

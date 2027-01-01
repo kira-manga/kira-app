@@ -19,10 +19,9 @@ import me.manga.kira.data.local.entity.SavedMangaEntity
 import me.manga.kira.data.repository.ArtifactTestRuntime
 import me.manga.kira.data.repository.DownloadedChapterConversion
 import me.manga.kira.data.repository.SettingsRepositoryImpl
-import me.manga.kira.platform.cbz.DefaultCbzWriter
+import me.manga.kira.platform.cbz.DesktopCbzWriter
 import me.manga.kira.platform.download.DownloadOperationExclusion
 import me.manga.kira.platform.filesystem.AppFileSystem
-import me.manga.kira.platform.media.DesktopPageMediaInspector
 import me.manga.kira.platform.storage.DataStoreHelper
 import okio.FileSystem
 import okio.Path
@@ -58,7 +57,7 @@ class StorageCleanupTest {
                 val conversion =
                     DownloadedChapterConversion(
                         chapters = db.chapterDao(),
-                        archives = DefaultCbzWriter(appFs, TestDispatchers, DesktopPageMediaInspector()),
+                        archives = DesktopCbzWriter(appFs),
                         manga = db.mangaDao(),
                         downloads = db.chapterDownloadingDao(),
                         files = appFs,

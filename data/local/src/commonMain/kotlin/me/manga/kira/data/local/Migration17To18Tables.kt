@@ -12,7 +12,17 @@ internal data class ChapterMergeResult(
     val idRemap: Map<Long, Long>,
 )
 
-private data class V17MangaRow(
+internal data class SavedMangaMigrationPlan(
+    val merge: MangaMergeResult,
+    val rows: List<V17MangaRow>,
+)
+
+internal data class SavedChaptersMigrationPlan(
+    val merge: ChapterMergeResult,
+    val rows: List<V17ChapterRow>,
+)
+
+internal data class V17MangaRow(
     val id: Long,
     val api: String,
     val language: String,
@@ -31,7 +41,7 @@ private data class V17MangaRow(
     val canonicalKey: String,
 )
 
-private data class V17ChapterRow(
+internal data class V17ChapterRow(
     val id: Long,
     val mangaId: Long,
     val name: String,
@@ -49,10 +59,10 @@ private data class V17ChapterRow(
     val canonicalKey: String,
 )
 
-internal fun migrateSavedManga(
+internal fun planSavedMangaMigration(
     connection: SQLiteConnection,
     dbBaseUrls: Map<String, String>,
-): MangaMergeResult {
+): SavedMangaMigrationPlan {
     val rows = readV17MangaRows(connection, dbBaseUrls)
     val idRemap = mutableMapOf<Long, Long>()
     val apiByMangaId = mutableMapOf<Long, String>()
@@ -71,8 +81,10 @@ internal fun migrateSavedManga(
         mergedRows += merged
     }
 
-    rebuildSavedMangaTable(connection, mergedRows)
-    return MangaMergeResult(idRemap = idRemap, apiByMangaId = apiByMangaId)
+    return SavedMangaMigrationPlan(
+        merge = MangaMergeResult(idRemap = idRemap, apiByMangaId = apiByMangaId),
+        rows = mergedRows,
+    )
 }
 
 private fun readV17MangaRows(
@@ -157,14 +169,12 @@ private fun mergeMangaGroup(
     )
 }
 
-private fun rebuildSavedMangaTable(
+internal fun createAndPopulateSavedMangaV18(
     connection: SQLiteConnection,
     rows: List<V17MangaRow>,
 ) {
     connection.execSQL(CREATE_SAVED_MANGA_V18_SQL)
     insertSavedMangaRowsV18(connection, rows)
-    connection.execSQL("DROP TABLE `saved_manga`")
-    connection.execSQL("ALTER TABLE `saved_manga_v18` RENAME TO `saved_manga`")
     connection.execSQL(
         "CREATE UNIQUE INDEX IF NOT EXISTS `index_saved_manga_api_canonicalKey` " +
             "ON `saved_manga` (`api`, `canonicalKey`)",
@@ -185,7 +195,7 @@ private fun insertSavedMangaRowsV18(
     connection
         .prepare(
             """
-            INSERT INTO `saved_manga_v18` (
+            INSERT INTO `saved_manga` (
                 id, api, language, url, imageUrl, title, description, author, status, rating,
                 genres, savedTimestamp, lastOpenTimestamp, isLiked, isWatchingNow,
                 canonicalKey, storageUuid, coverRef, isInLibrary
@@ -220,7 +230,7 @@ private fun insertSavedMangaRowsV18(
 
 private val CREATE_SAVED_MANGA_V18_SQL =
     """
-    CREATE TABLE `saved_manga_v18` (
+    CREATE TABLE `saved_manga` (
         `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
         `api` TEXT NOT NULL,
         `language` TEXT NOT NULL,
@@ -243,11 +253,11 @@ private val CREATE_SAVED_MANGA_V18_SQL =
     )
     """.trimIndent()
 
-internal fun migrateSavedChapters(
+internal fun planSavedChaptersMigration(
     connection: SQLiteConnection,
     dbBaseUrls: Map<String, String>,
     mangaMerge: MangaMergeResult,
-): ChapterMergeResult {
+): SavedChaptersMigrationPlan {
     val artifactChapterIds = readArtifactChapterIds(connection)
     val rows = readV17ChapterRows(connection, dbBaseUrls, mangaMerge)
     val idRemap = mutableMapOf<Long, Long>()
@@ -260,8 +270,10 @@ internal fun migrateSavedChapters(
         mergedRows += merged
     }
 
-    rebuildSavedChaptersTable(connection, mergedRows)
-    return ChapterMergeResult(idRemap = idRemap)
+    return SavedChaptersMigrationPlan(
+        merge = ChapterMergeResult(idRemap = idRemap),
+        rows = mergedRows,
+    )
 }
 
 private fun readArtifactChapterIds(connection: SQLiteConnection): Set<Long> =
@@ -362,14 +374,12 @@ private fun mergeChapterGroup(
     )
 }
 
-private fun rebuildSavedChaptersTable(
+internal fun createAndPopulateSavedChaptersV18(
     connection: SQLiteConnection,
     rows: List<V17ChapterRow>,
 ) {
     connection.execSQL(CREATE_SAVED_CHAPTERS_V18_SQL)
     insertSavedChapterRowsV18(connection, rows)
-    connection.execSQL("DROP TABLE `saved_chapters`")
-    connection.execSQL("ALTER TABLE `saved_chapters_v18` RENAME TO `saved_chapters`")
     connection.execSQL(
         "CREATE UNIQUE INDEX IF NOT EXISTS `index_saved_chapters_mangaId_canonicalKey` " +
             "ON `saved_chapters` (`mangaId`, `canonicalKey`)",
@@ -383,7 +393,7 @@ private fun insertSavedChapterRowsV18(
     connection
         .prepare(
             """
-            INSERT INTO `saved_chapters_v18` (
+            INSERT INTO `saved_chapters` (
                 id, mangaId, name, number, url, date, isDownloaded, isBookmarked, isRead,
                 isNew, lastReadPage, lastReadDate, localImagePaths, fetchedAt, canonicalKey
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -414,7 +424,7 @@ private fun insertSavedChapterRowsV18(
 
 private val CREATE_SAVED_CHAPTERS_V18_SQL =
     """
-    CREATE TABLE `saved_chapters_v18` (
+    CREATE TABLE `saved_chapters` (
         `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
         `mangaId` INTEGER NOT NULL,
         `name` TEXT NOT NULL,

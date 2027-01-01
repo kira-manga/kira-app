@@ -131,7 +131,8 @@ class BackupRoundTripV18Test {
         val exported = (exportResult as AppResult.Success).value
         val exportedJson = files.readManifestJson(exported.archivePath)
         val rootObj = Json.parseToJsonElement(exportedJson).jsonObject
-        val mangaObj = rootObj.getValue("mangas").jsonArray.single().jsonObject
+        val mangasArray = rootObj.getValue("mangas").jsonArray
+        val mangaObj = mangasArray.single().jsonObject
         assertEquals("https://fareeqx.com/series/foo", mangaObj.getValue("url").jsonPrimitive.content)
         assertEquals("/series/foo", mangaObj.getValue("canonicalKey").jsonPrimitive.content)
 

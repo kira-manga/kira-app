@@ -51,6 +51,7 @@ internal class StatefulSourcesDao(
 ) : SourcesDao {
     private val flow = MutableStateFlow(seed)
     val rows: List<SourcesEntity> get() = flow.value
+    val inserts = mutableListOf<SourcesEntity>()
     val baseUpdates = mutableListOf<Triple<String, String, Int>>()
     val imageUpdates = mutableListOf<Triple<String, String, Int>>()
     val siteStateUpdates = mutableListOf<Pair<String, SourceState>>()
@@ -58,15 +59,16 @@ internal class StatefulSourcesDao(
     val enabledCalls = mutableListOf<Pair<String, Boolean>>()
     val bulkEnabledCalls = mutableListOf<Pair<List<String>, Boolean>>()
 
+    fun current(): List<SourcesEntity> = flow.value
+
     override fun getAllSources(): Flow<List<SourcesEntity>> = flow
 
     override suspend fun getAllSourcesOnce(): List<SourcesEntity> = flow.value
 
     override suspend fun insert(source: SourcesEntity): Long {
-        val current = flow.value
-        if (current.any { it.name == source.name }) return -1L
-        flow.value = current + source
-        return flow.value.size.toLong()
+        inserts += source
+        flow.value = flow.value.filterNot { it.name == source.name } + source
+        return 1L
     }
 
     override suspend fun updateBaseUrlAndVersionByName(
@@ -209,11 +211,13 @@ internal class PilotRegistry(
 
     override fun isConfigBacked(api: String): Boolean = api in piloted
 
-    override fun descriptor(api: String): RuntimeSourceDescriptor? =
-        descriptors[api] ?: if (api in piloted) fakeDescriptor(api) else null
+    override fun descriptor(api: String): RuntimeSourceDescriptor? = descriptors[api] ?: fakeIfPiloted(api)
 
-    override fun genericDescriptors(): List<RuntimeSourceDescriptor> =
-        piloted.map { descriptors[it] ?: fakeDescriptor(it) }
+    override fun genericDescriptors(): List<RuntimeSourceDescriptor> = piloted.map(::resolveDescriptor)
+
+    private fun resolveDescriptor(api: String): RuntimeSourceDescriptor = descriptors[api] ?: fakeDescriptor(api)
+
+    private fun fakeIfPiloted(api: String): RuntimeSourceDescriptor? = if (api in piloted) fakeDescriptor(api) else null
 }
 
 /** Descriptor a fake registry synthesizes for a piloted api — mirrors `toRuntimeDescriptor` defaults. */

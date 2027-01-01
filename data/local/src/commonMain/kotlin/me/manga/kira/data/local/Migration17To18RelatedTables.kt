@@ -5,7 +5,7 @@ package me.manga.kira.data.local
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
-private data class V17DownloadRow(
+internal data class V17DownloadRow(
     val id: Long,
     val number: String,
     val chapterId: Long,
@@ -19,7 +19,7 @@ private data class V17DownloadRow(
     val sizeBytes: Long,
 )
 
-private data class V17ArtifactRow(
+internal data class V17ArtifactRow(
     val chapterId: Long,
     val mangaId: Long,
     val chapterUrl: String,
@@ -36,7 +36,7 @@ private data class V17ArtifactRow(
     val conversionSourceRoster: String?,
 )
 
-private data class V17NotificationRow(
+internal data class V17NotificationRow(
     val id: Long,
     val api: String,
     val language: String,
@@ -88,20 +88,18 @@ private data class V17HistoryRow(
     val canonicalKey: String,
 )
 
-internal fun migrateChapterDownloads(
+internal fun planChapterDownloadsMigration(
     connection: SQLiteConnection,
     mangaRemap: Map<Long, Long>,
     chapterRemap: Map<Long, Long>,
-) {
+): List<V17DownloadRow> {
     val rows = readDownloads(connection, mangaRemap, chapterRemap)
-    val deduplicated =
-        rows.groupBy { it.chapterId }.values.map { group ->
-            group.minWith(
-                compareBy<V17DownloadRow> { downloadStatePriority(it.state) }
-                    .thenByDescending { it.id },
-            )
-        }
-    rebuildDownloadsTable(connection, deduplicated)
+    return rows.groupBy { it.chapterId }.values.map { group ->
+        group.minWith(
+            compareBy<V17DownloadRow> { downloadStatePriority(it.state) }
+                .thenByDescending { it.id },
+        )
+    }
 }
 
 private fun readDownloads(
@@ -160,13 +158,13 @@ private fun downloadStatePriority(state: String): Int =
         else -> 2
     }
 
-private fun rebuildDownloadsTable(
+internal fun createAndPopulateDownloadsV18(
     connection: SQLiteConnection,
     rows: List<V17DownloadRow>,
 ) {
     connection.execSQL(
         """
-        CREATE TABLE `chapter_downloads_v18` (
+        CREATE TABLE `chapter_downloads` (
             `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
             `number` TEXT NOT NULL,
             `chapterId` INTEGER NOT NULL,
@@ -185,7 +183,7 @@ private fun rebuildDownloadsTable(
     connection
         .prepare(
             """
-            INSERT INTO `chapter_downloads_v18`
+            INSERT INTO `chapter_downloads`
                 (id, number, chapterId, mangaId, api, mangaTitle, url, state, progress, errorMsg, sizeBytes)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """.trimIndent(),
@@ -207,8 +205,6 @@ private fun rebuildDownloadsTable(
                 stmt.reset()
             }
         }
-    connection.execSQL("DROP TABLE `chapter_downloads`")
-    connection.execSQL("ALTER TABLE `chapter_downloads_v18` RENAME TO `chapter_downloads`")
     connection.execSQL(
         "CREATE UNIQUE INDEX IF NOT EXISTS `index_chapter_downloads_chapterId` ON `chapter_downloads` (`chapterId`)",
     )
@@ -220,19 +216,24 @@ private fun rebuildDownloadsTable(
     )
 }
 
-internal fun migrateChapterArtifacts(
+internal fun planChapterArtifactsMigration(
     connection: SQLiteConnection,
     mangaRemap: Map<Long, Long>,
     chapterRemap: Map<Long, Long>,
-) {
+): List<V17ArtifactRow> {
     val rows = readArtifacts(connection, mangaRemap, chapterRemap)
-    val deduplicated =
-        rows.groupBy { it.chapterId }.values.map { group ->
-            group.minWith(
-                compareBy<V17ArtifactRow> { if (it.committedRelativePath != null) 0 else 1 }
-                    .thenBy { if (it.token != null) 0 else 1 },
-            )
-        }
+    return rows.groupBy { it.chapterId }.values.map { group ->
+        group.minWith(
+            compareBy<V17ArtifactRow> { if (it.committedRelativePath != null) 0 else 1 }
+                .thenBy { if (it.token != null) 0 else 1 },
+        )
+    }
+}
+
+internal fun rewriteChapterArtifacts(
+    connection: SQLiteConnection,
+    deduplicated: List<V17ArtifactRow>,
+) {
     connection.execSQL("DELETE FROM `chapter_artifacts`")
     connection
         .prepare(
@@ -327,20 +328,25 @@ private fun readArtifacts(
             }
         }
 
-internal fun migrateNotifications(
+internal fun planNotificationsMigration(
     connection: SQLiteConnection,
     mangaRemap: Map<Long, Long>,
     chapterRemap: Map<Long, Long>,
-) {
+): List<V17NotificationRow> {
     val rows = readNotifications(connection, mangaRemap, chapterRemap)
-    val deduplicated =
-        rows.groupBy { it.chapterId }.values.map { group ->
-            val winner = group.maxBy { it.notificationDate }
-            winner.copy(
-                isRead = if (group.any { it.isRead != 0L }) 1L else 0L,
-                isDownloaded = if (group.any { it.isDownloaded != 0L }) 1L else 0L,
-            )
-        }
+    return rows.groupBy { it.chapterId }.values.map { group ->
+        val winner = group.maxBy { it.notificationDate }
+        winner.copy(
+            isRead = if (group.any { it.isRead != 0L }) 1L else 0L,
+            isDownloaded = if (group.any { it.isDownloaded != 0L }) 1L else 0L,
+        )
+    }
+}
+
+internal fun rewriteNotifications(
+    connection: SQLiteConnection,
+    deduplicated: List<V17NotificationRow>,
+) {
     connection.execSQL("DELETE FROM `notifications`")
     connection
         .prepare(
@@ -522,14 +528,12 @@ private fun rebuildReaderTables(
     chapters: List<V17ReaderChapterRow>,
 ) {
     connection.execSQL("DROP TABLE IF EXISTS `reader_legacy_cleanup`")
+    connection.execSQL("DROP TABLE `reader_chapter_state`")
+    connection.execSQL("DROP TABLE `reader_work_state`")
     connection.execSQL(CREATE_READER_WORK_V18_SQL)
     insertReaderWorkRowsV18(connection, works)
     connection.execSQL(CREATE_READER_CHAPTER_V18_SQL)
     insertReaderChapterRowsV18(connection, chapters)
-    connection.execSQL("DROP TABLE `reader_chapter_state`")
-    connection.execSQL("DROP TABLE `reader_work_state`")
-    connection.execSQL("ALTER TABLE `reader_work_state_v18` RENAME TO `reader_work_state`")
-    connection.execSQL("ALTER TABLE `reader_chapter_state_v18` RENAME TO `reader_chapter_state`")
     connection.execSQL(
         "CREATE UNIQUE INDEX IF NOT EXISTS `index_reader_work_state_api_canonicalKey` " +
             "ON `reader_work_state` (`api`, `canonicalKey`)",
@@ -546,7 +550,7 @@ private fun insertReaderWorkRowsV18(
 ) {
     connection
         .prepare(
-            "INSERT INTO `reader_work_state_v18` (workId, api, workUrl, workGeneration, canonicalKey) " +
+            "INSERT INTO `reader_work_state` (workId, api, workUrl, workGeneration, canonicalKey) " +
                 "VALUES (?, ?, ?, ?, ?)",
         ).use { stmt ->
             for (row in works) {
@@ -568,7 +572,7 @@ private fun insertReaderChapterRowsV18(
 ) {
     connection
         .prepare(
-            "INSERT INTO `reader_chapter_state_v18` " +
+            "INSERT INTO `reader_chapter_state` " +
                 "(chapterId, workId, chapterUrl, chapterGeneration, pageIndex, canonicalKey) " +
                 "VALUES (?, ?, ?, ?, ?, ?)",
         ).use { stmt ->
@@ -588,7 +592,7 @@ private fun insertReaderChapterRowsV18(
 
 private val CREATE_READER_WORK_V18_SQL =
     """
-    CREATE TABLE `reader_work_state_v18` (
+    CREATE TABLE `reader_work_state` (
         `workId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
         `api` TEXT NOT NULL,
         `workUrl` TEXT NOT NULL,
@@ -599,7 +603,7 @@ private val CREATE_READER_WORK_V18_SQL =
 
 private val CREATE_READER_CHAPTER_V18_SQL =
     """
-    CREATE TABLE `reader_chapter_state_v18` (
+    CREATE TABLE `reader_chapter_state` (
         `chapterId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
         `workId` INTEGER NOT NULL,
         `chapterUrl` TEXT NOT NULL,
