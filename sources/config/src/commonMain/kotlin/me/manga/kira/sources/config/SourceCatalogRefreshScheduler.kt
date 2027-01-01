@@ -1,6 +1,5 @@
 package me.manga.kira.sources.config
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import me.manga.kira.core.error.AppError
 import me.manga.kira.core.result.AppResult
@@ -64,12 +63,7 @@ class SourceCatalogRefreshScheduler(
     }
 
     private suspend fun executeAttempt(force: Boolean): AppResult<SourceConfigDocument> {
-        val result =
-            try {
-                updateManager.refresh(force = force)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            }
+        val result = updateManager.refresh(force = force)
         val now = nowMillis()
         lastAttemptAtMillis = now
         if (result is AppResult.Success) {
@@ -101,17 +95,15 @@ class SourceCatalogRefreshScheduler(
     }
 
     private fun findRateLimitedException(result: AppResult<SourceConfigDocument>): SourceCatalogRateLimitedException? {
-        val failure = result as? AppResult.Failure ?: return null
-        val unexpected = failure.error as? AppError.Unexpected ?: return null
-        var cursor: Throwable? = unexpected.cause
+        var cursor: Throwable? = ((result as? AppResult.Failure)?.error as? AppError.Unexpected)?.cause
+        var matched: SourceCatalogRateLimitedException? = null
         var depth = 0
-        while (cursor != null && depth < MAX_CAUSE_DEPTH) {
-            val matched = cursor as? SourceCatalogRateLimitedException
-            if (matched != null) return matched
+        while (cursor != null && matched == null && depth < MAX_CAUSE_DEPTH) {
+            matched = cursor as? SourceCatalogRateLimitedException
             cursor = cursor.cause
             depth++
         }
-        return null
+        return matched
     }
 
     companion object {

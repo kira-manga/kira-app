@@ -3,6 +3,7 @@ package me.manga.kira.navigation.routes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -94,18 +95,7 @@ fun ChapterImagesReworkScreenRoute(
     // Bump whenever the user returns from an in-app WebView session (either via automatic CF
     // challenge recovery or tapping "Open in Browser" on a failed reader page) so ReaderPageItem
     // re-executes failed page requests through CoilSourceHeaderInterceptor with fresh cookies.
-    var headerRefreshKey by remember { mutableIntStateOf(0) }
-    LaunchedEffect(navController, backStackEntry) {
-        navController.currentBackStackEntryFlow
-            .filter { it === backStackEntry && navController.currentBackStackEntry === backStackEntry }
-            .collect {
-                val pendingManualReturn =
-                    backStackEntry.savedStateHandle.remove<Boolean>(PENDING_WEBVIEW_HEADER_REFRESH) == true
-                if (pendingManualReturn) {
-                    headerRefreshKey++
-                }
-            }
-    }
+    var headerRefreshKey by rememberWebViewHeaderRefreshKey(navController, backStackEntry)
 
     // Reader parity item #6 (legacy auto-403→WebView recovery): the shared
     // `rememberCloudflareChallengeSolver` helper — navigates to the WebView to clear the
@@ -169,6 +159,26 @@ fun ChapterImagesReworkScreenRoute(
 }
 
 private const val PENDING_WEBVIEW_HEADER_REFRESH = "reader.pending_webview_header_refresh"
+
+@Composable
+private fun rememberWebViewHeaderRefreshKey(
+    navController: NavController,
+    backStackEntry: NavBackStackEntry,
+): MutableIntState {
+    val refreshKey = remember { mutableIntStateOf(0) }
+    LaunchedEffect(navController, backStackEntry) {
+        navController.currentBackStackEntryFlow
+            .filter { it === backStackEntry && navController.currentBackStackEntry === backStackEntry }
+            .collect {
+                val pendingManualReturn =
+                    backStackEntry.savedStateHandle.remove<Boolean>(PENDING_WEBVIEW_HEADER_REFRESH) == true
+                if (pendingManualReturn) {
+                    refreshKey.intValue++
+                }
+            }
+    }
+    return refreshKey
+}
 
 /**
  * **Audit-trail postscript** (Phase 9.x.cluster157.staleKdocSweep.cascade,

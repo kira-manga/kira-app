@@ -37,8 +37,14 @@ import kotlin.test.assertSame
 class RegistryChapterPageProviderTest {
     private val genericPages =
         listOf(
-            Page(url = "https://gcdn.test/p1.webp", headers = mapOf("X-Generic" to "1", "Referer" to "https://azora.test")),
-            Page(url = "https://gcdn.test/p2.webp", headers = mapOf("X-Generic" to "1", "Referer" to "https://azora.test")),
+            Page(
+                url = "https://gcdn.test/p1.webp",
+                headers = mapOf("X-Generic" to "1", "Referer" to "https://azora.test"),
+            ),
+            Page(
+                url = "https://gcdn.test/p2.webp",
+                headers = mapOf("X-Generic" to "1", "Referer" to "https://azora.test"),
+            ),
         )
 
     private class FakeUpdateManager(
@@ -60,7 +66,9 @@ class RegistryChapterPageProviderTest {
         private val failure: AppError? = null,
         private val cancellation: CancellationException? = null,
     ) : MangaSourceClient {
-        private fun <T> result(value: T): AppResult<T> = failure?.let { AppResult.Failure(it) } ?: AppResult.Success(value)
+        private fun <T> result(value: T): AppResult<T> {
+            return failure?.let { AppResult.Failure(it) } ?: AppResult.Success(value)
+        }
 
         override suspend fun home(page: Int): AppResult<List<HomeFeedItem>> = result(emptyList())
 
@@ -87,7 +95,10 @@ class RegistryChapterPageProviderTest {
     private fun genericDoc(api: String) =
         SourceConfigDocument(
             schemaVersion = 1,
-            sources = listOf(SourceConfig(api = api, language = "ar", baseUrl = "https://azora.test", engine = "generic")),
+            sources =
+                listOf(
+                    SourceConfig(api = api, language = "ar", baseUrl = "https://azora.test", engine = "generic"),
+                ),
         )
 
     private fun registry(

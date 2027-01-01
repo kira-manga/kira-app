@@ -22,36 +22,9 @@ class RoomSourceCatalogProjectionTest {
         runTest {
             EffectiveSourceSelectionRoomFixture().use { fixture ->
                 val sources = fixture.db.sourcesDao()
-                sources.insert(
-                    SourcesEntity(
-                        name = "ActiveOne",
-                        isEnabled = true,
-                        priority = 0,
-                        language = "(AR)",
-                        imageBaseUrl = "",
-                        imageUrlVersion = 0,
-                    ),
-                )
-                sources.insert(
-                    SourcesEntity(
-                        name = "DisabledOne",
-                        isEnabled = true,
-                        priority = 1,
-                        language = "(AR)",
-                        imageBaseUrl = "",
-                        imageUrlVersion = 0,
-                    ),
-                )
-                sources.insert(
-                    SourcesEntity(
-                        name = "RetiredOne",
-                        isEnabled = true,
-                        priority = 2,
-                        language = "(AR)",
-                        imageBaseUrl = "",
-                        imageUrlVersion = 0,
-                    ),
-                )
+                sources.insert(sourceEntity(name = "ActiveOne", priority = 0))
+                sources.insert(sourceEntity(name = "DisabledOne", priority = 1))
+                sources.insert(sourceEntity(name = "RetiredOne", priority = 2))
                 val migrator =
                     SourceUrlMigrator(
                         fixture.db.mangaDao(),
@@ -129,7 +102,7 @@ class RoomSourceCatalogProjectionTest {
                 val throwingMangaDao =
                     object : MangaDao by fixture.db.mangaDao() {
                         override suspend fun getMangaByApi(api: String): List<SavedMangaEntity> =
-                            throw IllegalStateException("simulated corrupt image row")
+                            error("simulated corrupt image row")
                     }
                 val migrator =
                     SourceUrlMigrator(
@@ -156,6 +129,18 @@ class RoomSourceCatalogProjectionTest {
                 assertEquals(1, updated.imageUrlVersion)
             }
         }
+
+    private fun sourceEntity(
+        name: String,
+        priority: Int,
+    ) = SourcesEntity(
+        name = name,
+        isEnabled = true,
+        priority = priority,
+        language = "(AR)",
+        imageBaseUrl = "",
+        imageUrlVersion = 0,
+    )
 
     private fun manifestEntry(
         api: String,

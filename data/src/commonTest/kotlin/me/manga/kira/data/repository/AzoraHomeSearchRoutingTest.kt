@@ -142,7 +142,8 @@ class AzoraHomeSearchRoutingTest {
             val repo = homeRepo("Azora", registry)
 
             val result = repo.fetchHome(reset = true)
-            assertTrue(result is AppResult.Failure && (result.error as? AppError.Network.Http)?.statusCode == HTTP_FORBIDDEN)
+            val err = (result as? AppResult.Failure)?.error as? AppError.Network.Http
+            assertEquals(HTTP_FORBIDDEN, err?.statusCode)
         }
 
     @Test
@@ -155,7 +156,8 @@ class AzoraHomeSearchRoutingTest {
             val repo = searchRepo("Azora", registry)
 
             val result = repo.searchSource("q", FilterSelections())
-            assertTrue(result is AppResult.Failure && (result.error as? AppError.Network.Http)?.statusCode == HTTP_FORBIDDEN)
+            val err = (result as? AppResult.Failure)?.error as? AppError.Network.Http
+            assertEquals(HTTP_FORBIDDEN, err?.statusCode)
         }
 
     @Test
@@ -412,7 +414,9 @@ class AzoraHomeSearchRoutingTest {
 
         override fun isConfigBacked(api: String): Boolean = api in piloted
 
-        override fun descriptor(api: String): RuntimeSourceDescriptor? = if (api in piloted) fakeDescriptor(api) else null
+        override fun descriptor(api: String): RuntimeSourceDescriptor? {
+            return if (api in piloted) fakeDescriptor(api) else null
+        }
 
         override fun genericDescriptors(): List<RuntimeSourceDescriptor> = piloted.map(::fakeDescriptor)
     }

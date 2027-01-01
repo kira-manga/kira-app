@@ -409,7 +409,7 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
                 networkFetcherFactory?.let { add(it) }
                 decoderFactories.forEach { add(it) }
                 add(PageProgressInterceptor(pageProgressRepository))
-                val headersForApi: suspend (String) -> Map<String, String> = { api ->
+                val apiHeaders: suspend (String) -> Map<String, String> = { api ->
                     if (coilSourceRegistry.isConfigBacked(api)) {
                         sourceImageHeaders(coilSourceRegistry.descriptor(api)) {
                             coilHeaderStore.getHeadersForApi(api).orEmpty()
@@ -422,8 +422,8 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
                     CoilSourceHeaderInterceptor(
                         ownsHost = coilConfigHostTrust::ownsHost,
                         apiForHost = coilConfigHostTrust::apiForHost,
-                        headersForApi = headersForApi,
-                        headersForHost = { h -> coilConfigHostTrust.apiForHost(h)?.let { headersForApi(it) }.orEmpty() },
+                        headersForApi = apiHeaders,
+                        headersForHost = { h -> coilConfigHostTrust.apiForHost(h)?.let { apiHeaders(it) }.orEmpty() },
                     ),
                 )
             }.diskCache { DiskCache.Builder().directory(imageCacheDir).build() }
