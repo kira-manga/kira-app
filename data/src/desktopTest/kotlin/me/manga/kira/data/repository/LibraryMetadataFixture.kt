@@ -61,7 +61,7 @@ internal class LibraryMetadataFixture : AutoCloseable {
             api = "source", language = "en", title = "Metadata", url = "https://current.test/metadata",
             imageUrl = OLD_COVER, description = "Keep description", author = "Keep author", status = "Ongoing",
             rating = "4.5", genres = listOf("Adventure"), savedTimestamp = 11, lastOpenTimestamp = 22,
-        )
+        ).copy(canonicalKey = "/metadata")
         val manga = candidate.copy(id = db.libraryDeo().insertManga(candidate))
         val chapter = SavedChapterEntity(mangaId = manga.id, name = "One", number = "1", url = "chapter/1")
         val chapterId = db.chapterDao().insertChaptersSafely(listOf(chapter)).single()

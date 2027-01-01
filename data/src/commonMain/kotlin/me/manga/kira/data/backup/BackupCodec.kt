@@ -7,6 +7,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.Json
+import me.manga.kira.core.identity.CanonicalUrlNormalizer
 import me.manga.kira.data.backup.model.BackupChapter
 import me.manga.kira.data.backup.model.BackupHistoryItem
 import me.manga.kira.data.backup.model.BackupManga
@@ -55,7 +56,9 @@ internal fun SavedMangaEntity.toBackup(
         canonicalKey = canonicalKey.takeIf { it.isNotBlank() },
     )
 
-internal fun BackupManga.toEntity(resolvedCanonicalKey: String = canonicalKey ?: url): SavedMangaEntity =
+internal fun BackupManga.toEntity(
+    resolvedCanonicalKey: String = canonicalKey ?: CanonicalUrlNormalizer.canonicalizeUrl(url, baseUrl = ""),
+): SavedMangaEntity =
     SavedMangaEntity(
         id = 0,
         api = api,
@@ -94,7 +97,9 @@ internal fun SavedChapterEntity.toBackup(
         canonicalKey = canonicalKey.takeIf { it.isNotBlank() },
     )
 
-internal fun BackupChapter.toEntity(resolvedCanonicalKey: String = canonicalKey ?: url): SavedChapterEntity =
+internal fun BackupChapter.toEntity(
+    resolvedCanonicalKey: String = canonicalKey ?: CanonicalUrlNormalizer.canonicalizeUrl(url, baseUrl = ""),
+): SavedChapterEntity =
     SavedChapterEntity(
         id = 0,
         mangaId = 0,
@@ -133,7 +138,7 @@ internal fun HistoryItemD.toBackup(
 
 internal fun BackupHistoryItem.toEntity(
     resolvedMangaId: Long?,
-    resolvedCanonicalKey: String = canonicalKey ?: mangaUrl,
+    resolvedCanonicalKey: String = canonicalKey ?: CanonicalUrlNormalizer.canonicalizeUrl(mangaUrl, baseUrl = ""),
 ): HistoryItemD =
     HistoryItemD(
         id = 0,

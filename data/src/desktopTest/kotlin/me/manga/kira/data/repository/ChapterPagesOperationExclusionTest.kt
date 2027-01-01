@@ -64,7 +64,7 @@ class ChapterPagesOperationExclusionTest : ChapterOwnershipFixture() {
         val pages = assertIs<AppResult.Success<List<Page>>>(reading.await()).value
         assertEquals(1, chapters.lookups.get())
         assertEquals(1, pages.size)
-        assertTrue(pages.single().url.startsWith("file://"))
+        assertTrue(pages.single().url.startsWith("cbz://page?") || pages.single().url.startsWith("file://"))
         operations.withExclusive {} // Successful extraction does not retain the reader's display lifetime.
     }
 
@@ -173,6 +173,16 @@ class ChapterPagesOperationExclusionTest : ChapterOwnershipFixture() {
     private class ObservedChapterDao(private val delegate: ChapterDao) : ChapterDao by delegate {
         val lookups = AtomicInteger()
 
+        override suspend fun getChapterIdByCanonicalKey(
+            api: String,
+            mangaCanonicalKey: String,
+            chapterCanonicalKey: String,
+        ): Long? {
+            assertNotNull(currentCoroutineContext()[DownloadOperationExclusion.Operation])
+            lookups.incrementAndGet()
+            return delegate.getChapterIdByCanonicalKey(api, mangaCanonicalKey, chapterCanonicalKey)
+        }
+
         override suspend fun getChapterIdByUrl(mangaUrl: String, url: String): Long? {
             assertNotNull(currentCoroutineContext()[DownloadOperationExclusion.Operation])
             lookups.incrementAndGet()
@@ -195,6 +205,8 @@ class ChapterPagesOperationExclusionTest : ChapterOwnershipFixture() {
         val finishing = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val extracted = CompletableDeferred<List<Path>>()
+
+        override suspend fun inspectStorePages(cbzPath: Path) = null
 
         override suspend fun extractImages(cbzPath: Path, mangaId: Long, chapterId: Long): List<Path> =
             if (cleanup) real.extractImages(cbzPath, mangaId, chapterId) else finishAfterCancellation {

@@ -148,9 +148,16 @@ object SourceRequestHeaderSanitizer {
     ): Map<String, String> =
         when {
             api.isNullOrBlank() -> sanitizeUntrusted(headers)
-            hostTrust.allowsSensitiveHeaders(api, url) -> headers
+            hostTrust.allowsSensitiveHeaders(api, url) -> sanitizeTierA(headers)
             hostTrust.allowsPublicTransportHeaders(api, url) -> sanitizeTierBOnly(headers)
             else -> sanitizeUntrusted(headers)
+        }
+
+    private fun sanitizeTierA(headers: Map<String, String>): Map<String, String> =
+        buildMap {
+            for ((name, value) in headers) {
+                putSanitizedHeader(name, value)
+            }
         }
 
     private fun sanitizeTierBOnly(headers: Map<String, String>): Map<String, String> =

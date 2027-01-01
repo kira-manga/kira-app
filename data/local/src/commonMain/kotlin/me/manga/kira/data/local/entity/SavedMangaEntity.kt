@@ -45,7 +45,7 @@ data class SavedMangaEntity(
     @ColumnInfo(defaultValue = "''")
     val canonicalKey: String = defaultCanonicalKey(url),
     @ColumnInfo(defaultValue = "''")
-    val storageUuid: String = generateStorageUuid(),
+    val storageUuid: String = defaultStorageUuid(api, canonicalKey),
     @ColumnInfo(defaultValue = "''")
     val coverRef: String = imageUrl,
     @ColumnInfo(defaultValue = "1")

@@ -18,13 +18,25 @@ internal suspend fun LibraryOwnerSession.relatedRows(
     val ownerLocator = WorkLocator(owner.api, owner.url)
     val history =
         libraryDao.getLibraryHistoryCandidates(owner.id, owner.api).filter { item ->
-            item.mangaId == owner.id ||
-                sameWork(ownerLocator, WorkLocator(item.api, item.mangaUrl))
+            val matchesWork = sameWork(ownerLocator, WorkLocator(item.api, item.mangaUrl))
+            if (matchesWork) {
+                requireLibraryWrite(
+                    item.mangaId == 0L || item.mangaId == owner.id,
+                    LibraryWriteRejection.RELATED_OWNER_CHANGED,
+                )
+            }
+            item.mangaId == owner.id || matchesWork
         }
     val notifications =
         libraryDao.getLibraryNotificationCandidates(owner.id, owner.api).filter { item ->
-            item.mangaId == owner.id ||
-                sameWork(ownerLocator, WorkLocator(item.api, item.mangaUrl))
+            val matchesWork = sameWork(ownerLocator, WorkLocator(item.api, item.mangaUrl))
+            if (matchesWork) {
+                requireLibraryWrite(
+                    item.mangaId == 0L || item.mangaId == owner.id,
+                    LibraryWriteRejection.RELATED_OWNER_CHANGED,
+                )
+            }
+            item.mangaId == owner.id || matchesWork
         }
     return LibraryRelatedRows(history, notifications)
 }

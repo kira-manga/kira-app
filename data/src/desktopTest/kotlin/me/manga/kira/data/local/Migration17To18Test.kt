@@ -406,7 +406,7 @@ class Migration17To18Test {
             )
         }
         conn.execSQL(
-            "INSERT INTO active_source_catalog (slot, catalogRevision, checksum) VALUES (1, 4, '${"4".repeat(64)}')",
+            "INSERT INTO active_source_catalog (id, catalogRevision, checksum) VALUES (0, 4, '${"4".repeat(64)}')",
         )
     }
 }

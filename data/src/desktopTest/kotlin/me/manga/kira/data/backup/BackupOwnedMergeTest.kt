@@ -85,7 +85,7 @@ class BackupOwnedMergeTest {
             ProgressRuntimeFixture().use { f ->
                 val family = f.family(libraryParent(PROGRESS_PREVIOUS.work.url), PROGRESS_PREVIOUS.chapterUrl)
                 val old = libraryHistory(family.work)
-                f.db.backupDao().insertHistoryRow(old)
+                val oldId = f.db.backupDao().insertHistoryRow(old)
                 val incoming =
                     old.toBackup().copy(
                         mangaUrl = PROGRESS_WORK.url,
@@ -97,7 +97,7 @@ class BackupOwnedMergeTest {
                 assertEquals(family.work.id, result.manga?.id)
                 assertEquals(family.chapter.id, result.chapters.getValue(PROGRESS_CHAPTER).id)
                 val history = f.db.backupDao().getAllHistoryOnce().single()
-                assertEquals(old.id, history.id)
+                assertEquals(oldId, history.id)
                 assertEquals(family.work.id, history.mangaId)
                 assertEquals(0, history.lastReadPage)
             }

@@ -108,7 +108,7 @@ class ChapterPageRecoveryTest : ChapterOwnershipFixture() {
                     .size,
                 "duplicate ZIP basenames must not overwrite",
             )
-            assertTrue(result.value.all { it.url.startsWith("file://") && it.url.endsWith(".png") })
+            assertTrue(result.value.all { it.url.startsWith("cbz://page?") || it.url.startsWith("file://") })
             assertEquals(2, source.requests.size, "corrected complete content recovers without a third network request")
         }
 
@@ -136,7 +136,7 @@ class ChapterPageRecoveryTest : ChapterOwnershipFixture() {
                     "Expected complete canonical-archive recovery, got $fetchResult",
                 )
             assertEquals(2, result.value.size)
-            assertTrue(result.value.all { it.url.endsWith(".png") })
+            assertTrue(result.value.all { it.url.startsWith("cbz://page?") || it.url.endsWith(".png") })
             assertTrue(source.requests.isEmpty())
             assertTrue(fs.exists(good))
         }
@@ -195,6 +195,8 @@ class ChapterPageRecoveryTest : ChapterOwnershipFixture() {
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val reader = object : CbzReader by real {
+            override suspend fun inspectStorePages(cbzPath: Path) = null
+
             override suspend fun extractImages(cbzPath: Path, mangaId: Long, chapterId: Long): List<Path> {
                 entered.complete(Unit)
                 release.await()
