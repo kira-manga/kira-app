@@ -22,9 +22,36 @@ class RoomSourceCatalogProjectionTest {
         runTest {
             EffectiveSourceSelectionRoomFixture().use { fixture ->
                 val sources = fixture.db.sourcesDao()
-                sources.insert(SourcesEntity(name = "ActiveOne", isEnabled = true, priority = 0, language = "(AR)"))
-                sources.insert(SourcesEntity(name = "DisabledOne", isEnabled = true, priority = 1, language = "(AR)"))
-                sources.insert(SourcesEntity(name = "RetiredOne", isEnabled = true, priority = 2, language = "(AR)"))
+                sources.insert(
+                    SourcesEntity(
+                        name = "ActiveOne",
+                        isEnabled = true,
+                        priority = 0,
+                        language = "(AR)",
+                        imageBaseUrl = "",
+                        imageUrlVersion = 0,
+                    ),
+                )
+                sources.insert(
+                    SourcesEntity(
+                        name = "DisabledOne",
+                        isEnabled = true,
+                        priority = 1,
+                        language = "(AR)",
+                        imageBaseUrl = "",
+                        imageUrlVersion = 0,
+                    ),
+                )
+                sources.insert(
+                    SourcesEntity(
+                        name = "RetiredOne",
+                        isEnabled = true,
+                        priority = 2,
+                        language = "(AR)",
+                        imageBaseUrl = "",
+                        imageUrlVersion = 0,
+                    ),
+                )
                 val migrator =
                     SourceUrlMigrator(
                         fixture.db.mangaDao(),
@@ -96,6 +123,7 @@ class RoomSourceCatalogProjectionTest {
                         language = "(AR)",
                         baseUrl = "https://api.azorafly.com",
                         imageBaseUrl = "https://old.azorafly.com",
+                        imageUrlVersion = 0,
                     ),
                 )
                 val throwingMangaDao =

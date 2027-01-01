@@ -41,6 +41,7 @@ import kotlin.test.assertTrue
  * Azora through the registry's generic client, and (b) **config-backed = generic-ONLY**: when the
  * generic engine fails, `:data` surfaces a clear `Failure` and the legacy scraper is NOT executed
  * (the legacy-fallback wrapper was removed; see [DefaultSourceRegistry]).
+ * Note: `:sources:legacy` was retired in Phase 0; `SourcesRepository` now takes only DAO + prefs.
  */
 class AzoraDataGenericOnlyIntegrationTest {
     private val dispatchers =
