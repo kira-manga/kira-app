@@ -22,5 +22,8 @@ actual fun platformNetworkFetcherFactory(hostTrust: ConfigHostTrust?): NetworkFe
     return NetworkFetcher.Factory(networkClient = { wrapCoilNetworkClient(client.asNetworkClient(), hostTrust) })
 }
 
+actual fun platformCoilMemoryCacheMaxBytes(): Long? = IOS_COIL_MEMORY_CACHE_MAX_BYTES
+
 private const val CONNECT_TIMEOUT_MILLIS = 30_000L
 private const val SOCKET_TIMEOUT_MILLIS = 60_000L
+private const val IOS_COIL_MEMORY_CACHE_MAX_BYTES = 48L * 1024L * 1024L

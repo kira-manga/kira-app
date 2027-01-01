@@ -7,6 +7,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logging
 import io.ktor.serialization.kotlinx.json.json
+import me.manga.kira.core.network.SourceRequestHeaderSanitizer
 import okio.Path
 import okio.Path.Companion.toPath
 import java.io.File
@@ -33,7 +34,10 @@ actual fun createHttpClient(cacheResponses: Boolean, followRedirects: Boolean): 
         // Network request/response logging intentionally OFF (LogLevel.NONE) — debug the reader/library
         // FLOW via FlowLog (tag "KiraFlow"), not request bodies. Bump to HEADERS/BODY to debug networking.
         if (isHttpLoggingEnabled) {
-            install(Logging) { level = LogLevel.NONE }
+            install(Logging) {
+                level = LogLevel.NONE
+                sanitizeHeader { header -> SourceRequestHeaderSanitizer.isSensitiveHeader(header) }
+            }
         }
         install(HttpTimeout) {
             // Parity with native AppModule.provideOkHttpClient: connectTimeout(30s) + readTimeout(60s)

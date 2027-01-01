@@ -1,6 +1,7 @@
 import UIKit
 
-/// The native reader uses per-header requests, OS-streamed temporary files and file-backed ImageIO.
+/// The native reader uses per-header requests, OS-streamed temporary files, a bounded file-backed
+/// LRU disk cache (`ReaderImageDiskCache` under `Caches/kira_reader_images`), and file-backed ImageIO.
 /// Duplicate URL/headers/width requests coalesce, but every subscriber has an independent cancel token.
 /// Queued decodes retain neither response Data nor a file owner: cancelling their last subscriber
 /// releases their file immediately. Active native decodes release ownership when ImageIO returns.
@@ -8,6 +9,7 @@ final class ReaderImageLoader: ReaderImageLoading {
     static let shared = ReaderImageLoader()
 
     private let transport: ReaderPageDownloading
+    private let diskCache: ReaderImageDiskCaching?
     private let bytePolicy: ReaderPageBytePolicy
     private let memoryCache = NSCache<NSString, UIImage>()
     private let aspectCache = NSCache<NSString, NSNumber>()
@@ -22,11 +24,15 @@ final class ReaderImageLoader: ReaderImageLoading {
     var queuedFileByteCount: Int64 { requests.queuedFileByteCount }
 
     init(transport: ReaderPageDownloading? = nil,
+         diskCache: ReaderImageDiskCaching? = nil,
          bytePolicy: ReaderPageBytePolicy = ReaderPageBytePolicy(),
          decodeQueue: DispatchQueue = DispatchQueue(label: "me.manga.kira.reader.decode", qos: .userInitiated, attributes: .concurrent),
          fileDecoder: ((URL, CGFloat) -> UIImage?)? = nil) {
         self.bytePolicy = bytePolicy
         self.transport = transport ?? ReaderPageTransport(configuration: Self.defaultConfiguration(), policy: bytePolicy)
+        // Use the shared file-backed LRU cache in production; injected fake transports opt into a
+        // disk cache explicitly so unit tests remain isolated from host Caches/.
+        self.diskCache = diskCache ?? (transport == nil ? ReaderImageDiskCache.shared : nil)
         ioQueue = decodeQueue
         self.fileDecoder = fileDecoder
         configureMemoryCache()
@@ -43,11 +49,11 @@ final class ReaderImageLoader: ReaderImageLoading {
 
     static func defaultConfiguration() -> URLSessionConfiguration {
         let config = URLSessionConfiguration.default
-        config.requestCachePolicy = .returnCacheDataElseLoad
-        config.urlCache = URLCache(memoryCapacity: 16 * 1024 * 1024, diskCapacity: 256 * 1024 * 1024,
-                                   diskPath: "kira_reader_images")
+        // URLSessionDownloadTask does not read or populate URLCache; ReaderImageDiskCache is the
+        // single bounded 250 MB file-backed LRU disk cache under Caches/kira_reader_images.
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.urlCache = nil
         config.timeoutIntervalForRequest = 30
-        // These are the existing cache settings. DownloadTask cache parity needs native verification.
         return config
     }
 
@@ -58,6 +64,14 @@ final class ReaderImageLoader: ReaderImageLoading {
     }
 
     @objc private func purgeMemoryCache() { memoryCache.removeAllObjects() }
+
+    /// Clears in-memory bitmaps, cached aspects, and the file-backed LRU disk cache (called by
+    /// Settings -> Clear Cache through `ReaderNativeBridge`).
+    func clearAllCaches() {
+        memoryCache.removeAllObjects()
+        aspectCache.removeAllObjects()
+        diskCache?.clear()
+    }
 
     /// Header-only aspect for local layout, never media-validation or cache-publication authority.
     func localAspect(_ url: String) -> CGFloat? {
@@ -90,6 +104,8 @@ final class ReaderImageLoader: ReaderImageLoading {
         guard targetWidthPx.isFinite, targetWidthPx > 0 else { finish(nil); return "\(owner)" }
         if let file = localURL(url) {
             decodeLocal(file, key: key, owner: owner, width: targetWidthPx, finish: finish)
+        } else if let cachedFile = diskCache?.cachedFileURL(forKey: key) {
+            decodeLocal(cachedFile, key: key, owner: owner, width: targetWidthPx, finish: finish)
         } else {
             download(url, headers: effectiveHeaders, trustedHosts: trustedHosts, key: key, owner: owner,
                      width: targetWidthPx, finish: finish)
@@ -130,8 +146,16 @@ final class ReaderImageLoader: ReaderImageLoading {
             gate.wait()
             defer { gate.signal() }
             guard let self = self, let file = requests.takeFile(key: key, owner: owner) else { return }
-            defer { file.discard() }
-            finish(self.decode(file.url, width: width))
+            if let cache = self.diskCache, let claimed = file.claimForMove() {
+                guard let cachedURL = cache.store(from: claimed, forKey: key) else {
+                    finish(nil)
+                    return
+                }
+                finish(self.decode(cachedURL, width: width))
+            } else {
+                defer { file.discard() }
+                finish(self.decode(file.url, width: width))
+            }
         }
     }
 
@@ -142,7 +166,7 @@ final class ReaderImageLoader: ReaderImageLoading {
             gate.wait()
             defer { gate.signal() }
             guard let self = self, requests.isActive(key: key, owner: owner) else { return }
-            // Downloaded chapter files are borrowed. Never wrap or delete them as transport temporaries.
+            // Downloaded chapter files and LRU disk-cache entries are borrowed. Never delete them here.
             finish(self.decode(file, width: width))
         }
     }

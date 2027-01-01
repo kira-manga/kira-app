@@ -36,6 +36,7 @@ final class ReaderHostViewController: UIViewController {
     private var activeChapterUrl = ""
     private var sourceApi = ""
     private var autoHide: DispatchWorkItem?
+    private var currentErrorMessage: String?
     private var isDarkTheme: Bool = ReaderNativeBridge.shared.isDarkTheme
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
@@ -82,7 +83,10 @@ final class ReaderHostViewController: UIViewController {
         attachment = session.start(
             onSnapshot: { [weak self] snapshot in self?.apply(snapshot) },
             onShowNotInLibrary: { [weak self] in self?.toast(ReaderStrings.addToLibraryFirst) },
-            onShowError: { [weak self] in self?.toast(ReaderStrings.couldntLoadChapter) }
+            onShowError: { [weak self] message in
+                let text = message.isEmpty ? ReaderStrings.couldntLoadChapter : message
+                self?.toast(text)
+            }
         )
     }
 
@@ -299,6 +303,7 @@ final class ReaderHostViewController: UIViewController {
         updateControlsAccessibilityAction(uiVisible: snapshot.isUiVisible)
 
         // Full-screen loading / error state while the chapter has no pages yet (#4).
+        currentErrorMessage = snapshot.errorMessage
         applyLocalizedStrings()
         let initialLoading = snapshot.isInitialLoading
         if initialLoading { loadingSpinner.startAnimating() } else { loadingSpinner.stopAnimating() }
@@ -424,7 +429,10 @@ final class ReaderHostViewController: UIViewController {
     }
 
     private func applyLocalizedStrings() {
-        errorLabel.text = ReaderStrings.couldntLoadChapter
+        let resolvedError = (currentErrorMessage?.isEmpty == false)
+            ? currentErrorMessage
+            : ReaderStrings.couldntLoadChapter
+        errorLabel.text = resolvedError
         retryButton.setTitle(ReaderStrings.retry, for: .normal)
         refreshVisiblePageErrorViews(in: child?.view)
     }

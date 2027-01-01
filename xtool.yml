@@ -17,6 +17,7 @@ host:
     - iosApp/iosApp/NativeReader/ReaderChromeView.swift
     - iosApp/iosApp/NativeReader/ReaderHostViewController.swift
     - iosApp/iosApp/NativeReader/ReaderImageDecode.swift
+    - iosApp/iosApp/NativeReader/ReaderImageDiskCache.swift
     - iosApp/iosApp/NativeReader/ReaderImageLoading.swift
     - iosApp/iosApp/NativeReader/ReaderImageRequestKey.swift
     - iosApp/iosApp/NativeReader/ReaderImageRequests.swift

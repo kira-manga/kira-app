@@ -54,6 +54,9 @@ sealed interface HomeEffect : MviEffect {
     /** Navigate to the WebView for [url], scoped to source [api]. */
     data class NavigateToWebView(val url: String, val api: String) : HomeEffect
 
+    /** Auto-CF challenge recovery: open WebView solver and retry feed fetch on return. */
+    data class SolveCloudflareChallenge(val url: String, val api: String) : HomeEffect
+
     /** Navigate to the Sources (edit-tabs) screen. */
     data object NavigateToSources : HomeEffect
 

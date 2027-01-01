@@ -183,24 +183,8 @@ import me.manga.kira.ui.generated.resources.details_mark_read
 import me.manga.kira.ui.generated.resources.details_mark_unread
 import me.manga.kira.ui.generated.resources.download
 import me.manga.kira.ui.generated.resources.mark_read
-import me.manga.kira.ui.generated.resources.error_occurred
+import me.manga.kira.ui.common.rememberAppErrorMessageResolver
 import me.manga.kira.ui.generated.resources.details_error_network
-import me.manga.kira.ui.generated.resources.error_network_bad_gateway
-import me.manga.kira.ui.generated.resources.error_network_bad_request
-import me.manga.kira.ui.generated.resources.error_network_forbidden
-import me.manga.kira.ui.generated.resources.error_network_gateway_timeout
-import me.manga.kira.ui.generated.resources.error_network_no_connectivity
-import me.manga.kira.ui.generated.resources.error_network_not_found
-import me.manga.kira.ui.generated.resources.error_network_request_timeout
-import me.manga.kira.ui.generated.resources.error_network_server
-import me.manga.kira.ui.generated.resources.error_network_service_unavailable
-import me.manga.kira.ui.generated.resources.error_network_timeout
-import me.manga.kira.ui.generated.resources.error_network_unauthorized
-import me.manga.kira.ui.generated.resources.details_error_storage
-import me.manga.kira.ui.generated.resources.details_error_validation
-import me.manga.kira.ui.generated.resources.details_error_auth
-import me.manga.kira.ui.generated.resources.details_error_platform
-import me.manga.kira.ui.generated.resources.details_error_cancelled
 import me.manga.kira.ui.generated.resources.np_details_download_all
 import me.manga.kira.ui.generated.resources.np_details_no_chapter_yet
 import me.manga.kira.ui.generated.resources.np_details_today
@@ -531,7 +515,7 @@ internal fun DetailsScreenContent(
     // Hoisted error strings — `stringResource` cannot run inside the `effects.collect` collector
     // below (it's a non-composable suspend lambda), so the AppError→message mapping is resolved
     // here in composable scope and captured by the LaunchedEffect.
-    val errorMessages = rememberAppErrorMessages()
+    val errorMessages = rememberAppErrorMessageResolver()
     val currentOnShare by rememberUpdatedState(onShare)
     val currentHasDetails by rememberUpdatedState(state.hasDetails)
     LaunchedEffect(effects) {
@@ -543,7 +527,7 @@ internal fun DetailsScreenContent(
                     // Avoid emitting a duplicate error snackbar when DetailsErrorPane is already
                     // displaying the full-screen error state.
                     if (currentHasDetails) {
-                        snackbarScope.launch { snackbarHostState.showSnackbar(errorMessages.messageFor(effect.error)) }
+                        snackbarScope.launch { snackbarHostState.showSnackbar(errorMessages(effect.error)) }
                     }
                 }
                 DetailsEffect.NavigateToDownloads -> onNavigateToDownloads()
@@ -979,7 +963,7 @@ private fun DetailsErrorPane(
     modifier: Modifier = Modifier,
 ) {
     val spacing = LocalSpacing.current
-    val errorMessages = rememberAppErrorMessages()
+    val errorMessages = rememberAppErrorMessageResolver()
     // M-9 parity: native ErrorScreen exposes Retry / Open-in-browser / Help / Back (the Help action
     // opens a support video dialog — see DetailsHelpDialog KDoc). The Help video itself relies on a
     // platform video player; the `:ui`-portable Help here is an informational dialog with an
@@ -991,7 +975,7 @@ private fun DetailsErrorPane(
         verticalArrangement = Arrangement.spacedBy(spacing.sm),
     ) {
         Text(
-            text = errorMessages.messageFor(error),
+            text = errorMessages(error),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.error,
         )
@@ -2551,87 +2535,6 @@ private fun chapterRelativeDate(date: LocalDate): String {
         0L -> stringResource(Res.string.details_chapter_date_today)
         1L -> stringResource(Res.string.details_chapter_date_yesterday)
         else -> formatLocalizedDate(date)
-    }
-}
-
-/**
- * Resolved [AppError] → localized message lookup, captured in composable scope so the snackbar
- * collector inside [DetailsScreenContent]'s [LaunchedEffect] (a non-composable suspend lambda)
- * can map an error to its message without calling `stringResource` itself. The 7 branch strings
- * are read here via `stringResource` and held in the returned holder; [messageFor] is a plain
- * non-composable `when` over the captured values.
- */
-@Composable
-private fun rememberAppErrorMessages(): AppErrorMessages = AppErrorMessages(
-    network = stringResource(Res.string.details_error_network),
-    // P1 parity: native distinguishes network failures by HTTP status code / transport failure
-    // (`State.kt` `httpStatusMessage` + `fromException`) rather than collapsing all network errors
-    // into one string. Codes native does not name individually fall back to `network`.
-    noConnectivity = stringResource(Res.string.error_network_no_connectivity),
-    timeout = stringResource(Res.string.error_network_timeout),
-    badRequest = stringResource(Res.string.error_network_bad_request),
-    unauthorized = stringResource(Res.string.error_network_unauthorized),
-    forbidden = stringResource(Res.string.error_network_forbidden),
-    notFound = stringResource(Res.string.error_network_not_found),
-    requestTimeout = stringResource(Res.string.error_network_request_timeout),
-    server = stringResource(Res.string.error_network_server),
-    badGateway = stringResource(Res.string.error_network_bad_gateway),
-    serviceUnavailable = stringResource(Res.string.error_network_service_unavailable),
-    gatewayTimeout = stringResource(Res.string.error_network_gateway_timeout),
-    storage = stringResource(Res.string.details_error_storage),
-    validation = stringResource(Res.string.details_error_validation),
-    auth = stringResource(Res.string.details_error_auth),
-    platform = stringResource(Res.string.details_error_platform),
-    cancelled = stringResource(Res.string.details_error_cancelled),
-    unexpected = stringResource(Res.string.error_occurred),
-)
-
-private class AppErrorMessages(
-    val network: String,
-    val noConnectivity: String,
-    val timeout: String,
-    val badRequest: String,
-    val unauthorized: String,
-    val forbidden: String,
-    val notFound: String,
-    val requestTimeout: String,
-    val server: String,
-    val badGateway: String,
-    val serviceUnavailable: String,
-    val gatewayTimeout: String,
-    val storage: String,
-    val validation: String,
-    val auth: String,
-    val platform: String,
-    val cancelled: String,
-    val unexpected: String,
-) {
-    fun messageFor(error: AppError): String = when (error) {
-        is AppError.Network -> networkMessage(error)
-        is AppError.Storage -> storage
-        is AppError.Validation -> validation
-        is AppError.Auth -> auth
-        is AppError.Platform -> platform
-        is AppError.Cancelled -> cancelled
-        is AppError.Unexpected -> unexpected
-    }
-
-    private fun networkMessage(error: AppError.Network): String = when (error) {
-        is AppError.Network.NoConnectivity -> noConnectivity
-        is AppError.Network.Timeout -> timeout
-        is AppError.Network.Serialization -> network
-        is AppError.Network.Http -> when (error.statusCode) {
-            400 -> badRequest
-            401 -> unauthorized
-            403 -> forbidden
-            404 -> notFound
-            408 -> requestTimeout
-            500 -> server
-            502 -> badGateway
-            503 -> serviceUnavailable
-            504 -> gatewayTimeout
-            else -> network
-        }
     }
 }
 

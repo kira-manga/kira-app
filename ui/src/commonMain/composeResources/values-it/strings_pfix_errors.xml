@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="error_network_rate_limited">Troppe richieste—attendi un momento e riprova.</string>
+    <string name="error_network_cloudflare_origin">Errore di connessione al server sorgente (Cloudflare)—riprova.</string>
+    <string name="error_network_cloudflare_challenge">Verifica di sicurezza richiesta—apri in WebView per continuare.</string>
+    <string name="error_source_unavailable">Questa sorgente non è attualmente disponibile.</string>
+    <string name="error_source_none_enabled">Nessuna sorgente è abilitata.</string>
+    <string name="error_source_empty_chapter">Questo capitolo non ha pagine disponibili.</string>
+    <string name="error_source_parse_failed">Impossibile leggere il contenuto da questa sorgente.</string>
+    <string name="error_source_policy_blocked">Bloccato dalla politica di sicurezza della sorgente.</string>
+</resources>

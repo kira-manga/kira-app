@@ -19,6 +19,7 @@ import kotlinx.coroutines.ensureActive
 import me.manga.kira.sources.contracts.ConfigSignatureMetadata
 import me.manga.kira.sources.contracts.RemoteSourceCatalog
 import me.manga.kira.sources.contracts.SignedSourceCatalogManifest
+import me.manga.kira.sources.contracts.SourceCatalogEngineCapabilities
 import me.manga.kira.sources.contracts.SourceCatalogEntry
 import me.manga.kira.sources.contracts.SourceCatalogManifestResult
 import me.manga.kira.sources.contracts.SourceRevisionArtifact
@@ -26,10 +27,17 @@ import me.manga.kira.sources.contracts.SourceRevisionArtifact
 /** Structured error for HTTP 429/503 responses carrying an optional bounded integer Retry-After delay. */
 typealias SourceCatalogRateLimitedException = me.manga.kira.sources.contracts.SourceCatalogRateLimitedException
 
-/** Scoped HTTPS transport bounding decoded catalog bytes; the borrowed client must omit HttpCache. */
+/**
+ * Scoped HTTPS transport bounding decoded catalog bytes; the borrowed client must omit HttpCache.
+ *
+ * Targets the dedicated Catalog v3 endpoint (`/api/v3/source-config/manifest?engineVersion=2` and
+ * `/api/v3/source-config/sources/{api}/revisions/{revision}`) and falls back cleanly to `/api/v2/`
+ * if `/api/v3/` returns HTTP 404 (pre-v3 backend deployment).
+ */
 class KtorRemoteSourceCatalog(
     private val httpClient: HttpClient,
     configuration: SourceRemoteConfiguration,
+    private val engineVersion: Int = SourceCatalogEngineCapabilities.LOCAL_ENGINE_VERSION,
 ) : RemoteSourceCatalog {
     init {
         // HttpCache can eagerly buffer a response before the scoped streaming reader is reached.
@@ -50,14 +58,47 @@ class KtorRemoteSourceCatalog(
         force: Boolean,
     ): SourceCatalogManifestResult {
         val origin = baseUrl ?: return SourceCatalogManifestResult.Unavailable
-        return httpClient
-            .prepareGet(origin + MANIFEST_PATH) {
-                parameter("appVersion", appVersion)
+        val v3 =
+            fetchManifestAt(
+                url = origin + MANIFEST_V3_PATH,
+                queryName = "engineVersion",
+                queryValue = engineVersion.toString(),
+                etag = etag,
+                force = force,
+                allowNotFoundFallback = true,
+            )
+        return v3
+            ?: requireNotNull(
+                fetchManifestAt(
+                    url = origin + MANIFEST_V2_PATH,
+                    queryName = "appVersion",
+                    queryValue = appVersion,
+                    etag = etag,
+                    force = force,
+                    allowNotFoundFallback = false,
+                ),
+            )
+    }
+
+    private suspend fun fetchManifestAt(
+        url: String,
+        queryName: String,
+        queryValue: String,
+        etag: String?,
+        force: Boolean,
+        allowNotFoundFallback: Boolean,
+    ): SourceCatalogManifestResult? =
+        httpClient
+            .prepareGet(url) {
+                parameter(queryName, queryValue)
                 if (force) {
                     header(HttpHeaders.CacheControl, "no-cache")
                 }
                 etag?.let { header(HttpHeaders.IfNoneMatch, "\"$it\"") }
             }.execute { response ->
+                if (allowNotFoundFallback && response.status == HttpStatusCode.NotFound) {
+                    return@execute null
+                }
                 if (response.status == HttpStatusCode.NotModified) {
                     return@execute SourceCatalogManifestResult.NotModified
                 }
@@ -67,7 +108,6 @@ class KtorRemoteSourceCatalog(
                 val payload = response.boundedBody(MAX_MANIFEST_BYTES, "source-catalog manifest")
                 SourceCatalogManifestResult.Modified(SignedSourceCatalogManifest(payload, metadata))
             }
-    }
 
     private fun HttpResponse.manifestMetadata(): ConfigSignatureMetadata {
         val previousRevision = headers["X-Config-Previous-Revision"]?.toLong()
@@ -93,8 +133,22 @@ class KtorRemoteSourceCatalog(
     override suspend fun fetchSource(entry: SourceCatalogEntry): SourceRevisionArtifact {
         val origin = requireNotNull(baseUrl) { "source catalog remote is not configured" }
         val encodedApi = entry.api.encodeURLPathPart()
-        val path = "$SOURCE_PATH/$encodedApi/revisions/${entry.sourceRevision}"
-        return httpClient.prepareGet(origin + path).execute { response ->
+        val v3Path = "$SOURCE_V3_PATH/$encodedApi/revisions/${entry.sourceRevision}"
+        val v3 = fetchSourceAt(origin + v3Path, entry, allowNotFoundFallback = true)
+        if (v3 != null) return v3
+        val v2Path = "$SOURCE_V2_PATH/$encodedApi/revisions/${entry.sourceRevision}"
+        return requireNotNull(fetchSourceAt(origin + v2Path, entry, allowNotFoundFallback = false))
+    }
+
+    private suspend fun fetchSourceAt(
+        url: String,
+        entry: SourceCatalogEntry,
+        allowNotFoundFallback: Boolean,
+    ): SourceRevisionArtifact? =
+        httpClient.prepareGet(url).execute { response ->
+            if (allowNotFoundFallback && response.status == HttpStatusCode.NotFound) {
+                return@execute null
+            }
             response.requireOkStatus("source revision")
             response.requireJsonContentType()
             response.requireSourceMetadata(entry)
@@ -106,7 +160,6 @@ class KtorRemoteSourceCatalog(
                 payload = response.boundedBody(MAX_SOURCE_BYTES, "source revision"),
             )
         }
-    }
 
     private fun HttpResponse.requireSourceMetadata(entry: SourceCatalogEntry) {
         val responseApi = requiredHeader("X-Source-Api")
@@ -181,8 +234,10 @@ class KtorRemoteSourceCatalog(
     }
 
     private companion object {
-        const val MANIFEST_PATH = "/api/v2/source-config/manifest"
-        const val SOURCE_PATH = "/api/v2/source-config/sources"
+        const val MANIFEST_V3_PATH = "/api/v3/source-config/manifest"
+        const val MANIFEST_V2_PATH = "/api/v2/source-config/manifest"
+        const val SOURCE_V3_PATH = "/api/v3/source-config/sources"
+        const val SOURCE_V2_PATH = "/api/v2/source-config/sources"
         const val CANON_VERSION = "kcj-1"
         const val APPLICATION_JSON = "application/json"
         const val MAX_MANIFEST_BYTES = 5 * 1024 * 1024

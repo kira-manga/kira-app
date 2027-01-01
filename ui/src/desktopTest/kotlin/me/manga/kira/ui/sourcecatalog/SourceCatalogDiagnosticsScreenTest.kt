@@ -9,13 +9,16 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
 import me.manga.kira.ui.generated.resources.Res
 import me.manga.kira.ui.generated.resources.back
+import me.manga.kira.ui.generated.resources.source_catalog_copy_diagnostics
 import me.manga.kira.ui.generated.resources.source_catalog_origin_backend
 import me.manga.kira.ui.generated.resources.source_catalog_origin_bundled
+import me.manga.kira.ui.generated.resources.source_catalog_refresh_now
 import me.manga.kira.ui.generated.resources.source_catalog_title
 import me.manga.kira.ui.theme.KiraTheme
 import org.jetbrains.compose.resources.stringResource
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class SourceCatalogDiagnosticsScreenTest {
@@ -65,6 +68,41 @@ class SourceCatalogDiagnosticsScreenTest {
             onNodeWithText(checksum).performScrollTo().assertIsDisplayed()
             onNodeWithText(previousChecksum).performScrollTo().assertIsDisplayed()
             onNodeWithText("prod-2026-01").performScrollTo().assertIsDisplayed()
+        }
+
+    @Test
+    fun refresh_now_and_copy_diagnostics_actions_invoke_callbacks_with_safe_report() =
+        runComposeUiTest {
+            var refreshDesc = ""
+            var copyDesc = ""
+            var refreshTaps = 0
+            var copiedReport = ""
+            setContent {
+                KiraTheme(darkTheme = false) {
+                    refreshDesc = stringResource(Res.string.source_catalog_refresh_now)
+                    copyDesc = stringResource(Res.string.source_catalog_copy_diagnostics)
+                    SourceCatalogDiagnosticsScreen(
+                        model =
+                            backendModel("a".repeat(64), "b".repeat(64)).copy(
+                                lastAttemptAt = "2027-01-01T10:00:00Z",
+                                lastSuccessAt = "2027-01-01T10:00:01Z",
+                                nextScheduledRefreshAt = "2027-01-01T10:05:01Z",
+                                lastSyncErrorCategory = "NETWORK",
+                                lastSyncErrorReason = "timeout",
+                            ),
+                        onBack = {},
+                        onRefresh = { refreshTaps++ },
+                        onCopyDiagnostics = { copiedReport = it },
+                    )
+                }
+            }
+
+            onNodeWithContentDescription(refreshDesc).performClick()
+            assertEquals(1, refreshTaps)
+            onNodeWithContentDescription(copyDesc).performClick()
+            assertTrue(copiedReport.contains("catalogRevision=120"))
+            assertTrue(copiedReport.contains("engineVersion=2"))
+            assertTrue(copiedReport.contains("lastSyncError=[NETWORK] timeout"))
         }
 
     private fun bundledModel(): SourceCatalogDiagnosticsUiModel =

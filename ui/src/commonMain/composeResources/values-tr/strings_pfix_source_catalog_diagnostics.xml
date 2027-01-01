@@ -39,4 +39,18 @@
     <string name="source_catalog_language">Dil</string>
     <string name="source_catalog_api">Kaynak kimliği</string>
     <string name="source_catalog_not_available">Kullanılamıyor</string>
+    <string name="source_catalog_refresh_now">Şimdi yenile</string>
+    <string name="source_catalog_copy_diagnostics">Tanılamayı kopyala</string>
+    <string name="source_catalog_diagnostics_copied">Tanılama kopyalandı</string>
+    <string name="source_catalog_engine_version">Motor sürümü</string>
+    <string name="source_catalog_last_attempt">Son kontrol</string>
+    <string name="source_catalog_last_success">Son başarı</string>
+    <string name="source_catalog_next_refresh">Sonraki planlı yenileme</string>
+    <string name="source_catalog_last_error">Son eşitleme hatası</string>
+    <string name="source_catalog_source_sync_status">Eşitleme durumu</string>
+    <string name="source_catalog_source_sync_detail">Eşitleme ayrıntısı</string>
+    <string name="source_catalog_source_status_up_to_date">Güncel</string>
+    <string name="source_catalog_source_status_fallback">Yedek sürüm etkin</string>
+    <string name="source_catalog_source_status_incompatible">Uyumsuz (önceki korundu)</string>
+    <string name="source_catalog_source_status_rejected">Reddedildi (önceki korundu)</string>
 </resources>

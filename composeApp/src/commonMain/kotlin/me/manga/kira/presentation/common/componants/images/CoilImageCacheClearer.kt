@@ -34,10 +34,22 @@ class CoilImageCacheClearer(
         runCatchingCancellable {
             fs.deleteRecursively(appFileSystem.cacheDir / OrphanStorageGc.LEGACY_OKHTTP_CACHE_DIR, mustExist = false)
         }
+        runCatchingCancellable {
+            fs.deleteRecursively(appFileSystem.cacheDir / IOS_NATIVE_READER_IMAGE_CACHE_DIR, mustExist = false)
+        }
+        runCatchingCancellable {
+            clearPlatformNativeImageCaches()
+        }
         appFileSystem.externalCacheDir?.let { external ->
             runCatchingCancellable {
                 fs.deleteRecursively(external / OrphanStorageGc.LEGACY_OKHTTP_CACHE_DIR, mustExist = false)
             }
         }
     }
+
+    private companion object {
+        const val IOS_NATIVE_READER_IMAGE_CACHE_DIR = "kira_reader_images"
+    }
 }
+
+internal expect fun clearPlatformNativeImageCaches()

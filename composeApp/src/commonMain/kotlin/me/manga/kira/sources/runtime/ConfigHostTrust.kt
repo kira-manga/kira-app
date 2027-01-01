@@ -41,7 +41,10 @@ class ConfigHostTrust(
         val origin = CanonicalUrlNormalizer.extractOrigin(url)
         val entry = origin?.let { index().byApi[api] }
         val exactHosts = entry?.tierAExactTrustedHosts.orEmpty()
-        val isHttpsExact = origin?.scheme == HTTPS_SCHEME && origin.host in exactHosts
+        val isHttpsExact =
+            origin?.scheme == HTTPS_SCHEME &&
+                origin.port == DEFAULT_HTTPS_PORT &&
+                origin.host in exactHosts
         return origin != null && entry != null && (origin in entry.tierAOrigins || isHttpsExact)
     }
 
@@ -56,7 +59,11 @@ class ConfigHostTrust(
         } else {
             val isTierA =
                 origin in entry.tierAOrigins ||
-                    (origin.scheme == HTTPS_SCHEME && origin.host in entry.tierAExactTrustedHosts)
+                    (
+                        origin.scheme == HTTPS_SCHEME &&
+                            origin.port == DEFAULT_HTTPS_PORT &&
+                            origin.host in entry.tierAExactTrustedHosts
+                    )
             val isWwwOrApex = origin.host in entry.tierBWwwAndApexHosts
             val isHttpsSuffix =
                 origin.scheme == HTTPS_SCHEME &&
@@ -175,5 +182,6 @@ class ConfigHostTrust(
         const val ENGINE_GENERIC = "generic"
         const val LIFECYCLE_ACTIVE = "active"
         const val HTTPS_SCHEME = "https"
+        const val DEFAULT_HTTPS_PORT = 443
     }
 }

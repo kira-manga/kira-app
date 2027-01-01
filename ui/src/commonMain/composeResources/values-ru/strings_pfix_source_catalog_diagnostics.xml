@@ -39,4 +39,18 @@
     <string name="source_catalog_language">Язык</string>
     <string name="source_catalog_api">ID источника</string>
     <string name="source_catalog_not_available">Недоступно</string>
+    <string name="source_catalog_refresh_now">Обновить сейчас</string>
+    <string name="source_catalog_copy_diagnostics">Копировать диагностику</string>
+    <string name="source_catalog_diagnostics_copied">Диагностика скопирована</string>
+    <string name="source_catalog_engine_version">Версия движка</string>
+    <string name="source_catalog_last_attempt">Последняя проверка</string>
+    <string name="source_catalog_last_success">Последний успех</string>
+    <string name="source_catalog_next_refresh">Следующее обновление</string>
+    <string name="source_catalog_last_error">Последняя ошибка синхронизации</string>
+    <string name="source_catalog_source_sync_status">Статус синхронизации</string>
+    <string name="source_catalog_source_sync_detail">Подробности синхронизации</string>
+    <string name="source_catalog_source_status_up_to_date">Актуально</string>
+    <string name="source_catalog_source_status_fallback">Активен резерв</string>
+    <string name="source_catalog_source_status_incompatible">Несовместимо (сохранена предыдущая)</string>
+    <string name="source_catalog_source_status_rejected">Отклонено (сохранена предыдущая)</string>
 </resources>

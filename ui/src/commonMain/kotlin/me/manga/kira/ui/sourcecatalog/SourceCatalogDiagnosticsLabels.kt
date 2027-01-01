@@ -14,6 +14,10 @@ import me.manga.kira.ui.generated.resources.source_catalog_origin_bundled
 import me.manga.kira.ui.generated.resources.source_catalog_origin_bundled_description
 import me.manga.kira.ui.generated.resources.source_catalog_origin_cache
 import me.manga.kira.ui.generated.resources.source_catalog_origin_cache_description
+import me.manga.kira.ui.generated.resources.source_catalog_source_status_fallback
+import me.manga.kira.ui.generated.resources.source_catalog_source_status_incompatible
+import me.manga.kira.ui.generated.resources.source_catalog_source_status_rejected
+import me.manga.kira.ui.generated.resources.source_catalog_source_status_up_to_date
 import me.manga.kira.ui.generated.resources.source_catalog_sync_active
 import me.manga.kira.ui.generated.resources.source_catalog_sync_failed
 import me.manga.kira.ui.generated.resources.source_catalog_sync_refreshing
@@ -51,6 +55,19 @@ internal fun syncStatus(status: SourceCatalogSyncStatusUi): String =
         SourceCatalogSyncStatusUi.ACTIVE -> stringResource(Res.string.source_catalog_sync_active)
         SourceCatalogSyncStatusUi.REFRESHING -> stringResource(Res.string.source_catalog_sync_refreshing)
         SourceCatalogSyncStatusUi.FAILED -> stringResource(Res.string.source_catalog_sync_failed)
+    }
+
+@Composable
+internal fun sourceSyncStatusLabel(status: SourceCatalogSourceSyncStatusUi): String =
+    when (status) {
+        SourceCatalogSourceSyncStatusUi.UP_TO_DATE ->
+            stringResource(Res.string.source_catalog_source_status_up_to_date)
+        SourceCatalogSourceSyncStatusUi.FALLBACK_ACTIVE ->
+            stringResource(Res.string.source_catalog_source_status_fallback)
+        SourceCatalogSourceSyncStatusUi.INCOMPATIBLE_KEPT_PREVIOUS ->
+            stringResource(Res.string.source_catalog_source_status_incompatible)
+        SourceCatalogSourceSyncStatusUi.REJECTED ->
+            stringResource(Res.string.source_catalog_source_status_rejected)
     }
 
 internal fun SourceCatalogOriginUi.icon(): ImageVector =

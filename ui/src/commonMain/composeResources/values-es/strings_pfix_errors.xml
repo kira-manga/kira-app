@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="error_network_rate_limited">Demasiadas solicitudes—espera un momento e inténtalo de nuevo.</string>
+    <string name="error_network_cloudflare_origin">Error de conexión con el servidor de origen (Cloudflare)—inténtalo de nuevo.</string>
+    <string name="error_network_cloudflare_challenge">Verificación de seguridad requerida—abre en WebView para continuar.</string>
+    <string name="error_source_unavailable">Esta fuente no está disponible actualmente.</string>
+    <string name="error_source_none_enabled">No hay fuentes habilitadas.</string>
+    <string name="error_source_empty_chapter">Este capítulo no tiene páginas disponibles.</string>
+    <string name="error_source_parse_failed">No se pudo leer el contenido de esta fuente.</string>
+    <string name="error_source_policy_blocked">Bloqueado por la política de seguridad de la fuente.</string>
+</resources>

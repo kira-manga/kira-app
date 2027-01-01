@@ -42,6 +42,9 @@ sealed interface HomeIntent : MviIntent {
     /** User chose "open in WebView" for the active source. */
     data object OnOpenWebView : HomeIntent
 
+    /** WebView Cloudflare challenge solver closed after an armed Home challenge recovery. */
+    data class OnCloudflareSolverReturned(val requestId: String) : HomeIntent
+
     /** User tapped the edit-sources affordance → navigates to the Sources screen. */
     data object OnEditTabs : HomeIntent
 

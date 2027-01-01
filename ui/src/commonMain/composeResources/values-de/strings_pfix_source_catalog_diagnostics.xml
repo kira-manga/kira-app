@@ -39,4 +39,18 @@
     <string name="source_catalog_language">Sprache</string>
     <string name="source_catalog_api">Quellen-ID</string>
     <string name="source_catalog_not_available">Nicht verfügbar</string>
+    <string name="source_catalog_refresh_now">Jetzt aktualisieren</string>
+    <string name="source_catalog_copy_diagnostics">Diagnose kopieren</string>
+    <string name="source_catalog_diagnostics_copied">Diagnose kopiert</string>
+    <string name="source_catalog_engine_version">Engine-Version</string>
+    <string name="source_catalog_last_attempt">Letzte Prüfung</string>
+    <string name="source_catalog_last_success">Letzter Erfolg</string>
+    <string name="source_catalog_next_refresh">Nächste geplante Aktualisierung</string>
+    <string name="source_catalog_last_error">Letzter Synchronisierungsfehler</string>
+    <string name="source_catalog_source_sync_status">Synchronisierungsstatus</string>
+    <string name="source_catalog_source_sync_detail">Synchronisierungsdetails</string>
+    <string name="source_catalog_source_status_up_to_date">Aktuell</string>
+    <string name="source_catalog_source_status_fallback">Fallback aktiv</string>
+    <string name="source_catalog_source_status_incompatible">Inkompatibel (vorherige behalten)</string>
+    <string name="source_catalog_source_status_rejected">Abgelehnt (vorherige behalten)</string>
 </resources>

@@ -45,6 +45,7 @@ targets:
       - path: ../iosApp/NativeReader/ReaderPagedCell.swift
       - path: ../iosApp/NativeReader/ReaderBoundaryCell.swift
       - path: ../iosApp/NativeReader/ReaderPageOverlays.swift
+      - path: ../iosApp/NativeReader/ReaderImageDiskCache.swift
       - path: ../iosApp/NativeReader/ReaderImageLoading.swift
       - path: ../iosApp/NativeReader/ReaderImageRequests.swift
       - path: ../iosApp/NativeReader/ReaderPageFile.swift
@@ -58,6 +59,7 @@ targets:
       - path: WebtoonReaderBoundaryTests.swift
       - path: ReaderImageTestSupport.swift
       - path: ReaderImageDecodeTests.swift
+      - path: ReaderImageDiskCacheTests.swift
       - path: ReaderPngTestFixtures.swift
       - path: ReaderImageLoaderBehaviorTests.swift
       - path: ReaderImageOwnershipTests.swift

@@ -58,10 +58,31 @@ class RoomSourceSelectionCommit(
                 require(checksum == currentFloor.checksum) { "signed catalog checksum conflict" }
             }
         }
+        val artifactsByApi = stored.sources.associateBy { it.api }
+        val persistedEntries =
+            manifest.sources.map { entry ->
+                val activeArtifact = artifactsByApi[entry.api]
+                val effective =
+                    when {
+                        activeArtifact == null -> entry
+                        activeArtifact.sourceRevision == entry.sourceRevision &&
+                            activeArtifact.checksum == entry.checksum -> entry
+                        entry.fallback?.let {
+                            it.sourceRevision == activeArtifact.sourceRevision &&
+                                it.checksum == activeArtifact.checksum
+                        } == true -> requireNotNull(entry.asFallbackEntry())
+                        else ->
+                            entry.copy(
+                                sourceRevision = activeArtifact.sourceRevision,
+                                checksum = activeArtifact.checksum,
+                            )
+                    }
+                effective.toEntity(manifest.catalogRevision)
+            }
         catalog.insertSources(stored.sources.map { it.toEntity() })
         catalog.insertManifest(stored.manifest.toEntity())
         catalog.deleteEntries(manifest.catalogRevision)
-        catalog.insertEntries(manifest.sources.map { it.toEntity(manifest.catalogRevision) })
+        catalog.insertEntries(persistedEntries)
         catalog.setActive(ActiveSourceCatalogEntity(catalogRevision = revision, checksum = checksum))
         val retainedRevisions =
             listOfNotNull(revision, stored.manifest.metadata.previousRevision).distinct()

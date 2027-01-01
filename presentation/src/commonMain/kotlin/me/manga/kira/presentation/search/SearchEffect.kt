@@ -34,4 +34,7 @@ sealed interface SearchEffect : MviEffect {
 
     /** Show a non-blocking error toast / snackbar for a search failure. */
     data class ShowError(val error: AppError) : SearchEffect
+
+    /** Auto-CF challenge recovery for single-source search; route resolves active source URL/api. */
+    data class SolveCloudflareChallenge(val url: String = "", val api: String = "") : SearchEffect
 }

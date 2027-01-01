@@ -202,14 +202,18 @@ class IncrementalSourceCatalogManagerTest {
     }
 
     @Test
-    fun higher_revision_fails_closed_when_durable_manifest_baseline_is_unreadable() = runTest {
+    fun higher_revision_self_heals_when_durable_manifest_baseline_is_unreadable_and_chain_advances() = runTest {
         val store = FakeCatalogStore(null, SourceCatalogAcceptanceFloor(20, checksum(20)))
-        val remote = FakeRemote(SourceCatalogManifestResult.Modified(signedManifest(21, listOf(entry("a", 3)), 20)))
+        val remote =
+            FakeRemote(
+                SourceCatalogManifestResult.Modified(signedManifest(21, listOf(entry("a", 3)), 20)),
+                mapOf("a" to artifact("a", 3)),
+            )
         val manager = manager(store, remote)
         assertTrue(manager.refresh() is AppResult.Success)
-        assertEquals(0, remote.sourceFetches)
-        assertEquals(0, store.activationCount)
-        assertEquals(BUNDLED_REVISION, manager.activeDocument().revision)
+        assertEquals(listOf("a"), remote.fetchedApis)
+        assertEquals(1, store.activationCount)
+        assertEquals(21, manager.activeDocument().revision)
     }
 
     @Test

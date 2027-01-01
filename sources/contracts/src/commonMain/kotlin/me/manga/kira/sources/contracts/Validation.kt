@@ -1,16 +1,26 @@
 package me.manga.kira.sources.contracts
 
+import me.manga.kira.sources.contracts.model.SourceConfig
 import me.manga.kira.sources.contracts.model.SourceConfigDocument
 
 /**
  * Schema + referential validation of a parsed [SourceConfigDocument], run before any source from it
  * is trusted. Distinct from signature verification, which proves the bytes are authentic:
  * validation proves the *content* is well-formed and references only strategies this
- * build ships. A document that fails validation is rejected wholesale and the previous good document
- * (cached, else bundled) stays active.
+ * build ships. Per-source validation ([validateSingleSource]) enables isolated activation so one
+ * invalid source never blocks healthy sibling sources.
  */
 interface SourceConfigValidator {
     fun validate(document: SourceConfigDocument): ValidationResult
+
+    fun validateSingleSource(source: SourceConfig): ValidationResult =
+        validate(
+            SourceConfigDocument(
+                schemaVersion = 1,
+                revision = 1,
+                sources = listOf(source),
+            ),
+        )
 }
 
 /**

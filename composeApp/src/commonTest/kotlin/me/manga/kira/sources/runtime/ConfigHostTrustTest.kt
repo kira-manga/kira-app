@@ -94,6 +94,8 @@ class ConfigHostTrustTest {
         assertTrue(trust.allowsSensitiveHeaders("Azora", "https://cdn.azora-images.net/p1.webp"))
 
         assertFalse(trust.allowsSensitiveHeaders("Azora", "http://azoramoon.com/manga/1"))
+        assertFalse(trust.allowsSensitiveHeaders("Azora", "https://azoramoon.com:8443/manga/1"))
+        assertFalse(trust.allowsSensitiveHeaders("Azora", "https://cdn.azora-images.net:8443/p1.webp"))
         assertFalse(trust.allowsSensitiveHeaders("Azora", "https://sub.azoramoon.com/manga/1"))
         assertFalse(trust.allowsSensitiveHeaders("Azora", "https://www.azoramoon.com/manga/1"))
         assertFalse(trust.allowsSensitiveHeaders("Azora", "https://azoramoon.co/manga/1"))

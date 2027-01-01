@@ -16,42 +16,69 @@ import me.manga.kira.sources.contracts.SignedSourceCatalogManifest
 import me.manga.kira.sources.contracts.SourceCatalogAcceptanceFloor
 import me.manga.kira.sources.contracts.SourceCatalogDiagnostics
 import me.manga.kira.sources.contracts.SourceCatalogDiagnosticsProvider
+import me.manga.kira.sources.contracts.SourceCatalogEngineCapabilities
 import me.manga.kira.sources.contracts.SourceCatalogEntry
+import me.manga.kira.sources.contracts.SourceCatalogErrorCategory
 import me.manga.kira.sources.contracts.SourceCatalogLimits
 import me.manga.kira.sources.contracts.SourceCatalogManifest
 import me.manga.kira.sources.contracts.SourceCatalogManifestResult
+import me.manga.kira.sources.contracts.SourceCatalogRateLimitedException
 import me.manga.kira.sources.contracts.SourceCatalogSignatureVerifier
 import me.manga.kira.sources.contracts.SourceCatalogStore
+import me.manga.kira.sources.contracts.SourceCatalogSyncError
 import me.manga.kira.sources.contracts.SourceConfigValidator
 import me.manga.kira.sources.contracts.SourceRevisionArtifact
+import me.manga.kira.sources.contracts.SourceSyncStatus
 import me.manga.kira.sources.contracts.SourceUpdateManager
 import me.manga.kira.sources.contracts.StoredSourceCatalog
 import me.manga.kira.sources.contracts.UpdateState
+import me.manga.kira.sources.contracts.model.SourceConfig
 import me.manga.kira.sources.contracts.model.SourceConfigDocument
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 
 /**
- * Manages verified bundled and signed remote source catalogs with O(1) domain activation.
+ * Manages verified bundled and signed remote source catalogs with two-layer fail-closed isolation:
  *
- * Host-independent canonical DB keys eliminate multi-table URL rewrites and download quiescence
- * locks on catalog activation: activating a catalog verifies Ed25519 signatures, enforces the
- * monotonic anti-rollback floor, persists verified manifests/artifacts (pruning history to active
- * + N-1), projects `sources` metadata, and publishes the active [SourceConfigDocument].
+ * - **Layer 1 (Manifest Authority):** Verifies Ed25519 manifest signature, monotonic anti-rollback
+ *   floor (with self-healing when the cached manifest body is missing/corrupt while the floor
+ *   exists), and manifest-level lifecycle kill-switches (`disabled`/`retired`/`removed`).
+ * - **Layer 2 (Per-Source Isolation):** Processes each active entry independently (never letting
+ *   one failing source abort sibling `async` tasks): enforces per-source monotonic revision floor,
+ *   checks local engine/capability compatibility (falling back to a signed `fallback` revision or
+ *   retaining the previously accepted revision), verifies per-source Ed25519 signature + SHA-256,
+ *   and runs per-source validation (`validateSingleSource`).
  */
+@Suppress("TooManyFunctions")
 class IncrementalSourceCatalogManager(
     private val store: SourceCatalogStore,
     verifier: SourceCatalogSignatureVerifier,
-    validator: SourceConfigValidator,
+    private val validator: SourceConfigValidator,
     private val remote: RemoteSourceCatalog,
     private val onRejected: (String) -> Unit = {},
+    private val localEngineVersion: Int = SourceCatalogEngineCapabilities.LOCAL_ENGINE_VERSION,
+    private val supportedCapabilities: Set<String> = SourceCatalogEngineCapabilities.SUPPORTED_CAPABILITIES,
+    private val wallClockIso: () -> String = ::currentIsoTimestamp,
 ) : SourceUpdateManager, SourceCatalogDiagnosticsProvider {
-    private val verification = SourceCatalogVerifier(store, verifier, validator, onRejected)
+    private val verification =
+        SourceCatalogVerifier(
+            store = store,
+            signatures = verifier,
+            validator = validator,
+            rejected = onRejected,
+            localEngineVersion = localEngineVersion,
+            supportedCapabilities = supportedCapabilities,
+        )
     private val bundled = verification.bundle()
     private val active = MutableStateFlow(bundled.document)
-    private val catalogDiagnostics = MutableStateFlow(catalogDiagnostics(bundled, UpdateState.Origin.BUNDLED))
+    private var runtimeState = DiagnosticsRuntimeState(engineVersion = localEngineVersion)
+    private val catalogDiagnostics =
+        MutableStateFlow(catalogDiagnostics(bundled, UpdateState.Origin.BUNDLED, runtimeState))
     private val updateState =
         MutableStateFlow<UpdateState>(UpdateState.Active(bundled.document.revision, UpdateState.Origin.BUNDLED))
     private val refreshLock = Mutex()
     private var retained: CatalogPublication? = null
+    private val activeSourceFloors = mutableMapOf<String, SourceRevisionFloor>()
 
     override val state: StateFlow<UpdateState> = updateState.asStateFlow()
     override val acceptedDocument: StateFlow<SourceConfigDocument> = active.asStateFlow()
@@ -74,26 +101,64 @@ class IncrementalSourceCatalogManager(
     ): AppResult<SourceConfigDocument> =
         refreshLock.withLock {
             updateState.value = UpdateState.Refreshing
+            if (fetchRemote) {
+                runtimeState = runtimeState.copy(lastAttemptAt = wallClockIso())
+            }
             try {
                 val base = loadLocalBase()
                 activateAndPublish(base, advancesSignedFloor = false)
-                if (fetchRemote) {
-                    val result = remote.fetchManifest(base.etag, force)
-                    if (result is SourceCatalogManifestResult.Modified) {
-                        acceptRemote(result.manifest)
+                val remoteOutcome =
+                    if (fetchRemote) {
+                        fetchAndApplyRemote(base, force)
+                    } else {
+                        RemoteSyncOutcome.Success
                     }
-                }
-                val currentOrigin = retained?.origin ?: UpdateState.Origin.BUNDLED
-                updateState.value = UpdateState.Active(active.value.revision, currentOrigin)
-                AppResult.Success(active.value)
+                finishSelection(remoteOutcome)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                onRejected("catalog refresh failed; retaining the complete previous execution catalog")
-                updateState.value = UpdateState.Failed(REFRESH_FAILED)
-                AppResult.Failure(AppError.Unexpected(REFRESH_FAILED, failure))
+                recordFailureAndFail(failure)
             }
         }
+
+    private suspend fun fetchAndApplyRemote(
+        base: CatalogPublication,
+        force: Boolean,
+    ): RemoteSyncOutcome =
+        when (val result = remote.fetchManifest(base.etag, force)) {
+            SourceCatalogManifestResult.Unavailable,
+            SourceCatalogManifestResult.NotModified,
+            -> {
+                runtimeState = runtimeState.copy(lastSuccessAt = wallClockIso(), lastSyncError = null)
+                publishDiagnostics()
+                RemoteSyncOutcome.Success
+            }
+            is SourceCatalogManifestResult.Modified -> acceptRemote(result.manifest)
+        }
+
+    private fun finishSelection(outcome: RemoteSyncOutcome): AppResult<SourceConfigDocument> =
+        when (outcome) {
+            RemoteSyncOutcome.Success -> {
+                val currentOrigin = retained?.origin ?: UpdateState.Origin.BUNDLED
+                updateState.value = UpdateState.Active(active.value.revision, currentOrigin)
+                AppResult.Success(active.value)
+            }
+            is RemoteSyncOutcome.Failed -> {
+                onRejected(outcome.syncError.reason)
+                runtimeState = runtimeState.copy(lastSyncError = outcome.syncError)
+                publishDiagnostics()
+                updateState.value = UpdateState.Failed(REFRESH_FAILED)
+                AppResult.Failure(AppError.Unexpected(REFRESH_FAILED, outcome.cause))
+            }
+        }
+
+    private fun recordFailureAndFail(failure: Exception): AppResult<SourceConfigDocument> {
+        onRejected("catalog refresh failed; retaining the complete previous execution catalog")
+        runtimeState = runtimeState.copy(lastSyncError = classifyException(failure))
+        publishDiagnostics()
+        updateState.value = UpdateState.Failed(REFRESH_FAILED)
+        return AppResult.Failure(AppError.Unexpected(REFRESH_FAILED, failure))
+    }
 
     private suspend fun loadLocalBase(): CatalogPublication {
         val warm = retained
@@ -104,47 +169,75 @@ class IncrementalSourceCatalogManager(
                 ?.let(verification::stored)
                 ?.takeIf { it.document.revision > bundled.document.revision }
         return if (cached != null) {
+            seedSourceFloors(cached.effectiveEntriesByApi.values)
             CatalogPublication(cached, UpdateState.Origin.CACHE)
         } else {
             CatalogPublication(bundled, UpdateState.Origin.BUNDLED)
         }
     }
 
-    private suspend fun acceptRemote(signed: SignedSourceCatalogManifest) {
+    private suspend fun acceptRemote(signed: SignedSourceCatalogManifest): RemoteSyncOutcome {
         val current = retained ?: CatalogPublication(bundled, UpdateState.Origin.BUNDLED)
-        val manifest = verification.manifest(signed) ?: return
+        val manifest =
+            verification.manifest(signed)
+                ?: return recordManifestRejection(SourceCatalogErrorCategory.SIGNATURE, "manifest verification failed")
         val floor = store.readAcceptanceFloor()
         val accepted = acceptedManifest(floor)
-        if (!eligible(signed, manifest, floor, accepted)) return
+        if (!eligible(signed, manifest, floor)) {
+            return recordManifestRejection(
+                SourceCatalogErrorCategory.ROLLBACK,
+                "catalog revision ${manifest.catalogRevision} rejected by anti-rollback floor",
+            )
+        }
+        val evolutionErrors = checkManifestEvolution(manifest, floor, accepted, current)
+        if (evolutionErrors.isNotEmpty()) {
+            val reason = evolutionErrors.joinToString()
+            onRejected(reason)
+            return recordManifestRejection(SourceCatalogErrorCategory.VALIDATION, reason)
+        }
+        val activeEntries = manifest.sources.filter { it.lifecycle == "active" }
+        val isolated = processActiveEntries(activeEntries, current, accepted)
+        return applyIsolatedResult(signed, manifest, activeEntries, isolated, current, accepted)
+    }
+
+    private fun checkManifestEvolution(
+        manifest: SourceCatalogManifest,
+        floor: SourceCatalogAcceptanceFloor?,
+        accepted: SourceCatalogManifest?,
+        current: CatalogPublication,
+    ): List<String> {
+        val selfHealingWithoutManifest =
+            floor != null && accepted == null && manifest.catalogRevision > floor.catalogRevision
+        if (selfHealingWithoutManifest) return emptyList()
         val evolutionBase =
             if (floor?.catalogRevision == manifest.catalogRevision) {
                 manifest
             } else {
                 accepted ?: current.catalog.manifest
             }
-        val errors = catalogEvolutionErrors(manifest, evolutionBase, current.catalog.document)
-        if (errors.isNotEmpty()) {
-            onRejected(errors.joinToString())
-            return
-        }
-        val activeEntries = manifest.sources.filter { it.lifecycle == "active" }
-        val artifacts = fetchRequiredSources(activeEntries, signed.payload)
-        val catalog = verification.stored(StoredSourceCatalog(signed, artifacts)) ?: return
-        activateAndPublish(CatalogPublication(catalog, UpdateState.Origin.REMOTE), advancesSignedFloor = true)
+        return catalogEvolutionErrors(manifest, evolutionBase, current.catalog.document)
+    }
+
+    private fun recordManifestRejection(
+        category: SourceCatalogErrorCategory,
+        reason: String,
+    ): RemoteSyncOutcome {
+        runtimeState = runtimeState.copy(lastSyncError = SourceCatalogSyncError(category, reason))
+        publishDiagnostics()
+        return RemoteSyncOutcome.Success
     }
 
     private fun eligible(
         signed: SignedSourceCatalogManifest,
         manifest: SourceCatalogManifest,
         floor: SourceCatalogAcceptanceFloor?,
-        accepted: SourceCatalogManifest?,
     ): Boolean =
         when {
             manifest.catalogRevision <= bundled.document.revision -> false
             floor == null -> true
             manifest.catalogRevision < floor.catalogRevision -> false
             manifest.catalogRevision == floor.catalogRevision -> signed.metadata.checksum == floor.checksum
-            else -> accepted != null && chainAdvances(signed, floor)
+            else -> chainAdvances(signed, floor)
         }
 
     private suspend fun acceptedManifest(floor: SourceCatalogAcceptanceFloor?): SourceCatalogManifest? {
@@ -156,30 +249,341 @@ class IncrementalSourceCatalogManager(
         return if (matchesFloor) verification.manifest(signed) else null
     }
 
-    private suspend fun fetchRequiredSources(
+    private suspend fun processActiveEntries(
         entries: List<SourceCatalogEntry>,
-        manifest: String,
-    ): List<SourceRevisionArtifact> =
-        coroutineScope {
-            val artifacts = mutableListOf<SourceRevisionArtifact>()
+        current: CatalogPublication,
+        accepted: SourceCatalogManifest?,
+    ): List<EntryOutcome> {
+        val priorFloors = buildPriorSourceFloors(current, accepted)
+        val priorConfigs = current.catalog.document.sources.associateBy { it.api }
+        val priorArtifacts = current.catalog.stored?.sources?.associateBy { it.api }.orEmpty()
+        val priorEntries = current.catalog.effectiveEntriesByApi
+        return coroutineScope {
+            val results = mutableListOf<EntryOutcome>()
             for (chunk in entries.chunked(MAX_PARALLEL_DOWNLOADS)) {
-                val batch = chunk.map { entry -> async { fetchRequiredSource(entry) } }.awaitAll()
-                requireArtifactBudget(artifacts + batch, manifest)
-                artifacts += batch
+                val batch =
+                    chunk
+                        .map { entry ->
+                            async {
+                                evaluateSingleEntry(
+                                    entry = entry,
+                                    priorFloor = priorFloors[entry.api],
+                                    priorConfig = priorConfigs[entry.api],
+                                    priorArtifact = priorArtifacts[entry.api],
+                                    priorEntry = priorEntries[entry.api],
+                                )
+                            }
+                        }.awaitAll()
+                results += batch
             }
-            artifacts
+            results
         }
+    }
 
-    private suspend fun fetchRequiredSource(entry: SourceCatalogEntry): SourceRevisionArtifact {
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun evaluateSingleEntry(
+        entry: SourceCatalogEntry,
+        priorFloor: SourceRevisionFloor?,
+        priorConfig: SourceConfig?,
+        priorArtifact: SourceRevisionArtifact?,
+        priorEntry: SourceCatalogEntry?,
+    ): EntryOutcome {
+        val rollbackError = checkSourceFloor(entry.sourceRevision, entry.checksum, priorFloor)
+        if (rollbackError != null) {
+            return rejectedOutcome(
+                entry = entry,
+                category = SourceCatalogErrorCategory.ROLLBACK,
+                reason = rollbackError,
+                priorConfig = priorConfig,
+                priorArtifact = priorArtifact,
+                priorEntry = priorEntry,
+            )
+        }
+        return if (isEntryCompatible(entry, localEngineVersion, supportedCapabilities)) {
+            fetchAndVerifyEntry(
+                candidate = entry,
+                status = SourceSyncStatus.UP_TO_DATE,
+                detail = null,
+                priorConfig = priorConfig,
+                priorArtifact = priorArtifact,
+                priorEntry = priorEntry,
+            )
+        } else {
+            evaluateIncompatibleEntry(entry, priorFloor, priorConfig, priorArtifact, priorEntry)
+        }
+    }
+
+    private suspend fun evaluateIncompatibleEntry(
+        entry: SourceCatalogEntry,
+        priorFloor: SourceRevisionFloor?,
+        priorConfig: SourceConfig?,
+        priorArtifact: SourceRevisionArtifact?,
+        priorEntry: SourceCatalogEntry?,
+    ): EntryOutcome {
+        val fallbackEntry =
+            entry
+                .asFallbackEntry()
+                ?.takeIf { it.minEngineVersion <= localEngineVersion }
+        if (fallbackEntry != null) {
+            val floorError = checkSourceFloor(fallbackEntry.sourceRevision, fallbackEntry.checksum, priorFloor)
+            if (floorError == null) {
+                val detail =
+                    "Using signed fallback rev ${fallbackEntry.sourceRevision} " +
+                        "(primary requires engine ${entry.minEngineVersion})"
+                return fetchAndVerifyEntry(
+                    candidate = fallbackEntry,
+                    status = SourceSyncStatus.FALLBACK_ACTIVE,
+                    detail = detail,
+                    priorConfig = priorConfig,
+                    priorArtifact = priorArtifact,
+                    priorEntry = priorEntry,
+                )
+            }
+        }
+        val detail =
+            "Requires engine ${entry.minEngineVersion}" +
+                if (entry.requiredCapabilities.isNotEmpty()) {
+                    " (${entry.requiredCapabilities.joinToString()})"
+                } else {
+                    ""
+                }
+        return EntryOutcome.KeptPrevious(
+            entry = entry,
+            status = SourceSyncStatus.INCOMPATIBLE_KEPT_PREVIOUS,
+            detail = detail,
+            priorConfig = priorConfig?.copy(lifecycle = entry.lifecycle, priority = entry.order),
+            priorArtifact = priorArtifact,
+            priorEntry = priorEntry,
+        )
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun fetchAndVerifyEntry(
+        candidate: SourceCatalogEntry,
+        status: SourceSyncStatus,
+        detail: String?,
+        priorConfig: SourceConfig?,
+        priorArtifact: SourceRevisionArtifact?,
+        priorEntry: SourceCatalogEntry?,
+    ): EntryOutcome {
+        val artifact =
+            try {
+                fetchOrLoadArtifact(candidate)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                val classified = classifyException(failure)
+                return rejectedOutcome(
+                    entry = candidate,
+                    category = classified.category,
+                    reason = classified.reason,
+                    priorConfig = priorConfig,
+                    priorArtifact = priorArtifact,
+                    priorEntry = priorEntry,
+                    fetchCause = failure,
+                )
+            }
+        val config =
+            verification.source(candidate, artifact)
+                ?: return rejectedOutcome(
+                    entry = candidate,
+                    category = SourceCatalogErrorCategory.SIGNATURE,
+                    reason = "source revision signature verification failed",
+                    priorConfig = priorConfig,
+                    priorArtifact = priorArtifact,
+                    priorEntry = priorEntry,
+                )
+        val validation = validator.validateSingleSource(config)
+        if (!validation.isValid) {
+            return rejectedOutcome(
+                entry = candidate,
+                category = SourceCatalogErrorCategory.VALIDATION,
+                reason = validation.errors.joinToString().ifBlank { "source validation failed" },
+                priorConfig = priorConfig,
+                priorArtifact = priorArtifact,
+                priorEntry = priorEntry,
+            )
+        }
+        return EntryOutcome.Activated(
+            config = config,
+            artifact = artifact,
+            effectiveEntry = candidate,
+            status = status,
+            detail = detail,
+            changedFromPrior =
+                priorEntry == null ||
+                    priorEntry.sourceRevision != candidate.sourceRevision ||
+                    priorEntry.checksum != candidate.checksum,
+        )
+    }
+
+    private suspend fun fetchOrLoadArtifact(entry: SourceCatalogEntry): SourceRevisionArtifact {
         val cached = store.findSource(entry.api, entry.sourceRevision, entry.checksum)
         return if (cached != null && verification.source(entry, cached) != null) {
             cached
         } else {
-            remote.fetchSource(entry).also {
-                require(verification.source(entry, it) != null) { "source revision signature verification failed" }
+            remote.fetchSource(entry)
+        }
+    }
+
+    private suspend fun applyIsolatedResult(
+        signed: SignedSourceCatalogManifest,
+        manifest: SourceCatalogManifest,
+        activeEntries: List<SourceCatalogEntry>,
+        outcomes: List<EntryOutcome>,
+        current: CatalogPublication,
+        accepted: SourceCatalogManifest?,
+    ): RemoteSyncOutcome {
+        val rejected = outcomes.filterIsInstance<EntryOutcome.Rejected>()
+        rejected.forEach { onRejected("${it.entry.api}: ${it.reason}") }
+        val killSwitchApplied = hasLifecycleKillSwitch(manifest, current, accepted)
+        val anyActivatedChange = outcomes.any { it is EntryOutcome.Activated && it.changedFromPrior }
+        val anyIncompatible = outcomes.any { it is EntryOutcome.KeptPrevious }
+        val sourceOutcomes = buildSourceOutcomesMap(outcomes)
+
+        if (rejected.isNotEmpty() && !anyActivatedChange && !killSwitchApplied && !anyIncompatible) {
+            runtimeState = runtimeState.copy(sourceOutcomes = sourceOutcomes)
+            val first = rejected.first()
+            return if (first.fetchCause != null) {
+                RemoteSyncOutcome.Failed(SourceCatalogSyncError(first.category, first.reason), first.fetchCause)
+            } else {
+                recordManifestRejection(first.category, first.reason)
+            }
+        }
+
+        val configs = outcomes.mapNotNull { it.activeConfig }
+        val artifacts = outcomes.mapNotNull { it.activeArtifact }
+        val effectiveEntries = outcomes.mapNotNull { it.activeEffectiveEntry }.associateBy { it.api }
+        val stored = StoredSourceCatalog(signed, artifacts)
+        if (!boundedStoredEvidence(stored)) {
+            return recordManifestRejection(
+                SourceCatalogErrorCategory.VALIDATION,
+                "catalog evidence exceeds local budget",
+            )
+        }
+        val document =
+            SourceConfigDocument(
+                schemaVersion = manifest.sourceSchemaVersion,
+                generatedAt = manifest.generatedAt,
+                revision = manifest.catalogRevision,
+                sources = configs,
+            )
+        val verifiedCatalog =
+            VerifiedCatalog(
+                document = document,
+                stored = stored,
+                manifest = manifest,
+                effectiveEntriesByApi = effectiveEntries,
+            )
+        val firstRejection = rejected.firstOrNull()
+        runtimeState =
+            runtimeState.copy(
+                lastSuccessAt = wallClockIso(),
+                lastSyncError = firstRejection?.let { SourceCatalogSyncError(it.category, it.reason) },
+                sourceOutcomes = sourceOutcomes,
+            )
+        seedSourceFloors(effectiveEntries.values)
+        activateAndPublish(
+            publication = CatalogPublication(verifiedCatalog, UpdateState.Origin.REMOTE),
+            advancesSignedFloor = true,
+        )
+        return RemoteSyncOutcome.Success
+    }
+
+    private fun hasLifecycleKillSwitch(
+        manifest: SourceCatalogManifest,
+        current: CatalogPublication,
+        accepted: SourceCatalogManifest?,
+    ): Boolean {
+        val previousActiveApis = current.catalog.document.sources.mapTo(hashSetOf()) { it.api }
+        val newActiveApis = manifest.sources.filter { it.lifecycle == "active" }.mapTo(hashSetOf()) { it.api }
+        val deactivatedAny = previousActiveApis.any { it !in newActiveApis }
+        val previousRemoved = accepted?.removedSources?.mapTo(hashSetOf()) { it.api }.orEmpty()
+        val newRemoved = manifest.removedSources.mapTo(hashSetOf()) { it.api }
+        val previousInactive =
+            accepted?.sources?.filter { it.lifecycle != "active" }?.mapTo(hashSetOf()) { it.api }.orEmpty()
+        val newInactive = manifest.sources.filter { it.lifecycle != "active" }.mapTo(hashSetOf()) { it.api }
+        return deactivatedAny || !previousRemoved.containsAll(newRemoved) || !previousInactive.containsAll(newInactive)
+    }
+
+    private fun buildPriorSourceFloors(
+        current: CatalogPublication,
+        accepted: SourceCatalogManifest?,
+    ): Map<String, SourceRevisionFloor> {
+        val floors = LinkedHashMap<String, SourceRevisionFloor>(activeSourceFloors)
+        accepted?.sources?.forEach { entry ->
+            floors.putIfAbsent(entry.api, SourceRevisionFloor(entry.sourceRevision, entry.checksum))
+        }
+        current.catalog.effectiveEntriesByApi.values.forEach { entry ->
+            floors[entry.api] = SourceRevisionFloor(entry.sourceRevision, entry.checksum)
+        }
+        return floors
+    }
+
+    private fun seedSourceFloors(entries: Collection<SourceCatalogEntry>) {
+        entries.forEach { entry ->
+            val current = activeSourceFloors[entry.api]
+            if (current == null || entry.sourceRevision >= current.sourceRevision) {
+                activeSourceFloors[entry.api] = SourceRevisionFloor(entry.sourceRevision, entry.checksum)
             }
         }
     }
+
+    private fun checkSourceFloor(
+        candidateRevision: Long,
+        candidateChecksum: String,
+        priorFloor: SourceRevisionFloor?,
+    ): String? =
+        when {
+            priorFloor == null -> null
+            candidateRevision < priorFloor.sourceRevision -> "source revision rollback is forbidden"
+            candidateRevision == priorFloor.sourceRevision && candidateChecksum != priorFloor.checksum ->
+                "immutable source revision checksum changed"
+            else -> null
+        }
+
+    private fun buildSourceOutcomesMap(outcomes: List<EntryOutcome>): Map<String, SourceSyncMetadata> =
+        outcomes.associate { outcome ->
+            outcome.api to
+                SourceSyncMetadata(
+                    status = outcome.syncStatus,
+                    detail = outcome.syncDetail,
+                    effectiveEntry = outcome.activeEffectiveEntry,
+                )
+        }
+
+    private fun rejectedOutcome(
+        entry: SourceCatalogEntry,
+        category: SourceCatalogErrorCategory,
+        reason: String,
+        priorConfig: SourceConfig?,
+        priorArtifact: SourceRevisionArtifact?,
+        priorEntry: SourceCatalogEntry?,
+        fetchCause: Exception? = null,
+    ): EntryOutcome.Rejected =
+        EntryOutcome.Rejected(
+            entry = entry,
+            category = category,
+            reason = reason,
+            priorConfig = priorConfig?.copy(lifecycle = entry.lifecycle, priority = entry.order),
+            priorArtifact = priorArtifact,
+            priorEntry = priorEntry,
+            fetchCause = fetchCause,
+        )
+
+    private fun classifyException(failure: Exception): SourceCatalogSyncError =
+        when (failure) {
+            is SourceCatalogRateLimitedException ->
+                SourceCatalogSyncError(
+                    SourceCatalogErrorCategory.RATE_LIMITED,
+                    failure.message ?: "catalog rate limited (HTTP ${failure.statusCode})",
+                )
+            else ->
+                SourceCatalogSyncError(
+                    SourceCatalogErrorCategory.NETWORK,
+                    failure.message?.takeIf(String::isNotBlank) ?: REFRESH_FAILED,
+                )
+        }
 
     private suspend fun activateAndPublish(
         publication: CatalogPublication,
@@ -193,7 +597,84 @@ class IncrementalSourceCatalogManager(
         )
         retained = publication
         active.value = publication.catalog.document
-        catalogDiagnostics.value = catalogDiagnostics(publication.catalog, publication.origin)
+        publishDiagnostics()
+    }
+
+    private fun publishDiagnostics() {
+        val current = retained ?: CatalogPublication(bundled, UpdateState.Origin.BUNDLED)
+        catalogDiagnostics.value = catalogDiagnostics(current.catalog, current.origin, runtimeState)
+    }
+
+    private data class SourceRevisionFloor(
+        val sourceRevision: Long,
+        val checksum: String,
+    )
+
+    private sealed interface RemoteSyncOutcome {
+        data object Success : RemoteSyncOutcome
+
+        data class Failed(
+            val syncError: SourceCatalogSyncError,
+            val cause: Exception,
+        ) : RemoteSyncOutcome
+    }
+
+    private sealed interface EntryOutcome {
+        val api: String
+        val syncStatus: SourceSyncStatus
+        val syncDetail: String?
+        val activeConfig: SourceConfig?
+        val activeArtifact: SourceRevisionArtifact?
+        val activeEffectiveEntry: SourceCatalogEntry?
+
+        data class Activated(
+            val config: SourceConfig,
+            val artifact: SourceRevisionArtifact,
+            val effectiveEntry: SourceCatalogEntry,
+            val status: SourceSyncStatus,
+            val detail: String?,
+            val changedFromPrior: Boolean,
+        ) : EntryOutcome {
+            override val api: String get() = effectiveEntry.api
+            override val syncStatus: SourceSyncStatus get() = status
+            override val syncDetail: String? get() = detail
+            override val activeConfig: SourceConfig get() = config
+            override val activeArtifact: SourceRevisionArtifact get() = artifact
+            override val activeEffectiveEntry: SourceCatalogEntry get() = effectiveEntry
+        }
+
+        data class KeptPrevious(
+            val entry: SourceCatalogEntry,
+            val status: SourceSyncStatus,
+            val detail: String,
+            val priorConfig: SourceConfig?,
+            val priorArtifact: SourceRevisionArtifact?,
+            val priorEntry: SourceCatalogEntry?,
+        ) : EntryOutcome {
+            override val api: String get() = entry.api
+            override val syncStatus: SourceSyncStatus get() = status
+            override val syncDetail: String get() = detail
+            override val activeConfig: SourceConfig? get() = priorConfig
+            override val activeArtifact: SourceRevisionArtifact? get() = priorArtifact
+            override val activeEffectiveEntry: SourceCatalogEntry? get() = priorEntry
+        }
+
+        data class Rejected(
+            val entry: SourceCatalogEntry,
+            val category: SourceCatalogErrorCategory,
+            val reason: String,
+            val priorConfig: SourceConfig?,
+            val priorArtifact: SourceRevisionArtifact?,
+            val priorEntry: SourceCatalogEntry?,
+            val fetchCause: Exception? = null,
+        ) : EntryOutcome {
+            override val api: String get() = entry.api
+            override val syncStatus: SourceSyncStatus get() = SourceSyncStatus.REJECTED
+            override val syncDetail: String get() = reason
+            override val activeConfig: SourceConfig? get() = priorConfig
+            override val activeArtifact: SourceRevisionArtifact? get() = priorArtifact
+            override val activeEffectiveEntry: SourceCatalogEntry? get() = priorEntry
+        }
     }
 
     private data class CatalogPublication(
@@ -210,13 +691,5 @@ class IncrementalSourceCatalogManager(
     }
 }
 
-private fun requireArtifactBudget(
-    artifacts: List<SourceRevisionArtifact>,
-    manifest: String,
-) {
-    require(artifacts.all { bounded(it.payload, SourceCatalogLimits.ARTIFACT_BYTES) })
-    val bytes =
-        manifest.encodeToByteArray().size.toLong() +
-            artifacts.sumOf { it.payload.encodeToByteArray().size.toLong() }
-    require(bytes <= SourceCatalogLimits.EVIDENCE_BYTES)
-}
+@OptIn(ExperimentalTime::class)
+private fun currentIsoTimestamp(): String = Clock.System.now().toString()

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="error_network_rate_limited">طلبات كثيرة جداً—يرجى الانتظار قليلاً والمحاولة مرة أخرى.</string>
+    <string name="error_network_cloudflare_origin">خطأ في الاتصال بخادم المصدر (Cloudflare)—يرجى المحاولة مرة أخرى.</string>
+    <string name="error_network_cloudflare_challenge">التحقق الأمني مطلوب—افتح في المتصفح الداخلي للمتابعة.</string>
+    <string name="error_source_unavailable">هذا المصدر غير متاح حالياً.</string>
+    <string name="error_source_none_enabled">لا توجد مصادر مفعّلة.</string>
+    <string name="error_source_empty_chapter">لا توجد صفحات متاحة لهذا الفصل.</string>
+    <string name="error_source_parse_failed">تعذر قراءة المحتوى من هذا المصدر.</string>
+    <string name="error_source_policy_blocked">تم الحظر بواسطة سياسة أمان المصدر.</string>
+</resources>

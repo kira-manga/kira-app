@@ -101,11 +101,7 @@ internal class CoilSourceHeaderInterceptor(
         } else {
             val resolvedApi = sourceApi ?: host?.let(apiForHost)
             val sanitized =
-                if (resolvedApi == null) {
-                    headers
-                } else {
-                    SourceRequestHeaderSanitizer.sanitizeForApi(resolvedApi, url, headers, hostTrust)
-                }
+                SourceRequestHeaderSanitizer.sanitizeForApi(resolvedApi, url, headers, hostTrust)
             val updated =
                 request
                     .newBuilder()
@@ -145,57 +141,49 @@ internal class CoilSourceHeaderInterceptor(
                     hostTrust.allowsSensitiveHeaders(sourceApi, url) ||
                         hostTrust.allowsPublicTransportHeaders(sourceApi, url)
                 )
-        return if (canAttachForApi) {
-            val freshHeaders = headersForApi(sourceApi!!)
-            val sanitizedFresh = SourceRequestHeaderSanitizer.sanitizeForApi(sourceApi, url, freshHeaders, hostTrust)
-            val sanitizedExisting = sanitizeExistingForApi(sourceApi, url, existingHeaders)
-            if (freshHeaders.isEmpty() && sanitizedExisting == null) {
-                null
+        val flattenedExisting = existingHeaders.mapValues { (_, values) -> values.joinToString(", ") }
+        val sanitizedExisting =
+            SourceRequestHeaderSanitizer.sanitizeForApi(
+                api = sourceApi,
+                url = url,
+                headers = flattenedExisting,
+                hostTrust = hostTrust,
+            )
+        val freshHeaders = if (canAttachForApi) headersForApi(sourceApi!!) else emptyMap()
+        val sanitizedFresh =
+            if (freshHeaders.isNotEmpty() && sourceApi != null) {
+                SourceRequestHeaderSanitizer.sanitizeForApi(sourceApi, url, freshHeaders, hostTrust)
             } else {
-                mergeNetworkHeaders(sanitizedExisting ?: existingHeaders, sanitizedFresh)
+                emptyMap()
             }
-        } else if (existingHeaders.keys.any(SourceRequestHeaderSanitizer::isSensitiveHeader)) {
-            stripSensitiveNetworkHeaders(existingHeaders)
-        } else {
+        val merged = mergeStringHeaders(sanitizedExisting, sanitizedFresh)
+        return if (merged == flattenedExisting && existingHeaders.values.all { it.size <= 1 }) {
             null
+        } else {
+            toNetworkHeaders(merged)
         }
     }
 
-    private fun sanitizeExistingForApi(
-        api: String,
-        url: String,
-        existing: Map<String, List<String>>,
-    ): Map<String, List<String>>? =
-        if (hostTrust.allowsSensitiveHeaders(api, url) ||
-            existing.keys.none(SourceRequestHeaderSanitizer::isSensitiveHeader)
-        ) {
-            null
-        } else {
-            existing.filterKeys { !SourceRequestHeaderSanitizer.isSensitiveHeader(it) }
-        }
-
-    private fun mergeNetworkHeaders(
-        base: Map<String, List<String>>,
+    private fun mergeStringHeaders(
+        base: Map<String, String>,
         overrides: Map<String, String>,
-    ): NetworkHeaders {
+    ): Map<String, String> {
         val overrideKeysLower = overrides.keys.mapTo(mutableSetOf()) { it.lowercase() }
-        val builder = NetworkHeaders.Builder()
-        for ((name, values) in base) {
-            if (name.lowercase() in overrideKeysLower) continue
-            values.forEach { value -> builder.add(name, value) }
+        return buildMap {
+            for ((name, value) in base) {
+                if (name.lowercase() in overrideKeysLower) continue
+                put(name, value)
+            }
+            overrides.forEach { (name, value) -> put(name, value) }
         }
-        overrides.forEach { (name, value) -> builder.add(name, value) }
-        return builder.build()
     }
 
-    private fun stripSensitiveNetworkHeaders(existing: Map<String, List<String>>): NetworkHeaders {
-        val builder = NetworkHeaders.Builder()
-        for ((name, values) in existing) {
-            if (SourceRequestHeaderSanitizer.isSensitiveHeader(name)) continue
-            values.forEach { value -> builder.add(name, value) }
-        }
-        return builder.build()
-    }
+    private fun toNetworkHeaders(headers: Map<String, String>): NetworkHeaders =
+        NetworkHeaders
+            .Builder()
+            .apply {
+                headers.forEach { (name, value) -> add(name, value) }
+            }.build()
 
     private fun requestUrl(request: ImageRequest): String = request.data as? String ?: request.data.toString()
 

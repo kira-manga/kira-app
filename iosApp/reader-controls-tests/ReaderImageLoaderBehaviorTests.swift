@@ -111,13 +111,12 @@ final class ReaderImageLoaderBehaviorTests: XCTestCase {
                           readerImageRequestKey(url: "x", headers: ["a": "bc"], width: 1))
     }
 
-    func testDefaultCacheConfigurationIsRetainedWithoutClaimingDownloadTaskCacheParity() {
+    func testDefaultCacheConfigurationDisablesDeadUrlCacheInFavorOfDiskCache() {
         let configuration = ReaderImageLoader.defaultConfiguration()
-        XCTAssertEqual(configuration.requestCachePolicy, .returnCacheDataElseLoad)
-        XCTAssertEqual(configuration.urlCache?.memoryCapacity, 16 * 1024 * 1024)
-        XCTAssertEqual(configuration.urlCache?.diskCapacity, 256 * 1024 * 1024)
+        XCTAssertEqual(configuration.requestCachePolicy, .reloadIgnoringLocalCacheData)
+        XCTAssertNil(configuration.urlCache)
         XCTAssertEqual(configuration.timeoutIntervalForRequest, 30)
-        // Actual URLSessionDownloadTask HTTP cache behavior requires a real native wire scenario.
+        XCTAssertEqual(ReaderImageDiskCache.defaultMaxBytes, 250 * 1024 * 1024)
     }
 
     @MainActor

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="error_network_rate_limited">Terlalu banyak permintaan—harap tunggu sebentar dan coba lagi.</string>
+    <string name="error_network_cloudflare_origin">Kesalahan koneksi server sumber (Cloudflare)—silakan coba lagi.</string>
+    <string name="error_network_cloudflare_challenge">Verifikasi keamanan diperlukan—buka di WebView untuk melanjutkan.</string>
+    <string name="error_source_unavailable">Sumber ini saat ini tidak tersedia.</string>
+    <string name="error_source_none_enabled">Tidak ada sumber yang diaktifkan.</string>
+    <string name="error_source_empty_chapter">Bab ini tidak memiliki halaman yang tersedia.</string>
+    <string name="error_source_parse_failed">Tidak dapat membaca konten dari sumber ini.</string>
+    <string name="error_source_policy_blocked">Diblokir oleh kebijakan keamanan sumber.</string>
+</resources>

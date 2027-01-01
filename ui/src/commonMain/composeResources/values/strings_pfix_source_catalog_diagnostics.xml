@@ -39,4 +39,18 @@
     <string name="source_catalog_language">Language</string>
     <string name="source_catalog_api">Source ID</string>
     <string name="source_catalog_not_available">Not available</string>
+    <string name="source_catalog_refresh_now">Refresh now</string>
+    <string name="source_catalog_copy_diagnostics">Copy diagnostics</string>
+    <string name="source_catalog_diagnostics_copied">Diagnostics copied</string>
+    <string name="source_catalog_engine_version">Engine version</string>
+    <string name="source_catalog_last_attempt">Last check</string>
+    <string name="source_catalog_last_success">Last success</string>
+    <string name="source_catalog_next_refresh">Next scheduled refresh</string>
+    <string name="source_catalog_last_error">Last sync error</string>
+    <string name="source_catalog_source_sync_status">Sync status</string>
+    <string name="source_catalog_source_sync_detail">Sync detail</string>
+    <string name="source_catalog_source_status_up_to_date">Up to date</string>
+    <string name="source_catalog_source_status_fallback">Fallback active</string>
+    <string name="source_catalog_source_status_incompatible">Incompatible (kept previous)</string>
+    <string name="source_catalog_source_status_rejected">Rejected (kept previous)</string>
 </resources>

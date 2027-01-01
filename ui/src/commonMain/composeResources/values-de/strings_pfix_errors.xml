@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="error_network_rate_limited">Zu viele Anfragen—bitte warte einen Moment und versuche es erneut.</string>
+    <string name="error_network_cloudflare_origin">Verbindungsfehler zum Quellserver (Cloudflare)—bitte erneut versuchen.</string>
+    <string name="error_network_cloudflare_challenge">Sicherheitsprüfung erforderlich—zum Fortfahren in WebView öffnen.</string>
+    <string name="error_source_unavailable">Diese Quelle ist derzeit nicht verfügbar.</string>
+    <string name="error_source_none_enabled">Es sind keine Quellen aktiviert.</string>
+    <string name="error_source_empty_chapter">Für dieses Kapitel sind keine Seiten verfügbar.</string>
+    <string name="error_source_parse_failed">Inhalt konnte von dieser Quelle nicht gelesen werden.</string>
+    <string name="error_source_policy_blocked">Durch Quellsicherheitsrichtlinie blockiert.</string>
+</resources>

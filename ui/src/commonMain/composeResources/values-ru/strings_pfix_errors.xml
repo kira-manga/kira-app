@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="error_network_rate_limited">Слишком много запросов—подождите немного и повторите попытку.</string>
+    <string name="error_network_cloudflare_origin">Ошибка подключения к серверу источника (Cloudflare)—попробуйте снова.</string>
+    <string name="error_network_cloudflare_challenge">Требуется проверка безопасности—откройте в WebView для продолжения.</string>
+    <string name="error_source_unavailable">Этот источник сейчас недоступен.</string>
+    <string name="error_source_none_enabled">Нет включённых источников.</string>
+    <string name="error_source_empty_chapter">В этой главе нет доступных страниц.</string>
+    <string name="error_source_parse_failed">Не удалось прочитать содержимое этого источника.</string>
+    <string name="error_source_policy_blocked">Заблокировано политикой безопасности источника.</string>
+</resources>
