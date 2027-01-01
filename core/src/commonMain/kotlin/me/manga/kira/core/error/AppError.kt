@@ -88,7 +88,47 @@ sealed class AppError {
         data class NoConnectivity(override val cause: Throwable? = null) : Network()
         data class Timeout(override val cause: Throwable? = null) : Network()
         data class Http(val statusCode: Int, override val cause: Throwable? = null) : Network()
+
+        data class CloudflareChallenge(
+            val statusCode: Int,
+            override val cause: Throwable? = null,
+        ) : Network()
+
+        data class RateLimited(
+            val retryAfterSeconds: Long? = null,
+            override val cause: Throwable? = null,
+        ) : Network()
         data class Serialization(override val cause: Throwable? = null) : Network()
+    }
+
+    /** Source content and parsing failures. */
+    sealed class Source : AppError() {
+        data class EmptyChapter(
+            override val cause: Throwable? = null,
+        ) : Source()
+
+        data class ParseFailed(
+            val detail: String,
+            override val cause: Throwable? = null,
+        ) : Source()
+    }
+
+    /** Source security/policy rejections. */
+    sealed class SourcePolicy : AppError() {
+        data class UndeclaredHost(
+            val host: String,
+            override val cause: Throwable? = null,
+        ) : SourcePolicy()
+
+        data class NonRootBaseUrl(
+            val baseUrl: String,
+            override val cause: Throwable? = null,
+        ) : SourcePolicy()
+
+        data class AliasConflict(
+            val alias: String,
+            override val cause: Throwable? = null,
+        ) : SourcePolicy()
     }
 
     /** Local persistence category — Room, DataStore, secure storage. */

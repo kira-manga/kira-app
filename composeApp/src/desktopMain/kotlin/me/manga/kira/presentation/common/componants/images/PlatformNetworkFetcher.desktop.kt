@@ -22,5 +22,7 @@ actual fun platformNetworkFetcherFactory(hostTrust: ConfigHostTrust?): NetworkFe
     return NetworkFetcher.Factory(networkClient = { wrapCoilNetworkClient(client.asNetworkClient(), hostTrust) })
 }
 
+actual fun platformCoilMemoryCacheMaxBytes(): Long? = null
+
 private const val CONNECT_TIMEOUT_MILLIS = 30_000L
 private const val SOCKET_TIMEOUT_MILLIS = 60_000L

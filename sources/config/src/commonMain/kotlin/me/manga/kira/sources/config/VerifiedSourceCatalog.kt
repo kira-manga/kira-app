@@ -2,6 +2,7 @@ package me.manga.kira.sources.config
 
 import me.manga.kira.core.result.AppResult
 import me.manga.kira.sources.contracts.SignedSourceCatalogManifest
+import me.manga.kira.sources.contracts.SourceCatalogEngineCapabilities
 import me.manga.kira.sources.contracts.SourceCatalogEntry
 import me.manga.kira.sources.contracts.SourceCatalogLimits
 import me.manga.kira.sources.contracts.SourceCatalogManifest
@@ -18,6 +19,12 @@ internal data class VerifiedCatalog(
     val document: SourceConfigDocument,
     val stored: StoredSourceCatalog?,
     val manifest: SourceCatalogManifest?,
+    val effectiveEntriesByApi: Map<String, SourceCatalogEntry> =
+        manifest
+            ?.sources
+            ?.filter { it.lifecycle == "active" }
+            ?.associateBy { it.api }
+            .orEmpty(),
 )
 
 internal class SourceCatalogVerifier(
@@ -25,13 +32,18 @@ internal class SourceCatalogVerifier(
     private val signatures: SourceCatalogSignatureVerifier,
     private val validator: SourceConfigValidator,
     private val rejected: (String) -> Unit,
+    private val localEngineVersion: Int = SourceCatalogEngineCapabilities.LOCAL_ENGINE_VERSION,
+    private val supportedCapabilities: Set<String> = SourceCatalogEngineCapabilities.SUPPORTED_CAPABILITIES,
 ) {
     fun bundle(): VerifiedCatalog {
         val raw = requireNotNull(store.readBundled())
         val document =
             (SourceConfigParser.parse(raw) as? AppResult.Success)?.value
                 ?: error("bundled source catalog is invalid")
-        require(document.sources.isNotEmpty() && document.sources.all { it.engine == "generic" && it.lifecycle == "active" })
+        require(
+            document.sources.isNotEmpty() &&
+                document.sources.all { it.engine == "generic" && it.lifecycle == "active" },
+        )
         require(validator.validate(document).isValid)
         return VerifiedCatalog(document = document, stored = null, manifest = null)
     }
@@ -71,69 +83,104 @@ internal class SourceCatalogVerifier(
             ?.copy(lifecycle = entry.lifecycle, priority = entry.order)
     }
 
+    fun validateSingle(config: SourceConfig): Boolean = validator.validateSingleSource(config).isValid
+
     fun stored(stored: StoredSourceCatalog): VerifiedCatalog? {
         if (!boundedStoredEvidence(stored)) return reject("catalog evidence exceeds local budget")
         val parsed = manifest(stored.manifest) ?: return null
         val entries = parsed.sources.filter { it.lifecycle == "active" }
         val byApi = stored.sources.associateBy { it.api }
-        if (stored.sources.size != entries.size || byApi.size != entries.size) {
+        if (byApi.size != stored.sources.size || byApi.size != entries.size) {
             return reject("catalog is incomplete")
         }
-        val configs = verifyActiveConfigs(entries, byApi) ?: return null
+        val verified = verifyStoredEntries(entries, byApi) ?: return null
         val document =
             SourceConfigDocument(
                 schemaVersion = parsed.sourceSchemaVersion,
                 generatedAt = parsed.generatedAt,
                 revision = parsed.catalogRevision,
-                sources = configs,
+                sources = verified.configs,
             )
         return if (validator.validate(document).isValid) {
-            VerifiedCatalog(document = document, stored = stored, manifest = parsed)
+            VerifiedCatalog(
+                document = document,
+                stored = stored,
+                manifest = parsed,
+                effectiveEntriesByApi = verified.effectiveEntries,
+            )
         } else {
             reject("catalog validation failed")
         }
     }
 
-    private fun verifyActiveConfigs(
+    private fun verifyStoredEntries(
         entries: List<SourceCatalogEntry>,
         byApi: Map<String, SourceRevisionArtifact>,
-    ): List<SourceConfig>? {
+    ): VerifiedEntries? {
         val configs = mutableListOf<SourceConfig>()
+        val effectiveEntries = LinkedHashMap<String, SourceCatalogEntry>()
         var failure: String? = null
         for (entry in entries) {
             val artifact = byApi[entry.api]
-            val verified = artifact?.let { source(entry, it) }
+            val resolved = artifact?.let { resolveStoredEntry(entry, it) }
             failure =
                 when {
                     artifact == null -> "catalog is incomplete"
-                    verified == null -> "source verification failed"
+                    resolved == null -> "source verification failed"
                     else -> null
                 }
             if (failure != null) break
-            configs += checkNotNull(verified)
+            val (effectiveEntry, config) = checkNotNull(resolved)
+            effectiveEntries[entry.api] = effectiveEntry
+            configs += config
         }
-        return failure?.let { reject(it) } ?: configs
+        return failure?.let { reject(it) } ?: VerifiedEntries(configs, effectiveEntries)
+    }
+
+    private fun resolveStoredEntry(
+        entry: SourceCatalogEntry,
+        artifact: SourceRevisionArtifact,
+    ): Pair<SourceCatalogEntry, SourceConfig>? {
+        val primary =
+            if (isEntryCompatible(entry, localEngineVersion, supportedCapabilities)) {
+                source(entry, artifact)?.let { entry to it }
+            } else {
+                null
+            }
+        if (primary != null) return primary
+        val fallbackEntry =
+            entry
+                .asFallbackEntry()
+                ?.takeIf { it.minEngineVersion <= localEngineVersion }
+        return fallbackEntry?.let { fb -> source(fb, artifact)?.let { fb to it } }
     }
 
     private fun <T> reject(reason: String): T? {
         rejected(reason)
         return null
     }
+
+    private data class VerifiedEntries(
+        val configs: List<SourceConfig>,
+        val effectiveEntries: Map<String, SourceCatalogEntry>,
+    )
 }
 
-private fun boundedStoredEvidence(stored: StoredSourceCatalog): Boolean {
-    if (stored.sources.size > SourceCatalogLimits.SOURCES ||
-        !bounded(stored.manifest.payload, SourceCatalogLimits.MANIFEST_BYTES)
-    ) {
-        return false
-    }
-    var bytes = stored.manifest.payload.encodeToByteArray().size.toLong()
-    for (artifact in stored.sources) {
-        if (!bounded(artifact.payload, SourceCatalogLimits.ARTIFACT_BYTES)) return false
-        bytes += artifact.payload.encodeToByteArray().size
-        if (bytes > SourceCatalogLimits.EVIDENCE_BYTES) return false
-    }
-    return true
+internal fun boundedStoredEvidence(stored: StoredSourceCatalog): Boolean {
+    val headerOk =
+        stored.sources.size <= SourceCatalogLimits.SOURCES &&
+            bounded(stored.manifest.payload, SourceCatalogLimits.MANIFEST_BYTES)
+    var bytes =
+        stored.manifest.payload
+            .encodeToByteArray()
+            .size
+            .toLong()
+    return headerOk &&
+        stored.sources.all { artifact ->
+            val ok = bounded(artifact.payload, SourceCatalogLimits.ARTIFACT_BYTES)
+            bytes += artifact.payload.encodeToByteArray().size
+            ok && bytes <= SourceCatalogLimits.EVIDENCE_BYTES
+        }
 }
 
 internal fun bounded(

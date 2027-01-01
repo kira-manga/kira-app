@@ -2,6 +2,7 @@ package me.manga.kira.reader
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import me.manga.kira.core.error.AppError
 import me.manga.kira.domain.model.Chapter
 import me.manga.kira.domain.model.Manga
 import me.manga.kira.domain.model.reader.ReadingMode
@@ -29,6 +30,7 @@ import platform.UIKit.UIViewController
 object ReaderNativeBridge {
     private var factory: ((ReaderNativeSession) -> UIViewController)? = null
     private var themeApplier: ((UIViewController, Boolean) -> Unit)? = null
+    private var cacheClearer: (() -> Unit)? = null
 
     /**
      * Called once from Swift at app launch (after Koin bootstrap) to register the native reader VC
@@ -42,6 +44,15 @@ object ReaderNativeBridge {
     /** Registers Swift's theme applier so live Dark/Light switches update the mounted native VC. */
     fun setThemeApplier(applier: (UIViewController, Boolean) -> Unit) {
         this.themeApplier = applier
+    }
+
+    /** Registers Swift's reader image cache clearer so Settings -> Clear Cache wipes native caches. */
+    fun setCacheClearer(clearer: () -> Unit) {
+        this.cacheClearer = clearer
+    }
+
+    internal fun clearImageCaches() {
+        cacheClearer?.invoke()
     }
 
     fun hasFactory(): Boolean = factory != null
@@ -144,6 +155,7 @@ data class IosReaderSnapshot(
     val isLoading: Boolean,
     val isInitialLoading: Boolean,
     val hasError: Boolean,
+    val errorMessage: String? = null,
     val pages: List<IosReaderPage>,
     /** Interleaved feed (image + boundary rows) for continuous modes — drives the inline chapter panels. */
     val feedRows: List<IosReaderFeedRow>,
@@ -183,6 +195,7 @@ data class IosReaderSnapshot(
  * Composition closes the current renderer on native-slot disposal, including a temporary WebView
  * handoff; the remembered session can then start a replacement attachment.
  */
+@Suppress("LongParameterList")
 class ReaderNativeSession internal constructor(
     private val viewModel: ReaderViewModel,
     private val scope: CoroutineScope,
@@ -193,6 +206,9 @@ class ReaderNativeSession internal constructor(
     private val onOpenInWebViewEffect: (url: String, api: String) -> Unit,
     private val onSolveCloudflare: (url: String, api: String) -> Unit,
     private val trustedHostsForApi: (String) -> Set<String> = { emptySet() },
+    private val formatError: (AppError) -> String = {
+        ReaderNativeBridge.strings?.couldntLoadChapter ?: "Couldn't load this chapter"
+    },
 ) {
     private val lifecycle =
         ReaderNativeLifecycle(
@@ -212,7 +228,7 @@ class ReaderNativeSession internal constructor(
     fun start(
         onSnapshot: (IosReaderSnapshot) -> Unit,
         onShowNotInLibrary: () -> Unit,
-        onShowError: () -> Unit,
+        onShowError: (String) -> Unit,
     ): ReaderNativeAttachment {
         val attachment = lifecycle.attach()
         attachment.scope.launch {
@@ -227,7 +243,7 @@ class ReaderNativeSession internal constructor(
     private fun handleEffect(
         effect: ReaderEffect,
         onShowNotInLibrary: () -> Unit,
-        onShowError: () -> Unit,
+        onShowError: (String) -> Unit,
     ) {
         if (dispatchOpenInWebViewEffect(effect, onOpenInWebViewEffect)) return
         when (effect) {
@@ -235,7 +251,7 @@ class ReaderNativeSession internal constructor(
             is ReaderEffect.OpenChapterInWebView -> Unit
             is ReaderEffect.SolveCloudflareChallenge -> onSolveCloudflare(effect.url, effect.api)
             is ReaderEffect.ShowNotInLibrary -> onShowNotInLibrary()
-            is ReaderEffect.ShowError -> onShowError()
+            is ReaderEffect.ShowError -> onShowError(formatError(effect.error))
             // Native chrome shares the on-screen page directly (it already holds the decoded image), so
             // the ShareCurrentPage effect is a no-op on the native path.
             is ReaderEffect.ShareCurrentPage -> Unit
@@ -273,6 +289,7 @@ class ReaderNativeSession internal constructor(
             isLoading = isLoading,
             isInitialLoading = isInitialLoading,
             hasError = error != null,
+            errorMessage = error?.let(formatError),
             pages = feed.pages,
             feedRows = feed.rows,
             pageChapters = pageChapters,

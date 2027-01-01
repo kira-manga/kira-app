@@ -39,4 +39,18 @@
     <string name="source_catalog_language">Idioma</string>
     <string name="source_catalog_api">ID da fonte</string>
     <string name="source_catalog_not_available">Indisponível</string>
+    <string name="source_catalog_refresh_now">Atualizar agora</string>
+    <string name="source_catalog_copy_diagnostics">Copiar diagnóstico</string>
+    <string name="source_catalog_diagnostics_copied">Diagnóstico copiado</string>
+    <string name="source_catalog_engine_version">Versão do motor</string>
+    <string name="source_catalog_last_attempt">Última verificação</string>
+    <string name="source_catalog_last_success">Último sucesso</string>
+    <string name="source_catalog_next_refresh">Próxima atualização agendada</string>
+    <string name="source_catalog_last_error">Último erro de sincronização</string>
+    <string name="source_catalog_source_sync_status">Estado da sincronização</string>
+    <string name="source_catalog_source_sync_detail">Detalhes da sincronização</string>
+    <string name="source_catalog_source_status_up_to_date">Atualizado</string>
+    <string name="source_catalog_source_status_fallback">Fallback ativo</string>
+    <string name="source_catalog_source_status_incompatible">Incompatível (versão anterior mantida)</string>
+    <string name="source_catalog_source_status_rejected">Rejeitado (versão anterior mantida)</string>
 </resources>

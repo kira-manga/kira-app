@@ -1,11 +1,17 @@
 package me.manga.kira.sources.config
 
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import me.manga.kira.core.error.AppError
 import me.manga.kira.core.result.AppResult
 import me.manga.kira.sources.contracts.SourceCatalogRateLimitedException
 import me.manga.kira.sources.contracts.SourceUpdateManager
 import me.manga.kira.sources.contracts.model.SourceConfigDocument
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.ExperimentalTime
 import kotlin.time.TimeSource
 
 /**
@@ -16,7 +22,11 @@ class SourceCatalogRefreshScheduler(
     private val updateManager: SourceUpdateManager,
     private val nowMillis: () -> Long = defaultMonotonicClock(),
     private val delayMillis: suspend (Long) -> Unit = { ms -> delay(ms) },
+    private val futureIsoTimestamp: (Long) -> String = ::defaultFutureIsoTimestamp,
 ) {
+    private val nextRefreshAt = MutableStateFlow<String?>(null)
+    val nextScheduledRefreshAt: StateFlow<String?> = nextRefreshAt.asStateFlow()
+
     private var hasInitialized = false
     private var lastAttemptAtMillis: Long? = null
     private var lastAttemptFailed = false
@@ -37,6 +47,7 @@ class SourceCatalogRefreshScheduler(
             if (lastAttempt == null || now - lastAttempt >= throttleMs) {
                 val remainingRateLimit = rateLimitedUntilMillis - now
                 if (remainingRateLimit > 0L) {
+                    nextRefreshAt.value = futureIsoTimestamp(remainingRateLimit)
                     delayMillis(remainingRateLimit)
                 }
                 runRefreshWithBackoff(force = false)
@@ -58,11 +69,13 @@ class SourceCatalogRefreshScheduler(
                 return
             }
             val delayMs = computeNextBackoffDelayMillis(result)
+            nextRefreshAt.value = futureIsoTimestamp(delayMs)
             delayMillis(delayMs)
         }
     }
 
     private suspend fun executeAttempt(force: Boolean): AppResult<SourceConfigDocument> {
+        nextRefreshAt.value = null
         val result = updateManager.refresh(force = force)
         val now = nowMillis()
         lastAttemptAtMillis = now
@@ -70,6 +83,7 @@ class SourceCatalogRefreshScheduler(
             lastAttemptFailed = false
             consecutiveFailures = 0
             rateLimitedUntilMillis = 0L
+            nextRefreshAt.value = futureIsoTimestamp(SUCCESS_RESUME_THROTTLE_MS)
         } else {
             lastAttemptFailed = true
             val rateLimited = findRateLimitedException(result)
@@ -131,3 +145,6 @@ private fun defaultMonotonicClock(): () -> Long {
     val start = TimeSource.Monotonic.markNow()
     return { start.elapsedNow().inWholeMilliseconds }
 }
+
+@OptIn(ExperimentalTime::class)
+private fun defaultFutureIsoTimestamp(delayMs: Long): String = (Clock.System.now() + delayMs.milliseconds).toString()

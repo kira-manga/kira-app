@@ -12,6 +12,31 @@ interface SourceCatalogDiagnosticsProvider {
     val diagnostics: StateFlow<SourceCatalogDiagnostics>
 }
 
+/** Per-source activation outcome for isolated Catalog v3 sync. */
+enum class SourceSyncStatus {
+    UP_TO_DATE,
+    FALLBACK_ACTIVE,
+    INCOMPATIBLE_KEPT_PREVIOUS,
+    REJECTED,
+}
+
+/** Structured category for the most recent catalog synchronization failure. */
+enum class SourceCatalogErrorCategory {
+    NETWORK,
+    RATE_LIMITED,
+    SIGNATURE,
+    VALIDATION,
+    ROLLBACK,
+    STORAGE,
+    UNKNOWN,
+}
+
+/** Structured last-sync error surfaced in diagnostics UI and copyable reports. */
+data class SourceCatalogSyncError(
+    val category: SourceCatalogErrorCategory,
+    val reason: String,
+)
+
 /** Safe manifest-level metadata for the single complete catalog tier currently in use. */
 data class SourceCatalogDiagnostics(
     val origin: UpdateState.Origin,
@@ -28,6 +53,11 @@ data class SourceCatalogDiagnostics(
     val removedSourceCount: Int,
     val inactiveSourceCount: Int,
     val activeSources: List<ActiveSourceDiagnostics>,
+    val lastAttemptAt: String? = null,
+    val lastSuccessAt: String? = null,
+    val nextScheduledRefreshAt: String? = null,
+    val engineVersion: Int = SourceCatalogEngineCapabilities.LOCAL_ENGINE_VERSION,
+    val lastSyncError: SourceCatalogSyncError? = null,
 )
 
 /** Safe identity and immutable-version metadata for one active generic source. */
@@ -42,4 +72,6 @@ data class ActiveSourceDiagnostics(
     val sourceRevision: Long?,
     val checksum: String?,
     val signingKeyId: String?,
+    val syncStatus: SourceSyncStatus = SourceSyncStatus.UP_TO_DATE,
+    val syncDetail: String? = null,
 )

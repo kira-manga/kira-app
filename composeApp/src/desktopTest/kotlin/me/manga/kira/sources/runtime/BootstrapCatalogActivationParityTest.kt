@@ -11,6 +11,7 @@ import me.manga.kira.sources.contracts.SourceCatalogAcceptanceFloor
 import me.manga.kira.sources.contracts.SourceCatalogManifest
 import me.manga.kira.sources.contracts.SourceConfigParser
 import me.manga.kira.sources.contracts.SourceHttpMethod
+import me.manga.kira.sources.contracts.SourceSyncStatus
 import me.manga.kira.sources.contracts.StoredSourceCatalog
 import me.manga.kira.sources.contracts.UpdateState
 import me.manga.kira.sources.contracts.model.SourceConfig
@@ -55,33 +56,34 @@ class BootstrapCatalogActivationParityTest {
         }
 
     @Test
-    fun tamperedLastMemberFailsWithoutPartialActivationOrReplacingBundle() =
+    fun tamperedLastMemberQuarantinesOnlyTamperedSourceWhileHealthySiblingsActivate() =
         runTest {
             val fixture = BootstrapSignedCatalogFixture.load()
             val manifest = assertApprovedFixture(fixture)
             val tampered = fixture.sources.last().let { it.copy(payload = it.payload + " ") }
+            val tamperedApi = manifest.sources.last().api
             assertEquals(
                 bundle.sources.last(),
                 assertIs<AppResult.Success<SourceConfig>>(SourceConfigParser.parseSource(tampered.payload)).value,
             )
             assertFalse(verifier.verifySource(manifest.sources.last(), tampered))
             val session = session(fixture.copy(sources = fixture.sources.dropLast(1) + tampered))
-            val beforeDiagnostics = session.manager.diagnostics.value
 
-            assertIs<AppResult.Failure>(session.manager.refresh())
+            val result = assertIs<AppResult.Success<SourceConfigDocument>>(session.manager.refresh())
 
-            assertIs<UpdateState.Failed>(session.manager.state.value)
-            assertEquals(bundle, session.manager.activeDocument())
-            assertEquals(beforeDiagnostics, session.manager.diagnostics.value)
-            assertEquals(bundle, session.store.bundledProjection)
-            assertEquals(BUNDLED_REVISION, session.store.activeRevision)
-            assertEquals(1, session.store.bundleProjectionCount)
-            assertEquals(0, session.store.activations)
-            assertNull(session.store.readActive())
-            assertNull(session.store.readAcceptanceFloor())
-            assertNull(session.store.readAcceptedManifest())
-            assertTrue(session.remote.fetchedEntries.contains(manifest.sources.first()))
-            assertTrue(session.remote.fetchedEntries.contains(manifest.sources.last()))
+            assertEquals(UpdateState.Active(CATALOG_REVISION, UpdateState.Origin.REMOTE), session.manager.state.value)
+            assertEquals(CATALOG_REVISION, result.value.revision)
+            assertEquals(SOURCE_COUNT, result.value.sources.size)
+            assertEquals(1, session.store.activations)
+            val diagByApi =
+                session.manager.diagnostics.value.activeSources
+                    .associateBy { it.api }
+            assertEquals(SourceSyncStatus.REJECTED, diagByApi.getValue(tamperedApi).syncStatus)
+            assertNull(diagByApi.getValue(tamperedApi).sourceRevision)
+            manifest.sources.dropLast(1).forEach { healthy ->
+                assertEquals(SourceSyncStatus.UP_TO_DATE, diagByApi.getValue(healthy.api).syncStatus)
+                assertEquals(SOURCE_REVISION, diagByApi.getValue(healthy.api).sourceRevision)
+            }
             assertTrue(session.rejections.isNotEmpty())
         }
 

@@ -80,4 +80,9 @@ sealed interface SearchIntent : MviIntent {
 
     /** User dismissed the search overlay. */
     data object OnClose : SearchIntent
+
+    /** WebView Cloudflare challenge solver closed after an armed Search challenge recovery. */
+    data class OnCloudflareSolverReturned(
+        val requestId: String,
+    ) : SearchIntent
 }

@@ -18,6 +18,7 @@ import me.manga.kira.navigation.Screen
 import me.manga.kira.navigation.safeNavigate
 import me.manga.kira.presentation.home.HomeIntent
 import me.manga.kira.presentation.home.HomeViewModel
+import me.manga.kira.presentation.search.SearchIntent
 import me.manga.kira.presentation.search.SearchViewModel
 import me.manga.kira.ui.home.HomeScreen
 import me.manga.kira.ui.search.SearchScreen
@@ -111,6 +112,15 @@ fun HomeReworkScreenRoute(
     val lifecycleState by backStackEntry.lifecycle.currentStateAsState()
     val startReadingEnabled = lifecycleState == Lifecycle.State.RESUMED
 
+    val solveCloudflare =
+        rememberHomeAndSearchCloudflareSolver(
+            navController = navController,
+            backStackEntry = backStackEntry,
+            isSearching = homeState.isSearching,
+            homeViewModel = homeViewModel,
+            searchViewModel = searchViewModel,
+        )
+
     // Source-aware cover slot kept in :composeApp (legacy types). The H4 leaf components honor only
     // a String result today, so the raw cover URL is what flows through; per-source auth headers
     // attach at the Coil ImageLoader level (App.kt). See file KDoc.
@@ -177,6 +187,14 @@ fun HomeReworkScreenRoute(
                     Screen.WebView(url = "https://kiramanga.me/tutorials/", api = ""),
                 )
             },
+            onSolveCloudflareChallenge = { url, api ->
+                val tab = homeState.activeTab
+                val resolvedUrl = url.ifBlank { tab?.baseUrl.orEmpty() }
+                val resolvedApi = api.ifBlank { tab?.api.orEmpty() }
+                if (resolvedUrl.isNotBlank() && resolvedApi.isNotBlank()) {
+                    solveCloudflare(resolvedUrl, resolvedApi)
+                }
+            },
             coverModel = coverModel,
         )
     } else {
@@ -220,6 +238,7 @@ fun HomeReworkScreenRoute(
             onOpenWebView = { url, api ->
                 navController.safeNavigate(Screen.WebView(url = url, api = api))
             },
+            onSolveCloudflareChallenge = solveCloudflare,
             onNavigateToSources = {
                 val destination = if (sourceAccessState == SourceAccessState.ACTIVATED) {
                     Screen.RepoSettings(false)
@@ -241,6 +260,43 @@ fun HomeReworkScreenRoute(
         )
     }
 }
+
+private const val HOME_SOLVER_PREFIX = "home:"
+private const val SEARCH_SOLVER_PREFIX = "search:"
+
+// Single solver on the shared Home/Search NavBackStackEntry so both surfaces never race over
+// WebViewSolverReturn's SavedStateHandle entry; prefixed IDs route the return unambiguously.
+@Composable
+private fun rememberHomeAndSearchCloudflareSolver(
+    navController: NavController,
+    backStackEntry: NavBackStackEntry,
+    isSearching: Boolean,
+    homeViewModel: HomeViewModel,
+    searchViewModel: SearchViewModel,
+): (String, String) -> Unit =
+    rememberCloudflareChallengeSolver(
+        navController = navController,
+        ownerEntry = backStackEntry,
+        onRetry = { requestId ->
+            when {
+                requestId.startsWith(HOME_SOLVER_PREFIX) ->
+                    homeViewModel.submit(
+                        HomeIntent.OnCloudflareSolverReturned(requestId.removePrefix(HOME_SOLVER_PREFIX)),
+                    )
+                requestId.startsWith(SEARCH_SOLVER_PREFIX) ->
+                    searchViewModel.submit(
+                        SearchIntent.OnCloudflareSolverReturned(requestId.removePrefix(SEARCH_SOLVER_PREFIX)),
+                    )
+            }
+        },
+        recoveryRequestId = { url, api ->
+            if (isSearching) {
+                searchViewModel.cloudflareRecoveryRequestId(url, api)?.let { "$SEARCH_SOLVER_PREFIX$it" }
+            } else {
+                homeViewModel.cloudflareRecoveryRequestId(url, api)?.let { "$HOME_SOLVER_PREFIX$it" }
+            }
+        },
+    )
 
 internal fun shouldShowNoSourceFallback(
     state: me.manga.kira.presentation.home.HomeState,

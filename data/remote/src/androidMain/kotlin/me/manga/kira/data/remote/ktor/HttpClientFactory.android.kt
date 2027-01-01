@@ -1,5 +1,6 @@
 package me.manga.kira.data.remote.ktor
 
+import android.content.pm.ApplicationInfo
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -8,38 +9,83 @@ import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logging
 import io.ktor.serialization.kotlinx.json.json
 import me.manga.kira.core.android.androidAppContextOrNull
+import me.manga.kira.core.network.SourceRequestHeaderSanitizer
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
+import okhttp3.OkHttpClient
 import okio.Path
 import okio.Path.Companion.toPath
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.Volatile
+
+private const val BASE_CONNECT_TIMEOUT_SECONDS = 30L
+private const val BASE_READ_WRITE_TIMEOUT_SECONDS = 60L
+private const val BASE_PING_INTERVAL_SECONDS = 15L
+private const val POOL_MAX_IDLE_CONNECTIONS = 10
+private const val POOL_KEEP_ALIVE_MINUTES = 5L
 
 /**
- * Debug/release signal for HTTP logging on Android.
- *
- * Native gates the HttpLoggingInterceptor on BuildConfig.DEBUG. The shared module has no
- * BuildConfig of its own and this layer holds no Context, so debuggability is probed via the JVM
- * class-assertion status (`desiredAssertionStatus()` is enabled in dev/debug runs via `-ea`,
- * disabled in release). This keeps the leak-sensitive BODY logging OFF in release builds, matching
- * native's release-off posture, without an out-of-scope build (BuildConfig/BuildKonfig) or DI
- * change.
+ * Explicit debug override for Android HTTP logging (for tests or Application bootstrap).
+ * When null, falls back to Android's manifest `ApplicationInfo.FLAG_DEBUGGABLE` bit rather than
+ * JVM `desiredAssertionStatus()`, keeping release builds fail-closed.
  */
-private object HttpLoggingFlag
+@Volatile
+var androidHttpLoggingDebugOverride: Boolean? = null
 
-actual val isHttpLoggingEnabled: Boolean = HttpLoggingFlag::class.java.desiredAssertionStatus()
+actual val isHttpLoggingEnabled: Boolean
+    get() =
+        androidHttpLoggingDebugOverride
+            ?: run {
+                val flags = androidAppContextOrNull()?.applicationInfo?.flags ?: 0
+                (flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+            }
+
+private object AndroidSharedOkHttp {
+    val baseClient: OkHttpClient =
+        OkHttpClient
+            .Builder()
+            .connectionPool(ConnectionPool(POOL_MAX_IDLE_CONNECTIONS, POOL_KEEP_ALIVE_MINUTES, TimeUnit.MINUTES))
+            .dispatcher(Dispatcher())
+            .cache(null)
+            .connectTimeout(BASE_CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(BASE_READ_WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .writeTimeout(BASE_READ_WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .pingInterval(BASE_PING_INTERVAL_SECONDS, TimeUnit.SECONDS)
+            .build()
+}
+
+/**
+ * Single process-wide base [OkHttpClient] sharing one [ConnectionPool] and [Dispatcher] across
+ * Ktor OkHttp engines and Coil's derived child client.
+ *
+ * Uses the default platform `HostnameVerifier` and zero OkHttp disk cache; specialized policies
+ * such as Coil's `*.s3.wasabisys.com` verifier must NEVER be attached here.
+ */
+fun sharedBaseOkHttpClient(): OkHttpClient = AndroidSharedOkHttp.baseClient
 
 actual fun createHttpClient(
     cacheResponses: Boolean,
     followRedirects: Boolean,
 ): HttpClient {
     val cache = if (cacheResponses) createPersistentHttpCache(httpCacheDirectory()) else null
+    val engineClient =
+        sharedBaseOkHttpClient()
+            .newBuilder()
+            .followRedirects(followRedirects)
+            .followSslRedirects(followRedirects)
+            .build()
     return HttpClient(OkHttp) {
         this.followRedirects = followRedirects
         install(ContentNegotiation) { json(DefaultJson) }
-        // HTTP logging is gated on isHttpLoggingEnabled (debug/dev only, like native's BuildConfig.DEBUG
-        // HttpLoggingInterceptor); HEADERS keeps the leak-sensitive request/response BODY out of the
-        // trace. Bump to LogLevel.BODY here if you need to debug the network payloads themselves.
+        // HTTP logging is gated on explicit Android debuggability (never desiredAssertionStatus()),
+        // and redacts every sensitive header via SourceRequestHeaderSanitizer.
         if (isHttpLoggingEnabled) {
-            install(Logging) { level = LogLevel.HEADERS }
+            install(Logging) {
+                level = LogLevel.HEADERS
+                sanitizeHeader { header -> SourceRequestHeaderSanitizer.isSensitiveHeader(header) }
+            }
         }
         install(HttpTimeout) {
             // Parity with native AppModule.provideOkHttpClient: connectTimeout(30s) + readTimeout(60s)
@@ -52,10 +98,7 @@ actual fun createHttpClient(
         }
         installManagedHttpCache(cache)
         engine {
-            config {
-                retryOnConnectionFailure(true)
-                pingInterval(15, TimeUnit.SECONDS)
-            }
+            preconfigured = engineClient
         }
     }.attachResponseCache(cache)
 }

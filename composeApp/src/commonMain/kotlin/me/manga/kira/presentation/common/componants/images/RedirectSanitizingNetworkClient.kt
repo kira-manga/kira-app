@@ -20,6 +20,7 @@ internal class RedirectSanitizingNetworkClient(
     private val isTrustedHost: (api: String, host: String) -> Boolean = { _, _ -> false },
     private val apiForHost: (host: String) -> String? = { null },
     private val maxRedirects: Int = MAX_REDIRECT_HOPS,
+    private val isTrustedTargetUrl: ((api: String, url: String) -> Boolean)? = null,
 ) : NetworkClient {
     override suspend fun <T> executeRequest(
         request: NetworkRequest,
@@ -98,7 +99,12 @@ internal class RedirectSanitizingNetworkClient(
         val trusted =
             nextHost != null &&
                 if (effectiveApi != null) {
-                    isTrustedHost(effectiveApi, nextHost)
+                    val urlChecker = isTrustedTargetUrl
+                    if (urlChecker != null) {
+                        urlChecker(effectiveApi, nextUrl)
+                    } else {
+                        !hasPortChange(previousUrl, nextUrl) && isTrustedHost(effectiveApi, nextHost)
+                    }
                 } else {
                     isSameOrigin(previousUrl, nextUrl)
                 }
@@ -124,10 +130,10 @@ internal fun wrapCoilNetworkClient(
     PageProgressNetworkClient(
         RedirectSanitizingNetworkClient(
             delegate = delegate,
-            isTrustedHost = { api, host ->
-                hostTrust?.allowsSensitiveHeaders(api, "https://$host/") == true
-            },
             apiForHost = { host -> hostTrust?.apiForHost(host) },
+            isTrustedTargetUrl = { api, nextUrl ->
+                hostTrust?.allowsSensitiveHeaders(api, nextUrl) == true
+            },
         ),
     )
 
@@ -169,6 +175,15 @@ private fun isHttpsDowngrade(
     val previousScheme = runCatching { Url(previousUrl).protocol.name.lowercase() }.getOrNull()
     val nextScheme = runCatching { Url(nextUrl).protocol.name.lowercase() }.getOrNull()
     return previousScheme == "https" && nextScheme != "https"
+}
+
+private fun hasPortChange(
+    previousUrl: String,
+    nextUrl: String,
+): Boolean {
+    val previous = runCatching { Url(previousUrl) }.getOrNull()
+    val next = runCatching { Url(nextUrl) }.getOrNull()
+    return previous == null || next == null || effectivePort(previous) != effectivePort(next)
 }
 
 private fun isSameOrigin(

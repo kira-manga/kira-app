@@ -7,6 +7,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logging
 import io.ktor.serialization.kotlinx.json.json
+import me.manga.kira.core.network.SourceRequestHeaderSanitizer
 import me.manga.kira.data.remote.ktor.cache.ManagedHttpCache
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.native.Platform
@@ -21,7 +22,10 @@ import kotlin.native.Platform
 @OptIn(ExperimentalNativeApi::class)
 actual val isHttpLoggingEnabled: Boolean = Platform.isDebugBinary
 
-actual fun createHttpClient(cacheResponses: Boolean, followRedirects: Boolean): HttpClient {
+actual fun createHttpClient(
+    cacheResponses: Boolean,
+    followRedirects: Boolean,
+): HttpClient {
     val cache = if (cacheResponses) ManagedHttpCache() else null
     return HttpClient(Darwin) {
         this.followRedirects = followRedirects
@@ -29,7 +33,10 @@ actual fun createHttpClient(cacheResponses: Boolean, followRedirects: Boolean): 
         // Network request/response logging intentionally OFF (LogLevel.NONE) — debug the reader/library
         // FLOW via FlowLog (tag "KiraFlow"), not request bodies. Bump to HEADERS/BODY to debug networking.
         if (isHttpLoggingEnabled) {
-            install(Logging) { level = LogLevel.NONE }
+            install(Logging) {
+                level = LogLevel.NONE
+                sanitizeHeader { header -> SourceRequestHeaderSanitizer.isSensitiveHeader(header) }
+            }
         }
         install(HttpTimeout) {
             // Parity with native AppModule.provideOkHttpClient: connectTimeout(30s) + readTimeout(60s)

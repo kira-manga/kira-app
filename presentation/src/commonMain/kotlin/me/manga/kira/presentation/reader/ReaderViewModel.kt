@@ -669,7 +669,7 @@ class ReaderViewModel(
                 skippedChapterUrls = it.skippedChapterUrls + chapterUrl,
             )
         }
-        emit(ReaderEffect.ShowError(AppError.Unexpected("This chapter returned no pages.")))
+        emit(ReaderEffect.ShowError(AppError.Source.EmptyChapter()))
     }
 
     private fun onPageChanged(pageIndex: Int) {
@@ -811,7 +811,7 @@ class ReaderViewModel(
                             // A resolved empty anchor is an actionable failure, never a blank
                             // successful reader. Appended empty segments use recordEmptyAppend.
                             FlowLog.log("Reader", "emptyPages", "chapter=${chapter.url} -> error (no pages)")
-                            val error = AppError.Unexpected("This chapter returned no pages.")
+                            val error = AppError.Source.EmptyChapter()
                             updateState { it.copy(isLoading = false, error = error) }
                             emit(ReaderEffect.ShowError(error))
                         } else {

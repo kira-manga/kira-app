@@ -67,7 +67,8 @@ internal class CloudflareRecoveryBudget<Key : Any> {
 }
 
 internal fun AppError.isCloudflareChallenge(): Boolean =
-    this is AppError.Network.Http && statusCode in CHALLENGE_STATUSES
+    this is AppError.Network.CloudflareChallenge ||
+        (this is AppError.Network.Http && statusCode in CHALLENGE_STATUSES)
 
 private const val MAX_CLOUDFLARE_ATTEMPTS = 2
 private val CHALLENGE_STATUSES = setOf(403, 429, 503, 520, 521, 522, 523, 524)

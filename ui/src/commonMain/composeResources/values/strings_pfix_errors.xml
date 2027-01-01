@@ -50,4 +50,12 @@
     <!-- UnknownHostException — native `State.kt:24` (AppError.Network.NoConnectivity). Em-dash
          verbatim. -->
     <string name="error_network_no_connectivity">Cannot reach server—please check your internet connection.</string>
+    <string name="error_network_rate_limited">Too many requests—please wait a moment and try again.</string>
+    <string name="error_network_cloudflare_origin">Source server connection error (Cloudflare)—please try again.</string>
+    <string name="error_network_cloudflare_challenge">Security verification required—open in WebView to continue.</string>
+    <string name="error_source_unavailable">This source is currently unavailable.</string>
+    <string name="error_source_none_enabled">No sources are enabled.</string>
+    <string name="error_source_empty_chapter">This chapter has no pages available.</string>
+    <string name="error_source_parse_failed">Couldn't read content from this source.</string>
+    <string name="error_source_policy_blocked">Blocked by source security policy.</string>
 </resources>

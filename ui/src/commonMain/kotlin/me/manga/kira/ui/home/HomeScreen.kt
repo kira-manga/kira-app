@@ -77,6 +77,7 @@ import me.manga.kira.ui.components.KiraIcons
 import me.manga.kira.ui.components.KiraSiteStatusView
 import me.manga.kira.ui.home.components.FeaturedCarousel
 import me.manga.kira.ui.home.components.HomeFeedGridCard
+import me.manga.kira.ui.common.rememberAppErrorMessageResolver
 import me.manga.kira.ui.home.components.HomeFeedRow
 import me.manga.kira.ui.home.components.SourceTabsRow
 import me.manga.kira.ui.theme.KiraBrand
@@ -86,23 +87,6 @@ import me.manga.kira.ui.util.BackHandler
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import me.manga.kira.ui.generated.resources.Res
-import me.manga.kira.ui.generated.resources.error_auth
-import me.manga.kira.ui.generated.resources.error_network
-import me.manga.kira.ui.generated.resources.error_network_bad_gateway
-import me.manga.kira.ui.generated.resources.error_network_bad_request
-import me.manga.kira.ui.generated.resources.error_network_forbidden
-import me.manga.kira.ui.generated.resources.error_network_gateway_timeout
-import me.manga.kira.ui.generated.resources.error_network_no_connectivity
-import me.manga.kira.ui.generated.resources.error_network_not_found
-import me.manga.kira.ui.generated.resources.error_network_request_timeout
-import me.manga.kira.ui.generated.resources.error_network_server
-import me.manga.kira.ui.generated.resources.error_network_service_unavailable
-import me.manga.kira.ui.generated.resources.error_network_timeout
-import me.manga.kira.ui.generated.resources.error_network_unauthorized
-import me.manga.kira.ui.generated.resources.error_occurred
-import me.manga.kira.ui.generated.resources.error_platform
-import me.manga.kira.ui.generated.resources.error_storage
-import me.manga.kira.ui.generated.resources.error_validation
 import me.manga.kira.ui.generated.resources.home_edit_sources
 import me.manga.kira.ui.generated.resources.home_empty
 import me.manga.kira.ui.generated.resources.home_pfix_failed_to_load
@@ -126,7 +110,6 @@ import me.manga.kira.ui.generated.resources.home_title
 import me.manga.kira.ui.generated.resources.home_discover
 import me.manga.kira.ui.generated.resources.home_popular
 import me.manga.kira.ui.generated.resources.home_latest
-import me.manga.kira.ui.generated.resources.library_cancelled
 import me.manga.kira.ui.generated.resources.retry
 
 /**
@@ -159,6 +142,7 @@ import me.manga.kira.ui.generated.resources.retry
  * string. The route adapter passes the source-aware request through it (and the per-tab icon
  * through [SourceTabsRow]'s `iconForTab`).
  */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
@@ -169,6 +153,7 @@ fun HomeScreen(
     onHelp: () -> Unit,
     modifier: Modifier = Modifier,
     coverModel: ((HomeFeedItem) -> Any?)? = null,
+    onSolveCloudflareChallenge: (url: String, api: String) -> Unit = onOpenWebView,
 ) {
     val state by viewModel.state.collectAsState()
     HomeScreenContent(
@@ -182,6 +167,7 @@ fun HomeScreen(
         onHelp = onHelp,
         modifier = modifier,
         coverModel = coverModel,
+        onSolveCloudflareChallenge = onSolveCloudflareChallenge,
     )
 }
 
@@ -189,6 +175,7 @@ fun HomeScreen(
  * Stateless host — split from [HomeScreen] so previews and tests can feed canned state without a
  * real ViewModel. Same SRP split the rework `LibraryScreen` uses.
  */
+@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HomeScreenContent(
@@ -202,12 +189,13 @@ internal fun HomeScreenContent(
     onHelp: () -> Unit,
     modifier: Modifier = Modifier,
     coverModel: ((HomeFeedItem) -> Any?)? = null,
+    onSolveCloudflareChallenge: (url: String, api: String) -> Unit = onOpenWebView,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     // Launch snackbars off the effect collector so showing one never blocks a later navigation
     // effect for the snackbar's duration (the user couldn't leave a screen while a snackbar showed).
     val scope = rememberCoroutineScope()
-    val errorMessages = rememberHomeErrorMessages()
+    val errorMessages = rememberAppErrorMessageResolver()
 
     // P1 parity (native HomeRoute.kt:289-294 `BackHandler(enabled = isSearchVisible){closeSearch()}`):
     // when the search overlay is active, system-back closes search instead of leaving Home.
@@ -232,6 +220,7 @@ internal fun HomeScreenContent(
                     onOpenWebView(webUrl, webApi)
                 }
                 HomeEffect.NavigateToSources -> onNavigateToSources()
+                is HomeEffect.SolveCloudflareChallenge -> onSolveCloudflareChallenge(effect.url, effect.api)
                 is HomeEffect.ShowError -> scope.launch { snackbarHostState.showSnackbar(errorMessages(effect.error)) }
                 HomeEffect.ShowHelp -> onHelp()
             }
@@ -587,89 +576,6 @@ private fun FeaturedManga.toFeedItem(): HomeFeedItem = HomeFeedItem(
     genres = emptyList(),
     recentChapters = emptyList(),
 )
-
-/**
- * Pre-resolves [AppError] messages in composable scope so the snackbar collector (a coroutine,
- * where `stringResource` can't run) can map a typed error to a string. Same posture as the
- * Library screen's `rememberAppErrorMessages`.
- */
-@Composable
-private fun rememberHomeErrorMessages(): (AppError) -> String {
-    val network = stringResource(Res.string.error_network)
-    val net = rememberNetworkErrorMessages()
-    val storage = stringResource(Res.string.error_storage)
-    val validation = stringResource(Res.string.error_validation)
-    val auth = stringResource(Res.string.error_auth)
-    val platform = stringResource(Res.string.error_platform)
-    val cancelled = stringResource(Res.string.library_cancelled)
-    val unexpected = stringResource(Res.string.error_occurred)
-    return { error ->
-        when (error) {
-            is AppError.Network -> net.messageFor(error, fallback = network)
-            is AppError.Storage -> storage
-            is AppError.Validation -> validation
-            is AppError.Auth -> auth
-            is AppError.Platform -> platform
-            is AppError.Cancelled -> cancelled
-            is AppError.Unexpected -> unexpected
-        }
-    }
-}
-
-/**
- * P1 parity: native distinguishes network failures by HTTP status code / transport failure
- * (`State.kt` `httpStatusMessage` + `fromException`) rather than collapsing every
- * [AppError.Network] into one string. Pre-resolves the per-code messages in composable scope and
- * returns a holder whose [NetworkErrorMessages.messageFor] is a plain `when` callable from the
- * snackbar collector (where `stringResource` cannot run). Codes native does not name individually
- * fall back to the caller's generic network string.
- */
-@Composable
-private fun rememberNetworkErrorMessages(): NetworkErrorMessages = NetworkErrorMessages(
-    noConnectivity = stringResource(Res.string.error_network_no_connectivity),
-    timeout = stringResource(Res.string.error_network_timeout),
-    badRequest = stringResource(Res.string.error_network_bad_request),
-    unauthorized = stringResource(Res.string.error_network_unauthorized),
-    forbidden = stringResource(Res.string.error_network_forbidden),
-    notFound = stringResource(Res.string.error_network_not_found),
-    requestTimeout = stringResource(Res.string.error_network_request_timeout),
-    server = stringResource(Res.string.error_network_server),
-    badGateway = stringResource(Res.string.error_network_bad_gateway),
-    serviceUnavailable = stringResource(Res.string.error_network_service_unavailable),
-    gatewayTimeout = stringResource(Res.string.error_network_gateway_timeout),
-)
-
-private class NetworkErrorMessages(
-    val noConnectivity: String,
-    val timeout: String,
-    val badRequest: String,
-    val unauthorized: String,
-    val forbidden: String,
-    val notFound: String,
-    val requestTimeout: String,
-    val server: String,
-    val badGateway: String,
-    val serviceUnavailable: String,
-    val gatewayTimeout: String,
-) {
-    fun messageFor(error: AppError.Network, fallback: String): String = when (error) {
-        is AppError.Network.NoConnectivity -> noConnectivity
-        is AppError.Network.Timeout -> timeout
-        is AppError.Network.Serialization -> fallback
-        is AppError.Network.Http -> when (error.statusCode) {
-            400 -> badRequest
-            401 -> unauthorized
-            403 -> forbidden
-            404 -> notFound
-            408 -> requestTimeout
-            500 -> server
-            502 -> badGateway
-            503 -> serviceUnavailable
-            504 -> gatewayTimeout
-            else -> fallback
-        }
-    }
-}
 
 /**
  * Redesign 2026-06 header: brand eyebrow + large "Discover" title + circular action buttons

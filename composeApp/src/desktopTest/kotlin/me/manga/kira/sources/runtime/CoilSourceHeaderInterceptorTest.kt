@@ -37,12 +37,17 @@ class CoilSourceHeaderInterceptorTest {
         var hostReads = 0
         val observed = mutableListOf<Map<String, String>>()
         val loader = ImageLoader.Builder(PlatformContext.INSTANCE).diskCache(null).components {
-            add(CoilSourceHeaderInterceptor { host ->
-                assertEquals("shared.test", host)
-                hostReads++
-                // Simulates the older source owning the same host as a capture-free source.
-                mapOf("Cookie" to "other-source-fixture")
-            })
+            add(
+                CoilSourceHeaderInterceptor(
+                    ownsHost = { api, host -> api == "shared-api" && host == "shared.test" },
+                    apiForHost = { host -> if (host == "shared.test") "shared-api" else null },
+                ) { host ->
+                    assertEquals("shared.test", host)
+                    hostReads++
+                    // Simulates the older source owning the same host as a capture-free source.
+                    mapOf("Cookie" to "other-source-fixture")
+                },
+            )
             add(Interceptor { chain ->
                 observed += chain.request.httpHeaders.asMap().mapValues { it.value.joinToString(", ") }
                 // Terminate at the real interceptor boundary: no HTTP, image decode or UI automation.
@@ -64,6 +69,120 @@ class CoilSourceHeaderInterceptorTest {
         } finally {
             loader.shutdown()
         }
+    }
+
+    @Test
+    fun unresolvedApiFailsClosedAndPrepopulatedFullPathRefererNormalizesToOriginOnly() =
+        runTest(dispatcher) {
+            val observed = mutableListOf<Map<String, String>>()
+            val loader = buildTierInterceptorLoader(observed)
+            try {
+                // 1) Inferred headers with resolvedApi == null must fail closed (strip Cookie, origin-only Referer).
+                loader.execute(
+                    ImageRequest
+                        .Builder(PlatformContext.INSTANCE)
+                        .data("https://unmapped.test/p.jpg")
+                        .size(Size.ORIGINAL)
+                        .build(),
+                )
+                assertEquals(
+                    mapOf("referer" to "https://origin.test/", "user-agent" to "KiraTest/1.0"),
+                    observed.last(),
+                )
+
+                // 2) Prepopulated full-path Referer on Tier A is normalized to origin-only.
+                loader.execute(
+                    ImageRequest
+                        .Builder(PlatformContext.INSTANCE)
+                        .data("https://origin.test/page.jpg")
+                        .sourceImageApi("source-a")
+                        .httpHeaders(
+                            NetworkHeaders
+                                .Builder()
+                                .add("Cookie", "cf_clearance=ok")
+                                .add("Referer", "https://origin.test/private/chapter?key=99")
+                                .build(),
+                        ).size(Size.ORIGINAL)
+                        .build(),
+                )
+                assertEquals(
+                    mapOf("cookie" to "cf_clearance=ok", "referer" to "https://origin.test/"),
+                    observed.last(),
+                )
+
+                // 3) Prepopulated headers on Tier B strip sensitive AND non-Tier-B headers and normalize Referer.
+                loader.execute(
+                    ImageRequest
+                        .Builder(PlatformContext.INSTANCE)
+                        .data("https://cdn.suffix.test/page.jpg")
+                        .sourceImageApi("source-a")
+                        .httpHeaders(
+                            NetworkHeaders
+                                .Builder()
+                                .add("Cookie", "cf_clearance=leak")
+                                .add("X-Custom-Debug", "drop-me")
+                                .add("Referer", "https://origin.test/private/path")
+                                .add("User-Agent", "KiraTest/1.0")
+                                .build(),
+                        ).size(Size.ORIGINAL)
+                        .build(),
+                )
+                assertEquals(
+                    mapOf("referer" to "https://origin.test/", "user-agent" to "KiraTest/1.0"),
+                    observed.last(),
+                )
+            } finally {
+                loader.shutdown()
+            }
+        }
+
+    private fun buildTierInterceptorLoader(observed: MutableList<Map<String, String>>): ImageLoader {
+        val tierTrust =
+            object : SourceHostTrust {
+                override fun ownsHost(
+                    api: String,
+                    host: String,
+                ): Boolean = api == "source-a" && (host == "origin.test" || host == "cdn.suffix.test")
+
+                override fun allowsSensitiveHeaders(
+                    api: String,
+                    url: String,
+                ): Boolean = api == "source-a" && url.startsWith("https://origin.test/")
+
+                override fun allowsPublicTransportHeaders(
+                    api: String,
+                    url: String,
+                ): Boolean =
+                    allowsSensitiveHeaders(api, url) ||
+                        (api == "source-a" && url.startsWith("https://cdn.suffix.test/"))
+            }
+        return ImageLoader
+            .Builder(PlatformContext.INSTANCE)
+            .diskCache(null)
+            .components {
+                add(
+                    CoilSourceHeaderInterceptor(
+                        hostTrust = tierTrust,
+                        apiForHost = { null },
+                        headersForHost = {
+                            mapOf(
+                                "Cookie" to "secret=1",
+                                "Referer" to "https://origin.test/chapter/secret?token=abc",
+                                "User-Agent" to "KiraTest/1.0",
+                            )
+                        },
+                    ),
+                )
+                add(
+                    Interceptor { chain ->
+                        observed +=
+                            chain.request.httpHeaders
+                                .asMap()
+                                .mapValues { it.value.joinToString(", ") }
+                        ErrorResult(null, chain.request, IllegalStateException("fixture end"))
+                    },
+                )
+            }.build()
     }
 
     @Test

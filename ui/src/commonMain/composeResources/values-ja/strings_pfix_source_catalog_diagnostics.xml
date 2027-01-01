@@ -39,4 +39,18 @@
     <string name="source_catalog_language">言語</string>
     <string name="source_catalog_api">ソース ID</string>
     <string name="source_catalog_not_available">利用できません</string>
+    <string name="source_catalog_refresh_now">今すぐ更新</string>
+    <string name="source_catalog_copy_diagnostics">診断情報をコピー</string>
+    <string name="source_catalog_diagnostics_copied">診断情報をコピーしました</string>
+    <string name="source_catalog_engine_version">エンジンバージョン</string>
+    <string name="source_catalog_last_attempt">最終確認</string>
+    <string name="source_catalog_last_success">最終成功</string>
+    <string name="source_catalog_next_refresh">次回予定更新</string>
+    <string name="source_catalog_last_error">最後の同期エラー</string>
+    <string name="source_catalog_source_sync_status">同期ステータス</string>
+    <string name="source_catalog_source_sync_detail">同期の詳細</string>
+    <string name="source_catalog_source_status_up_to_date">最新</string>
+    <string name="source_catalog_source_status_fallback">フォールバック有効</string>
+    <string name="source_catalog_source_status_incompatible">非互換（前回版を維持）</string>
+    <string name="source_catalog_source_status_rejected">拒否（前回版を維持）</string>
 </resources>

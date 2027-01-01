@@ -28,8 +28,8 @@ class KtorRemoteSourceCatalogTest {
         runTest {
             val checksum = "a".repeat(64)
             withCatalogClient({ request ->
-                assertEquals("/api/v2/source-config/manifest", request.url.encodedPath)
-                assertEquals("1.2.3", request.url.parameters["appVersion"])
+                assertEquals("/api/v3/source-config/manifest", request.url.encodedPath)
+                assertEquals("2", request.url.parameters["engineVersion"])
                 assertNull(request.headers[HttpHeaders.CacheControl])
                 assertEquals("\"$checksum\"", request.headers[HttpHeaders.IfNoneMatch])
                 respondError(HttpStatusCode.NotModified)
@@ -64,7 +64,7 @@ class KtorRemoteSourceCatalogTest {
         runTest {
             val entry = entry()
             withCatalogClient({ request ->
-                assertEquals("/api/v2/source-config/sources/Team%20X/revisions/7", request.url.encodedPath)
+                assertEquals("/api/v3/source-config/sources/Team%20X/revisions/7", request.url.encodedPath)
                 respond(SOURCE, HttpStatusCode.OK, sourceHeaders(entry))
             }) { client ->
                 val artifact = catalog(client).fetchSource(entry)
@@ -136,6 +136,54 @@ class KtorRemoteSourceCatalogTest {
                 val error = assertFailsWith<SourceCatalogRateLimitedException> { catalog(client).fetchSource(entry()) }
                 assertEquals(HttpStatusCode.ServiceUnavailable.value, error.statusCode)
                 assertEquals(null, error.retryAfterSeconds)
+            }
+        }
+
+    @Test
+    fun v3_not_found_falls_back_cleanly_to_v2_manifest_and_source_endpoints() =
+        runTest {
+            val seenManifestPaths = mutableListOf<String>()
+            withCatalogClient({ request ->
+                seenManifestPaths += "${request.url.encodedPath}?${request.url.encodedQuery}"
+                if (request.url.encodedPath.startsWith("/api/v3/")) {
+                    respondError(HttpStatusCode.NotFound)
+                } else {
+                    assertEquals("/api/v2/source-config/manifest", request.url.encodedPath)
+                    assertEquals("1.2.3", request.url.parameters["appVersion"])
+                    respond(MANIFEST, HttpStatusCode.OK, manifestHeaders())
+                }
+            }) { client ->
+                val result = assertIs<SourceCatalogManifestResult.Modified>(catalog(client).fetchManifest(null))
+                assertEquals(MANIFEST, result.manifest.payload)
+                assertEquals(
+                    listOf(
+                        "/api/v3/source-config/manifest?engineVersion=2",
+                        "/api/v2/source-config/manifest?appVersion=1.2.3",
+                    ),
+                    seenManifestPaths,
+                )
+            }
+
+            val entry = entry()
+            val seenSourcePaths = mutableListOf<String>()
+            withCatalogClient({ request ->
+                seenSourcePaths += request.url.encodedPath
+                if (request.url.encodedPath.startsWith("/api/v3/")) {
+                    respondError(HttpStatusCode.NotFound)
+                } else {
+                    assertEquals("/api/v2/source-config/sources/Team%20X/revisions/7", request.url.encodedPath)
+                    respond(SOURCE, HttpStatusCode.OK, sourceHeaders(entry))
+                }
+            }) { client ->
+                val artifact = catalog(client).fetchSource(entry)
+                assertEquals(SOURCE, artifact.payload)
+                assertEquals(
+                    listOf(
+                        "/api/v3/source-config/sources/Team%20X/revisions/7",
+                        "/api/v2/source-config/sources/Team%20X/revisions/7",
+                    ),
+                    seenSourcePaths,
+                )
             }
         }
 

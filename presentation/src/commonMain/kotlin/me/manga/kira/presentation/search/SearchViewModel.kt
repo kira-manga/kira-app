@@ -15,6 +15,9 @@ import me.manga.kira.domain.model.home.feedKey
 import me.manga.kira.domain.usecase.home.LoadSearchFiltersUseCase
 import me.manga.kira.domain.usecase.home.SearchAllReposUseCase
 import me.manga.kira.domain.usecase.home.SearchSourceUseCase
+import me.manga.kira.presentation.cloudflare.CloudflareRecovery
+import me.manga.kira.presentation.cloudflare.CloudflareRecoveryBudget
+import me.manga.kira.presentation.cloudflare.isCloudflareChallenge
 import me.manga.kira.presentation.mvi.MviViewModel
 import me.manga.kira.presentation.mvi.UiState
 
@@ -48,6 +51,13 @@ class SearchViewModel(
     private var singleSearchJob: Job? = null
     private var multiSearchJob: Job? = null
     private var filterLoadGeneration = 0L
+    private val challengeRecovery = CloudflareRecovery<Unit>()
+    private val challengeBudget = CloudflareRecoveryBudget<Unit>()
+
+    fun cloudflareRecoveryRequestId(
+        url: String,
+        api: String,
+    ): String? = challengeRecovery.requestId.takeIf { url.isNotBlank() && api.isNotBlank() }
 
     /**
      * Snapshot of the last-executed single-source search parameters, so the error pane's Retry can
@@ -84,6 +94,7 @@ class SearchViewModel(
                     ),
                 )
             SearchIntent.OnClose -> onClose()
+            is SearchIntent.OnCloudflareSolverReturned -> onCloudflareSolverReturned(intent.requestId)
         }
     }
 
@@ -115,6 +126,8 @@ class SearchViewModel(
         singleSearchJob?.cancel()
         multiSearchJob?.cancel()
         lastSingleSearch = null
+        challengeRecovery.clear()
+        challengeBudget.clear()
         updateState {
             it.copy(
                 query = "",
@@ -246,6 +259,7 @@ class SearchViewModel(
         // change from the sheet won't wipe results the user is viewing on the MULTI tab (the
         // `runSearch` path still cancels both on a query change / mode switch).
         singleSearchJob?.cancel()
+        challengeRecovery.invalidate(Unit)
         updateState { it.copy(single = UiState.Loading, hasSearched = true) }
         val selections =
             selectionsOverride
@@ -256,12 +270,26 @@ class SearchViewModel(
         singleSearchJob =
             launchSafely {
                 searchSource(query = query, selections = selections)
-                    .onSuccess { items -> updateState { it.copy(single = UiState.Success(items.distinctBy(HomeFeedItem::feedKey))) } }
-                    .onFailure { error ->
+                    .onSuccess { items ->
+                        challengeBudget.recovered(Unit)
+                        updateState { it.copy(single = UiState.Success(items.distinctBy(HomeFeedItem::feedKey))) }
+                    }.onFailure { error ->
                         updateState { it.copy(single = UiState.Error(error)) }
-                        emit(SearchEffect.ShowError(error))
+                        if (
+                            error.isCloudflareChallenge() &&
+                            challengeRecovery.request(Unit) { challengeBudget.acquire(Unit) }
+                        ) {
+                            emit(SearchEffect.SolveCloudflareChallenge())
+                        } else {
+                            emit(SearchEffect.ShowError(error))
+                        }
                     }
             }
+    }
+
+    private fun onCloudflareSolverReturned(requestId: String) {
+        if (challengeRecovery.consume(requestId) == null) return
+        onRetrySingle()
     }
 
     private fun runMultiSearch(query: String) {

@@ -39,4 +39,18 @@
     <string name="source_catalog_language">Bahasa</string>
     <string name="source_catalog_api">ID sumber</string>
     <string name="source_catalog_not_available">Tidak tersedia</string>
+    <string name="source_catalog_refresh_now">Segarkan sekarang</string>
+    <string name="source_catalog_copy_diagnostics">Salin diagnostik</string>
+    <string name="source_catalog_diagnostics_copied">Diagnostik disalin</string>
+    <string name="source_catalog_engine_version">Versi mesin</string>
+    <string name="source_catalog_last_attempt">Pemeriksaan terakhir</string>
+    <string name="source_catalog_last_success">Keberhasilan terakhir</string>
+    <string name="source_catalog_next_refresh">Pembaruan terjadwal berikutnya</string>
+    <string name="source_catalog_last_error">Kesalahan sinkronisasi terakhir</string>
+    <string name="source_catalog_source_sync_status">Status sinkronisasi</string>
+    <string name="source_catalog_source_sync_detail">Detail sinkronisasi</string>
+    <string name="source_catalog_source_status_up_to_date">Terbaru</string>
+    <string name="source_catalog_source_status_fallback">Cadangan aktif</string>
+    <string name="source_catalog_source_status_incompatible">Tidak kompatibel (versi sebelumnya dipertahankan)</string>
+    <string name="source_catalog_source_status_rejected">Ditolak (versi sebelumnya dipertahankan)</string>
 </resources>

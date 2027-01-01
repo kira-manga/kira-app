@@ -22,6 +22,16 @@ final class ReaderPageFile {
         if shouldRemove { try? fileManager.removeItem(at: url) }
     }
 
+    /// Transfers file ownership away from this temporary handle (e.g. into `ReaderImageDiskCache`)
+    /// so `discard()` / `deinit` will not delete the moved file.
+    func claimForMove() -> URL? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !removed else { return nil }
+        removed = true
+        return url
+    }
+
     deinit { discard() }
 }
 

@@ -29,6 +29,9 @@ import me.manga.kira.domain.usecase.library.ObserveLibraryUseCase
 import me.manga.kira.domain.usecase.library.ToggleInLibraryUseCase
 import me.manga.kira.domain.usecase.sources.ClearNewSourcesBadgeUseCase
 import me.manga.kira.domain.usecase.sources.ObserveNewSourcesBadgeUseCase
+import me.manga.kira.presentation.cloudflare.CloudflareRecovery
+import me.manga.kira.presentation.cloudflare.CloudflareRecoveryBudget
+import me.manga.kira.presentation.cloudflare.isCloudflareChallenge
 import me.manga.kira.presentation.mvi.MviViewModel
 
 /**
@@ -77,6 +80,20 @@ class HomeViewModel(
     private var featuredFetchJob: Job? = null
     private var libraryKeysJob: Job? = null
     private var hasResolvedSourceSelection = false
+    private val challengeRecovery = CloudflareRecovery<String>()
+    private val challengeBudget = CloudflareRecoveryBudget<String>()
+
+    fun cloudflareRecoveryRequestId(
+        url: String,
+        api: String,
+    ): String? {
+        val activeTab = state.value.activeTab ?: return null
+        return challengeRecovery.requestId.takeIf {
+            challengeRecovery.operation == api &&
+                activeTab.api == api &&
+                activeTab.baseUrl == url
+        }
+    }
 
     override suspend fun handle(intent: HomeIntent) {
         when (intent) {
@@ -113,6 +130,7 @@ class HomeViewModel(
                 )
             is HomeIntent.OnSaveToggle -> onSaveToggle(intent.item)
             HomeIntent.OnOpenWebView -> onOpenWebView()
+            is HomeIntent.OnCloudflareSolverReturned -> onCloudflareSolverReturned(intent.requestId)
             HomeIntent.OnEditTabs -> {
                 // U2: opening the edit surface acknowledges the new sources — clear the chip
                 // (fire-and-forget; the badge collector re-emits false) before navigating.
@@ -193,6 +211,8 @@ class HomeViewModel(
     private fun activateSource(source: SourceTab?) {
         homeFetchJob?.cancel()
         featuredFetchJob?.cancel()
+        challengeRecovery.clear()
+        challengeBudget.clear()
         updateState {
             it.copy(
                 feed = emptyList(),
@@ -288,6 +308,10 @@ class HomeViewModel(
         if (state.value.activeTab != null && state.value.siteState != SiteState.WORKING) {
             return
         }
+        val tabApi = state.value.activeTab?.api
+        if (tabApi != null) {
+            challengeRecovery.invalidate(tabApi)
+        }
         if (reset) {
             // Clear any stuck pagination flag. A reset fetch cancels the shared `homeFetchJob`
             // below — which may currently be an in-flight `onEndReached` page-load. Cancellation
@@ -305,6 +329,9 @@ class HomeViewModel(
                         // De-dup the first page too — a source can return the same manga twice within a
                         // single response; distinctBy the shared feedKey() keeps the LazyGrid/LazyColumn
                         // keys unique (Compose crashes on a duplicate key).
+                        state.value.activeTab
+                            ?.api
+                            ?.let(challengeBudget::recovered)
                         val deduped = items.distinctBy(HomeFeedItem::feedKey)
                         updateState {
                             it.copy(
@@ -327,11 +354,37 @@ class HomeViewModel(
                                 feedError = if (sourceUnavailable) null else error,
                             )
                         }
-                        if (error !is AppError.Validation.NoEnabledSources && !sourceUnavailable) {
+                        val activeTab = state.value.activeTab
+                        if (shouldSolveCloudflare(error, activeTab)) {
+                            val tab = requireNotNull(activeTab)
+                            emit(HomeEffect.SolveCloudflareChallenge(url = tab.baseUrl, api = tab.api))
+                        } else if (error !is AppError.Validation.NoEnabledSources && !sourceUnavailable) {
                             emit(HomeEffect.ShowError(error))
                         }
                     }
             }
+    }
+
+    private fun shouldSolveCloudflare(
+        error: AppError,
+        activeTab: SourceTab?,
+    ): Boolean {
+        val eligible = error.isCloudflareChallenge() && activeTab != null && activeTab.baseUrl.isNotBlank()
+        return eligible && challengeRecovery.request(activeTab.api) { challengeBudget.acquire(activeTab.api) }
+    }
+
+    private fun onCloudflareSolverReturned(requestId: String) {
+        val recoveredApi = challengeRecovery.consume(requestId)
+        val activeTab = state.value.activeTab
+        val canRetry =
+            recoveredApi != null &&
+                activeTab != null &&
+                activeTab.api == recoveredApi &&
+                state.value.siteState == SiteState.WORKING
+        if (canRetry) {
+            fetchHome(reset = true)
+            fetchFeaturedFeed()
+        }
     }
 
     private fun fetchFeaturedFeed() {

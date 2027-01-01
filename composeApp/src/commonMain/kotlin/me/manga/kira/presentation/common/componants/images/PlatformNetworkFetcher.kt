@@ -48,3 +48,10 @@ import me.manga.kira.sources.runtime.ConfigHostTrust
  *  the audit-trail-preservation convention.
  */
 expect fun platformNetworkFetcherFactory(hostTrust: ConfigHostTrust? = null): NetworkFetcher.Factory?
+
+/**
+ * Optional platform-specific cap for Coil's in-memory bitmap cache.
+ * iOS caps Coil conservatively (48 MB) so Coil + NativeReader's `NSCache` never double-bloat RAM;
+ * Android and Desktop return `null` to keep Coil's default budget.
+ */
+expect fun platformCoilMemoryCacheMaxBytes(): Long?

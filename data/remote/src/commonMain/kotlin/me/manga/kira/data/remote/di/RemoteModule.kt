@@ -18,9 +18,12 @@ import org.koin.dsl.onClose
  */
 fun remoteModule(): Module =
     module {
+        registerPlatformHttpPool()
         single { createHttpClient() }
         single<HttpCacheClearer> { get<HttpClient>().responseCacheClearer() }
         single<HttpClient>(named("chapter-download-http")) {
             createHttpClient(cacheResponses = false, followRedirects = false)
         } onClose { it?.close() }
     }
+
+internal expect fun Module.registerPlatformHttpPool()

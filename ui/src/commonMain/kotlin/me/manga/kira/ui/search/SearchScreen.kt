@@ -79,6 +79,7 @@ import me.manga.kira.presentation.search.SearchIntent
 import me.manga.kira.presentation.search.SearchModeTab
 import me.manga.kira.presentation.search.SearchState
 import me.manga.kira.presentation.search.SearchViewModel
+import me.manga.kira.ui.common.rememberAppErrorMessageResolver
 import me.manga.kira.ui.components.KiraCoverImage
 import me.manga.kira.ui.components.KiraEmptyState
 import me.manga.kira.ui.components.KiraErrorState
@@ -91,26 +92,8 @@ import me.manga.kira.ui.util.BackHandler
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import me.manga.kira.ui.generated.resources.Res
-import me.manga.kira.ui.generated.resources.error_auth
-import me.manga.kira.ui.generated.resources.error_network
-import me.manga.kira.ui.generated.resources.error_network_bad_gateway
-import me.manga.kira.ui.generated.resources.error_network_bad_request
-import me.manga.kira.ui.generated.resources.error_network_forbidden
-import me.manga.kira.ui.generated.resources.error_network_gateway_timeout
-import me.manga.kira.ui.generated.resources.error_network_no_connectivity
-import me.manga.kira.ui.generated.resources.error_network_not_found
-import me.manga.kira.ui.generated.resources.error_network_request_timeout
-import me.manga.kira.ui.generated.resources.error_network_server
-import me.manga.kira.ui.generated.resources.error_network_service_unavailable
-import me.manga.kira.ui.generated.resources.error_network_timeout
-import me.manga.kira.ui.generated.resources.error_network_unauthorized
-import me.manga.kira.ui.generated.resources.error_occurred
-import me.manga.kira.ui.generated.resources.error_platform
-import me.manga.kira.ui.generated.resources.error_storage
-import me.manga.kira.ui.generated.resources.error_validation
 import me.manga.kira.ui.generated.resources.home_error_open_in_webview
 import me.manga.kira.ui.generated.resources.home_help
-import me.manga.kira.ui.generated.resources.library_cancelled
 import me.manga.kira.ui.generated.resources.retry
 import me.manga.kira.ui.generated.resources.search_clear
 import me.manga.kira.ui.generated.resources.search_close
@@ -141,6 +124,7 @@ import me.manga.kira.ui.generated.resources.search_tab_single
  * **H5 route-adapter note:** per-source cover requests stay in `:composeApp`; this screen takes a
  * [coverModel] slot (default plain `coverUrl`).
  */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 fun SearchScreen(
     viewModel: SearchViewModel,
@@ -150,6 +134,7 @@ fun SearchScreen(
     coverModel: ((HomeFeedItem) -> Any?)? = null,
     onOpenInWebView: () -> Unit = {},
     onHelp: () -> Unit = {},
+    onSolveCloudflareChallenge: (url: String, api: String) -> Unit = { _, _ -> },
 ) {
     val state by viewModel.state.collectAsState()
     SearchScreenContent(
@@ -162,10 +147,12 @@ fun SearchScreen(
         coverModel = coverModel,
         onOpenInWebView = onOpenInWebView,
         onHelp = onHelp,
+        onSolveCloudflareChallenge = onSolveCloudflareChallenge,
     )
 }
 
 /** Stateless host — split for previews/tests (same SRP split as the sibling rework screens). */
+@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SearchScreenContent(
@@ -178,12 +165,13 @@ internal fun SearchScreenContent(
     coverModel: ((HomeFeedItem) -> Any?)? = null,
     onOpenInWebView: () -> Unit = {},
     onHelp: () -> Unit = {},
+    onSolveCloudflareChallenge: (url: String, api: String) -> Unit = { _, _ -> },
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     // Launch snackbars off the effect collector so showing one never blocks a later navigation
     // effect for the snackbar's duration (the user couldn't leave a screen while a snackbar showed).
     val scope = rememberCoroutineScope()
-    val errorMessages = rememberSearchErrorMessages()
+    val errorMessages = rememberAppErrorMessageResolver()
     var showFilters by remember { mutableStateOf(false) }
 
     // Search is an overlay-swap on the Home back-stack entry, so system-back must close the overlay
@@ -198,6 +186,7 @@ internal fun SearchScreenContent(
             when (effect) {
                 is SearchEffect.NavigateToDetails -> onNavigateToDetails(effect)
                 SearchEffect.Close -> onClose()
+                is SearchEffect.SolveCloudflareChallenge -> onSolveCloudflareChallenge(effect.url, effect.api)
                 is SearchEffect.ShowError -> scope.launch { snackbarHostState.showSnackbar(errorMessages(effect.error)) }
             }
         }
@@ -531,7 +520,7 @@ private fun SingleResults(
         // Open-in-WebView is the primary path past 403/Cloudflare blocks; Help opens the help video.
         // Use the multi-action `KiraErrorState` overload, mirroring the Home feed error surface.
         is UiState.Error -> KiraErrorState(
-            message = rememberSearchErrorMessages()(state.error),
+            message = rememberAppErrorMessageResolver()(state.error),
             retryLabel = stringResource(Res.string.retry),
             onRetry = onRetry,
             openInWebViewLabel = stringResource(Res.string.home_error_open_in_webview),
@@ -652,7 +641,7 @@ private fun RepoSection(
                 contentAlignment = Alignment.Center,
             ) { CircularProgressIndicator() }
             is UiState.Error -> Text(
-                text = rememberSearchErrorMessages()(state.error),
+                text = rememberAppErrorMessageResolver()(state.error),
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -745,58 +734,6 @@ private fun MultiRepoCard(
 private fun CenteredSpinner() {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         CircularProgressIndicator()
-    }
-}
-
-@Composable
-internal fun rememberSearchErrorMessages(): (AppError) -> String {
-    val network = stringResource(Res.string.error_network)
-    // P1 parity: native distinguishes network failures by HTTP status code / transport failure
-    // (`State.kt` `httpStatusMessage` + `fromException`); codes native does not name individually
-    // fall back to the generic `error_network`.
-    val noConnectivity = stringResource(Res.string.error_network_no_connectivity)
-    val timeout = stringResource(Res.string.error_network_timeout)
-    val badRequest = stringResource(Res.string.error_network_bad_request)
-    val unauthorized = stringResource(Res.string.error_network_unauthorized)
-    val forbidden = stringResource(Res.string.error_network_forbidden)
-    val notFound = stringResource(Res.string.error_network_not_found)
-    val requestTimeout = stringResource(Res.string.error_network_request_timeout)
-    val server = stringResource(Res.string.error_network_server)
-    val badGateway = stringResource(Res.string.error_network_bad_gateway)
-    val serviceUnavailable = stringResource(Res.string.error_network_service_unavailable)
-    val gatewayTimeout = stringResource(Res.string.error_network_gateway_timeout)
-    val storage = stringResource(Res.string.error_storage)
-    val validation = stringResource(Res.string.error_validation)
-    val auth = stringResource(Res.string.error_auth)
-    val platform = stringResource(Res.string.error_platform)
-    val cancelled = stringResource(Res.string.library_cancelled)
-    val unexpected = stringResource(Res.string.error_occurred)
-    return { error ->
-        when (error) {
-            is AppError.Network -> when (error) {
-                is AppError.Network.NoConnectivity -> noConnectivity
-                is AppError.Network.Timeout -> timeout
-                is AppError.Network.Serialization -> network
-                is AppError.Network.Http -> when (error.statusCode) {
-                    400 -> badRequest
-                    401 -> unauthorized
-                    403 -> forbidden
-                    404 -> notFound
-                    408 -> requestTimeout
-                    500 -> server
-                    502 -> badGateway
-                    503 -> serviceUnavailable
-                    504 -> gatewayTimeout
-                    else -> network
-                }
-            }
-            is AppError.Storage -> storage
-            is AppError.Validation -> validation
-            is AppError.Auth -> auth
-            is AppError.Platform -> platform
-            is AppError.Cancelled -> cancelled
-            is AppError.Unexpected -> unexpected
-        }
     }
 }
 

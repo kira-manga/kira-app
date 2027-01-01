@@ -53,6 +53,36 @@ class RedirectSanitizingNetworkClientTest {
         }
 
     @Test
+    fun portChangeRedirectStripsSensitiveHeadersEvenOnSameTrustedHost() =
+        runTest {
+            val recorded = mutableListOf<NetworkRequest>()
+            val client =
+                RedirectSanitizingNetworkClient(
+                    delegate =
+                        ScriptedNetworkClient(recorded) { request ->
+                            if (request.url == INITIAL_TRUSTED_URL) {
+                                redirectResponse(HTTP_FOUND, "https://cdn.source-a.test:8443/page.png")
+                            } else {
+                                okResponse()
+                            }
+                        },
+                    isTrustedHost = ::trustedSourceA,
+                )
+
+            val code =
+                client.executeRequest(trustedRequest(sourceApi = "source-a")) { response ->
+                    response.code
+                }
+
+            assertEquals(HTTP_OK, code)
+            assertEquals(2, recorded.size)
+            assertEquals("https://cdn.source-a.test:8443/page.png", recorded[1].url)
+            assertNull(recorded[1].headers["cookie"])
+            assertNull(recorded[1].headers["authorization"])
+            assertNull(recorded[1].headers["proxy-authorization"])
+        }
+
+    @Test
     fun trustedHostRedirectPreservesCookieAndAuthorization() =
         runTest {
             val recorded = mutableListOf<NetworkRequest>()

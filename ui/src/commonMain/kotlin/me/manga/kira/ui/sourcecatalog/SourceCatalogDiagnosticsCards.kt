@@ -32,11 +32,16 @@ import me.manga.kira.ui.generated.resources.source_catalog_bundled_revision
 import me.manga.kira.ui.generated.resources.source_catalog_catalog_schema
 import me.manga.kira.ui.generated.resources.source_catalog_checksum
 import me.manga.kira.ui.generated.resources.source_catalog_engine
+import me.manga.kira.ui.generated.resources.source_catalog_engine_version
 import me.manga.kira.ui.generated.resources.source_catalog_format
 import me.manga.kira.ui.generated.resources.source_catalog_generated_at
 import me.manga.kira.ui.generated.resources.source_catalog_inactive_count
 import me.manga.kira.ui.generated.resources.source_catalog_language
+import me.manga.kira.ui.generated.resources.source_catalog_last_attempt
+import me.manga.kira.ui.generated.resources.source_catalog_last_error
+import me.manga.kira.ui.generated.resources.source_catalog_last_success
 import me.manga.kira.ui.generated.resources.source_catalog_lifecycle
+import me.manga.kira.ui.generated.resources.source_catalog_next_refresh
 import me.manga.kira.ui.generated.resources.source_catalog_order
 import me.manga.kira.ui.generated.resources.source_catalog_previous_checksum
 import me.manga.kira.ui.generated.resources.source_catalog_previous_revision
@@ -45,6 +50,8 @@ import me.manga.kira.ui.generated.resources.source_catalog_revision
 import me.manga.kira.ui.generated.resources.source_catalog_signing_key
 import me.manga.kira.ui.generated.resources.source_catalog_source_revision
 import me.manga.kira.ui.generated.resources.source_catalog_source_schema
+import me.manga.kira.ui.generated.resources.source_catalog_source_sync_detail
+import me.manga.kira.ui.generated.resources.source_catalog_source_sync_status
 import me.manga.kira.ui.generated.resources.source_catalog_sync_status
 import me.manga.kira.ui.generated.resources.source_catalog_trust
 import me.manga.kira.ui.theme.LocalSpacing
@@ -54,6 +61,11 @@ import org.jetbrains.compose.resources.stringResource
 internal fun SourceCatalogOverviewCard(model: SourceCatalogDiagnosticsUiModel) {
     SourceCatalogDetailsCard {
         SourceCatalogDetailRow(stringResource(Res.string.source_catalog_revision), model.catalogRevision.toString())
+        SourceCatalogDetailDivider()
+        SourceCatalogDetailRow(
+            stringResource(Res.string.source_catalog_engine_version),
+            model.engineVersion.toString(),
+        )
         SourceCatalogDetailDivider()
         SourceCatalogDetailRow(
             stringResource(Res.string.source_catalog_active_count),
@@ -74,6 +86,31 @@ internal fun SourceCatalogOverviewCard(model: SourceCatalogDiagnosticsUiModel) {
             stringResource(Res.string.source_catalog_generated_at),
             model.generatedAt.orUnavailable(),
         )
+        SourceCatalogDetailDivider()
+        SourceCatalogDetailRow(
+            stringResource(Res.string.source_catalog_last_attempt),
+            model.lastAttemptAt.orUnavailable(),
+        )
+        SourceCatalogDetailDivider()
+        SourceCatalogDetailRow(
+            stringResource(Res.string.source_catalog_last_success),
+            model.lastSuccessAt.orUnavailable(),
+        )
+        SourceCatalogDetailDivider()
+        SourceCatalogDetailRow(
+            stringResource(Res.string.source_catalog_next_refresh),
+            model.nextScheduledRefreshAt.orUnavailable(),
+        )
+        val formattedError =
+            if (model.lastSyncErrorCategory != null || model.lastSyncErrorReason != null) {
+                listOfNotNull(model.lastSyncErrorCategory, model.lastSyncErrorReason).joinToString(": ")
+            } else {
+                null
+            }
+        if (formattedError != null) {
+            SourceCatalogDetailDivider()
+            SourceCatalogDetailRow(stringResource(Res.string.source_catalog_last_error), formattedError)
+        }
         SourceCatalogDetailDivider()
         SourceCatalogDetailRow(stringResource(Res.string.source_catalog_trust), trustLabel(model.origin))
     }
@@ -223,6 +260,13 @@ private fun SourceDetails(
     source: SourceCatalogSourceUiModel,
     bundledCatalogRevision: Long,
 ) {
+    SourceCatalogDetailRow(
+        stringResource(Res.string.source_catalog_source_sync_status),
+        sourceSyncStatusLabel(source.syncStatus),
+    )
+    source.syncDetail?.takeIf(String::isNotBlank)?.let { detail ->
+        SourceCatalogDetailRow(stringResource(Res.string.source_catalog_source_sync_detail), detail)
+    }
     SourceCatalogDetailRow(
         stringResource(Res.string.source_catalog_source_revision),
         source.sourceRevision?.toString().orUnavailable(),

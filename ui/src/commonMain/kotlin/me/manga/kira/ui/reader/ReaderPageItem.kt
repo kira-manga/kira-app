@@ -25,26 +25,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil3.PlatformContext
 import coil3.compose.LocalPlatformContext
 import coil3.compose.SubcomposeAsyncImage
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import coil3.request.ImageRequest
 import coil3.request.maxBitmapSize
-import coil3.size.Dimension
-import coil3.size.Size
 import me.manga.kira.core.identity.CanonicalUrlNormalizer
 import me.manga.kira.domain.model.reader.Page
 import me.manga.kira.domain.model.reader.PageDownloadProgress
 import me.manga.kira.domain.model.reader.PageProgressHandle
+import me.manga.kira.ui.common.classifyPageLoadThrowable
+import me.manga.kira.ui.common.rememberAppErrorMessageResolver
 import me.manga.kira.ui.generated.resources.Res
 import me.manga.kira.ui.generated.resources.action_open_in_browser
 import me.manga.kira.ui.generated.resources.failed_to_load_image
 import me.manga.kira.ui.generated.resources.retry
 import me.manga.kira.ui.reader.internal.applyReaderDecoderHints
-import me.manga.kira.ui.reader.internal.readerDecodeMaxWidthPx
+import me.manga.kira.ui.reader.internal.readerDecodeMaxBitmapSize
 import me.manga.kira.ui.theme.LocalSpacing
 import org.jetbrains.compose.resources.stringResource
 
@@ -66,6 +68,7 @@ internal fun ReaderPageItem(
     // tap, or return from WebView CF solver must still cancel the old painter and execute a fresh
     // request through CoilSourceHeaderInterceptor so newly captured cookies replace stale headers.
     val headerRefreshKey = LocalReaderHeaderRefreshKey.current
+    val resolveErrorMessage = rememberAppErrorMessageResolver()
     var retryNonce by remember(page.url, sourceApi) { mutableIntStateOf(0) }
     key(progressHandle, sourceApi, headerRefreshKey, retryNonce) {
         val request = rememberReaderPageRequest(page, progressHandle, sourceApi, chapterCanonicalKey, pageIndex)
@@ -75,9 +78,12 @@ internal fun ReaderPageItem(
             modifier = modifier,
             contentScale = contentScale,
             loading = { ReaderPageLoading(screenHeightDb, progress) },
-            error = {
+            error = { errorState ->
+                val detailMessage =
+                    classifyPageLoadThrowable(errorState.result.throwable)?.let(resolveErrorMessage)
                 ReaderPageError(
                     screenHeightDb = screenHeightDb,
+                    message = detailMessage ?: stringResource(Res.string.failed_to_load_image),
                     onRetry = { retryNonce++ },
                     onOpenInWebView = onOpenInWebView,
                 )
@@ -97,33 +103,49 @@ private fun rememberReaderPageRequest(
     val context = LocalPlatformContext.current
     val windowWidthPx = LocalWindowInfo.current.containerSize.width
     return remember(page.url, page.headers, windowWidthPx, progressHandle, sourceApi, chapterCanonicalKey, pageIndex) {
-        val headers =
-            NetworkHeaders
-                .Builder()
-                .apply {
-                    page.headers.forEach { (key, value) -> add(key, value) }
-                }.build()
-        val cacheKey = readerPageCacheKey(sourceApi, page.url, chapterCanonicalKey, pageIndex)
-        // Keep height unrestricted: a two-axis cap collapses tall strips to blurry narrow
-        // bitmaps. Width alone is capped at window width × zoom headroom to bound decode RAM.
-        ImageRequest
-            .Builder(context)
-            .data(page.url)
-            .httpHeaders(headers)
-            .sourceImageApi(sourceApi)
-            .pageProgressHandle(progressHandle)
-            .apply {
-                if (cacheKey != null) {
-                    memoryCacheKey(cacheKey)
-                    diskCacheKey(cacheKey)
-                }
-            }.maxBitmapSize(
-                readerDecodeMaxWidthPx(windowWidthPx)
-                    ?.let { Size(Dimension.Pixels(it), Dimension.Undefined) }
-                    ?: Size(Dimension.Undefined, Dimension.Undefined),
-            ).applyReaderDecoderHints()
-            .build()
+        buildReaderPageRequest(
+            context = context,
+            page = page,
+            windowWidthPx = windowWidthPx,
+            progressHandle = progressHandle,
+            sourceApi = sourceApi,
+            chapterCanonicalKey = chapterCanonicalKey,
+            pageIndex = pageIndex,
+        )
     }
+}
+
+@Suppress("LongParameterList")
+internal fun buildReaderPageRequest(
+    context: PlatformContext,
+    page: Page,
+    windowWidthPx: Int,
+    progressHandle: PageProgressHandle? = null,
+    sourceApi: String? = null,
+    chapterCanonicalKey: String? = null,
+    pageIndex: Int? = null,
+): ImageRequest {
+    val headers =
+        NetworkHeaders
+            .Builder()
+            .apply {
+                page.headers.forEach { (key, value) -> add(key, value) }
+            }.build()
+    val cacheKey = readerPageCacheKey(sourceApi, page.url, chapterCanonicalKey, pageIndex)
+    return ImageRequest
+        .Builder(context)
+        .data(page.url)
+        .httpHeaders(headers)
+        .sourceImageApi(sourceApi)
+        .pageProgressHandle(progressHandle)
+        .apply {
+            if (cacheKey != null) {
+                memoryCacheKey(cacheKey)
+                diskCacheKey(cacheKey)
+            }
+        }.maxBitmapSize(readerDecodeMaxBitmapSize(windowWidthPx))
+        .applyReaderDecoderHints()
+        .build()
 }
 
 private fun readerPageCacheKey(
@@ -167,6 +189,7 @@ private fun ReaderPageLoading(
 @Suppress("FunctionNaming", "ktlint:standard:function-naming")
 private fun ReaderPageError(
     screenHeightDb: Dp,
+    message: String,
     onRetry: () -> Unit,
     onOpenInWebView: () -> Unit,
 ) {
@@ -180,7 +203,11 @@ private fun ReaderPageError(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(spacing.md),
         ) {
-            Text(stringResource(Res.string.failed_to_load_image), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+            )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

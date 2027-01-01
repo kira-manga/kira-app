@@ -90,7 +90,11 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import coil3.SingletonImageLoader
+import coil3.compose.LocalPlatformContext
+import kotlinx.coroutines.Job
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -107,9 +111,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.withTimeoutOrNull
 import net.engawapg.lib.zoomable.ExperimentalZoomableApi
 import net.engawapg.lib.zoomable.rememberZoomState
 import net.engawapg.lib.zoomable.zoomableWithScroll
@@ -130,24 +136,6 @@ import me.manga.kira.ui.generated.resources.reader_toggle_bookmark
 import me.manga.kira.ui.generated.resources.reader_show_controls
 import me.manga.kira.ui.generated.resources.np_reader_bookmark_not_in_library
 import me.manga.kira.ui.generated.resources.reader_chapter_fallback
-import me.manga.kira.ui.generated.resources.reader_error_network
-import me.manga.kira.ui.generated.resources.error_network_bad_gateway
-import me.manga.kira.ui.generated.resources.error_network_bad_request
-import me.manga.kira.ui.generated.resources.error_network_forbidden
-import me.manga.kira.ui.generated.resources.error_network_gateway_timeout
-import me.manga.kira.ui.generated.resources.error_network_no_connectivity
-import me.manga.kira.ui.generated.resources.error_network_not_found
-import me.manga.kira.ui.generated.resources.error_network_request_timeout
-import me.manga.kira.ui.generated.resources.error_network_server
-import me.manga.kira.ui.generated.resources.error_network_service_unavailable
-import me.manga.kira.ui.generated.resources.error_network_timeout
-import me.manga.kira.ui.generated.resources.error_network_unauthorized
-import me.manga.kira.ui.generated.resources.reader_error_storage
-import me.manga.kira.ui.generated.resources.reader_error_validation
-import me.manga.kira.ui.generated.resources.reader_error_auth
-import me.manga.kira.ui.generated.resources.reader_error_platform
-import me.manga.kira.ui.generated.resources.reader_error_cancelled
-import me.manga.kira.ui.generated.resources.reader_error_unexpected
 import me.manga.kira.ui.generated.resources.np_reader_mode_dialog_title
 import me.manga.kira.ui.generated.resources.np_reader_mode_apply
 import me.manga.kira.ui.generated.resources.np_reader_mode_revert
@@ -155,6 +143,7 @@ import me.manga.kira.ui.generated.resources.np_reader_you_are_in
 import me.manga.kira.ui.generated.resources.np_reader_going_to
 import me.manga.kira.ui.generated.resources.np_reader_no_next_chapter
 import me.manga.kira.ui.generated.resources.np_reader_share
+import me.manga.kira.ui.common.rememberAppErrorMessageResolver
 import me.manga.kira.core.error.AppError
 import me.manga.kira.domain.model.Chapter
 import me.manga.kira.domain.model.Manga
@@ -714,7 +703,7 @@ internal fun ReaderScreenContent(
                 // silent black screen). The VM now classifies a zero-page result as an error, so this
                 // branch is defensive — if any path lands here it shows the retry pane, not a blank Box.
                 else -> ReaderErrorPane(
-                    error = error ?: AppError.Unexpected("This chapter returned no pages."),
+                    error = error ?: AppError.Source.EmptyChapter(),
                     onRetry = { onIntent(ReaderIntent.OnRetry) },
                     modifier = Modifier.align(Alignment.Center),
                 )
@@ -1472,10 +1461,8 @@ private fun ReaderVerticalList(
             listState.scrollToItem(target)
         }
     }
-    // Auto-load the next chapter on scroll-to-end (BusinessLogic parity). Mirrors native
-    // `WebToonReadingMode.kt:95-106` / `ContinuousVerticalReadingMode.kt:82-93`: watch
-    // `listState.isScrolledToTheEnd()` and fire `onReachedEnd` ONCE per end-reach, re-armed only after
-    // the user scrolls back off the end (`alreadyLoading` latch).
+    ReaderVerticalPrefetchEffects(feedState, currentPageIndex, listState.canScrollBackward, onAppendNext)
+    // Auto-load the next chapter on scroll-to-end fallback (covers single-page chapters).
     var alreadyLoading by remember { mutableStateOf(false) }
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrolledToTheEnd() }
@@ -1680,6 +1667,7 @@ private fun ReaderHorizontalPager(
         HorizontalPager(
             state = pagerState,
             reverseLayout = reverseLayout,
+            beyondViewportPageCount = 1,
             // Keep zoomableWithScroll before fillMaxSize: one detector owns taps and zoom,
             // with nested-scroll handoff from a zoomed-page edge to the pager's swipe.
             modifier = Modifier
@@ -1794,6 +1782,7 @@ private fun ReaderVerticalPager(
     }
     VerticalPager(
         state = pagerState,
+        beyondViewportPageCount = 1,
         // Same single tap/zoom owner and nested-scroll handoff as the horizontal pager.
         modifier = Modifier
             .zoomableWithScroll(zoomState, onTap = { onToggleUi() })
@@ -1978,13 +1967,14 @@ private fun ReaderErrorPane(
     modifier: Modifier = Modifier,
 ) {
     val spacing = LocalSpacing.current
+    val resolveErrorMessage = rememberAppErrorMessageResolver()
     Column(
         modifier = modifier.padding(spacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(spacing.md),
     ) {
         Text(
-            text = error.toUserMessage(),
+            text = resolveErrorMessage(error),
             style = MaterialTheme.typography.titleMedium,
         )
         Button(onClick = onRetry) {
@@ -2039,94 +2029,114 @@ private fun pageIndicator(state: ReaderState): String? {
     return "${state.activeChapterPageNumber} / ${state.activeChapterPageCount}"
 }
 
-// AppError → localized user-message mapping (UP-3 localization). `@Composable` so each arm
-// resolves a `stringResource`; consumed by [ReaderErrorPane] (composable scope) and, via
-// [rememberAppErrorMessageResolver], by the effects collector (which cannot call
-// `stringResource` directly — see the hoisting note at the collector).
+private const val READER_PROACTIVE_APPEND_PAGES = 3
+private const val READER_TAIL_QUARTER_NUMERATOR = 3
+private const val READER_TAIL_QUARTER_DENOMINATOR = 4
+private const val READER_LOOKAHEAD_PREFETCH_COUNT = 3
+private const val READER_PREFETCH_TIMEOUT_MS = 15_000L
+
+@Suppress("FunctionNaming", "ktlint:standard:function-naming")
 @Composable
-private fun AppError.toUserMessage(): String = when (this) {
-    is AppError.Network -> networkUserMessage()
-    is AppError.Storage -> stringResource(Res.string.reader_error_storage)
-    is AppError.Validation -> stringResource(Res.string.reader_error_validation)
-    is AppError.Auth -> stringResource(Res.string.reader_error_auth)
-    is AppError.Platform -> stringResource(Res.string.reader_error_platform)
-    is AppError.Cancelled -> stringResource(Res.string.reader_error_cancelled)
-    is AppError.Unexpected -> stringResource(Res.string.reader_error_unexpected)
+private fun ReaderVerticalPrefetchEffects(
+    feedState: ReaderState,
+    currentPageIndex: Int,
+    canScrollBackward: Boolean,
+    onAppendNext: () -> Unit,
+) {
+    ReaderVerticalProactiveAppend(
+        feedState = feedState,
+        currentPageIndex = currentPageIndex,
+        canScrollBackward = canScrollBackward,
+        onAppendNext = onAppendNext,
+    )
+    ReaderVerticalLookaheadPrefetch(
+        pages = feedState.pages,
+        currentPageIndex = currentPageIndex,
+        sourceApi = feedState.manga?.api,
+    )
 }
 
-// P1 parity: native distinguishes network failures by HTTP status code / transport failure
-// (`State.kt` `httpStatusMessage` + `fromException`) rather than collapsing every [AppError.Network]
-// into one string. Codes native does not name individually fall back to `reader_error_network`.
+@Suppress("FunctionNaming", "ktlint:standard:function-naming")
 @Composable
-private fun AppError.Network.networkUserMessage(): String = when (this) {
-    is AppError.Network.NoConnectivity -> stringResource(Res.string.error_network_no_connectivity)
-    is AppError.Network.Timeout -> stringResource(Res.string.error_network_timeout)
-    is AppError.Network.Serialization -> stringResource(Res.string.reader_error_network)
-    is AppError.Network.Http -> when (statusCode) {
-        400 -> stringResource(Res.string.error_network_bad_request)
-        401 -> stringResource(Res.string.error_network_unauthorized)
-        403 -> stringResource(Res.string.error_network_forbidden)
-        404 -> stringResource(Res.string.error_network_not_found)
-        408 -> stringResource(Res.string.error_network_request_timeout)
-        500 -> stringResource(Res.string.error_network_server)
-        502 -> stringResource(Res.string.error_network_bad_gateway)
-        503 -> stringResource(Res.string.error_network_service_unavailable)
-        504 -> stringResource(Res.string.error_network_gateway_timeout)
-        else -> stringResource(Res.string.reader_error_network)
+private fun ReaderVerticalProactiveAppend(
+    feedState: ReaderState,
+    currentPageIndex: Int,
+    canScrollBackward: Boolean,
+    onAppendNext: () -> Unit,
+) {
+    var lastProactiveAppendPageCount by remember { mutableStateOf(-1) }
+    LaunchedEffect(currentPageIndex, feedState.pages.size, feedState.canGoNext, feedState.isLoading) {
+        val totalPages = feedState.pages.size
+        if (!feedState.canGoNext || feedState.isLoading || totalPages == 0) return@LaunchedEffect
+        val tailChapterUrl = feedState.pageChapters.lastOrNull()
+        val tailStartIndex =
+            if (tailChapterUrl != null) {
+                feedState.pageChapters.indexOfFirst { it == tailChapterUrl }.coerceAtLeast(0)
+            } else {
+                0
+            }
+        val tailCount = (totalPages - tailStartIndex).coerceAtLeast(1)
+        val tailOffset = (currentPageIndex - tailStartIndex).coerceAtLeast(0)
+        val inLastThree = currentPageIndex >= (totalPages - READER_PROACTIVE_APPEND_PAGES).coerceAtLeast(0)
+        val inLastQuarterOfTail =
+            tailOffset * READER_TAIL_QUARTER_DENOMINATOR >= tailCount * READER_TAIL_QUARTER_NUMERATOR
+        val readyToPrefetchNext =
+            (inLastThree || inLastQuarterOfTail) && (totalPages > 1 || canScrollBackward)
+        if (readyToPrefetchNext && lastProactiveAppendPageCount != totalPages) {
+            lastProactiveAppendPageCount = totalPages
+            onAppendNext()
+        }
     }
 }
 
-// Pre-resolves every AppError variant's localized message in composable scope and returns a
-// plain lambda. The effects collector (a coroutine `collect {}`) cannot invoke `stringResource`
-// directly, so the snackbar path captures this resolver instead (the established hoist-the-
-// string pattern). All seven strings are resolved up-front; the lambda is a cheap when-lookup.
+@Suppress("FunctionNaming", "ktlint:standard:function-naming")
 @Composable
-private fun rememberAppErrorMessageResolver(): (AppError) -> String {
-    val network = stringResource(Res.string.reader_error_network)
-    // P1 parity: native distinguishes network failures by HTTP status code / transport failure
-    // (`State.kt`); codes native does not name individually fall back to `reader_error_network`.
-    val noConnectivity = stringResource(Res.string.error_network_no_connectivity)
-    val timeout = stringResource(Res.string.error_network_timeout)
-    val badRequest = stringResource(Res.string.error_network_bad_request)
-    val unauthorized = stringResource(Res.string.error_network_unauthorized)
-    val forbidden = stringResource(Res.string.error_network_forbidden)
-    val notFound = stringResource(Res.string.error_network_not_found)
-    val requestTimeout = stringResource(Res.string.error_network_request_timeout)
-    val server = stringResource(Res.string.error_network_server)
-    val badGateway = stringResource(Res.string.error_network_bad_gateway)
-    val serviceUnavailable = stringResource(Res.string.error_network_service_unavailable)
-    val gatewayTimeout = stringResource(Res.string.error_network_gateway_timeout)
-    val storage = stringResource(Res.string.reader_error_storage)
-    val validation = stringResource(Res.string.reader_error_validation)
-    val auth = stringResource(Res.string.reader_error_auth)
-    val platform = stringResource(Res.string.reader_error_platform)
-    val cancelled = stringResource(Res.string.reader_error_cancelled)
-    val unexpected = stringResource(Res.string.reader_error_unexpected)
-    return { error ->
-        when (error) {
-            is AppError.Network -> when (error) {
-                is AppError.Network.NoConnectivity -> noConnectivity
-                is AppError.Network.Timeout -> timeout
-                is AppError.Network.Serialization -> network
-                is AppError.Network.Http -> when (error.statusCode) {
-                    400 -> badRequest
-                    401 -> unauthorized
-                    403 -> forbidden
-                    404 -> notFound
-                    408 -> requestTimeout
-                    500 -> server
-                    502 -> badGateway
-                    503 -> serviceUnavailable
-                    504 -> gatewayTimeout
-                    else -> network
-                }
+private fun ReaderVerticalLookaheadPrefetch(
+    pages: List<Page>,
+    currentPageIndex: Int,
+    sourceApi: String?,
+) {
+    val context = LocalPlatformContext.current
+    val windowWidthPx = LocalWindowInfo.current.containerSize.width
+    val headerRefreshKey = LocalReaderHeaderRefreshKey.current
+    val prefetchScope = rememberCoroutineScope()
+    val activePrefetches = remember { LinkedHashMap<String, Job>() }
+    DisposableEffect(Unit) {
+        onDispose {
+            activePrefetches.values.forEach { it.cancel() }
+            activePrefetches.clear()
+        }
+    }
+    LaunchedEffect(currentPageIndex, pages, windowWidthPx, sourceApi, headerRefreshKey) {
+        if (pages.isEmpty()) {
+            activePrefetches.values.forEach { it.cancel() }
+            activePrefetches.clear()
+            return@LaunchedEffect
+        }
+        val start = (currentPageIndex + 1).coerceAtMost(pages.size)
+        val endExclusive = (currentPageIndex + 1 + READER_LOOKAHEAD_PREFETCH_COUNT).coerceAtMost(pages.size)
+        val windowPages = (start until endExclusive).map { pages[it] }
+        val targetUrls = windowPages.mapTo(hashSetOf()) { it.url }
+        val staleKeys = activePrefetches.keys.filter { it !in targetUrls }
+        staleKeys.forEach { key -> activePrefetches.remove(key)?.cancel() }
+        val imageLoader = SingletonImageLoader.get(context)
+        windowPages.forEach { page ->
+            val existing = activePrefetches[page.url]
+            if (existing == null || existing.isCancelled) {
+                val request =
+                    buildReaderPageRequest(
+                        context = context,
+                        page = page,
+                        windowWidthPx = windowWidthPx,
+                        sourceApi = sourceApi,
+                    )
+                activePrefetches[page.url] =
+                    prefetchScope.launch(Dispatchers.Default) {
+                        withTimeoutOrNull(READER_PREFETCH_TIMEOUT_MS) {
+                            imageLoader.execute(request)
+                        }
+                    }
             }
-            is AppError.Storage -> storage
-            is AppError.Validation -> validation
-            is AppError.Auth -> auth
-            is AppError.Platform -> platform
-            is AppError.Cancelled -> cancelled
-            is AppError.Unexpected -> unexpected
         }
     }
 }

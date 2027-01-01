@@ -43,6 +43,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
 import coil3.network.NetworkHeaders
 import coil3.request.maxBitmapSize
 import coil3.size.Size
@@ -54,6 +55,7 @@ import me.manga.kira.presentation.common.componants.images.CbzPageFetcher
 import me.manga.kira.presentation.common.componants.images.CoilImageCacheClearer
 import me.manga.kira.presentation.common.componants.images.PageProgressInterceptor
 import me.manga.kira.platform.intent.IntentLauncher
+import me.manga.kira.presentation.common.componants.images.platformCoilMemoryCacheMaxBytes
 import me.manga.kira.presentation.common.componants.images.platformNetworkFetcherFactory
 import me.manga.kira.domain.repository.PageProgressRepository
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -82,7 +84,6 @@ import me.manga.kira.domain.model.sources.SourceAccessState
 import me.manga.kira.domain.model.sources.SourceActivationResult
 import me.manga.kira.domain.usecase.sourceaccess.ActivateSourceAccessUseCase
 import me.manga.kira.domain.usecase.sourceaccess.ObserveSourceAccessUseCase
-import me.manga.kira.sources.contracts.SourceUpdateManager
 import me.manga.kira.sources.runtime.ConfigHostTrust
 import me.manga.kira.sources.runtime.sourceImageHeaders
 import me.manga.kira.sources.runtime.CoilSourceHeaderInterceptor
@@ -303,7 +304,7 @@ import org.koin.compose.viewmodel.koinViewModel
  * debugging again.
  */
 
-/**
+/*
  * Resolves and runs non-visual launch work only after Compose has presented its first frame.
  *
  * This is especially important on a new iOS install: resolving [ReconcileDownloadsUseCase] also
@@ -367,8 +368,7 @@ private fun PostFirstFrameStartupTasks() {
 @Suppress("FunctionNaming", "ktlint:standard:function-naming")
 private fun SourceCatalogRefreshEffect() {
     val lifecycleOwner = LocalLifecycleOwner.current
-    val sourceUpdateManager: SourceUpdateManager = koinInject()
-    val scheduler = remember(sourceUpdateManager) { SourceCatalogRefreshScheduler(sourceUpdateManager) }
+    val scheduler: SourceCatalogRefreshScheduler = koinInject()
     LaunchedEffect(lifecycleOwner, scheduler) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             scheduler.onForegroundSession()
@@ -422,7 +422,7 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
                 val apiHeaders: suspend (String) -> Map<String, String> = { api ->
                     if (coilSourceRegistry.isConfigBacked(api)) {
                         sourceImageHeaders(coilSourceRegistry.descriptor(api)) {
-                            coilHeaderStore.cachedHeadersForApi(api).orEmpty()
+                            coilHeaderStore.getHeadersForApi(api).orEmpty()
                         }
                     } else {
                         emptyMap()
@@ -436,6 +436,15 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
                         headersForHost = { h -> coilConfigHostTrust.apiForHost(h)?.let { apiHeaders(it) }.orEmpty() },
                     ),
                 )
+            }.apply {
+                platformCoilMemoryCacheMaxBytes()?.let { maxBytes ->
+                    memoryCache {
+                        MemoryCache
+                            .Builder()
+                            .maxSizeBytes(maxBytes)
+                            .build()
+                    }
+                }
             }.diskCache {
                 DiskCache
                     .Builder()

@@ -19,7 +19,7 @@ object SourceConfigParser {
         isLenient = true
     }
     private val manifestJson = Json {
-        ignoreUnknownKeys = false
+        ignoreUnknownKeys = true
         isLenient = false
     }
 

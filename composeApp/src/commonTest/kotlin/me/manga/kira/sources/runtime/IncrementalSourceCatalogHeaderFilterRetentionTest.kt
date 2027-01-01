@@ -14,6 +14,7 @@ import me.manga.kira.sources.contracts.SourceCatalogManifestResult
 import me.manga.kira.sources.contracts.SourceCatalogSignatureVerifier
 import me.manga.kira.sources.contracts.SourceConfigValidator
 import me.manga.kira.sources.contracts.SourceRevisionArtifact
+import me.manga.kira.sources.contracts.SourceSyncStatus
 import me.manga.kira.sources.contracts.StoredSourceCatalog
 import me.manga.kira.sources.contracts.UpdateState
 import me.manga.kira.sources.contracts.ValidationResult
@@ -28,7 +29,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** Real shipping validator + manager; fake ports isolate semantic rejection, not cryptography/Room. */
@@ -81,41 +81,46 @@ class IncrementalSourceCatalogHeaderFilterRetentionTest {
         }
 
         suspend fun rejectAdvancingCandidate() {
-            val beforeDocument = manager.activeDocument()
-            val beforeDiagnostics = manager.diagnostics.value
-            val beforeState = manager.state.value
-            val beforeCatalog = assertNotNull(store.readActive())
-            val beforeFloor = assertNotNull(store.readAcceptanceFloor())
-            val beforeManifest = assertNotNull(store.readAcceptedManifest())
-            val beforeActivations = store.activationCount
-
             val result = assertIs<AppResult.Success<SourceConfigDocument>>(manager.refresh())
 
-            assertSemanticRejection()
-            assertEquals(beforeDocument, result.value)
-            assertEquals(beforeDocument, manager.activeDocument())
-            assertEquals(beforeDiagnostics, manager.diagnostics.value)
-            assertEquals(beforeState, manager.state.value)
-            assertEquals(beforeCatalog, store.readActive())
-            assertEquals(beforeFloor, store.readAcceptanceFloor())
-            assertEquals(beforeManifest, store.readAcceptedManifest())
-            assertEquals(beforeActivations, store.activationCount)
-            assertEquals(1, store.bundleProjectionCount)
+            assertSemanticIsolation(result.value)
         }
 
-        private fun assertSemanticRejection() {
-            val (document, validation) = validator.calls.single { it.first.revision == 3L }
-            assertEquals(candidate.document, document) // Both advancing payloads reached the real validator.
-            assertFalse(validation.isValid)
+        private fun assertSemanticIsolation(activeDoc: SourceConfigDocument) {
+            val (_, singleValidation) =
+                validator.singleCalls.last { it.first.api == "ChangingSource" }
+            assertFalse(singleValidation.isValid)
             assertEquals(
                 listOf(
                     "source 'ChangingSource': filters: filter 'custom': request.param: " +
                         "sensitive header names are not supported for filters",
                 ),
-                validation.errors,
+                singleValidation.errors,
             )
-            assertEquals(listOf("catalog validation failed"), rejections)
-            assertEquals(listOf(1L, 2L, 3L), validator.calls.map { it.first.revision }) // Warm evidence is retained, not revalidated.
+            // Phase 3 per-source isolation: ChangingSource is quarantined on its prior safe rev 1
+            // while StableSource activates cleanly to rev 2.
+            assertEquals(3L, activeDoc.revision)
+            assertEquals(
+                "Valid update that must not partially activate",
+                activeDoc.sources.single { it.api == "StableSource" }.displayName,
+            )
+            assertEquals(
+                "X-Lang",
+                activeDoc.sources
+                    .single { it.api == "ChangingSource" }
+                    .filters
+                    .single()
+                    .request
+                    ?.param,
+            )
+            val diagByApi =
+                manager.diagnostics.value.activeSources
+                    .associateBy { it.api }
+            assertEquals(SourceSyncStatus.UP_TO_DATE, diagByApi.getValue("StableSource").syncStatus)
+            assertEquals(2L, diagByApi.getValue("StableSource").sourceRevision)
+            assertEquals(SourceSyncStatus.REJECTED, diagByApi.getValue("ChangingSource").syncStatus)
+            assertEquals(1L, diagByApi.getValue("ChangingSource").sourceRevision)
+            assertTrue(rejections.any { it.contains("sensitive header names are not supported for filters") })
             assertEquals(listOf(null, checksum(2)), remote.requestedEtags)
             assertEquals(
                 setOf("StableSource" to 1L, "ChangingSource" to 1L, "StableSource" to 2L, "ChangingSource" to 2L),
@@ -128,9 +133,13 @@ class IncrementalSourceCatalogHeaderFilterRetentionTest {
     private class RecordingValidator : SourceConfigValidator {
         private val actual = DefaultSourceConfigValidator(DefaultStrategyRegistry())
         val calls = mutableListOf<Pair<SourceConfigDocument, ValidationResult>>()
+        val singleCalls = mutableListOf<Pair<SourceConfig, ValidationResult>>()
 
         override fun validate(document: SourceConfigDocument): ValidationResult =
             actual.validate(document).also { calls += document to it }
+
+        override fun validateSingleSource(source: SourceConfig): ValidationResult =
+            actual.validateSingleSource(source).also { singleCalls += source to it }
     }
 
     private class MemoryStore(bundle: SourceConfigDocument) :

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="error_network_rate_limited">リクエストが多すぎます—しばらく待ってから再試行してください。</string>
+    <string name="error_network_cloudflare_origin">ソースサーバー接続エラー（Cloudflare）—もう一度お試しください。</string>
+    <string name="error_network_cloudflare_challenge">セキュリティ確認が必要です—続行するにはWebViewで開いてください。</string>
+    <string name="error_source_unavailable">このソースは現在利用できません。</string>
+    <string name="error_source_none_enabled">有効なソースがありません。</string>
+    <string name="error_source_empty_chapter">このチャプターには表示できるページがありません。</string>
+    <string name="error_source_parse_failed">このソースからコンテンツを読み取れませんでした。</string>
+    <string name="error_source_policy_blocked">ソースのセキュリティポリシーによりブロックされました。</string>
+</resources>

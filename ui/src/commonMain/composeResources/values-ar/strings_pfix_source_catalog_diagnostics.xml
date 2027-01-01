@@ -39,4 +39,18 @@
     <string name="source_catalog_language">اللغة</string>
     <string name="source_catalog_api">معرّف المصدر</string>
     <string name="source_catalog_not_available">غير متاح</string>
+    <string name="source_catalog_refresh_now">تحديث الآن</string>
+    <string name="source_catalog_copy_diagnostics">نسخ التشخيص</string>
+    <string name="source_catalog_diagnostics_copied">تم نسخ التشخيص</string>
+    <string name="source_catalog_engine_version">إصدار المحرك</string>
+    <string name="source_catalog_last_attempt">آخر فحص</string>
+    <string name="source_catalog_last_success">آخر نجاح</string>
+    <string name="source_catalog_next_refresh">التحديث المجدول التالي</string>
+    <string name="source_catalog_last_error">آخر خطأ مزامنة</string>
+    <string name="source_catalog_source_sync_status">حالة المزامنة</string>
+    <string name="source_catalog_source_sync_detail">تفاصيل المزامنة</string>
+    <string name="source_catalog_source_status_up_to_date">محدّث</string>
+    <string name="source_catalog_source_status_fallback">النسخة الاحتياطية نشطة</string>
+    <string name="source_catalog_source_status_incompatible">غير متوافق (تم الإبقاء على السابق)</string>
+    <string name="source_catalog_source_status_rejected">مرفوض (تم الإبقاء على السابق)</string>
 </resources>

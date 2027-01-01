@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="error_network_rate_limited">Çok fazla istek—lütfen biraz bekleyip tekrar deneyin.</string>
+    <string name="error_network_cloudflare_origin">Kaynak sunucu bağlantı hatası (Cloudflare)—lütfen tekrar deneyin.</string>
+    <string name="error_network_cloudflare_challenge">Güvenlik doğrulaması gerekli—devam etmek için WebView içinde açın.</string>
+    <string name="error_source_unavailable">Bu kaynak şu anda kullanılamıyor.</string>
+    <string name="error_source_none_enabled">Etkin kaynak yok.</string>
+    <string name="error_source_empty_chapter">Bu bölümde kullanılabilir sayfa yok.</string>
+    <string name="error_source_parse_failed">Bu kaynaktan içerik okunamadı.</string>
+    <string name="error_source_policy_blocked">Kaynak güvenlik politikası tarafından engellendi.</string>
+</resources>

@@ -125,6 +125,9 @@ struct iOSApp: App {
         ReaderNativeBridge.shared.setThemeApplier { controller, isDark in
             (controller as? ReaderHostViewController)?.applyDarkTheme(isDark.boolValue)
         }
+        ReaderNativeBridge.shared.setCacheClearer {
+            ReaderImageLoader.shared.clearAllCaches()
+        }
     }
 
     var body: some Scene {

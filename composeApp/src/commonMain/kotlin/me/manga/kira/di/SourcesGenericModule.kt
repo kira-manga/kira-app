@@ -10,6 +10,7 @@ import me.manga.kira.data.remote.ktor.createSensitiveHttpClient
 import me.manga.kira.platform.storage.DataStoreHelper
 import me.manga.kira.presentation.features.download.domain.clean.ChapterPageProvider
 import me.manga.kira.sources.config.IncrementalSourceCatalogManager
+import me.manga.kira.sources.config.SourceCatalogRefreshScheduler
 import me.manga.kira.sources.contracts.CloudflareChallengeSignal
 import me.manga.kira.sources.contracts.HeaderStore
 import me.manga.kira.sources.contracts.HttpExecutor
@@ -141,6 +142,7 @@ val sourcesGenericModule =
         }
         single<SourceUpdateManager> { get<IncrementalSourceCatalogManager>() }
         single<SourceCatalogDiagnosticsProvider> { get<IncrementalSourceCatalogManager>() }
+        single { SourceCatalogRefreshScheduler(get()) }
 
         // The registry: generic-ONLY for every WORKING engine="generic" stanza in the validated
         // active document (the single authority — no in-binary api allow-list); no adapter for the

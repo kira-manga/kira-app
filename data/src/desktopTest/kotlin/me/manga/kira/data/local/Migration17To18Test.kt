@@ -4,6 +4,7 @@ package me.manga.kira.data.local
 
 import androidx.room.Room
 import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import kotlinx.coroutines.Dispatchers
@@ -47,15 +48,18 @@ class Migration17To18Test {
                         .databaseBuilder<MangaDatabase>(dbPath.toString())
                         .addMigrations(MIGRATION_17_18)
                         .addCallback(ReaderProgressConstraints)
-                        .setDriver(BundledSQLiteDriver())
+                        .setDriver(ForeignKeysOnDriver(BundledSQLiteDriver()))
                         .setQueryCoroutineContext(Dispatchers.IO)
                         .build()
                 try {
                     assertTeamXMergedWithoutLoss(db)
+                    assertExportedV18SchemaMatchesRuntimeIdentityHash(dbPath)
+                    assertForeignKeyCheckClean(dbPath)
                     assertLekmangaSwatMelloAndBuddyMigrated(db)
                     assertHistoryUnsavedProgressAndNotificationsMigrated(db)
                     assertCatalogPrunedAndDeadTablesDropped(dbPath, db)
                     assertO1DomainMoveWithActiveDownload(db)
+                    assertForeignKeyCheckClean(dbPath)
                 } finally {
                     db.close()
                 }
@@ -375,6 +379,53 @@ class Migration17To18Test {
             """.trimIndent(),
         )
         seedCatalogHistory(conn)
+    }
+
+    private fun assertExportedV18SchemaMatchesRuntimeIdentityHash(dbPath: Path) {
+        val v18SchemaPath =
+            listOf(
+                Path.of("local/schemas/me.manga.kira.data.local.MangaDatabase/18.json"),
+                Path.of("data/local/schemas/me.manga.kira.data.local.MangaDatabase/18.json"),
+            ).firstOrNull { Files.exists(it) }
+        assertNotNull(v18SchemaPath, "exported Room v18 schema 18.json must be committed")
+        val exportedHash =
+            Json
+                .parseToJsonElement(Files.readString(v18SchemaPath))
+                .jsonObject
+                .getValue("database")
+                .jsonObject
+                .getValue("identityHash")
+                .jsonPrimitive
+                .content
+        ForeignKeysOnDriver(BundledSQLiteDriver()).open(dbPath.toString()).use { conn ->
+            val runtimeHash =
+                conn.prepare("SELECT identity_hash FROM room_master_table WHERE id = 42").use { stmt ->
+                    if (stmt.step()) stmt.getText(0) else null
+                }
+            assertEquals(exportedHash, runtimeHash, "18.json identityHash must match Room KSP runtime hash")
+        }
+    }
+
+    private fun assertForeignKeyCheckClean(dbPath: Path) {
+        ForeignKeysOnDriver(BundledSQLiteDriver()).open(dbPath.toString()).use { conn ->
+            val violations = mutableListOf<String>()
+            conn.prepare("PRAGMA foreign_key_check").use { stmt ->
+                while (stmt.step()) {
+                    violations += "${stmt.getText(0)}:${stmt.getLong(1)}->${stmt.getText(2)}"
+                }
+            }
+            assertEquals(emptyList(), violations, "PRAGMA foreign_key_check must return zero violations")
+        }
+    }
+
+    private class ForeignKeysOnDriver(
+        private val delegate: SQLiteDriver,
+    ) : SQLiteDriver by delegate {
+        override fun open(fileName: String): SQLiteConnection {
+            val connection = delegate.open(fileName)
+            connection.execSQL("PRAGMA foreign_keys = ON")
+            return connection
+        }
     }
 
     private fun seedCatalogHistory(conn: SQLiteConnection) {

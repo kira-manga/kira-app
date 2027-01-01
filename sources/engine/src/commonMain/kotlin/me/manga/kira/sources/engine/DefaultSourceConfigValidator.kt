@@ -45,6 +45,15 @@ class DefaultSourceConfigValidator(
         return if (deduplicated.isEmpty()) ValidationResult.OK else ValidationResult.failed(deduplicated)
     }
 
+    override fun validateSingleSource(source: SourceConfig): ValidationResult =
+        validate(
+            SourceConfigDocument(
+                schemaVersion = SUPPORTED_SCHEMA_VERSION,
+                revision = 1,
+                sources = listOf(source),
+            ),
+        )
+
     private fun validateAppHardening(
         source: SourceConfig,
         errors: MutableList<String>,

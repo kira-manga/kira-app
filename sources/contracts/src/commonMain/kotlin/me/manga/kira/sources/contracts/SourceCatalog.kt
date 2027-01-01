@@ -27,6 +27,36 @@ data class SourceCatalogManifest(
     val removedSources: List<RemovedSourceEntry> = emptyList(),
 )
 
+/** Local engine version and supported capability vocabulary for Catalog v3 compatibility gating. */
+object SourceCatalogEngineCapabilities {
+    const val LOCAL_ENGINE_VERSION = 2
+
+    val SUPPORTED_CAPABILITIES: Set<String> =
+        setOf(
+            "format:dilar-ecies-v16",
+            "endpoint:singlePage",
+            "field:chapter.entries",
+            "template:chapterId",
+            "field:trustedDomainSuffixes",
+            "field:imageHeaders",
+            "field:defaultHeadersPolicy",
+            "field:identityHosts",
+            "endpoint:headers",
+            "endpoint:challengeMarkers",
+            "endpoint:pageStart",
+        )
+}
+
+/** Signed fallback revision metadata carried on a Catalog v3 entry when `minEngineVersion > 1`. */
+@Serializable
+data class SourceCatalogFallback(
+    val sourceRevision: Long,
+    val minEngineVersion: Int,
+    val checksum: String,
+    val sourceSigningKeyId: String,
+    val sourceSignature: String,
+)
+
 /** One source revision referenced by a signed [SourceCatalogManifest]. */
 @Serializable
 data class SourceCatalogEntry(
@@ -38,7 +68,24 @@ data class SourceCatalogEntry(
     val engine: String,
     val sourceSigningKeyId: String,
     val sourceSignature: String,
-)
+    val minEngineVersion: Int = 1,
+    val requiredCapabilities: List<String> = emptyList(),
+    val fallback: SourceCatalogFallback? = null,
+) {
+    /** Projects the signed fallback metadata into a fetchable/verifiable [SourceCatalogEntry]. */
+    fun asFallbackEntry(): SourceCatalogEntry? {
+        val fb = fallback ?: return null
+        return copy(
+            sourceRevision = fb.sourceRevision,
+            checksum = fb.checksum,
+            sourceSigningKeyId = fb.sourceSigningKeyId,
+            sourceSignature = fb.sourceSignature,
+            minEngineVersion = fb.minEngineVersion,
+            requiredCapabilities = emptyList(),
+            fallback = null,
+        )
+    }
+}
 
 /** Signed tombstone for an API that must not resolve to a source client. */
 @Serializable

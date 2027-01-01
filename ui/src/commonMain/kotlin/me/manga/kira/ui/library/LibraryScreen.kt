@@ -88,7 +88,6 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
-import me.manga.kira.core.error.AppError
 import me.manga.kira.ui.components.VerticalGridFastScroller
 import me.manga.kira.ui.components.KiraCountBadge
 import me.manga.kira.ui.components.KiraCoverImage
@@ -104,24 +103,8 @@ import me.manga.kira.ui.generated.resources.contentDescription_search_clear
 import me.manga.kira.ui.generated.resources.contentDescription_search_icon
 import me.manga.kira.ui.generated.resources.content_description_close_search
 import me.manga.kira.ui.generated.resources.delete
+import me.manga.kira.ui.common.rememberAppErrorMessageResolver
 import me.manga.kira.ui.generated.resources.dropdown_button_refresh
-import me.manga.kira.ui.generated.resources.error_auth
-import me.manga.kira.ui.generated.resources.error_network
-import me.manga.kira.ui.generated.resources.error_network_bad_gateway
-import me.manga.kira.ui.generated.resources.error_network_bad_request
-import me.manga.kira.ui.generated.resources.error_network_forbidden
-import me.manga.kira.ui.generated.resources.error_network_gateway_timeout
-import me.manga.kira.ui.generated.resources.error_network_no_connectivity
-import me.manga.kira.ui.generated.resources.error_network_not_found
-import me.manga.kira.ui.generated.resources.error_network_request_timeout
-import me.manga.kira.ui.generated.resources.error_network_server
-import me.manga.kira.ui.generated.resources.error_network_service_unavailable
-import me.manga.kira.ui.generated.resources.error_network_timeout
-import me.manga.kira.ui.generated.resources.error_network_unauthorized
-import me.manga.kira.ui.generated.resources.error_occurred
-import me.manga.kira.ui.generated.resources.error_platform
-import me.manga.kira.ui.generated.resources.error_storage
-import me.manga.kira.ui.generated.resources.error_validation
 import me.manga.kira.ui.generated.resources.filter_all
 import me.manga.kira.ui.generated.resources.filter_bookmarked
 import me.manga.kira.ui.generated.resources.filter_completed
@@ -143,7 +126,6 @@ import me.manga.kira.ui.generated.resources.library_bulk_removed
 import me.manga.kira.ui.generated.resources.library_empty
 import me.manga.kira.ui.generated.resources.library_category_liked
 import me.manga.kira.ui.generated.resources.library_category_watching
-import me.manga.kira.ui.generated.resources.library_cancelled
 import me.manga.kira.ui.generated.resources.library_delete_selected_message
 import me.manga.kira.ui.generated.resources.library_delete_selected_title
 import me.manga.kira.ui.generated.resources.library_density
@@ -301,7 +283,7 @@ internal fun LibraryScreenContent(
 
     // §150 / Phase 11.ui.UP-3: snackbar strings resolved in composable scope and captured by the
     // [LaunchedEffect] collector — `stringResource` cannot run inside the coroutine collector.
-    val errorMessages = rememberAppErrorMessages()
+    val errorMessages = rememberAppErrorMessageResolver()
     val emptyLibraryMessage = stringResource(Res.string.library_empty)
 
     LaunchedEffect(Unit) { onIntent(LibraryIntent.OnEnter) }
@@ -1753,86 +1735,3 @@ private val CARD_ACTION_ICON_SIZE = 22.dp
 private val NARROW_BADGE_TOP_CLEARANCE = 24.dp
 private val WIDE_BADGE_TOP_CLEARANCE = 28.dp
 private const val CARD_ACTION_SURFACE_ALPHA = 0.85f
-
-
-/**
- * Pre-resolves all [AppError] user-facing messages in composable scope and returns a pure
- * `(AppError) -> String` mapper the snackbar [LaunchedEffect] collector can call — `stringResource`
- * cannot run inside the coroutine collector, so every branch is resolved up-front (Phase 11.ui.UP-3).
- */
-@Composable
-private fun rememberAppErrorMessages(): (AppError) -> String {
-    val network = stringResource(Res.string.error_network)
-    val net = rememberNetworkErrorMessages()
-    val storage = stringResource(Res.string.error_storage)
-    val validation = stringResource(Res.string.error_validation)
-    val auth = stringResource(Res.string.error_auth)
-    val platform = stringResource(Res.string.error_platform)
-    val cancelled = stringResource(Res.string.library_cancelled)
-    val unexpected = stringResource(Res.string.error_occurred)
-    return { error ->
-        when (error) {
-            is AppError.Network -> net.messageFor(error, fallback = network)
-            is AppError.Storage -> storage
-            is AppError.Validation -> validation
-            is AppError.Auth -> auth
-            is AppError.Platform -> platform
-            is AppError.Cancelled -> cancelled
-            is AppError.Unexpected -> unexpected
-        }
-    }
-}
-
-/**
- * P1 parity: native distinguishes network failures by HTTP status code / transport failure
- * (`State.kt` `httpStatusMessage` + `fromException`) rather than collapsing every
- * [AppError.Network] into one string. Pre-resolves the per-code messages in composable scope; the
- * returned holder's [NetworkErrorMessages.messageFor] is a plain `when` callable from the snackbar
- * collector. Codes native does not name individually fall back to the generic network string.
- */
-@Composable
-private fun rememberNetworkErrorMessages(): NetworkErrorMessages = NetworkErrorMessages(
-    noConnectivity = stringResource(Res.string.error_network_no_connectivity),
-    timeout = stringResource(Res.string.error_network_timeout),
-    badRequest = stringResource(Res.string.error_network_bad_request),
-    unauthorized = stringResource(Res.string.error_network_unauthorized),
-    forbidden = stringResource(Res.string.error_network_forbidden),
-    notFound = stringResource(Res.string.error_network_not_found),
-    requestTimeout = stringResource(Res.string.error_network_request_timeout),
-    server = stringResource(Res.string.error_network_server),
-    badGateway = stringResource(Res.string.error_network_bad_gateway),
-    serviceUnavailable = stringResource(Res.string.error_network_service_unavailable),
-    gatewayTimeout = stringResource(Res.string.error_network_gateway_timeout),
-)
-
-private class NetworkErrorMessages(
-    val noConnectivity: String,
-    val timeout: String,
-    val badRequest: String,
-    val unauthorized: String,
-    val forbidden: String,
-    val notFound: String,
-    val requestTimeout: String,
-    val server: String,
-    val badGateway: String,
-    val serviceUnavailable: String,
-    val gatewayTimeout: String,
-) {
-    fun messageFor(error: AppError.Network, fallback: String): String = when (error) {
-        is AppError.Network.NoConnectivity -> noConnectivity
-        is AppError.Network.Timeout -> timeout
-        is AppError.Network.Serialization -> fallback
-        is AppError.Network.Http -> when (error.statusCode) {
-            400 -> badRequest
-            401 -> unauthorized
-            403 -> forbidden
-            404 -> notFound
-            408 -> requestTimeout
-            500 -> server
-            502 -> badGateway
-            503 -> serviceUnavailable
-            504 -> gatewayTimeout
-            else -> fallback
-        }
-    }
-}

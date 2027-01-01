@@ -51,6 +51,7 @@ import me.manga.kira.domain.model.Chapter
 import me.manga.kira.domain.model.Manga
 import me.manga.kira.presentation.reader.ReaderViewModel
 import me.manga.kira.sources.runtime.ConfigHostTrust
+import me.manga.kira.ui.common.rememberAppErrorMessageResolver
 import me.manga.kira.ui.reader.ReaderScreen
 import me.manga.kira.ui.theme.LocalIsDarkTheme
 import org.jetbrains.compose.resources.stringResource
@@ -113,6 +114,8 @@ private fun NativeReaderHost(
     val scope = rememberCoroutineScope()
     val configHostTrust: ConfigHostTrust = koinInject()
     val currentOnNavigateBack by rememberUpdatedState(onNavigateBack)
+    val errorMessageResolver = rememberAppErrorMessageResolver()
+    val currentErrorMessageResolver by rememberUpdatedState(errorMessageResolver)
     val webViewTransition = rememberWebViewTransition(onOpenInWebView, onSolveCloudflareChallenge)
     val session =
         remember(viewModel, configHostTrust) {
@@ -127,6 +130,7 @@ private fun NativeReaderHost(
                 onOpenInWebViewEffect = webViewTransition.requestOpen,
                 onSolveCloudflare = webViewTransition.requestSolveCloudflare,
                 trustedHostsForApi = configHostTrust::trustedHostsForApi,
+                formatError = { error -> currentErrorMessageResolver(error) },
             )
         }
     val isDarkTheme = LocalIsDarkTheme.current
