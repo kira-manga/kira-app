@@ -146,8 +146,10 @@ class RoomSourceCatalogV3ColdRestartTest {
         val base = BundledSQLiteDriver()
         val driver =
             object : SQLiteDriver by base {
-                override fun open(fileName: String): SQLiteConnection = base.open(fileName).also {
-                    it.execSQL("PRAGMA foreign_keys = ON")
+                override fun open(fileName: String): SQLiteConnection {
+                    val conn = base.open(fileName)
+                    conn.execSQL("PRAGMA foreign_keys = ON")
+                    return conn
                 }
             }
         return Room

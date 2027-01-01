@@ -397,7 +397,9 @@ class SourceStageVerifier(
             when (detailsRes) {
                 is AppResult.Success -> {
                     metrics["detailTitle"] = detailsRes.value.title.take(MAX_METRIC_LEN)
-                    metrics["chaptersExtracted"] = detailsRes.value.chapters.size.toString()
+                    metrics["chaptersExtracted"] =
+                        detailsRes.value.chapters.size
+                            .toString()
                     detailsRes.value
                 }
                 is AppResult.Failure -> {

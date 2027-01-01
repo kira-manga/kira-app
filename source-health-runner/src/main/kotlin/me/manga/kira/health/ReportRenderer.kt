@@ -10,7 +10,8 @@ object ReportRenderer {
         }
 
     fun renderJson(report: SourceHealthReport): String {
-        return prettyJson.encodeToString(SourceHealthReport.serializer(), report) + "\n"
+        val body = prettyJson.encodeToString(SourceHealthReport.serializer(), report)
+        return "$body\n"
     }
 
     @Suppress("LongMethod")
