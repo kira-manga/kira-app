@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import me.manga.kira.data.local.entity.ReaderChapterStateEntity
 import me.manga.kira.data.local.entity.ReaderWorkStateEntity
+import me.manga.kira.data.local.entity.defaultCanonicalKey
 
 /**
  * Durable host-independent reader progress primitives keyed by `(api, canonicalKey)` and
@@ -93,7 +94,7 @@ abstract class ReaderProgressDao {
     open suspend fun ensureWork(
         api: String,
         workUrl: String,
-        canonicalKey: String = workUrl,
+        canonicalKey: String = defaultCanonicalKey(workUrl),
     ): ReaderWorkStateEntity {
         findWorkByCanonicalKey(api, canonicalKey)?.let { return it }
         val id = insertWork(ReaderWorkStateEntity(api = api, workUrl = workUrl, canonicalKey = canonicalKey))
@@ -107,8 +108,8 @@ abstract class ReaderProgressDao {
         api: String,
         workUrl: String,
         chapterUrl: String,
-        workCanonicalKey: String = workUrl,
-        chapterCanonicalKey: String = chapterUrl,
+        workCanonicalKey: String = defaultCanonicalKey(workUrl),
+        chapterCanonicalKey: String = defaultCanonicalKey(chapterUrl),
     ): ReaderProgressSnapshot {
         val work = ensureWork(api, workUrl, workCanonicalKey)
         if (findChapterByCanonicalKey(work.workId, chapterCanonicalKey) == null) {
@@ -148,7 +149,7 @@ abstract class ReaderProgressDao {
     open suspend fun clearWork(
         api: String,
         workUrl: String,
-        canonicalKey: String = workUrl,
+        canonicalKey: String = defaultCanonicalKey(workUrl),
     ): ReaderWorkStateEntity {
         val work = ensureWork(api, workUrl, canonicalKey)
         val next = nextReaderGeneration(work.workGeneration)
@@ -164,8 +165,8 @@ abstract class ReaderProgressDao {
         api: String,
         workUrl: String,
         chapterUrl: String,
-        workCanonicalKey: String = workUrl,
-        chapterCanonicalKey: String = chapterUrl,
+        workCanonicalKey: String = defaultCanonicalKey(workUrl),
+        chapterCanonicalKey: String = defaultCanonicalKey(chapterUrl),
     ): ReaderProgressSnapshot {
         val snapshot = ensureSnapshot(api, workUrl, chapterUrl, workCanonicalKey, chapterCanonicalKey)
         val next = nextReaderGeneration(snapshot.chapterGeneration)

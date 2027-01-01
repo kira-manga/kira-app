@@ -17,6 +17,7 @@ internal class LibraryOwnerSession(
     rawIdentityProvider: SourceIdentityProvider,
 ) {
     private val descriptorCache = mutableMapOf<String, SourceIdentityDescriptor?>()
+
     val identityProvider: SourceIdentityProvider =
         SourceIdentityProvider { api ->
             descriptorCache.getOrPut(api) { rawIdentityProvider.descriptorFor(api) }
