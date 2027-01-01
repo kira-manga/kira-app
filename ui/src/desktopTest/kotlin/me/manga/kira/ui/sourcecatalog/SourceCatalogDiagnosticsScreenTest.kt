@@ -3,6 +3,8 @@ package me.manga.kira.ui.sourcecatalog
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -71,7 +73,7 @@ class SourceCatalogDiagnosticsScreenTest {
             onNode(hasScrollToIndexAction()).performScrollToIndex(MANIFEST_CARD_INDEX)
             onNodeWithText(checksum).performScrollTo().assertIsDisplayed()
             onNodeWithText(previousChecksum).performScrollTo().assertIsDisplayed()
-            onNodeWithText("prod-2026-01").performScrollTo().assertIsDisplayed()
+            onAllNodesWithText("prod-2026-01").onFirst().performScrollTo().assertIsDisplayed()
         }
 
     @Test
