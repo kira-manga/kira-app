@@ -103,14 +103,14 @@ internal class SourceCatalogVerifier(
         for (entry in entries) {
             val artifact = byApi[entry.api]
             val verified = artifact?.let { source(entry, it) }
-            if (artifact == null) {
-                failure = "catalog is incomplete"
-                break
-            } else if (verified == null) {
-                failure = "source verification failed"
-                break
-            }
-            configs += verified
+            failure =
+                when {
+                    artifact == null -> "catalog is incomplete"
+                    verified == null -> "source verification failed"
+                    else -> null
+                }
+            if (failure != null) break
+            configs += checkNotNull(verified)
         }
         return failure?.let { reject(it) } ?: configs
     }

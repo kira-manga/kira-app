@@ -39,10 +39,10 @@ class ConfigHostTrust(
         url: String,
     ): Boolean {
         val origin = CanonicalUrlNormalizer.extractOrigin(url)
-        val entry = if (origin == null) null else index().byApi[api]
-        return origin != null &&
-            entry != null &&
-            (origin in entry.tierAOrigins || (origin.scheme == HTTPS_SCHEME && origin.host in entry.tierAExactTrustedHosts))
+        val entry = origin?.let { index().byApi[api] }
+        val exactHosts = entry?.tierAExactTrustedHosts.orEmpty()
+        val isHttpsExact = origin?.scheme == HTTPS_SCHEME && origin.host in exactHosts
+        return origin != null && entry != null && (origin in entry.tierAOrigins || isHttpsExact)
     }
 
     override fun allowsPublicTransportHeaders(

@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package me.manga.kira.data.local
 
 import androidx.sqlite.SQLiteConnection

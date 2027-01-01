@@ -62,8 +62,7 @@ internal suspend fun ProgressOwnerSession.buildExportList(
         result += exportMangaSnapshot(manga, history)
     }
     if (!stopped) {
-        for ((key, history) in historyByKey) {
-            if (key in consumedHistory) continue
+        for ((_, history) in historyByKey.filterKeys { it !in consumedHistory }) {
             if (shouldStop()) {
                 stopped = true
                 break
