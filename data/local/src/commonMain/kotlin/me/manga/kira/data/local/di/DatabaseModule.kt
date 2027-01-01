@@ -14,10 +14,7 @@ import me.manga.kira.data.local.dao.HistoryDao
 import me.manga.kira.data.local.dao.LibraryDeo
 import me.manga.kira.data.local.dao.MangaDao
 import me.manga.kira.data.local.dao.NotificationDao
-import me.manga.kira.data.local.dao.ReaderLegacyCleanupDao
 import me.manga.kira.data.local.dao.ReaderProgressDao
-import me.manga.kira.data.local.dao.EffectiveSourceSelectionDao
-import me.manga.kira.data.local.dao.SourceSelectionMigrationDao
 import me.manga.kira.data.local.dao.SourceCatalogDao
 import me.manga.kira.data.local.dao.SourcesDao
 import me.manga.kira.data.local.dao.StatisticsDeo
@@ -55,7 +52,4 @@ fun databaseModule(): Module = module {
     single<SourceCatalogDao> { get<MangaDatabase>().sourceCatalogDao() }
     single<BackupDao> { get<MangaDatabase>().backupDao() }
     single<ReaderProgressDao> { get<MangaDatabase>().readerProgressDao() }
-    single<ReaderLegacyCleanupDao> { get<MangaDatabase>().readerLegacyCleanupDao() }
-    single<EffectiveSourceSelectionDao> { get<MangaDatabase>().effectiveSourceSelectionDao() }
-    single<SourceSelectionMigrationDao> { get<MangaDatabase>().sourceSelectionMigrationDao() }
 }

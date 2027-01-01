@@ -122,7 +122,63 @@ class SourceRequestHeaderSanitizerTest {
         assertTrue(SourceRequestHeaderSanitizer.isSensitiveHeader("cookie"))
         assertTrue(SourceRequestHeaderSanitizer.isSensitiveHeader("Authorization"))
         assertTrue(SourceRequestHeaderSanitizer.isSensitiveHeader("PROXY-AUTHORIZATION"))
+        assertTrue(SourceRequestHeaderSanitizer.isSensitiveHeader("X-Api-Key"))
+        assertTrue(SourceRequestHeaderSanitizer.isSensitiveHeader("api-key"))
+        assertTrue(SourceRequestHeaderSanitizer.isSensitiveHeader("X-Auth-Token"))
+        assertTrue(SourceRequestHeaderSanitizer.isSensitiveHeader("X-Custom-Token"))
+        assertTrue(SourceRequestHeaderSanitizer.isSensitiveHeader("X-Client-Secret"))
+        assertTrue(SourceRequestHeaderSanitizer.isSensitiveHeader("X-User-Password"))
         assertFalse(SourceRequestHeaderSanitizer.isSensitiveHeader("Referer"))
         assertFalse(SourceRequestHeaderSanitizer.isSensitiveHeader("User-Agent"))
+        assertFalse(SourceRequestHeaderSanitizer.isSensitiveHeader("Accept"))
+        assertFalse(SourceRequestHeaderSanitizer.isSensitiveHeader("Accept-Language"))
+    }
+
+    @Test
+    fun tierBHostStripsSensitiveAndCustomHeadersAndKeepsOriginOnlyReferer() {
+        val twoTierTrust =
+            object : SourceHostTrust {
+                override fun ownsHost(
+                    api: String,
+                    host: String,
+                ): Boolean = api == "source-a" && host.endsWith("cdn-a.example")
+
+                override fun allowsSensitiveHeaders(
+                    api: String,
+                    url: String,
+                ): Boolean = api == "source-a" && url.startsWith("https://source-a.example/")
+
+                override fun allowsPublicTransportHeaders(
+                    api: String,
+                    url: String,
+                ): Boolean = api == "source-a" && url.startsWith("https://img.cdn-a.example/")
+            }
+        val headers =
+            mapOf(
+                "Cookie" to "cf_clearance=secret",
+                "X-Api-Key" to "secret-key",
+                "X-Session-Token" to "tok",
+                "X-Custom-Debug" to "drop-on-tier-b",
+                "Referer" to "https://source-a.example/private/manga/42?x=1",
+                "User-Agent" to "KiraTest/1.0",
+                "Accept" to "image/webp",
+                "Accept-Language" to "en-US",
+            )
+        val result =
+            SourceRequestHeaderSanitizer.sanitizeForApi(
+                api = "source-a",
+                url = "https://img.cdn-a.example/ch1/01.webp",
+                headers = headers,
+                hostTrust = twoTierTrust,
+            )
+        assertEquals(
+            mapOf(
+                "Referer" to "https://source-a.example/",
+                "User-Agent" to "KiraTest/1.0",
+                "Accept" to "image/webp",
+                "Accept-Language" to "en-US",
+            ),
+            result,
+        )
     }
 }

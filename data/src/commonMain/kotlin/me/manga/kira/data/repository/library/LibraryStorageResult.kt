@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import me.manga.kira.core.error.AppError
 import me.manga.kira.core.result.AppResult
-import me.manga.kira.data.identity.WorkOwnerResolution
 
 internal enum class LibraryWriteRejection {
     OWNER_CONFLICT,
@@ -15,15 +14,16 @@ internal enum class LibraryWriteRejection {
     ACTIVE_DOWNLOAD,
     DUPLICATE_REQUEST,
     RELATED_OWNER_CHANGED,
-    CHAPTER_ALIAS_REQUIRES_RECONCILIATION,
 }
 
 internal class LibraryWriteException(
     val rejection: LibraryWriteRejection,
-    val conflict: WorkOwnerResolution.Conflict? = null,
 ) : IllegalStateException(rejection.name)
 
-internal fun requireLibraryWrite(condition: Boolean, rejection: LibraryWriteRejection) {
+internal fun requireLibraryWrite(
+    condition: Boolean,
+    rejection: LibraryWriteRejection,
+) {
     if (!condition) throw LibraryWriteException(rejection)
 }
 
@@ -34,13 +34,14 @@ internal suspend fun <T> libraryStorageResult(block: suspend () -> T): AppResult
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (failure: LibraryWriteException) {
-        AppResult.Failure(AppError.Storage.Constraint(failure.storageConstraintDescription(), failure))
+        AppResult.Failure(AppError.Storage.Constraint(failure.rejection.name, failure))
     } catch (failure: Exception) {
         AppResult.Failure(AppError.Storage.Io(failure))
     }
 
-/** DAO/token invalidation failures are boundary failures too, not silent collector termination. */
-internal fun <T> Flow<AppResult<T>>.libraryStorageFailures(): Flow<AppResult<T>> = catch { failure ->
-    if (failure is CancellationException || failure !is Exception) throw failure
-    emit(AppResult.Failure(AppError.Storage.Io(failure)))
-}
+/** DAO invalidation failures are boundary failures too, not silent collector termination. */
+internal fun <T> Flow<AppResult<T>>.libraryStorageFailures(): Flow<AppResult<T>> =
+    catch { failure ->
+        if (failure is CancellationException || failure !is Exception) throw failure
+        emit(AppResult.Failure(AppError.Storage.Io(failure)))
+    }

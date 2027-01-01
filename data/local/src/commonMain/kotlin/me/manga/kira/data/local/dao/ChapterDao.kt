@@ -103,6 +103,30 @@ interface ChapterDao {
     @Query("UPDATE saved_chapters SET localImagePaths = :paths WHERE id = :chapterId")
     suspend fun updateChapterLocalPaths(chapterId: Long, paths: List<String>)
 
+    @Query("SELECT * FROM saved_chapters WHERE mangaId = :mangaId AND canonicalKey = :canonicalKey LIMIT 1")
+    suspend fun getChapterByMangaAndCanonicalKey(
+        mangaId: Long,
+        canonicalKey: String,
+    ): SavedChapterEntity?
+
+    @Query(
+        """
+        SELECT chapter.id FROM saved_chapters AS chapter
+        INNER JOIN saved_manga AS manga ON manga.id = chapter.mangaId
+        WHERE manga.api = :api AND manga.canonicalKey = :mangaCanonicalKey
+          AND chapter.canonicalKey = :chapterCanonicalKey
+        LIMIT 1
+        """,
+    )
+    suspend fun getChapterIdByCanonicalKey(
+        api: String,
+        mangaCanonicalKey: String,
+        chapterCanonicalKey: String,
+    ): Long?
+
+    @Query("SELECT canonicalKey FROM saved_chapters WHERE mangaId = :mangaId")
+    suspend fun getSavedChapterCanonicalKeys(mangaId: Long): List<String>
+
     @Query(
         """
         SELECT chapter.id FROM saved_chapters AS chapter

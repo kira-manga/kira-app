@@ -3,7 +3,6 @@ package me.manga.kira.data.repository.progress
 import kotlin.coroutines.cancellation.CancellationException
 import me.manga.kira.core.error.AppError
 import me.manga.kira.core.result.AppResult
-import me.manga.kira.data.identity.WorkOwnerResolution
 import me.manga.kira.domain.model.progress.ProgressWriteResult
 
 internal enum class ProgressRejection {
@@ -17,12 +16,14 @@ internal enum class ProgressRejection {
 
 internal class ProgressIdentityException(
     val rejection: ProgressRejection,
-    val conflict: WorkOwnerResolution.Conflict? = null,
 ) : IllegalStateException(rejection.name)
 
 internal class StaleProgressHandle : IllegalStateException("Stale progress handle")
 
-internal fun requireProgress(condition: Boolean, rejection: ProgressRejection) {
+internal fun requireProgress(
+    condition: Boolean,
+    rejection: ProgressRejection,
+) {
     if (!condition) throw ProgressIdentityException(rejection)
 }
 

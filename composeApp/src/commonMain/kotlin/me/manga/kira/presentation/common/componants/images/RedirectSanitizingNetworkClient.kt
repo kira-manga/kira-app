@@ -124,7 +124,9 @@ internal fun wrapCoilNetworkClient(
     PageProgressNetworkClient(
         RedirectSanitizingNetworkClient(
             delegate = delegate,
-            isTrustedHost = { api, host -> hostTrust?.ownsHost(api, host) == true },
+            isTrustedHost = { api, host ->
+                hostTrust?.allowsSensitiveHeaders(api, "https://$host/") == true
+            },
             apiForHost = { host -> hostTrust?.apiForHost(host) },
         ),
     )

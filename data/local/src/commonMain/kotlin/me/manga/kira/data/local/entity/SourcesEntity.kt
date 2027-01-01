@@ -1,5 +1,6 @@
 package me.manga.kira.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import me.manga.kira.presentation.features.repo_settings.domain.SourceState
@@ -16,6 +17,8 @@ data class SourcesEntity(
     val baseVersion: Int = 0,
     val imageBaseUrl: String,
     val imageUrlVersion: Int,
+    @ColumnInfo(defaultValue = "0")
+    val userEditedBaseUrl: Boolean = false,
 )
 
 /*

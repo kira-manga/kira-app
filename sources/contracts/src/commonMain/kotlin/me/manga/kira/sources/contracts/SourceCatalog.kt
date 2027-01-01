@@ -3,6 +3,14 @@ package me.manga.kira.sources.contracts
 import kotlinx.serialization.Serializable
 import me.manga.kira.sources.contracts.model.SourceConfigDocument
 
+/** Local persistence/verification budgets, not a source wire-schema or backend canonicalization change. */
+object SourceCatalogLimits {
+    const val MANIFEST_BYTES = 5 * 1024 * 1024
+    const val ARTIFACT_BYTES = 256 * 1024
+    const val EVIDENCE_BYTES = 32L * 1024 * 1024
+    const val SOURCES = 512
+}
+
 /**
  * Signed lightweight authority for one complete source-catalog revision.
  *
@@ -93,14 +101,14 @@ interface RemoteSourceCatalog {
 }
 
 /**
- * Durable all-or-nothing catalog storage. Immutable SOURCE rows may be staged; historical manifest
- * lookup exposes only successfully ACCEPTED manifests. No unchecked project/activate bypass exists.
+ * Durable all-or-nothing catalog storage.
+ *
+ * Host-independent canonical DB identity makes domain moves O(1): activating a catalog only
+ * persists verified manifests/artifacts (pruning older history to active + N-1) and updates the
+ * `sources` projection in one atomic Room writer transaction.
  */
 interface SourceCatalogStore {
     fun readBundled(): String?
-
-    /** Identity of the exact current embedded bytes, never of a historical unsigned DB copy. */
-    fun bundledIdentity(document: SourceConfigDocument): SelectedCatalogIdentity
 
     suspend fun readActive(): StoredSourceCatalog?
 
@@ -108,35 +116,18 @@ interface SourceCatalogStore {
 
     suspend fun readAcceptedManifest(): SignedSourceCatalogManifest?
 
-    suspend fun readAcceptedManifest(identity: SelectedCatalogIdentity): SignedSourceCatalogManifest?
-
     suspend fun findSource(
         api: String,
         sourceRevision: Long,
         checksum: String,
     ): SourceRevisionArtifact?
 
-    suspend fun readSelection(): SourceSelectionRead
-
-    /** Call outside a transaction; expected state, queue/ownership and every durable write share one owning writer. */
-    suspend fun commitSelection(
-        candidate: VerifiedSourceSelection,
-        expected: SourceSelectionExpectation,
-    ): CommittedSourceSelection
-
-    /**
-     * Call outside a transaction. Only matching process-verified committed bytes may be adopted.
-     * Invoke the non-suspending callback AFTER successful transaction completion, retaining the
-     * writer lease so a later winner cannot precede stale publication. Never bootstrap, suspend
-     * or call another repository from that callback.
-     */
-    suspend fun adoptSelection(
-        candidate: VerifiedSourceSelection,
-        publish: (CommittedSourceSelection) -> Unit,
-    ): CommittedSourceSelection?
-
-    /** Clears process readiness, not durable selection/floor. Must invalidate identity observers. */
-    fun invalidateSelection()
+    suspend fun activateCatalog(
+        document: SourceConfigDocument,
+        stored: StoredSourceCatalog?,
+        manifest: SourceCatalogManifest?,
+        advancesSignedFloor: Boolean,
+    )
 }
 
 /** Verifies the manifest and each source revision against app-pinned Ed25519 keys. */

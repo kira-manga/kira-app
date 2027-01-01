@@ -1,6 +1,7 @@
 package me.manga.kira.data.repository.progress
 
-import me.manga.kira.data.identity.WorkAliasPolicy
+import me.manga.kira.data.identity.SourceCanonicalIdentity
+import me.manga.kira.data.identity.SourceIdentityProvider
 import me.manga.kira.data.local.entity.ReaderChapterStateEntity
 import me.manga.kira.data.local.entity.ReaderWorkStateEntity
 import me.manga.kira.data.local.entity.SavedChapterEntity
@@ -12,17 +13,22 @@ import me.manga.kira.domain.model.identity.SavedWorkIdentity
 import me.manga.kira.domain.model.identity.WorkLocator
 import me.manga.kira.domain.model.progress.ProgressWriteResult
 
-/** Transaction-local owner/anchor decisions; never retain a session beyond its owning writer. */
+/** Transaction-local owner/anchor decisions using host-independent canonical keys. */
 internal class ProgressOwnerSession(
     val storage: ProgressStorage,
-    val policy: WorkAliasPolicy,
+    val identityProvider: SourceIdentityProvider,
 ) {
-    private val saved = ProgressSavedOwners(storage.manga, storage.chapters, policy)
-    val anchors = ProgressAnchors(storage.progress, policy)
+    private val saved = ProgressSavedOwners(storage.manga, storage.chapters, identityProvider)
+    val anchors = ProgressAnchors(storage.progress, identityProvider)
+
+    fun canonicalKey(
+        api: String,
+        rawUrl: String,
+    ): String = SourceCanonicalIdentity.canonicalKey(api, rawUrl, identityProvider)
 
     suspend fun resolveWork(request: WorkLocator): ResolvedProgressWork {
         val anchor = anchors.work(request)
-        val owner = saved.work(request, exactAnchorExists = anchor?.workUrl == request.url)
+        val owner = saved.work(request)
         return ResolvedProgressWork(request, owner, anchor)
     }
 
@@ -36,21 +42,31 @@ internal class ProgressOwnerSession(
     suspend fun beginSession(request: ChapterLocator): ProgressSnapshot {
         val resolved = resolveChapter(request)
         val current = anchors.ensure(resolved)
-        val handle = ProgressHandle(
-            resolved.destination, current.workGeneration, current.chapterGeneration, resolved.owner,
-        )
+        val handle =
+            ProgressHandle(
+                resolved.destination,
+                current.workGeneration,
+                current.chapterGeneration,
+                resolved.owner,
+            )
         return ProgressSnapshot(handle, current.pageIndex)
     }
 
     suspend fun readPosition(request: ChapterLocator): Int? = anchors.read(resolveChapter(request))?.pageIndex
 
-    suspend fun save(handle: ProgressHandle, pageIndex: Int): ProgressWriteResult {
+    suspend fun save(
+        handle: ProgressHandle,
+        pageIndex: Int,
+    ): ProgressWriteResult {
         requireProgress(pageIndex >= 0, ProgressRejection.NEGATIVE_PAGE)
         val resolved = resolveChapter(handle.chapter)
         saved.validateRetained(handle, resolved.owner)
         val current = anchors.read(resolved) ?: return ProgressWriteResult.STALE
-        if (handle.workGeneration != current.workGeneration) return ProgressWriteResult.STALE
-        if (handle.chapterGeneration != current.chapterGeneration) return ProgressWriteResult.STALE
+        if (handle.workGeneration != current.workGeneration ||
+            handle.chapterGeneration != current.chapterGeneration
+        ) {
+            return ProgressWriteResult.STALE
+        }
         return if (storage.progress.savePosition(current, pageIndex)) {
             ProgressWriteResult.WRITTEN
         } else {
@@ -60,14 +76,16 @@ internal class ProgressOwnerSession(
 
     suspend fun clearWork(request: WorkLocator) {
         val current = anchors.ensureWork(resolveWork(request))
-        storage.progress.clearWork(current.api, current.workUrl)
+        storage.progress.clearWork(current.api, current.workUrl, current.canonicalKey)
     }
 
     suspend fun clearChapter(request: ChapterLocator) {
         val resolved = resolveChapter(request)
         anchors.ensure(resolved)
         val target = resolved.destination
-        storage.progress.clearChapter(target.work.api, target.work.url, target.chapterUrl)
+        val workKey = canonicalKey(target.work.api, target.work.url)
+        val chapterKey = canonicalKey(target.work.api, target.chapterUrl)
+        storage.progress.clearChapter(target.work.api, target.work.url, target.chapterUrl, workKey, chapterKey)
     }
 }
 

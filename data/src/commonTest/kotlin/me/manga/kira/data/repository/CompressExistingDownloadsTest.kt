@@ -138,6 +138,19 @@ class CompressExistingDownloadsTest {
             url: String,
         ): Long? = error("unused")
 
+        override suspend fun getChapterByMangaAndCanonicalKey(
+            mangaId: Long,
+            canonicalKey: String,
+        ): SavedChapterEntity? = error("unused")
+
+        override suspend fun getChapterIdByCanonicalKey(
+            api: String,
+            mangaCanonicalKey: String,
+            chapterCanonicalKey: String,
+        ): Long? = error("unused")
+
+        override suspend fun getSavedChapterCanonicalKeys(mangaId: Long): List<String> = error("unused")
+
         override suspend fun getChapterIdsByUrlsBatch(
             mangaUrl: String,
             urls: List<String>,

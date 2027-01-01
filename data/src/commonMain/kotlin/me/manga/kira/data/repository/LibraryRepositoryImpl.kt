@@ -5,6 +5,7 @@ import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -15,6 +16,7 @@ import me.manga.kira.data.local.entity.SavedMangaEntity
 import me.manga.kira.data.mapper.savedIdentity
 import me.manga.kira.data.mapper.toLibraryManga
 import me.manga.kira.data.mapper.toNewLibraryEntity
+import me.manga.kira.data.mapper.withResolvedUrl
 import me.manga.kira.data.repository.library.LibraryOwnerSession
 import me.manga.kira.data.repository.library.LibraryRefreshPlan
 import me.manga.kira.data.repository.library.LibraryWriteDependencies
@@ -78,7 +80,8 @@ class LibraryRepositoryImpl(
             mangaDao.getAllChapterMetricsFlow().distinctUntilChanged(),
         ) { mangas, metrics ->
             val byId = metrics.associateBy { it.mangaId }
-            mangas.map { entity ->
+            mangas.map { rawEntity ->
+                val entity = rawEntity.withResolvedUrl(writes.owners.descriptorFor(rawEntity.api))
                 val counts = byId[entity.id]
                 entity.toLibraryManga(
                     totalChapters = counts?.totalChapters ?: 0,
@@ -90,18 +93,28 @@ class LibraryRepositoryImpl(
             }
         }.distinctUntilChanged().flowOn(dispatchers.io)
 
-    override fun observeMembership(work: WorkLocator): Flow<AppResult<SavedWorkIdentity?>> =
-        writes.owners.invalidations()
-            .map { libraryStorageResult { writes.owners.write { resolve(work)?.savedIdentity() } } }
-            .libraryStorageFailures()
+    override fun observeMembership(work: WorkLocator): Flow<AppResult<SavedWorkIdentity?>> {
+        if (work.api.isBlank() || work.url.isBlank()) {
+            return flowOf(AppResult.Success(null))
+        }
+        val key = writes.owners.canonicalKey(work.api, work.url)
+        return mangaDao
+            .observeMangaByCanonicalKey(work.api, key)
+            .map<SavedMangaEntity?, AppResult<SavedWorkIdentity?>> { entity ->
+                val resolved = entity?.withResolvedUrl(writes.owners.descriptorFor(entity.api))
+                AppResult.Success(resolved?.savedIdentity())
+            }.libraryStorageFailures()
             .distinctUntilChanged()
             .flowOn(dispatchers.io)
+    }
 
     override suspend fun get(work: WorkLocator): AppResult<LibraryManga?> = libraryStorageResult {
         withContext(dispatchers.io) {
-            writes.owners.write {
-                resolve(work)?.toLibraryManga(0, 0, 0, null, 0)
-            }
+            if (work.api.isBlank() || work.url.isBlank()) return@withContext null
+            val key = writes.owners.canonicalKey(work.api, work.url)
+            mangaDao.getMangaByCanonicalKey(work.api, key)
+                ?.withResolvedUrl(writes.owners.descriptorFor(work.api))
+                ?.toLibraryManga(0, 0, 0, null, 0)
         }
     }
 
@@ -111,7 +124,7 @@ class LibraryRepositoryImpl(
                 writes.owners.write {
                     val current = prepareAdd(fetched) ?: insertParent(fetched)
                     val plan = preparePlan(current, fetched)
-                    commit(plan, refreshing = false, notify = false).owner
+                    commit(this, plan, refreshing = false, notify = false).owner
                 }
             }
         }
@@ -125,7 +138,7 @@ class LibraryRepositoryImpl(
                 val plans = requests.map { preparePlan(acceptFetched(it.owner, it.fetched), it.fetched) }
                 val ids = plans.map { it.owner.id }
                 requireLibraryWrite(ids.distinct().size == ids.size, LibraryWriteRejection.DUPLICATE_REQUEST)
-                plans.map { commit(it, refreshing = true, notify = notify) }
+                plans.map { commit(this, it, refreshing = true, notify = notify) }
             }
         }
     }
@@ -164,7 +177,11 @@ class LibraryRepositoryImpl(
     }
 
     private suspend fun LibraryOwnerSession.insertParent(fetched: FetchedWorkDetails): SavedMangaEntity {
-        val id = writes.libraryDao.insertManga(fetched.toNewLibraryEntity(Clock.System.now().toEpochMilliseconds()))
+        val canonicalKey = canonicalKey(fetched.requested.api, fetched.requested.url)
+        val id =
+            writes.libraryDao.insertManga(
+                fetched.toNewLibraryEntity(Clock.System.now().toEpochMilliseconds(), canonicalKey),
+            )
         requireLibraryWrite(id > 0, LibraryWriteRejection.INSERT_CONFLICT)
         return retain(SavedWorkIdentity(id, fetched.requested))
     }
@@ -179,8 +196,13 @@ class LibraryRepositoryImpl(
         related = relatedRows(owner, writes.libraryDao),
     )
 
-    private suspend fun commit(plan: LibraryRefreshPlan, refreshing: Boolean, notify: Boolean): LibraryRefreshReceipt {
+    private suspend fun commit(
+        session: LibraryOwnerSession,
+        plan: LibraryRefreshPlan,
+        refreshing: Boolean,
+        notify: Boolean,
+    ): LibraryRefreshReceipt {
         val current = writes.metadata.details(plan.owner, plan.fetched.details, plan.related)
-        return writes.chapters.insert(current, plan.newChapters, refreshing, notify)
+        return writes.chapters.insert(session, current, plan.newChapters, refreshing, notify)
     }
 }

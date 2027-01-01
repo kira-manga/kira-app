@@ -52,6 +52,13 @@ class DefaultCbzReader(
             }
         }
 
+    override suspend fun inspectStorePages(cbzPath: Path): List<CbzPageRef>? =
+        withContext(dispatchers.io) {
+            recoverLegacyFailure(null, "Direct STORE CBZ inspection fell back to extraction") {
+                DirectCbzStoreInspector.inspectStorePages(system, cbzPath, mediaInspector, bytePolicy)
+            }
+        }
+
     override suspend fun extractImages(
         cbzPath: Path,
         mangaId: Long,

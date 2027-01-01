@@ -53,6 +53,14 @@ data class RuntimeSourceDescriptor(
     val filters: List<SourceFilter> = emptyList(),
     /** Media requests may reuse per-api captures only when the signed source explicitly allows it. */
     val usesCapturedHeaders: Boolean = true,
+    /** Image-specific static headers declared by the config stanza. */
+    val imageHeaders: Map<String, String> = emptyMap(),
+    /** Dot-bounded HTTPS suffixes trusted for Tier B public transport headers. */
+    val trustedDomainSuffixes: List<String> = emptyList(),
+    /** Additional API hosts sharing this source's logical identity. */
+    val identityHosts: List<String> = emptyList(),
+    /** Previously used bare hosts for canonical URL normalization. */
+    val previousHosts: List<String> = emptyList(),
 ) {
     val isGeneric: Boolean get() = engine == ENGINE_GENERIC
 
@@ -79,6 +87,10 @@ fun SourceConfig.toRuntimeDescriptor(): RuntimeSourceDescriptor =
         headers = headers,
         filters = filters.map { it.toSourceFilter() },
         usesCapturedHeaders = usesCapturedHeaders,
+        imageHeaders = imageHeaders,
+        trustedDomainSuffixes = trustedDomainSuffixes,
+        identityHosts = identityHosts,
+        previousHosts = previousHosts,
     )
 
 /**

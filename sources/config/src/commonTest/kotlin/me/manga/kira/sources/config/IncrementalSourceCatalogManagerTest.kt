@@ -61,7 +61,6 @@ class IncrementalSourceCatalogManagerTest {
         assertEquals(null, diagnostics.manifestChecksum)
         assertEquals(0, diagnostics.removedSourceCount)
         assertEquals(0, diagnostics.inactiveSourceCount)
-        assertEquals(null, store.ready, "synchronous execution bootstrap is not identity readiness")
     }
 
     @Test
@@ -71,7 +70,6 @@ class IncrementalSourceCatalogManagerTest {
         assertTrue(manager.refresh() is AppResult.Success)
         assertEquals(1, store.bundleProjectionCount)
         assertEquals(BUNDLED_REVISION, manager.activeDocument().revision)
-        assertEquals(1L, assertNotNull(store.ready).token.generation)
     }
 
     @Test
@@ -154,7 +152,6 @@ class IncrementalSourceCatalogManagerTest {
         assertEquals(0, remote.sourceFetches)
         assertEquals(1, store.activationCount)
         assertTrue(manager.activeDocument().sources.isEmpty())
-        assertTrue(assertNotNull(store.ready).payload.rules.isEmpty(), "authenticated empty is ready, not unavailable")
     }
 
     @Test

@@ -66,7 +66,10 @@ class BackupImporter(
         receiver: SavedMangaEntity,
         retained: SavedChapterEntity,
     ): Boolean {
-        val current = backupDao.getChapterByMangaAndUrl(receiver.id, retained.url) ?: return false
+        val current =
+            backupDao.getChapterByMangaAndCanonicalKey(receiver.id, retained.canonicalKey)
+                ?: backupDao.getChapterByMangaAndUrl(receiver.id, retained.url)
+                ?: return false
         if (current.id != retained.id || current.isDownloaded) return false
         // The publisher rechecks this exact fresh identity and download snapshot transactionally.
         val outcome = publisher.publish(

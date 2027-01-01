@@ -29,10 +29,14 @@ data class ChapterArtifactEntity(
     val conversionSourceRoster: String? = null,
 )
 
-/** Retained receiver identity; never resolve a delayed operation against a new URL/title owner. */
-data class ChapterArtifactOwner(val chapterId: Long, val mangaId: Long, val chapterUrl: String) {
+/** Retained receiver identity; custody binds to chapterId/mangaId, never mutable chapterUrl. */
+data class ChapterArtifactOwner(
+    val chapterId: Long,
+    val mangaId: Long,
+    val chapterUrl: String = "",
+) {
     fun matches(chapter: SavedChapterEntity): Boolean =
-        chapter.id == chapterId && chapter.mangaId == mangaId && chapter.url == chapterUrl
+        chapter.id == chapterId && chapter.mangaId == mangaId
 
     companion object {
         fun of(chapter: SavedChapterEntity): ChapterArtifactOwner =
@@ -77,10 +81,10 @@ fun ChapterArtifactEntity.claimOrNull(): ChapterArtifactClaim? =
         }
     }
 
-/** Custody is stronger than publication authority: a retiring producer still owns its cleanup. */
+/** Custody is stronger than publication authority: binds to chapterId/mangaId/token, never chapterUrl. */
 fun ChapterArtifactEntity.isOwnedBy(claim: ChapterArtifactClaim): Boolean =
     chapterId == claim.owner.chapterId && mangaId == claim.owner.mangaId &&
-        chapterUrl == claim.owner.chapterUrl && token == claim.token &&
+        token == claim.token &&
         operation == claim.operation && downloadId == claim.downloadId &&
         pendingRelativePath == claim.relativePath && pendingSizeBytes == claim.pending?.sizeBytes &&
         conversionSourceRoster == claim.conversionSourceRoster

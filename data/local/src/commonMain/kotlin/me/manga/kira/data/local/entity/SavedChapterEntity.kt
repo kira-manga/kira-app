@@ -1,5 +1,6 @@
 package me.manga.kira.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -28,7 +29,7 @@ import kotlinx.datetime.todayIn
         ),
     ],
     indices = [
-        Index(value = ["mangaId", "url"], unique = true),
+        Index(value = ["mangaId", "canonicalKey"], unique = true),
     ],
 )
 data class SavedChapterEntity(
@@ -51,6 +52,8 @@ data class SavedChapterEntity(
     // 4 days after discovery, evaluated at read time. 0 for rows saved before this column existed
     // and for the add-to-library path (which never flags isNew). Added in DB v9 -> v10.
     val fetchedAt: Long = 0,
+    @ColumnInfo(defaultValue = "''")
+    val canonicalKey: String = defaultCanonicalKey(url),
 )
 
 /**

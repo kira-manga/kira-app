@@ -33,8 +33,7 @@ interface ChapterArtifactCommitDao {
     suspend fun mangaApi(mangaId: Long): String?
 
     @Query(
-        "SELECT * FROM notifications WHERE chapterId = :chapterId AND mangaId = :mangaId " +
-            "AND chapterUrl = :chapterUrl AND api = :api",
+        "SELECT * FROM notifications WHERE chapterId = :chapterId AND mangaId = :mangaId AND api = :api",
     )
     suspend fun notifications(chapterId: Long, mangaId: Long, chapterUrl: String, api: String): List<ChapterNotification>
 
@@ -70,9 +69,7 @@ interface ChapterArtifactCommitDao {
         val chapter = saved(claim.owner.chapterId)
         if (chapter != null && !claim.owner.matches(chapter)) return false
         val row = download(claim.owner.chapterId)
-        if (row != null && (row.id != claim.downloadId || row.mangaId != claim.owner.mangaId ||
-                row.url != claim.owner.chapterUrl)
-        ) return false
+        if (row != null && (row.id != claim.downloadId || row.mangaId != claim.owner.mangaId)) return false
         if (chapter != null) {
             check(writeSaved(ArtifactReadableUpdate(chapter.id, false, emptyList())) == 1)
             val api = mangaApi(chapter.mangaId) ?: row?.api

@@ -47,6 +47,8 @@ private fun backupSourceManga(title: String, slug: String, host: String) = Saved
     lastOpenTimestamp = 200,
     isLiked = true,
     isWatchingNow = true,
+    canonicalKey = "/manga/$slug",
+    coverRef = "https://images.example/$slug-cover.webp",
 )
 
 private fun backupSourceChapter(mangaId: Long, slug: String, withDownload: Boolean, host: String) = SavedChapterEntity(
@@ -60,6 +62,7 @@ private fun backupSourceChapter(mangaId: Long, slug: String, withDownload: Boole
     isRead = true,
     lastReadDate = 900,
     localImagePaths = emptyList(),
+    canonicalKey = "/chapter/$slug-1",
 )
 
 private fun backupSourceHistory(manga: SavedMangaEntity, chapter: SavedChapterEntity) = HistoryItemD(
@@ -75,6 +78,7 @@ private fun backupSourceHistory(manga: SavedMangaEntity, chapter: SavedChapterEn
     lastReadDate = LocalDateTime(2026, 7, 18, 12, 0),
     lastReadPage = 7,
     totalPages = 20,
+    canonicalKey = manga.canonicalKey,
 )
 
 private fun writeOnePageCbz(sourceFs: BackupTestFileSystem, mangaId: Long, chapterId: Long) {

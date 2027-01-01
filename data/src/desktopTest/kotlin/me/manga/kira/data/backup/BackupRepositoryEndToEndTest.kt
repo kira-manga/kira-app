@@ -5,17 +5,12 @@ package me.manga.kira.data.backup
 
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDateTime
-import me.manga.kira.core.error.AppError
 import me.manga.kira.core.result.AppResult
 import me.manga.kira.data.local.entity.SavedChapterEntity
 import me.manga.kira.data.repository.BackupRepositoryImpl
 import me.manga.kira.data.repository.libraryParent
 import me.manga.kira.data.repository.librarySavedChapter
 import me.manga.kira.data.repository.progress.ProgressRuntimeFixture
-import me.manga.kira.data.repository.progress.seedLegacy
-import me.manga.kira.data.repository.selection.StrictSourceSelectionMigration
-import me.manga.kira.data.repository.selection.strictRule
-import me.manga.kira.data.repository.selection.strictToken
 import me.manga.kira.domain.model.backup.BackupScope
 import me.manga.kira.domain.model.backup.BackupSelection
 import me.manga.kira.domain.model.identity.ChapterLocator
@@ -26,7 +21,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -114,56 +109,75 @@ class BackupRepositoryEndToEndTest {
         }
 
     @Test
-    fun oldHostPackage_mergesIntoCurrentHostWithoutDuplicatingOwnersOrPackedDownloads() = runTest {
-        val incoming = seedBackupManga(source, sourceFs, "Old title", "alias", true, host = "old.test")
-        val exported = sourceRepository.exportBackup(BackupScope.FullLibrary, includeDownloads = true).success()
-        val receiver = seedCurrentAliasReceiver(incoming)
-        val parents = targetDb.backupDao().getAllSavedManga()
-        val historyId = targetDb.backupDao().getAllHistoryOnce().single().id
-        val imported = targetRepository.importBackup(exported.archivePath).success()
-        assertEquals(0, imported.mangasAdded)
-        assertEquals(0, imported.chaptersAdded)
-        assertEquals(1, imported.downloadsRestored)
-        assertEquals(parents, targetDb.backupDao().getAllSavedManga())
-        val restored = assertImportedAliasState(receiver, historyId)
-        val mergedHistory = targetDb.backupDao().getAllHistoryOnce().single()
-        // Real nonempty SQL projection, not shipping worker/native exclusion evidence.
-        target.transactions.write {
-            StrictSourceSelectionMigration(targetDb.sourceSelectionMigrationDao(), targetDb.readerProgressDao())
-                .migrateInTransaction(strictToken(), listOf(strictRule(receiver.manga.api, "https://current.test")))
+    fun oldHostPackage_mergesIntoCurrentHostWithoutDuplicatingOwnersOrPackedDownloads() =
+        runTest {
+            val incoming = seedBackupManga(source, sourceFs, "Old title", "alias", true, host = "old.test")
+            val exported = sourceRepository.exportBackup(BackupScope.FullLibrary, includeDownloads = true).success()
+            val receiver = seedCurrentAliasReceiver(incoming)
+            val parents = targetDb.backupDao().getAllSavedManga()
+            val historyId = targetDb.backupDao().getAllHistoryOnce().single().id
+            val imported = targetRepository.importBackup(exported.archivePath).success()
+            assertEquals(0, imported.mangasAdded)
+            assertEquals(0, imported.chaptersAdded)
+            assertEquals(1, imported.downloadsRestored)
+            assertEquals(parents, targetDb.backupDao().getAllSavedManga())
+            val restored = assertImportedAliasState(receiver, historyId)
+            val mergedHistory = targetDb.backupDao().getAllHistoryOnce().single()
+            val repeated = targetRepository.importBackup(exported.archivePath).success()
+            assertEquals(0, repeated.mangasAdded)
+            assertEquals(0, repeated.chaptersAdded)
+            assertEquals(0, repeated.downloadsRestored)
+            assertEquals(restored, assertImportedAliasState(receiver, historyId))
+            assertEquals(mergedHistory, targetDb.backupDao().getAllHistoryOnce().single())
+            val work = WorkLocator(receiver.manga.api, receiver.manga.url)
+            val scope = BackupScope.Mangas(listOf(BackupSelection(work, receiver.manga.title)))
+            assertEquals(1, targetRepository.exportBackup(scope, includeDownloads = true).success().downloadCount)
         }
-        val repeated = targetRepository.importBackup(exported.archivePath).success()
-        assertEquals(0, repeated.mangasAdded)
-        assertEquals(0, repeated.chaptersAdded)
-        assertEquals(0, repeated.downloadsRestored)
-        assertEquals(restored, assertImportedAliasState(receiver, historyId))
-        assertEquals(mergedHistory, targetDb.backupDao().getAllHistoryOnce().single())
-        val work = WorkLocator(receiver.manga.api, receiver.manga.url)
-        val scope = BackupScope.Mangas(listOf(BackupSelection(work, receiver.manga.title)))
-        assertEquals(1, targetRepository.exportBackup(scope, includeDownloads = true).success().downloadCount)
-    }
 
     private suspend fun seedCurrentAliasReceiver(incoming: SeededBackupManga): SeededBackupManga {
         val occupied = target.parent(libraryParent(url = "https://current.test/occupied"))
         target.chapter(librarySavedChapter(occupied))
-        val current = target.parent(incoming.manga.copy(
-            id = 0, url = "https://current.test/manga/alias", title = "Current title",
-        ))
-        val child = target.chapter(incoming.chapter.copy(
-            id = 0, mangaId = current.id, url = "https://current.test/chapter/alias-1",
-            isDownloaded = false, localImagePaths = emptyList(), lastReadDate = 0,
-        ))
+        val current =
+            target.parent(
+                incoming.manga.copy(
+                    id = 0,
+                    url = "https://current.test/manga/alias",
+                    title = "Current title",
+                    canonicalKey = "/manga/alias",
+                ),
+            )
+        val child =
+            target.chapter(
+                incoming.chapter.copy(
+                    id = 0,
+                    mangaId = current.id,
+                    url = "https://current.test/chapter/alias-1",
+                    isDownloaded = false,
+                    localImagePaths = emptyList(),
+                    lastReadDate = 0,
+                    canonicalKey = "/chapter/alias-1",
+                ),
+            )
         val locator = ChapterLocator(WorkLocator(current.api, current.url), child.url)
         target.native.save(target.native.beginSession(locator).success().handle, 2).success()
-        val history = source.db.backupDao().getAllHistoryOnce().single().copy(
-            id = 0, mangaId = current.id, mangaUrl = current.url, chapterUrl = child.url,
-            lastReadDate = LocalDateTime(2026, 7, 17, 12, 0), lastReadPage = 2,
-        )
+        val history =
+            source.db.backupDao().getAllHistoryOnce().single().copy(
+                id = 0,
+                mangaId = current.id,
+                mangaUrl = current.url,
+                chapterUrl = child.url,
+                lastReadDate = LocalDateTime(2026, 7, 17, 12, 0),
+                lastReadPage = 2,
+                canonicalKey = "/manga/alias",
+            )
         check(targetDb.backupDao().insertHistoryRow(history) > 0)
         return SeededBackupManga(current, child)
     }
 
-    private suspend fun assertImportedAliasState(receiver: SeededBackupManga, historyId: Long): SavedChapterEntity {
+    private suspend fun assertImportedAliasState(
+        receiver: SeededBackupManga,
+        historyId: Long,
+    ): SavedChapterEntity {
         val (current, child) = receiver
         val restored = targetDb.backupDao().getChaptersForManga(current.id).single()
         assertEquals(child.id, restored.id)
@@ -211,69 +225,68 @@ class BackupRepositoryEndToEndTest {
         }
 
     @Test
-    fun repeatedImportKeepsTheCommittedGenerationAndReexportsIt() = runTest {
-        val seeded = seedManga("Round trip", "round-trip", withDownload = true)
-        val exported = sourceRepository.exportBackup(BackupScope.FullLibrary, includeDownloads = true).success()
-        assertEquals(1, targetRepository.importBackup(exported.archivePath).success().downloadsRestored)
-        val manga = assertNotNull(targetDb.backupDao().getMangaByUrl(seeded.manga.url))
-        val chapter = assertNotNull(targetDb.backupDao().getChapterByMangaAndUrl(manga.id, seeded.chapter.url))
-        val repeated = targetRepository.importBackup(exported.archivePath).success()
-        assertEquals(0, repeated.mangasAdded)
-        assertEquals(0, repeated.chaptersAdded)
-        assertEquals(0, repeated.downloadsRestored)
-        assertEquals(chapter, targetDb.backupDao().getChapterByMangaAndUrl(manga.id, seeded.chapter.url))
-        val reexported = targetRepository.exportBackup(BackupScope.FullLibrary, includeDownloads = true).success()
-        assertEquals(1, reexported.downloadCount)
-        assertEquals(0, targetRepository.importBackup(reexported.archivePath).success().downloadsRestored)
-    }
+    fun repeatedImportKeepsTheCommittedGenerationAndReexportsIt() =
+        runTest {
+            val seeded = seedManga("Round trip", "round-trip", withDownload = true)
+            val exported = sourceRepository.exportBackup(BackupScope.FullLibrary, includeDownloads = true).success()
+            assertEquals(1, targetRepository.importBackup(exported.archivePath).success().downloadsRestored)
+            val manga = assertNotNull(targetDb.backupDao().getMangaByUrl(seeded.manga.url))
+            val chapter = assertNotNull(targetDb.backupDao().getChapterByMangaAndUrl(manga.id, seeded.chapter.url))
+            val repeated = targetRepository.importBackup(exported.archivePath).success()
+            assertEquals(0, repeated.mangasAdded)
+            assertEquals(0, repeated.chaptersAdded)
+            assertEquals(0, repeated.downloadsRestored)
+            assertEquals(chapter, targetDb.backupDao().getChapterByMangaAndUrl(manga.id, seeded.chapter.url))
+            val reexported = targetRepository.exportBackup(BackupScope.FullLibrary, includeDownloads = true).success()
+            assertEquals(1, reexported.downloadCount)
+            assertEquals(0, targetRepository.importBackup(reexported.archivePath).success().downloadsRestored)
+        }
 
     @Test
-    fun missingExplicitGenerationNeverExportsAnUnrelatedCanonicalFile() = runTest {
-        val seeded = seedManga("Missing", "missing", withDownload = true)
-        val exported = sourceRepository.exportBackup(BackupScope.FullLibrary, includeDownloads = true).success()
-        targetRepository.importBackup(exported.archivePath).success()
-        val manga = assertNotNull(targetDb.backupDao().getMangaByUrl(seeded.manga.url))
-        val chapter = assertNotNull(targetDb.backupDao().getChapterByMangaAndUrl(manga.id, seeded.chapter.url))
-        val restored = chapter.localImagePaths.single().toPath()
-        val fs = targetFs.fileSystem()
-        val canonical = backupTestCbzReader(targetFs).cbzPath(manga.id, chapter.id)
-        fs.write(canonical) { write(fs.read(restored) { readByteArray() }) }
-        fs.delete(restored)
-        val reexported = targetRepository.exportBackup(BackupScope.FullLibrary, includeDownloads = true).success()
-        assertEquals(0, reexported.downloadCount)
-        assertEquals(1, reexported.skippedLooseDownloads)
-        assertTrue(fs.exists(canonical))
-    }
+    fun missingExplicitGenerationNeverExportsAnUnrelatedCanonicalFile() =
+        runTest {
+            val seeded = seedManga("Missing", "missing", withDownload = true)
+            val exported = sourceRepository.exportBackup(BackupScope.FullLibrary, includeDownloads = true).success()
+            targetRepository.importBackup(exported.archivePath).success()
+            val manga = assertNotNull(targetDb.backupDao().getMangaByUrl(seeded.manga.url))
+            val chapter = assertNotNull(targetDb.backupDao().getChapterByMangaAndUrl(manga.id, seeded.chapter.url))
+            val restored = chapter.localImagePaths.single().toPath()
+            val fs = targetFs.fileSystem()
+            val canonical = backupTestCbzReader(targetFs).cbzPath(manga.id, chapter.id)
+            fs.write(canonical) { write(fs.read(restored) { readByteArray() }) }
+            fs.delete(restored)
+            val reexported = targetRepository.exportBackup(BackupScope.FullLibrary, includeDownloads = true).success()
+            assertEquals(0, reexported.downloadCount)
+            assertEquals(1, reexported.skippedLooseDownloads)
+            assertTrue(fs.exists(canonical))
+        }
 
     @Test
-    fun quarantined_import_returns_constraint_without_settings_or_cbz_mutation() = runTest {
-        val incoming = seedManga("Incoming", "conflict", withDownload = true)
-        val exported = sourceRepository.exportBackup(BackupScope.FullLibrary, includeDownloads = true).success()
-        val foreign = target.parent(incoming.manga.copy(id = 0, api = "foreign"))
-        val existing = target.chapter(incoming.chapter.copy(id = 0, mangaId = foreign.id, isDownloaded = false))
-        val captured = target.seedLegacy(ChapterLocator(WorkLocator(foreign.api, foreign.url), existing.url))
+    fun crossApiSameUrlWorksCoexistCleanlyDuringImport() =
+        runTest {
+            val incoming = seedManga("Incoming", "shared-slug", withDownload = true)
+            val exported = sourceRepository.exportBackup(BackupScope.FullLibrary, includeDownloads = true).success()
+            val foreign = target.parent(incoming.manga.copy(id = 0, api = "foreign"))
+            val existing = target.chapter(incoming.chapter.copy(id = 0, mangaId = foreign.id, isDownloaded = false))
 
-        val result = assertIs<AppResult.Failure>(targetRepository.importBackup(exported.archivePath))
+            val result = targetRepository.importBackup(exported.archivePath).success()
+            assertEquals(1, result.mangasAdded)
+            assertEquals(1, result.chaptersAdded)
+            val allMangas = targetDb.backupDao().getAllSavedManga()
+            assertEquals(2, allMangas.size)
+            assertNotEquals(foreign.id, allMangas.first { it.api == incoming.manga.api }.id)
+            assertEquals(listOf(existing), targetDb.backupDao().getChaptersForManga(foreign.id))
+        }
 
-        assertIs<AppError.Storage.Constraint>(result.error)
-        assertEquals(listOf(foreign), targetDb.backupDao().getAllSavedManga())
-        assertEquals(listOf(existing), targetDb.backupDao().getChaptersForManga(foreign.id))
-        assertTrue(targetDb.backupDao().getAllHistoryOnce().isEmpty())
-        assertTrue(targetDb.readerProgressDao().worksForApi(incoming.manga.api).isEmpty())
-        assertTrue(targetDb.readerProgressDao().worksForApi(foreign.api).isEmpty())
-        assertTrue(targetDb.readerLegacyCleanupDao().allReceipts().isEmpty())
-        assertEquals(captured.payload, target.settings.getStringOrNull(captured.key))
-        assertEquals(0, target.settings.removeAttempts)
-        assertFalse(targetFs.fileSystem().exists(targetFs.filesDir))
-    }
-
-    private suspend fun seedManga(title: String, slug: String, withDownload: Boolean) =
-        seedBackupManga(source, sourceFs, title, slug, withDownload)
+    private suspend fun seedManga(
+        title: String,
+        slug: String,
+        withDownload: Boolean,
+    ) = seedBackupManga(source, sourceFs, title, slug, withDownload)
 
     private fun <T> AppResult<T>.success(): T =
         when (this) {
             is AppResult.Success -> value
             is AppResult.Failure -> error("Expected success, got $error")
         }
-
 }

@@ -69,5 +69,5 @@ private fun referencesConversion(paths: List<String>, claim: ChapterArtifactClai
     val path = paths.singleOrNull() ?: return false
     if ('\\' in path || '\u0000' in path || path.split('/').any { it == ".." || it == "." }) return false
     val suffix = "manga/${claim.owner.mangaId}/chapter_${claim.owner.chapterId}/chapter_${claim.owner.chapterId}.cbz"
-    return path == canonicalPath || path.endsWith("/$suffix")
+    return path == canonicalPath || path == suffix || path.endsWith("/$suffix")
 }

@@ -57,8 +57,20 @@ interface BackupDao {
 
     // --- Import primitives ---
 
+    @Query("SELECT * FROM saved_manga WHERE api = :api AND canonicalKey = :canonicalKey LIMIT 1")
+    suspend fun getMangaByCanonicalKey(
+        api: String,
+        canonicalKey: String,
+    ): SavedMangaEntity?
+
     @Query("SELECT * FROM saved_manga WHERE url = :url LIMIT 1")
     suspend fun getMangaByUrl(url: String): SavedMangaEntity?
+
+    @Query("SELECT * FROM saved_chapters WHERE mangaId = :mangaId AND canonicalKey = :canonicalKey LIMIT 1")
+    suspend fun getChapterByMangaAndCanonicalKey(
+        mangaId: Long,
+        canonicalKey: String,
+    ): SavedChapterEntity?
 
     // Primitive lookup is receiver-parent-ID scoped; owner/alias choice belongs to :data's writer.
     @Query("SELECT * FROM saved_chapters WHERE mangaId = :mangaId AND url = :url LIMIT 1")

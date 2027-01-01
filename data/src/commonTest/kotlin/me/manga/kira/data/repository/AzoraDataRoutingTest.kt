@@ -470,6 +470,19 @@ class AzoraDataRoutingTest {
             url: String,
         ): Long? = idByUrl(url)
 
+        override suspend fun getChapterByMangaAndCanonicalKey(
+            mangaId: Long,
+            canonicalKey: String,
+        ): SavedChapterEntity? = null
+
+        override suspend fun getChapterIdByCanonicalKey(
+            api: String,
+            mangaCanonicalKey: String,
+            chapterCanonicalKey: String,
+        ): Long? = idByUrl(chapterCanonicalKey)
+
+        override suspend fun getSavedChapterCanonicalKeys(mangaId: Long): List<String> = emptyList()
+
         override suspend fun getChapterByIdSuspend(chapterId: Long): SavedChapterEntity? = byId(chapterId)
 
         override suspend fun getChapterIdsByUrlsBatch(

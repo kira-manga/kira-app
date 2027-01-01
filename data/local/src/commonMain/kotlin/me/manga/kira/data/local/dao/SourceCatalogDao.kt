@@ -85,6 +85,24 @@ interface SourceCatalogDao {
 
     @Query("DELETE FROM source_catalog_entries WHERE catalogRevision = :catalogRevision")
     suspend fun deleteEntries(catalogRevision: Long)
+
+    @Query("DELETE FROM source_catalog_manifests WHERE catalogRevision NOT IN (:retainedRevisions)")
+    suspend fun pruneManifestsOutside(retainedRevisions: List<Long>): Int
+
+    @Query("DELETE FROM source_catalog_entries WHERE catalogRevision NOT IN (:retainedRevisions)")
+    suspend fun pruneEntriesOutside(retainedRevisions: List<Long>): Int
+
+    @Query(
+        """
+        DELETE FROM source_revision_artifacts
+        WHERE NOT EXISTS (
+            SELECT 1 FROM source_catalog_entries AS e
+            WHERE e.api = source_revision_artifacts.api
+              AND e.sourceRevision = source_revision_artifacts.sourceRevision
+        )
+        """,
+    )
+    suspend fun pruneUnreferencedArtifacts(): Int
 }
 
 private const val BOUNDED_MANIFEST =

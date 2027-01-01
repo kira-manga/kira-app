@@ -1,7 +1,6 @@
 package me.manga.kira.di
 
 import me.manga.kira.data.repository.SourceAccessRepositoryImpl
-import me.manga.kira.data.repository.SourceUrlMigrator
 import me.manga.kira.data.repository.SourcesRepositoryImpl
 import me.manga.kira.domain.repository.SourceAccessRepository
 import me.manga.kira.domain.repository.SourcesRepository
@@ -131,9 +130,6 @@ val sourcesReworkModule: Module =
         // U2 (new-sources badge): Home tab strip observes; edit-tabs clears.
         factory { ObserveNewSourcesBadgeUseCase(get()) }
         factory { ClearNewSourcesBadgeUseCase(get()) }
-        // Sources Migration Phase 2 / SourceRegistry retirement Phase 6: the per-table URL-migration
-        // logic is the shared SourceUrlMigrator, consumed by RoomSourceCatalogProjection.
-        single { SourceUrlMigrator(mangaDao = get(), chapterDao = get(), historyDao = get(), notificationDao = get()) }
         // Added in Phase 7.x.sources.onboardingseed — backs SourcesViewModel's 5th ctor dep
         // and SourcesIntent.OnSeedDefaultLanguage. The use case owns the tag-format + EN-
         // fallback policy; the repository owns admission, snapshot selection and atomic persistence.

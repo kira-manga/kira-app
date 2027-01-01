@@ -43,6 +43,19 @@ open class FakeChapterDao(
         url: String,
     ): Long? = idsByUrl[url]
 
+    override suspend fun getChapterByMangaAndCanonicalKey(
+        mangaId: Long,
+        canonicalKey: String,
+    ): SavedChapterEntity? = null
+
+    override suspend fun getChapterIdByCanonicalKey(
+        api: String,
+        mangaCanonicalKey: String,
+        chapterCanonicalKey: String,
+    ): Long? = idsByUrl[chapterCanonicalKey]
+
+    override suspend fun getSavedChapterCanonicalKeys(mangaId: Long): List<String> = emptyList()
+
     override suspend fun getChapterIdsByUrlsBatch(
         mangaUrl: String,
         urls: List<String>,
@@ -159,6 +172,11 @@ class RecordingHistoryDao : HistoryDao {
     ) {
         coverUpdatesByUrl += mangaUrl to newImageUrl
     }
+
+    override suspend fun getHistoryItemByCanonicalKey(
+        api: String,
+        canonicalKey: String,
+    ): HistoryItemD? = null
 
     override suspend fun getHistoryItemByMangaUrl(mangaUrl: String): HistoryItemD? = null
 

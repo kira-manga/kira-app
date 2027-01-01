@@ -15,6 +15,7 @@ import coil3.size.Dimension
 import coil3.size.Size
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import me.manga.kira.core.identity.CanonicalUrlNormalizer
 import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.core.network.SourceRequestHeaderSanitizer
 import me.manga.kira.platform.storage.DataStoreHelper
@@ -46,6 +47,7 @@ internal fun buildSourceImageRequest(
     api: String? = null,
     hostTrust: SourceHostTrust = SourceHostTrust { _, _ -> false },
     screenWidthPx: Int = 0,
+    cacheKey: String? = null,
 ): ImageRequest {
     val sanitizedHeaders = SourceRequestHeaderSanitizer.sanitizeForApi(api, url, headers, hostTrust)
     return ImageRequest
@@ -53,6 +55,12 @@ internal fun buildSourceImageRequest(
         .data(url)
         .sourceImageApi(api)
         .resolvedSourceHeaders(sanitizedHeaders)
+        .apply {
+            if (!cacheKey.isNullOrBlank()) {
+                memoryCacheKey(cacheKey)
+                diskCacheKey(cacheKey)
+            }
+        }
         // Coil 3 defaults `maxBitmapSize` to `Size(4096, 4096)` and the loader-level override
         // in `App.kt` doesn't propagate to every request. Webtoon strips are typically
         // 800×~14000; with the default cap, aspect-preservation collapses width to ~234 px
@@ -67,6 +75,17 @@ internal fun buildSourceImageRequest(
             }
         }.applyPlatformDecoderHints()
         .build()
+}
+
+internal fun canonicalCoverCacheKey(
+    api: String,
+    url: String,
+): String? {
+    if (api.isBlank()) return null
+    if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
+        return null
+    }
+    return "cover:$api:${CanonicalUrlNormalizer.canonicalMediaPath(url)}"
 }
 
 @Composable
@@ -121,17 +140,33 @@ fun rememberSourceImageRequest(
     val catalogBacked = descriptor != null
     val localUrl = url.startsWith("file://") || url.startsWith("/")
     val requestUrl = if (catalogBacked || localUrl) url else ""
-    var headersSnapshot by remember(api, descriptor) {
-        mutableStateOf(descriptor?.headers.orEmpty())
+    val cachedHeadersMap by dataStore.cachedHeadersState.collectAsState()
+    val cachedForApi = cachedHeadersMap[api]
+    val initialHeaders =
+        remember(api, descriptor, cachedForApi) {
+            val staticHeaders = descriptor?.let { it.headers + it.imageHeaders }.orEmpty()
+            if (descriptor == null || !descriptor.usesCapturedHeaders) {
+                staticHeaders
+            } else {
+                staticHeaders + cachedForApi.orEmpty()
+            }
+        }
+    var headersSnapshot by remember(api, descriptor, initialHeaders) {
+        mutableStateOf(initialHeaders)
     }
 
-    LaunchedEffect(api, descriptor) {
-        headersSnapshot = sourceImageHeaders(descriptor) {
-            dataStore.getHeadersForApi(api).orEmpty()
+    LaunchedEffect(api, descriptor, cachedForApi == null) {
+        if (descriptor != null && descriptor.usesCapturedHeaders && cachedForApi == null) {
+            headersSnapshot =
+                sourceImageHeaders(descriptor) {
+                    dataStore.getHeadersForApi(api).orEmpty()
+                }
         }
     }
 
-    return remember(requestUrl, headersSnapshot, screenWidthPx, api, hostTrust) {
+    val coverCacheKey = remember(api, requestUrl) { canonicalCoverCacheKey(api, requestUrl) }
+
+    return remember(requestUrl, headersSnapshot, screenWidthPx, api, hostTrust, coverCacheKey) {
         buildSourceImageRequest(
             context = context,
             url = requestUrl,
@@ -139,6 +174,7 @@ fun rememberSourceImageRequest(
             api = api,
             hostTrust = hostTrust,
             screenWidthPx = screenWidthPx,
+            cacheKey = coverCacheKey,
         )
     }
 }

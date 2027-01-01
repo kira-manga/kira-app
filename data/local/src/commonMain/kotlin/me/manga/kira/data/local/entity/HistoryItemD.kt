@@ -1,6 +1,8 @@
 package me.manga.kira.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -13,7 +15,14 @@ import kotlinx.datetime.toLocalDateTime
 //   - LocalDateTime.now() -> Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).
 //     Wire format unchanged (Long epoch-millis via LocalDateTimeConverter).
 @OptIn(ExperimentalTime::class)
-@Entity(tableName = "history_items")
+@Entity(
+    tableName = "history_items",
+    indices = [
+        Index(value = ["api", "canonicalKey"], unique = true),
+        Index(value = ["lastReadDate"], orders = [Index.Order.DESC]),
+        Index(value = ["mangaId"]),
+    ],
+)
 data class HistoryItemD(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
@@ -30,6 +39,8 @@ data class HistoryItemD(
     val lastReadDate: LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()),
     val lastReadPage: Int = 0,
     val totalPages: Int = 0,
+    @ColumnInfo(defaultValue = "''")
+    val canonicalKey: String = defaultCanonicalKey(mangaUrl),
 )
 
 /**

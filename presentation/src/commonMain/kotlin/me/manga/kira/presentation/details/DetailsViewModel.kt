@@ -442,8 +442,7 @@ class DetailsViewModel(
             is AppResult.Success -> membership.value
             is AppResult.Failure -> {
                 libraryFailure(request, membership.error)
-                if (!membership.error.isUnownedHostPolicyRejection()) return fetchFailed(request, membership.error)
-                null
+                return fetchFailed(request, membership.error)
             }
         }
         val retractedBeforeFetch = chapterRetractions.snapshot
@@ -452,7 +451,7 @@ class DetailsViewModel(
         if (!requestFence.accepts(request)) return
         // The same requested address can now belong to a different saved parent. Neither an
         // old fetch failure/solver effect nor its success may repaint that replacement.
-        if (state.value.blockingLibraryError() != null || state.value.savedOwner?.id != owner?.id) return
+        if (state.value.libraryError != null || state.value.savedOwner?.id != owner?.id) return
         when (result) {
             is AppResult.Success -> acceptFetchedDetails(request, owner, result.value, retractedBeforeFetch)
             is AppResult.Failure -> fetchFailed(request, result.error)
@@ -500,7 +499,7 @@ class DetailsViewModel(
     ) {
         currentCoroutineContext().ensureActive()
         if (!requestFence.accepts(request)) return
-        if (state.value.blockingLibraryError() != null || state.value.savedOwner?.id != owner?.id) return
+        if (state.value.libraryError != null || state.value.savedOwner?.id != owner?.id) return
         val prepared = chapterRetractions.previewFetch(fetched, retractedBeforeFetch)
         val refreshed = owner?.let {
             persistNewChapters(LibraryRefreshRequest(it, FetchedWorkDetails(request.work, prepared)))
@@ -508,7 +507,7 @@ class DetailsViewModel(
         currentCoroutineContext().ensureActive()
         if (!requestFence.accepts(request)) return
         // Neither old-owner outcome may alter an already-observed replacement or failure.
-        if (state.value.blockingLibraryError() != null || state.value.savedOwner?.id != owner?.id) return
+        if (state.value.libraryError != null || state.value.savedOwner?.id != owner?.id) return
         if (refreshed is AppResult.Failure) {
             libraryFailure(request, refreshed.error)
             fetchFailed(request, refreshed.error)

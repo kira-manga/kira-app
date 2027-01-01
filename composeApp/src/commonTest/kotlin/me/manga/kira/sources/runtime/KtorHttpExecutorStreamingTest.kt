@@ -35,15 +35,12 @@ import kotlin.test.assertTrue
 
 class KtorHttpExecutorStreamingTest {
     @Test
-    fun ambiguous_redirect_locations_reject_before_reading_and_release_the_body() =
+    fun multiple_redirect_location_headers_reject_before_reading_and_release_the_body() =
         runTest {
             val ambiguous =
                 listOf(
                     listOf("/first", "/second"),
                     listOf("/same", "/same"),
-                    listOf("/first,/second"),
-                    listOf("/first, /second"),
-                    listOf("/valid,comma"),
                 )
             for (values in ambiguous) {
                 val headers = Headers.build { values.forEach { append(HttpHeaders.Location, it) } }
@@ -57,6 +54,19 @@ class KtorHttpExecutorStreamingTest {
                     }
                 } finally {
                     body.cancel()
+                }
+            }
+        }
+
+    @Test
+    fun single_redirect_location_containing_commas_is_accepted_per_rfc3986() =
+        runTest {
+            for (location in listOf("/valid,comma", "/first,/second", "/manga/a,b?q=1,2")) {
+                val headers = Headers.build { append(HttpHeaders.Location, location) }
+                withCatalogClient({ respond("ok", HttpStatusCode.Found, headers) }, followRedirects = false) { client ->
+                    val response = KtorHttpExecutor(client).execute(SourceRequest(URL))
+                    assertEquals(302, response.status)
+                    assertEquals(location, response.headers[HttpHeaders.Location])
                 }
             }
         }

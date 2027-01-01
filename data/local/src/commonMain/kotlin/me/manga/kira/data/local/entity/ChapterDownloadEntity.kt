@@ -42,6 +42,7 @@ import me.manga.kira.presentation.features.download.data.DownloadingState
     indices = [
         Index(value = ["chapterId"], unique = true),
         Index(value = ["mangaId"]), // Room requires an index on FK child columns.
+        Index(value = ["state", "id"]),
     ],
 )
 data class ChapterDownloadEntity(

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import me.manga.kira.core.cache.HttpCacheClearer
+import me.manga.kira.core.cache.ImageCacheClearer
 import me.manga.kira.core.dispatchers.DispatcherProvider
 import me.manga.kira.core.util.runCatchingCancellable
 import me.manga.kira.data.local.dao.ChapterDao
@@ -141,6 +142,7 @@ class SettingsRepositoryImpl(
     private val dataStore: DataStoreHelper,
     private val conversion: DownloadedChapterConversion,
     private val httpCache: HttpCacheClearer,
+    private val imageCache: ImageCacheClearer = ImageCacheClearer {},
 ) : SettingsRepository {
     private val chapterDao: ChapterDao = conversion.chapters
     private val mangaDao: MangaDao = conversion.manga
@@ -233,8 +235,8 @@ class SettingsRepositoryImpl(
     override suspend fun clearLargeCache(): Result<Unit> =
         runCatchingCancellable {
             withContext(dispatchers.io) {
+                imageCache.clear()
                 httpCache.clear()
-                legacy.clearFilesLargerThan1MB()
             }
             cacheRefresh.tryEmit(Unit)
         }

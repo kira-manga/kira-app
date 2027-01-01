@@ -39,8 +39,7 @@ interface ChapterArtifactRepairDao {
     suspend fun parent(mangaId: Long): ArtifactRepairParent?
 
     @Query(
-        "SELECT * FROM notifications WHERE chapterId = :chapterId AND mangaId = :mangaId " +
-            "AND chapterUrl = :chapterUrl AND api = :api",
+        "SELECT * FROM notifications WHERE chapterId = :chapterId AND mangaId = :mangaId AND api = :api",
     )
     suspend fun notifications(chapterId: Long, mangaId: Long, chapterUrl: String, api: String): List<ChapterNotification>
 
@@ -75,9 +74,7 @@ interface ChapterArtifactRepairDao {
                 (row.state != DownloadingState.SUCCESS && row.state != DownloadingState.FAILED))
         ) return null
         val record = artifact(chapterId)
-        if (record != null && (record.mangaId != chapter.mangaId || record.chapterUrl != chapter.url ||
-                !record.isSettledForRepair())
-        ) return null
+        if (record != null && (record.mangaId != chapter.mangaId || !record.isSettledForRepair())) return null
         if (!chapter.isDownloaded && chapter.localImagePaths.isEmpty() &&
             row?.state != DownloadingState.SUCCESS && record?.committedRelativePath == null
         ) return null

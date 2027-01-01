@@ -11,15 +11,16 @@ import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
 import me.manga.kira.data.local.MIGRATION_16_17
+import me.manga.kira.data.local.MIGRATION_17_18
 import me.manga.kira.data.local.MangaDatabase
 import me.manga.kira.data.local.ReaderProgressConstraints
 import me.manga.kira.data.local.RoomMangaWriteTransaction
 import me.manga.kira.data.local.entity.SavedChapterEntity
 import me.manga.kira.data.local.entity.SavedMangaEntity
-import me.manga.kira.data.repository.LibraryControlledSnapshots
+import me.manga.kira.data.repository.LibraryControlledIdentities
 import me.manga.kira.data.repository.LibraryObservedTransactions
+import me.manga.kira.data.repository.libraryDescriptor
 import me.manga.kira.data.repository.libraryParent
-import me.manga.kira.data.repository.libraryPolicy
 
 /** Real file-backed Room and production writer/guards; Settings remains an explicitly limited fake. */
 internal class ProgressRuntimeFixture : Closeable {
@@ -34,7 +35,7 @@ internal class ProgressRuntimeFixture : Closeable {
         get() = opened ?: ProgressRuntimeComponents(openDatabase(), legacySettings).also { opened = it }
     val db get() = components.db
     val transactions get() = components.transactions
-    val snapshots get() = components.snapshots
+    val identities get() = components.identities
     val storage get() = components.storage
     val owners get() = components.owners
     val native get() = components.native
@@ -66,30 +67,36 @@ internal class ProgressRuntimeFixture : Closeable {
         db.useWriterConnection { connection -> connection.usePrepared(sql) { it.step() } }
     }
 
-    private fun openDatabase(): MangaDatabase = Room.databaseBuilder<MangaDatabase>(name = file.absolutePath)
-        .addMigrations(MIGRATION_16_17)
-        .addCallback(ReaderProgressConstraints)
-        .setDriver(ProgressRuntimeForeignKeysDriver(BundledSQLiteDriver()))
-        .setQueryCoroutineContext(Dispatchers.Default)
-        .build()
+    private fun openDatabase(): MangaDatabase =
+        Room
+            .databaseBuilder<MangaDatabase>(name = file.absolutePath)
+            .addMigrations(MIGRATION_16_17, MIGRATION_17_18)
+            .addCallback(ReaderProgressConstraints)
+            .setDriver(ProgressRuntimeForeignKeysDriver(BundledSQLiteDriver()))
+            .setQueryCoroutineContext(Dispatchers.Default)
+            .build()
 }
 
-private class ProgressRuntimeComponents(val db: MangaDatabase, settings: LegacyProgressSettings) {
+private class ProgressRuntimeComponents(
+    val db: MangaDatabase,
+    settings: LegacyProgressSettings,
+) {
     val transactions = LibraryObservedTransactions(RoomMangaWriteTransaction(db))
-    val snapshots = LibraryControlledSnapshots(transactions, libraryPolicy())
-    val storage = ProgressStorage(
-        db.readerProgressDao(), db.readerLegacyCleanupDao(), db.mangaDao(), db.chapterDao(), db.backupDao(),
-    )
-    val owners = ProgressOwnerTransactions(transactions, snapshots, storage)
+    val identities = LibraryControlledIdentities(libraryDescriptor())
+    val storage = ProgressStorage(db.readerProgressDao(), db.mangaDao(), db.chapterDao(), db.backupDao())
+    val owners = ProgressOwnerTransactions(transactions, identities, storage)
     val native = RoomScopedReadProgressRepository(owners)
     val legacy = RoomLegacyReadProgressRepository(owners, settings)
 }
 
-private class ProgressRuntimeForeignKeysDriver(private val delegate: SQLiteDriver) : SQLiteDriver by delegate {
-    override fun open(fileName: String): SQLiteConnection = delegate.open(fileName).also { connection ->
-        connection.execSQL("PRAGMA foreign_keys = ON")
-        connection.prepare("PRAGMA foreign_keys").use { statement ->
-            check(statement.step() && statement.getLong(0) == 1L)
+private class ProgressRuntimeForeignKeysDriver(
+    private val delegate: SQLiteDriver,
+) : SQLiteDriver by delegate {
+    override fun open(fileName: String): SQLiteConnection =
+        delegate.open(fileName).also { connection ->
+            connection.execSQL("PRAGMA foreign_keys = ON")
+            connection.prepare("PRAGMA foreign_keys").use { statement ->
+                check(statement.step() && statement.getLong(0) == 1L)
+            }
         }
-    }
 }

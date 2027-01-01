@@ -4,6 +4,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import me.manga.kira.core.logging.FlowLog
+import me.manga.kira.data.identity.SourceCanonicalIdentity
+import me.manga.kira.data.identity.SourceIdentityProvider
+import me.manga.kira.data.identity.SourceOriginResolver
 import me.manga.kira.data.local.dao.HistoryDao
 import me.manga.kira.data.local.entity.HistoryItemD
 import me.manga.kira.data.mapper.toDomain
@@ -55,13 +58,22 @@ import me.manga.kira.domain.repository.HistoryRepository
  */
 class HistoryRepositoryImpl(
     private val historyDao: HistoryDao,
+    private val identityProvider: SourceIdentityProvider = SourceIdentityProvider { null },
 ) : HistoryRepository {
 
     override fun observeHistory(): Flow<List<HistoryEntry>> =
         // distinctUntilChanged (2026-07 audit): Room re-emits on any observed-table write; dedupe
         // structurally-equal snapshots before the per-row domain mapping (same family as
         // LibraryRepositoryImpl.observeLibrary).
-        historyDao.getAllHistory().distinctUntilChanged().map { rows -> rows.map { it.toDomain() } }
+        historyDao.getAllHistory().distinctUntilChanged().map { rows ->
+            rows.map { entity ->
+                val descriptor = identityProvider.descriptorFor(entity.api)
+                val resolvedMangaUrl = SourceOriginResolver.resolve(entity.mangaUrl, entity.canonicalKey, descriptor)
+                val chapterKey = SourceCanonicalIdentity.canonicalKey(entity.api, entity.chapterUrl, identityProvider)
+                val resolvedChapterUrl = SourceOriginResolver.resolve(entity.chapterUrl, chapterKey, descriptor)
+                entity.copy(mangaUrl = resolvedMangaUrl, chapterUrl = resolvedChapterUrl).toDomain()
+            }
+        }
 
     override suspend fun deleteEntry(entry: HistoryEntry) {
         historyDao.deleteHistory(entry.toEntity())
@@ -96,6 +108,7 @@ class HistoryRepositoryImpl(
      */
     override suspend fun record(manga: Manga, chapter: Chapter) {
         FlowLog.log("History", "record", "manga=${manga.title} chapter=${chapter.url}")
+        val canonicalKey = SourceCanonicalIdentity.canonicalKey(manga.api, manga.url, identityProvider)
         historyDao.insertOrUpdateHistory(
             HistoryItemD(
                 api = manga.api,
@@ -107,6 +120,7 @@ class HistoryRepositoryImpl(
                 chapterUrl = chapter.url,
                 chapterTitle = chapter.number,
                 isDownloaded = chapter.isDownloaded,
+                canonicalKey = canonicalKey,
             ),
         )
     }

@@ -99,6 +99,13 @@ class HomeSearchDataTest {
             version: Int,
         ): Int = 0
 
+        override suspend fun updateBaseUrlWithUserFlag(
+            name: String,
+            baseUrl: String,
+            version: Int,
+            userEdited: Boolean,
+        ): Int = 0
+
         override suspend fun updateImageBaseUrlAndVersionByName(
             apiName: String,
             newImageBaseUrl: String,

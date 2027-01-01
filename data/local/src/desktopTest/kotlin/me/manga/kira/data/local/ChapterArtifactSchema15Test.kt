@@ -34,9 +34,8 @@ class ChapterArtifactSchema15Test {
         try {
             createExported14(path)
             val db = Room.databaseBuilder<MangaDatabase>(path.toString())
-                .addMigrations(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
+                .addMigrations(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
                 .addCallback(ReaderProgressConstraints)
-                .addCallback(EffectiveSourceSelectionSchema)
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)
                 .build()
@@ -68,7 +67,7 @@ class ChapterArtifactSchema15Test {
             BundledSQLiteDriver().open(path.toString()).use { connection ->
                 connection.prepare("PRAGMA user_version").use { statement ->
                     assertTrue(statement.step())
-                    assertEquals(17L, statement.getLong(0))
+                    assertEquals(18L, statement.getLong(0))
                 }
                 connection.prepare("PRAGMA foreign_key_list('chapter_artifacts')").use { assertFalse(it.step()) }
             }
@@ -102,9 +101,8 @@ class ChapterArtifactSchema15Test {
                     VALUES (11,7,'chapter','$TOKEN','convert',1,21,0)""")
             }
             val db = Room.databaseBuilder<MangaDatabase>(path.toString())
-                .addMigrations(MIGRATION_15_16, MIGRATION_16_17)
+                .addMigrations(MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
                 .addCallback(ReaderProgressConstraints)
-                .addCallback(EffectiveSourceSelectionSchema)
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO).build()
             try {
@@ -149,8 +147,6 @@ class ChapterArtifactSchema15Test {
                 try {
                     assertEquals(retainedConversion(), db.chapterArtifactDao().get(11))
                     assertEquals(123L, db.chapterDownloadingDao().getDownloadByChapter(11)?.sizeBytes)
-                    assertEquals(0, db.effectiveSourceSelectionDao().selectionCount())
-                    assertEquals(1L, db.effectiveSourceSelectionDao().nextGeneration())
                 } finally {
                     db.close()
                 }
@@ -162,9 +158,8 @@ class ChapterArtifactSchema15Test {
 
     private fun openVersion16Upgrade(path: Path): MangaDatabase =
         Room.databaseBuilder<MangaDatabase>(path.toString())
-            .addMigrations(MIGRATION_16_17)
+            .addMigrations(MIGRATION_16_17, MIGRATION_17_18)
             .addCallback(ReaderProgressConstraints)
-            .addCallback(EffectiveSourceSelectionSchema)
             .setDriver(BundledSQLiteDriver())
             .setQueryCoroutineContext(Dispatchers.IO)
             .build()

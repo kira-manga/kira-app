@@ -103,6 +103,20 @@ interface SourcesDao {
     )
     suspend fun updateBaseUrlAndVersionByName(name: String, baseUrl: String, version: Int): Int
 
+    @Query(
+        """
+        UPDATE sources
+        SET baseUrl = :baseUrl, baseVersion = :version, userEditedBaseUrl = :userEdited
+        WHERE name = :name
+        """,
+    )
+    suspend fun updateBaseUrlWithUserFlag(
+        name: String,
+        baseUrl: String,
+        version: Int,
+        userEdited: Boolean,
+    ): Int
+
     @Query("UPDATE sources SET imageBaseUrl = :newImageBaseUrl, imageUrlVersion = :newImageVersion WHERE name = :apiName")
     suspend fun updateImageBaseUrlAndVersionByName(apiName: String, newImageBaseUrl: String, newImageVersion: Int): Int
 
