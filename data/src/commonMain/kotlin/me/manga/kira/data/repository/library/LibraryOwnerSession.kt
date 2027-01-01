@@ -20,8 +20,13 @@ internal class LibraryOwnerSession(
 
     val identityProvider: SourceIdentityProvider =
         SourceIdentityProvider { api ->
-            descriptorCache.getOrPut(api) { rawIdentityProvider.descriptorFor(api) }
+            if (api in descriptorCache) {
+                descriptorCache[api]
+            } else {
+                rawIdentityProvider.descriptorFor(api).also { descriptorCache[api] = it }
+            }
         }
+
     fun canonicalKey(
         api: String,
         rawUrl: String,
