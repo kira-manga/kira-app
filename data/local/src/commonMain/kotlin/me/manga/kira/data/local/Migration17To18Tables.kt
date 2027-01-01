@@ -146,7 +146,10 @@ private fun mergeMangaGroup(
         author = winner.author.ifBlank { group.firstOrNull { it.author.isNotBlank() }?.author.orEmpty() },
         status = winner.status.ifBlank { group.firstOrNull { it.status.isNotBlank() }?.status.orEmpty() },
         rating = winner.rating ?: group.firstNotNullOfOrNull { it.rating },
-        genres = winner.genres.takeIf { it != "[]" && it.isNotBlank() } ?: group.firstOrNull { it.isNotBlank() }?.genres ?: "[]",
+        genres =
+            winner.genres.takeIf { it != "[]" && it.isNotBlank() }
+                ?: group.firstOrNull { it.genres != "[]" && it.genres.isNotBlank() }?.genres
+                ?: "[]",
         savedTimestamp = minSaved,
         lastOpenTimestamp = maxOpened,
         isLiked = liked,

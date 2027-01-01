@@ -5,8 +5,8 @@ import kotlinx.coroutines.ensureActive
 import me.manga.kira.platform.media.PageBytePolicy
 import me.manga.kira.platform.media.PageImageFormat
 import me.manga.kira.platform.media.PageMediaInspector
-import me.manga.kira.platform.media.requireValid
 import me.manga.kira.platform.media.isPageImageName
+import me.manga.kira.platform.media.requireValid
 import okio.Buffer
 import okio.FileHandle
 import okio.FileSystem
