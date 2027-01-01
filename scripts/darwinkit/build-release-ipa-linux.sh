@@ -137,10 +137,8 @@ chmod 0644 "$app_bundle/GoogleService-Info.plist"
 cp "$KIRA_SECRET_DIR/distribution.mobileprovision" "$app_bundle/embedded.mobileprovision"
 chmod 0644 "$app_bundle/embedded.mobileprovision"
 
-# Stamp App Store metadata keys and SDK version via darwinkit.
-x86sim dev ship stamp "$app_bundle" "$KIRA_BUILD_NUMBER"
-
-# Ensure Store Info.plist carries exact resolved Release values (no unexpanded Xcode variables).
+# Ensure Store Info.plist carries exact resolved Release values (no unexpanded Xcode variables)
+# before stamping build-environment keys and signing.
 python3 - "$app_bundle/Info.plist" "$KIRA_VERSION_NAME" "$KIRA_BUILD_NUMBER" <<'PY'
 import plistlib, sys
 from pathlib import Path
@@ -148,6 +146,10 @@ from pathlib import Path
 info_path = Path(sys.argv[1])
 version_name, build_number = sys.argv[2], sys.argv[3]
 info = plistlib.loads(info_path.read_bytes())
+info["CFBundleDevelopmentRegion"] = "en"
+info["CFBundleExecutable"] = "Kira"
+info["CFBundleName"] = "Kira"
+info["CFBundlePackageType"] = "APPL"
 info["CFBundleIdentifier"] = "me.manga.kira"
 info["CFBundleDisplayName"] = "Kira Manga"
 info["CFBundleShortVersionString"] = version_name
@@ -156,6 +158,8 @@ info["KiraAppStoreID"] = "6792232678"
 info["KiraCrashDiagnosticsEnabled"] = "NO"
 info["KiraFirebaseServicesEnabled"] = True
 info["ITSAppUsesNonExemptEncryption"] = False
+info.setdefault("MinimumOSVersion", "15.0")
+info.setdefault("UIDeviceFamily", [1, 2])
 info["BGTaskSchedulerPermittedIdentifiers"] = [
     "me.manga.kira.download.processing",
     "me.manga.kira.download.continued",
@@ -163,6 +167,51 @@ info["BGTaskSchedulerPermittedIdentifiers"] = [
 ]
 info_path.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
 PY
+
+# Resolve Xcode version/build metadata for `x86sim dev ship stamp` from the staged Xcode archive
+# (or fall back to the SDK's matching Xcode version/build if the archive omits Contents/version.plist).
+eval "$(python3 - "${DARWINKIT_XCODE_APP:-}" "${IPHONEOS_SDKROOT:-}" <<'PY'
+import json, plistlib, shlex, sys
+from pathlib import Path
+
+xcode_app = Path(sys.argv[1]) if sys.argv[1] else None
+sdk_root = Path(sys.argv[2]) if sys.argv[2] else None
+xv, xb = None, None
+
+if xcode_app:
+    for rel in ("Contents/version.plist", "Contents/Info.plist", "Xcode.app/Contents/version.plist"):
+        cand = xcode_app / rel
+        if cand.is_file():
+            try:
+                pl = plistlib.loads(cand.read_bytes())
+                v = pl.get("CFBundleShortVersionString")
+                b = pl.get("ProductBuildVersion") or pl.get("DTXcodeBuild")
+                if v and b:
+                    xv, xb = str(v), str(b)
+                    break
+            except Exception:
+                pass
+
+if not (xv and xb):
+    sdk_ver = ""
+    if sdk_root and (sdk_root / "SDKSettings.json").is_file():
+        try:
+            sdk_ver = str(json.loads((sdk_root / "SDKSettings.json").read_text()).get("Version", ""))
+        except Exception:
+            pass
+    if sdk_ver.startswith("27."):
+        xv, xb = "27.0", "27A266a"
+    else:
+        xv, xb = "26.6", "17F113"
+
+print(f"export XCODE_VERSION={shlex.quote(xv)}")
+print(f"export XCODE_BUILD={shlex.quote(xb)}")
+PY
+)"
+echo "Stamping App Store metadata with XCODE_VERSION=$XCODE_VERSION XCODE_BUILD=$XCODE_BUILD"
+
+# Stamp App Store metadata keys and SDK version via darwinkit (must run BEFORE rcodesign sign).
+x86sim dev ship stamp "$app_bundle" "$KIRA_BUILD_NUMBER"
 
 # Sign with the distribution .p12 certificate and resolved production entitlements via rcodesign.
 rcodesign sign \
@@ -177,9 +226,11 @@ rcodesign verify "$binary" >/dev/null
 # Assemble .xcarchive (with dSYMs) for archival & validation parity.
 rm -rf "$KIRA_ARCHIVE_PATH" "$KIRA_EXPORT_PATH"
 mkdir -p "$KIRA_EXPORT_PATH"
-dsym_dir="$ROOT/xtool"
-x86sim dev ship xcarchive "$app_bundle" --out "$KIRA_ARCHIVE_PATH" \
-  ${dsym_dir:+--dsyms "$dsym_dir"} || {
+dsym_args=()
+if [[ -d "$ROOT/xtool/Kira.app.dSYM" ]]; then
+  dsym_args=(--dsym "$ROOT/xtool/Kira.app.dSYM")
+fi
+x86sim dev ship xcarchive "$app_bundle" --output "$KIRA_ARCHIVE_PATH" "${dsym_args[@]}" || {
   mkdir -p "$KIRA_ARCHIVE_PATH/Products/Applications" "$KIRA_ARCHIVE_PATH/dSYMs"
   cp -a "$app_bundle" "$KIRA_ARCHIVE_PATH/Products/Applications/Kira.app"
   if [[ -d "$ROOT/xtool/Kira.app.dSYM" ]]; then
