@@ -149,7 +149,11 @@ class BackupRoundTripV18Test {
                     assertEquals(existing.id, merged.id)
                     assertTrue(merged.isLiked && merged.isWatchingNow)
 
-                    val chapters = runtime.db.backupDao().getChaptersForManga(merged.id).associateBy { it.canonicalKey }
+                    val chapters =
+                        runtime.db
+                            .backupDao()
+                            .getChaptersForManga(merged.id)
+                            .associateBy { it.canonicalKey }
                     assertEquals(setOf("/series/foo/ch-1", "/series/foo/ch-2"), chapters.keys)
                     assertTrue(assertNotNull(chapters["/series/foo/ch-1"]).isRead)
                     assertTrue(assertNotNull(chapters["/series/foo/ch-1"]).isBookmarked)
@@ -160,10 +164,12 @@ class BackupRoundTripV18Test {
                         )
                     assertEquals(6, (runtime.native.readPosition(locator) as AppResult.Success).value)
 
-                    val exported = (repo.exportBackup(BackupScope.FullLibrary, includeDownloads = false) as AppResult.Success).value
+                    val exported =
+                        (repo.exportBackup(BackupScope.FullLibrary, includeDownloads = false) as AppResult.Success).value
                     val exportedJson = files.readManifestJson(exported.archivePath)
                     val rootObj = Json.parseToJsonElement(exportedJson).jsonObject
-                    val mangaObj = rootObj.getValue("mangas").jsonArray.single().jsonObject
+                    val mangasArr = rootObj.getValue("mangas").jsonArray
+                    val mangaObj = mangasArr.single().jsonObject
                     assertEquals("https://fareeqx.com/series/foo", mangaObj.getValue("url").jsonPrimitive.content)
                     assertEquals("/series/foo", mangaObj.getValue("canonicalKey").jsonPrimitive.content)
 

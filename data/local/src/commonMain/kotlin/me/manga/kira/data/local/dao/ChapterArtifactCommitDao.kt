@@ -35,7 +35,7 @@ interface ChapterArtifactCommitDao {
     @Query(
         "SELECT * FROM notifications WHERE chapterId = :chapterId AND mangaId = :mangaId AND api = :api",
     )
-    suspend fun notifications(chapterId: Long, mangaId: Long, chapterUrl: String, api: String): List<ChapterNotification>
+    suspend fun notifications(chapterId: Long, mangaId: Long, api: String): List<ChapterNotification>
 
     @Query("SELECT id, api, url FROM saved_manga WHERE id = :mangaId")
     suspend fun repairParent(mangaId: Long): ArtifactRepairParent?
@@ -74,7 +74,7 @@ interface ChapterArtifactCommitDao {
             check(writeSaved(ArtifactReadableUpdate(chapter.id, false, emptyList())) == 1)
             val api = mangaApi(chapter.mangaId) ?: row?.api
             if (api != null) {
-                for (mirror in notifications(chapter.id, chapter.mangaId, chapter.url, api)) {
+                for (mirror in notifications(chapter.id, chapter.mangaId, api)) {
                     check(writeNotification(ArtifactReadableUpdate(mirror.id, false, emptyList())) == 1)
                 }
             }
@@ -105,7 +105,7 @@ interface ChapterArtifactCommitDao {
         val row = download(chapter.id)
         if (row != null && (row.id != claim.downloadId || !row.matches(chapter) || row.isActiveArtifactDownload() || row.api != api)) return false
         check(writeSaved(ArtifactReadableUpdate(chapter.id, true, paths)) == 1)
-        for (mirror in notifications(chapter.id, chapter.mangaId, chapter.url, api)) {
+        for (mirror in notifications(chapter.id, chapter.mangaId, api)) {
             check(writeNotification(ArtifactReadableUpdate(mirror.id, true, paths)) == 1)
         }
         if (row != null) check(writeDownload(row.copy(sizeBytes = sizeBytes)) == row.id)
@@ -141,7 +141,7 @@ interface ChapterArtifactCommitDao {
         // During a retry, leave an already committed restore readable until the new terminal commit.
         if (!terminal && record.committedRelativePath != null) return true
         check(writeSaved(ArtifactReadableUpdate(chapter.id, true, paths)) == 1)
-        for (mirror in notifications(chapter.id, chapter.mangaId, chapter.url, row.api)) {
+        for (mirror in notifications(chapter.id, chapter.mangaId, row.api)) {
             check(writeNotification(ArtifactReadableUpdate(mirror.id, true, paths)) == 1)
         }
         val next = if (terminal) {
@@ -218,7 +218,7 @@ interface ChapterArtifactCommitDao {
     ) {
         if (record.committedToken != claim.token || record.committedRelativePath != null) return
         check(writeSaved(ArtifactReadableUpdate(chapter.id, false, emptyList())) == 1)
-        for (mirror in notifications(chapter.id, chapter.mangaId, chapter.url, api)) {
+        for (mirror in notifications(chapter.id, chapter.mangaId, api)) {
             check(writeNotification(ArtifactReadableUpdate(mirror.id, false, emptyList())) == 1)
         }
         check(writeArtifact(record.copy(committedToken = null)) == 1)
@@ -249,7 +249,7 @@ interface ChapterArtifactCommitDao {
         val paths = listOf(absolutePath)
         check(writeSaved(ArtifactReadableUpdate(current.id, true, paths)) == 1)
         check(writeDownload(requested.copy(id = prior?.id ?: 0, state = DownloadingState.SUCCESS, progress = 100, errorMsg = null)) > 0)
-        for (mirror in notifications(current.id, current.mangaId, current.url, requested.api)) {
+        for (mirror in notifications(current.id, current.mangaId, requested.api)) {
             check(writeNotification(ArtifactReadableUpdate(mirror.id, true, paths)) == 1)
         }
         check(writeArtifact(record.copy(committedToken = claim.token, committedRelativePath = claim.relativePath)) == 1)
@@ -275,7 +275,7 @@ interface ChapterArtifactCommitDao {
                 return ChapterRestoreOutcome.UNKNOWN
             }
             val api = mangaApi(current.mangaId) ?: return ChapterRestoreOutcome.UNKNOWN
-            if (notifications(current.id, current.mangaId, current.url, api).any {
+            if (notifications(current.id, current.mangaId, api).any {
                     !it.isDownloaded || !referencesGeneration(it.localImagePaths, claim, absolutePath)
                 }
             ) return ChapterRestoreOutcome.UNKNOWN

@@ -111,7 +111,11 @@ object CanonicalUrlNormalizer {
             if (SCHEME_SEP in trimmed) {
                 parseHttpUrl(trimmed)?.host
             } else {
-                trimmed.substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':')
+                trimmed
+                    .substringBefore('/')
+                    .substringBefore('?')
+                    .substringBefore('#')
+                    .substringBefore(':')
             }
         return host?.takeIf { it.isNotEmpty() && it.none { ch -> ch.isWhitespace() || ch == '@' } }
     }
@@ -193,8 +197,10 @@ object CanonicalUrlNormalizer {
         var i = 0
         while (i < input.length) {
             val ch = input[i]
-            if (ch == '%' && i + HEX_PERCENT_LEN <= input.length &&
-                isHex(input[i + 1]) && isHex(input[i + 2])
+            if (ch == '%' &&
+                i + HEX_PERCENT_LEN <= input.length &&
+                isHex(input[i + 1]) &&
+                isHex(input[i + 2])
             ) {
                 sb.append('%')
                 sb.append(input[i + 1].uppercaseChar())

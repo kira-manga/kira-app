@@ -106,7 +106,7 @@ private class FakeArtifactRecords(
         return 1
     }
 
-    override suspend fun notifications(chapterId: Long, mangaId: Long, chapterUrl: String, api: String) = emptyList<ChapterNotification>()
+    override suspend fun notifications(chapterId: Long, mangaId: Long, api: String) = emptyList<ChapterNotification>()
     override suspend fun writeNotification(update: ArtifactReadableUpdate): Int = error("No notifications in fake fixture")
 
     override suspend fun repairParent(mangaId: Long): ArtifactRepairParent? = error("Restored-download repair requires real Room")

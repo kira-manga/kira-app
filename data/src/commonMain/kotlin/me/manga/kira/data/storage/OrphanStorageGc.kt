@@ -111,8 +111,9 @@ class OrphanStorageGc(
             if (meta.isDirectory) {
                 dirs += path
             } else if (meta.isRegularFile) {
-                val isStaging = path.name.endsWith(".tmp", ignoreCase = true) ||
-                    path.name.endsWith(".part", ignoreCase = true)
+                val isStaging =
+                    path.name.endsWith(".tmp", ignoreCase = true) ||
+                        path.name.endsWith(".part", ignoreCase = true)
                 if (isStaging || pathStr !in protectedPaths) {
                     if (runCatchingCancellable { fs.delete(path, mustExist = false) }.isSuccess) {
                         budget.deleted++

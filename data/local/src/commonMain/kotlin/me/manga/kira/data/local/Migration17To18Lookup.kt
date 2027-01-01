@@ -140,7 +140,12 @@ internal object Migration17To18Lookup {
     ): String {
         val spec = specs[api]
         val dbBase = dbBaseUrls[api].orEmpty()
-        val primaryBase = spec?.baseUrls?.firstOrNull().orEmpty().ifBlank { dbBase }
+        val primaryBase =
+            spec
+                ?.baseUrls
+                ?.firstOrNull()
+                .orEmpty()
+                .ifBlank { dbBase }
         val basePath = spec?.basePaths?.firstOrNull().orEmpty()
         val extraHosts =
             buildList {
@@ -162,7 +167,12 @@ internal object Migration17To18Lookup {
         api: String,
         dbBaseUrls: Map<String, String>,
     ): Boolean {
-        val currentBase = specs[api]?.baseUrls?.firstOrNull().orEmpty().ifBlank { dbBaseUrls[api].orEmpty() }
+        val currentBase =
+            specs[api]
+                ?.baseUrls
+                ?.firstOrNull()
+                .orEmpty()
+                .ifBlank { dbBaseUrls[api].orEmpty() }
         val expectedHost = CanonicalUrlNormalizer.normalizeBareHost(currentBase) ?: return false
         val actualHost = CanonicalUrlNormalizer.normalizeBareHost(rawUrl) ?: return false
         return actualHost == expectedHost

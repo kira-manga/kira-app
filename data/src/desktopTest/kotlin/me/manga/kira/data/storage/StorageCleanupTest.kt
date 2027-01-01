@@ -5,7 +5,6 @@ package me.manga.kira.data.storage
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.russhwolf.settings.MapSettings
-import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import me.manga.kira.core.cache.HttpCacheClearer
@@ -23,6 +22,7 @@ import me.manga.kira.platform.storage.DataStoreHelper
 import okio.FileSystem
 import okio.Path
 import okio.Path.Companion.toPath
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

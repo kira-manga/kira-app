@@ -6,8 +6,6 @@ import androidx.room.Room
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
-import java.nio.file.Files
-import java.nio.file.Path
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -23,6 +21,8 @@ import me.manga.kira.data.repository.ArtifactTestRuntime
 import me.manga.kira.data.repository.LibraryTestRuntime
 import me.manga.kira.domain.model.identity.WorkLocator
 import me.manga.kira.presentation.features.download.data.DownloadingState
+import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -134,7 +134,12 @@ class Migration17To18Test {
         assertEquals(5, unsavedProgress.pageIndex)
 
         val notifications = db.notificationDao().getAllNotifications().first()
-        val teamXId = db.mangaDao().getMangaByApi("Team X").single().id
+        val teamXId =
+            db
+                .mangaDao()
+                .getMangaByApi("Team X")
+                .single()
+                .id
         assertTrue(notifications.all { it.mangaId == teamXId })
     }
 
@@ -188,7 +193,13 @@ class Migration17To18Test {
                 ),
             )
             val newLocator = WorkLocator("Team X", "https://fareeqx2.com/series/foo")
-            val observed = assertNotNull(runtime.savedDetails.observeSavedDetails(newLocator).first().getOrNull())
+            val observed =
+                assertNotNull(
+                    runtime.savedDetails
+                        .observeSavedDetails(newLocator)
+                        .first()
+                        .getOrNull(),
+                )
             assertEquals(teamX.id, observed.owner.id)
             assertEquals("https://fareeqx2.com/series/foo", observed.details.url)
             assertEquals(
@@ -229,9 +240,21 @@ class Migration17To18Test {
         database.getValue("entities").jsonArray.forEach { element ->
             val entity = element.jsonObject
             val table = entity.getValue("tableName").jsonPrimitive.content
-            conn.execSQL(entity.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+            val createSql =
+                entity
+                    .getValue("createSql")
+                    .jsonPrimitive
+                    .content
+                    .replace("\${TABLE_NAME}", table)
+            conn.execSQL(createSql)
             entity["indices"]?.jsonArray?.forEach { index ->
-                conn.execSQL(index.jsonObject.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                val idxSql =
+                    index.jsonObject
+                        .getValue("createSql")
+                        .jsonPrimitive
+                        .content
+                        .replace("\${TABLE_NAME}", table)
+                conn.execSQL(idxSql)
             }
         }
         database.getValue("setupQueries").jsonArray.forEach { conn.execSQL(it.jsonPrimitive.content) }

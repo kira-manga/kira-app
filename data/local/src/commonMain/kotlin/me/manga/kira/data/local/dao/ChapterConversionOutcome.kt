@@ -29,7 +29,7 @@ internal suspend fun ChapterArtifactCommitDao.conversionOutcome(
     if (row != null && (row.id != claim.downloadId || !row.matches(current) ||
             row.isActiveArtifactDownload() || row.api != api)
     ) return ChapterConversionOutcome.UNKNOWN
-    val mirrors = notifications(current.id, current.mangaId, current.url, api)
+    val mirrors = notifications(current.id, current.mangaId, api)
     return if (record.committedToken == claim.token) committedConversion(claim, canonicalPath, sizeBytes, current, row, mirrors)
     else uncommittedConversion(claim, canonicalPath, current, mirrors)
 }

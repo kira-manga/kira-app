@@ -5,6 +5,7 @@ import kotlinx.coroutines.ensureActive
 import me.manga.kira.platform.media.PageBytePolicy
 import me.manga.kira.platform.media.PageImageFormat
 import me.manga.kira.platform.media.PageMediaInspector
+import me.manga.kira.platform.media.requireValid
 import me.manga.kira.platform.media.isPageImageName
 import okio.Buffer
 import okio.FileHandle
@@ -388,5 +389,6 @@ private fun PageImageFormat.toMimeType(): String =
         PageImageFormat.PNG -> "image/png"
         PageImageFormat.WEBP -> "image/webp"
         PageImageFormat.GIF -> "image/gif"
+        PageImageFormat.BMP -> "image/bmp"
         PageImageFormat.AVIF -> "image/avif"
     }
