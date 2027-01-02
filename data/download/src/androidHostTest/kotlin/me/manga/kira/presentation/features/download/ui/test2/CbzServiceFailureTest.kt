@@ -186,7 +186,12 @@ private class CbzServiceCase(
         return fixtureDownloadService(
             CancellationFixtureServiceInputs(storage, rows, dao, transport, sender),
             manager,
-        ).downloadChapterC(rows.original.saved, pages, assertNotNull(rows.artifacts.claim(rows.download())))
+        ).downloadChapterC(
+            rows.original.saved,
+            pages,
+            assertNotNull(rows.artifacts.claim(rows.download())),
+            api = FIXTURE_API,
+        )
     }
 
     fun assertNoArchiveOrTemporary() {

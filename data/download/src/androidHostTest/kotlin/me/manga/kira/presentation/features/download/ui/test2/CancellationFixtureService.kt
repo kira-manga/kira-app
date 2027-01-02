@@ -1,6 +1,7 @@
 package me.manga.kira.presentation.features.download.ui.test2
 
 import me.manga.kira.core.cbz.OptimizedCbzManager
+import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.core.util.heap.DeviceTier
 import me.manga.kira.domain.service.FileService
 import me.manga.kira.platform.device.DeviceTierProbe
@@ -39,7 +40,12 @@ internal fun fixtureDownloadService(
     return ChapterDownloadService(
         context = inputs.storage.context,
         persistence = ChapterDownloadPersistence(library, inputs.dao.notifications, inputs.dao, files),
-        pageTransfer = PageDownloadTransfer(inputs.transport.client, AndroidPageMediaInspector()),
+        pageTransfer =
+            PageDownloadTransfer(
+                httpClient = inputs.transport.client,
+                mediaInspector = AndroidPageMediaInspector(),
+                hostTrust = SourceHostTrust { api, host -> api == FIXTURE_API && host == "example.test" },
+            ),
         archive = ChapterDownloadArchive(manager, inputs.storage.settings),
         artifacts = inputs.rows.artifacts,
         downloadDispatcher = inputs.sender,

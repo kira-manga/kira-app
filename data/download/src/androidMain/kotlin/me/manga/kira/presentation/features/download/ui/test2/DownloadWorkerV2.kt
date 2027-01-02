@@ -22,12 +22,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.manga.kira.core.util.data_classes.HandelDataClasses.toChapterEntity
+import me.manga.kira.data.download.R
 import me.manga.kira.data.download.artifacts.ChapterDownloadArtifacts
 import me.manga.kira.data.download.selection.DownloadCatalogAdmission
 import me.manga.kira.data.download.selection.DownloadCatalogNotReady
-import me.manga.kira.data.local.entity.ChapterArtifactClaim
 import me.manga.kira.data.local.dao.ChapterDownloadDao
 import me.manga.kira.data.local.dao.MangaDao
+import me.manga.kira.data.local.entity.ChapterArtifactClaim
 import me.manga.kira.data.local.entity.ChapterDownloadEntity
 import me.manga.kira.data.local.entity.SavedChapterEntity
 import me.manga.kira.platform.locale.localizedResourceSnapshot
@@ -35,11 +36,9 @@ import me.manga.kira.platform.notification.ensureLocalizedChannel
 import me.manga.kira.presentation.features.download.data.DownloadState
 import me.manga.kira.presentation.features.download.data.DownloadingState
 import me.manga.kira.presentation.features.download.domain.ChapterDownloadService
-import me.manga.kira.presentation.features.download.domain.PersistedDownloadFailure
 import me.manga.kira.presentation.features.download.domain.clean.ActiveAndroidDownload
 import me.manga.kira.presentation.features.download.domain.clean.ChapterPageProvider
 import me.manga.kira.presentation.features.download.domain.clean.HeaderRefreshRules
-import me.manga.kira.data.download.R
 import org.koin.core.context.GlobalContext
 
 /**
@@ -83,7 +82,6 @@ class DownloadWorkerV2(
     private val context: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
-
     // Dependencies resolved lazily via Koin GlobalContext (see class header).
     private val chapterDownloadDao: ChapterDownloadDao by lazy { koin.get() }
     private val mangaDao: MangaDao by lazy { koin.get() }
@@ -149,22 +147,27 @@ class DownloadWorkerV2(
         }
 
     /** Admission precedes capture; locator resolution, producer unwind and cleanup retain its operation. */
-    private suspend fun processNextChapter(): Boolean = catalogAdmission.withAdmittedOperation {
-        val admitted = artifacts.awaitNextQueued { chapterDownloadDao.getQueuedChaptersForWorker() }
-            ?: return@withAdmittedOperation false
-        try {
-            processIsolatedChapter(admitted.chapter, admitted.claim)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            // Keep the last-resort failure write under this same pin, not after its release.
-            handleErrorSafely(admitted.chapter, failure)
-            throw failure
+    private suspend fun processNextChapter(): Boolean =
+        catalogAdmission.withAdmittedOperation {
+            val admitted =
+                artifacts.awaitNextQueued { chapterDownloadDao.getQueuedChaptersForWorker() }
+                    ?: return@withAdmittedOperation false
+            try {
+                processIsolatedChapter(admitted.chapter, admitted.claim)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                // Keep the last-resort failure write under this same pin, not after its release.
+                handleErrorSafely(admitted.chapter, failure)
+                throw failure
+            }
+            true
         }
-        true
-    }
 
-    private suspend fun processIsolatedChapter(chapter: ChapterDownloadEntity, claim: ChapterArtifactClaim) {
+    private suspend fun processIsolatedChapter(
+        chapter: ChapterDownloadEntity,
+        claim: ChapterArtifactClaim,
+    ) {
         try {
             processChapter(chapter, claim)
         } catch (cancelled: CancellationException) {
@@ -181,7 +184,10 @@ class DownloadWorkerV2(
      * notification updates → the missing-terminal-state guard. Extracted from [doWork]'s loop so
      * the per-chapter failure isolation there wraps exactly one chapter's work.
      */
-    private suspend fun processChapter(chapter: ChapterDownloadEntity, claim: ChapterArtifactClaim) {
+    private suspend fun processChapter(
+        chapter: ChapterDownloadEntity,
+        claim: ChapterArtifactClaim,
+    ) {
         artifactClaim = claim
         var stopped = false
         try {
@@ -229,7 +235,10 @@ class DownloadWorkerV2(
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    private suspend fun downloadChapterFlowV2(chapter: SavedChapterEntity, claim: ChapterArtifactClaim): Flow<DownloadState> {
+    private suspend fun downloadChapterFlowV2(
+        chapter: SavedChapterEntity,
+        claim: ChapterArtifactClaim,
+    ): Flow<DownloadState> {
         val api =
             mangaDao.getApiByMangaId(chapter.mangaId)
                 ?: return flowOf(
@@ -265,7 +274,6 @@ class DownloadWorkerV2(
             chapterDownloadDao.updateStateAndProgress(chapter.chapterId, DownloadingState.COMPRESSING, 100)
         }
 
-
         notificationLock.withLock {
             try {
                 notifyChapterCompressing(chapter.chapterId, chapter.mangaId, chapter.number)
@@ -289,7 +297,8 @@ class DownloadWorkerV2(
     internal fun buildChapterCompressingNotification(chapterNumber: String): Notification {
         val resources = context.localizedResourceSnapshot()
         setupChannelsSafely(resources)
-        return NotificationCompat.Builder(resources, CHANNEL_CHAPTER)
+        return NotificationCompat
+            .Builder(resources, CHANNEL_CHAPTER)
             .setContentTitle(resources.getString(R.string.notification_chapter_title, chapterNumber))
             .setContentText(resources.getString(R.string.notification_compressing_images))
             .setSmallIcon(android.R.drawable.stat_sys_download)
@@ -328,7 +337,9 @@ class DownloadWorkerV2(
         if (artifacts.ownership.publish(claim) {
                 chapterDownloadDao.completeDownload(chapter, localPaths, sizeBytes)
             } != true
-        ) return
+        ) {
+            return
+        }
 
         notificationLock.withLock {
             try {
@@ -344,11 +355,10 @@ class DownloadWorkerV2(
         chapter: ChapterDownloadEntity,
         exception: Throwable,
     ) {
+        val errorMessage = HeaderRefreshRules.persistedFailureMessage(exception)
         val claim = artifactClaim ?: return
-        if (exception !is PersistedDownloadFailure && ownsUnfinishedDownload(chapter)) {
-            val errorMessage = HeaderRefreshRules.persistedFailureMessage(exception)
-            artifacts.fail(claim, errorMessage)
-        }
+        if (!ownsUnfinishedDownload(chapter)) return
+        artifacts.fail(claim, errorMessage)
         // Files remain in custody until processChapter's producer scope has really unwound.
 
         notificationLock.withLock {
@@ -383,18 +393,19 @@ class DownloadWorkerV2(
     private fun buildForegroundInfo(): ForegroundInfo {
         val resources = context.localizedResourceSnapshot()
         setupChannelsSafely(resources)
-        val notification = NotificationCompat.Builder(resources, CHANNEL_ALL)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(resources.getString(R.string.notification_downloading_chapters))
-            .setContentText(resources.getString(R.string.notification_downloading_background))
-            .addAction(
-                R.drawable.ic_download_cancel,
-                resources.getString(R.string.action_cancel_all),
-                cancelAllPendingIntent(),
-            )
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .build()
+        val notification =
+            NotificationCompat
+                .Builder(resources, CHANNEL_ALL)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle(resources.getString(R.string.notification_downloading_chapters))
+                .setContentText(resources.getString(R.string.notification_downloading_background))
+                .addAction(
+                    R.drawable.ic_download_cancel,
+                    resources.getString(R.string.action_cancel_all),
+                    cancelAllPendingIntent(),
+                ).setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .build()
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(NOTIF_ALL_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -404,10 +415,11 @@ class DownloadWorkerV2(
     }
 
     private fun cancelAllPendingIntent(): PendingIntent {
-        val cancelAllIntent = Intent(ACTION_CANCEL).apply {
-            setPackage(context.packageName)
-            putExtra(EXTRA_WORK_ID, id.toString())
-        }
+        val cancelAllIntent =
+            Intent(ACTION_CANCEL).apply {
+                setPackage(context.packageName)
+                putExtra(EXTRA_WORK_ID, id.toString())
+            }
 
         return PendingIntent.getBroadcast(
             context,
@@ -439,7 +451,8 @@ class DownloadWorkerV2(
     ): Notification {
         val resources = context.localizedResourceSnapshot()
         setupChannelsSafely(resources)
-        return NotificationCompat.Builder(resources, CHANNEL_CHAPTER)
+        return NotificationCompat
+            .Builder(resources, CHANNEL_CHAPTER)
             .setContentTitle(resources.getString(R.string.notification_chapter_title, chapterNumber))
             .setContentText(resources.getString(R.string.notification_images_progress, downloaded, total))
             .setSmallIcon(android.R.drawable.stat_sys_download)
@@ -447,18 +460,21 @@ class DownloadWorkerV2(
                 R.drawable.ic_download_cancel,
                 resources.getString(R.string.action_cancel_chapter),
                 cancelChapterPendingIntent(chapterId, mangaId),
-            )
-            .setProgress(total, downloaded, false)
+            ).setProgress(total, downloaded, false)
             .build()
     }
 
-    private fun cancelChapterPendingIntent(chapterId: Long, mangaId: Long): PendingIntent {
-        val cancelChapterIntent = Intent(ACTION_CANCEL_CHAPTER).apply {
-            setPackage(context.packageName)
-            putExtra(EXTRA_WORK_ID, id.toString())
-            putExtra(EXTRA_CHAPTER_ID, chapterId)
-            putExtra(EXTRA_MANGA_ID, mangaId)
-        }
+    private fun cancelChapterPendingIntent(
+        chapterId: Long,
+        mangaId: Long,
+    ): PendingIntent {
+        val cancelChapterIntent =
+            Intent(ACTION_CANCEL_CHAPTER).apply {
+                setPackage(context.packageName)
+                putExtra(EXTRA_WORK_ID, id.toString())
+                putExtra(EXTRA_CHAPTER_ID, chapterId)
+                putExtra(EXTRA_MANGA_ID, mangaId)
+            }
 
         return PendingIntent.getBroadcast(
             context,

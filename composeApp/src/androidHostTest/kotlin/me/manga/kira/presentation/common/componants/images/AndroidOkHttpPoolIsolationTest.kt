@@ -44,9 +44,13 @@ class AndroidOkHttpPoolIsolationTest {
         val fakeSession = sslSessionWithPeerCertificates(arrayOf(wasabiLeaf))
 
         // Multi-level bucket subdomain rejected by standard verifier on base client,
-        // accepted ONLY on Coil's child client.
+        // accepted ONLY on Coil's child client when leaf SAN matches *.s3.wasabisys.com.
         assertFalse(base.hostnameVerifier.verify("bucket.sub.s3.wasabisys.com", fakeSession))
         assertTrue(coil.hostnameVerifier.verify("bucket.sub.s3.wasabisys.com", fakeSession))
+
+        // Overly broad non-S3 *.wasabisys.com SAN must be rejected on Coil's child client too.
+        val broadSession = sslSessionWithPeerCertificates(arrayOf(fakeWasabiCert(san = "*.wasabisys.com")))
+        assertFalse(coil.hostnameVerifier.verify("bucket.sub.s3.wasabisys.com", broadSession))
 
         // Non-Wasabi host delegates to default verifier on both clients.
         val expectedNonWasabi =
@@ -68,10 +72,12 @@ class AndroidOkHttpPoolIsolationTest {
         } as SSLSession
 
     @Suppress("TooManyFunctions")
-    private fun fakeWasabiCert(): X509Certificate =
+    private fun fakeWasabiCert(san: String = "*.s3.wasabisys.com"): X509Certificate =
         object : X509Certificate() {
-            override fun getSubjectAlternativeNames(): MutableCollection<MutableList<*>> =
-                mutableListOf(mutableListOf<Any>(2, "*.wasabisys.com"))
+            override fun getSubjectAlternativeNames(): MutableCollection<MutableList<*>> {
+                val entry: MutableList<*> = mutableListOf<Any>(2, san)
+                return mutableListOf(entry)
+            }
 
             override fun getSubjectX500Principal(): X500Principal = X500Principal("CN=*.s3.wasabisys.com")
 

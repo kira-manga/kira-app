@@ -147,9 +147,8 @@ class ChapterDownloadService(
                     // A native fault or an exception mentioning "memory" is not permission to
                     // report success. Preserve original pages/previous archive; the collector owns
                     // cancellation cleanup, and only a typed preflight policy can allow fallback.
-                    val message = "Compression failed: ${e.message}"
-                    artifacts.fail(claim, message)
-                    emit(DownloadState.Error(PersistedDownloadFailure(message, e), paths.size, total))
+                    artifacts.fail(claim, "Compression failed: ${e.message}")
+                    emit(DownloadState.Error(e, paths.size, total))
                 }
             } else {
                 artifacts.preparePaths(claim) { persistence.savePaths(chapter.id, paths) }
@@ -157,10 +156,8 @@ class ChapterDownloadService(
             }
         }.catch { e ->
             if (e is CancellationException) throw e
-            val message = HeaderRefreshRules.persistedFailureMessage(e)
-            artifacts.fail(claim, message)
-            val failure = PersistedDownloadFailure(message ?: e.message ?: "Download failed", e)
-            emit(DownloadState.Error(failure, 0, pages.size))
+            artifacts.fail(claim, HeaderRefreshRules.persistedFailureMessage(e))
+            emit(DownloadState.Error(e, 0, pages.size))
         }
 
     fun deleteChapterFiles(
@@ -176,12 +173,6 @@ class ChapterDownloadService(
 }
 
 private const val DOWNLOAD_PARALLELISM = 6
-
-/** Signals that [ChapterDownloadService] already persisted the authoritative terminal failure message. */
-internal class PersistedDownloadFailure(
-    message: String,
-    cause: Throwable,
-) : Exception(message, cause)
 
 /* ----------------------------------------------------------------------------
  * Audit-trail postscript (Phase 9.x.cluster258.staleKdocSweep.cascade,
