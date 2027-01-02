@@ -1,6 +1,7 @@
 package me.manga.kira.presentation.theme
 
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import me.manga.kira.domain.usecase.theme.ObserveAppThemeUseCase
@@ -116,7 +117,12 @@ class ThemeViewModel(
     private val setAppTheme: SetAppThemeUseCase,
     private val setPureBlack: SetPureBlackUseCase,
 ) : MviViewModel<ThemeState, ThemeIntent, ThemeEffect>(
-    initialState = ThemeState(),
+    initialState =
+        ThemeState(
+            isLoading = false,
+            theme = observeAppTheme.current(),
+            pureBlack = observePureBlack.current(),
+        ),
 ) {
 
     init {
@@ -124,12 +130,14 @@ class ThemeViewModel(
             .onEach { snapshot ->
                 updateState { it.copy(isLoading = false, theme = snapshot) }
             }
+            .catch { updateState { it.copy(isLoading = false) } }
             .launchIn(viewModelScope)
 
         observePureBlack()
             .onEach { snapshot ->
                 updateState { it.copy(isLoading = false, pureBlack = snapshot) }
             }
+            .catch { updateState { it.copy(isLoading = false) } }
             .launchIn(viewModelScope)
     }
 

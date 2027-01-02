@@ -3,7 +3,7 @@
     <!--
       Parity-fix strings for the Library screen (audit p1/library).
 
-      Native (source of truth) is me/manga/yami/presentation/features/library/**.
+      Source of truth is the Kira library presentation feature.
       Native key names + native text are reused verbatim where they exist so the
       strangler-fig wire stays aligned with the legacy res/values/strings.xml.
 

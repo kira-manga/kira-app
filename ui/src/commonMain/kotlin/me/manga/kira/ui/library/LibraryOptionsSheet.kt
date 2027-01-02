@@ -73,6 +73,7 @@ import me.manga.kira.ui.generated.resources.show_items_count
 import me.manga.kira.ui.generated.resources.show_items_details
 import me.manga.kira.ui.generated.resources.show_items_source
 import me.manga.kira.ui.generated.resources.show_tabs_all_likes_etc
+import me.manga.kira.ui.theme.LocalIsPureBlack
 import me.manga.kira.ui.theme.LocalSpacing
 import org.jetbrains.compose.resources.stringResource
 
@@ -115,6 +116,9 @@ internal fun LibraryOptionsSheet(
     var selectedTab by remember { mutableIntStateOf(0) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        if (LocalIsPureBlack.current) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        }
         SecondaryTabRow(selectedTabIndex = selectedTab) {
             Tab(
                 selected = selectedTab == 0,

@@ -13,13 +13,30 @@ import me.manga.kira.core.network.SourceRequestHeaderSanitizer
 import me.manga.kira.sources.contracts.model.RuntimeSourceDescriptor
 import me.manga.kira.ui.reader.sourceImageApi
 
+/** Case-insensitive header merge where [overrides] replace any matching-case key in [base]. */
+internal fun mergeHeadersCaseInsensitive(
+    base: Map<String, String>,
+    overrides: Map<String, String>,
+): Map<String, String> {
+    if (overrides.isEmpty()) return base
+    if (base.isEmpty()) return overrides
+    val overrideKeysLower = overrides.keys.mapTo(mutableSetOf()) { it.trim().lowercase() }
+    return buildMap {
+        for ((name, value) in base) {
+            if (name.trim().lowercase() in overrideKeysLower) continue
+            put(name, value)
+        }
+        overrides.forEach { (name, value) -> put(name, value) }
+    }
+}
+
 /** Honor the same capture opt-out as source requests, merging static + imageHeaders under captured headers. */
 internal suspend fun sourceImageHeaders(
     descriptor: RuntimeSourceDescriptor?,
     captured: suspend () -> Map<String, String>,
 ): Map<String, String> {
     if (descriptor == null) return emptyMap()
-    val staticHeaders = descriptor.headers + descriptor.imageHeaders
+    val staticHeaders = mergeHeadersCaseInsensitive(descriptor.headers, descriptor.imageHeaders)
     if (!descriptor.usesCapturedHeaders) return staticHeaders
     val stored =
         try {
@@ -29,7 +46,7 @@ internal suspend fun sourceImageHeaders(
         } catch (_: Exception) {
             emptyMap()
         }
-    return staticHeaders + stored
+    return mergeHeadersCaseInsensitive(staticHeaders, stored)
 }
 
 private val sourceHeadersResolved = Extras.Key(false)
@@ -156,25 +173,11 @@ internal class CoilSourceHeaderInterceptor(
             } else {
                 emptyMap()
             }
-        val merged = mergeStringHeaders(sanitizedExisting, sanitizedFresh)
+        val merged = mergeHeadersCaseInsensitive(sanitizedExisting, sanitizedFresh)
         return if (merged == flattenedExisting && existingHeaders.values.all { it.size <= 1 }) {
             null
         } else {
             toNetworkHeaders(merged)
-        }
-    }
-
-    private fun mergeStringHeaders(
-        base: Map<String, String>,
-        overrides: Map<String, String>,
-    ): Map<String, String> {
-        val overrideKeysLower = overrides.keys.mapTo(mutableSetOf()) { it.lowercase() }
-        return buildMap {
-            for ((name, value) in base) {
-                if (name.lowercase() in overrideKeysLower) continue
-                put(name, value)
-            }
-            overrides.forEach { (name, value) -> put(name, value) }
         }
     }
 

@@ -35,6 +35,8 @@ import me.manga.kira.platform.notification.ensureLocalizedChannel
 import me.manga.kira.presentation.features.download.data.DownloadState
 import me.manga.kira.presentation.features.download.data.DownloadingState
 import me.manga.kira.presentation.features.download.domain.ChapterDownloadService
+import me.manga.kira.presentation.features.download.domain.PersistedDownloadFailure
+import me.manga.kira.presentation.features.download.domain.clean.ActiveAndroidDownload
 import me.manga.kira.presentation.features.download.domain.clean.ChapterPageProvider
 import me.manga.kira.presentation.features.download.domain.clean.HeaderRefreshRules
 import me.manga.kira.data.download.R
@@ -95,7 +97,7 @@ class DownloadWorkerV2(
 
     private val koin get() = GlobalContext.get()
 
-    private var lastNotifiedChapterId: Long? = null
+    private val notifiedChapterIds = mutableSetOf<Long>()
     private val notificationLock = Mutex()
     private val notificationManager by lazy {
         context.getSystemService(NotificationManager::class.java)!!
@@ -142,7 +144,7 @@ class DownloadWorkerV2(
                 Log.w(TAG, "Worker failed: ${e.message}", e)
                 Result.failure()
             } finally {
-                clearAllDownloadNotifications()
+                withContext(NonCancellable) { clearAllDownloadNotifications() }
             }
         }
 
@@ -183,6 +185,7 @@ class DownloadWorkerV2(
         artifactClaim = claim
         var stopped = false
         try {
+            ActiveAndroidDownload.set(chapter.chapterId)
             artifacts.ownership.producing(claim) {
                 artifacts.ownership.publish(claim) {
                     chapterDownloadDao.updateStateChId(chapter.chapterId, DownloadingState.RUNNING)
@@ -219,6 +222,7 @@ class DownloadWorkerV2(
         } catch (failure: Exception) {
             handleErrorSafely(chapter, failure)
         } finally {
+            ActiveAndroidDownload.clear(chapter.chapterId)
             artifacts.settle(claim, retainFailedPages = !stopped)
             artifactClaim = null
         }
@@ -279,7 +283,7 @@ class DownloadWorkerV2(
         val notifManager = context.getSystemService(NotificationManager::class.java)!!
         val compressingNotification = buildChapterCompressingNotification(chapterNumber)
         notifManager.notify(NOTIF_CHAPTER_BASE + chapterId.toInt(), compressingNotification)
-        lastNotifiedChapterId = chapterId
+        notifiedChapterIds += chapterId
     }
 
     internal fun buildChapterCompressingNotification(chapterNumber: String): Notification {
@@ -329,6 +333,7 @@ class DownloadWorkerV2(
         notificationLock.withLock {
             try {
                 notificationManager.cancel(NOTIF_CHAPTER_BASE + chapter.chapterId.toInt())
+                notifiedChapterIds.remove(chapter.chapterId)
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to cancel chapter notification", e)
             }
@@ -339,15 +344,17 @@ class DownloadWorkerV2(
         chapter: ChapterDownloadEntity,
         exception: Throwable,
     ) {
-        val errorMessage = HeaderRefreshRules.persistedFailureMessage(exception)
         val claim = artifactClaim ?: return
-        if (!ownsUnfinishedDownload(chapter)) return
-        artifacts.fail(claim, errorMessage)
+        if (exception !is PersistedDownloadFailure && ownsUnfinishedDownload(chapter)) {
+            val errorMessage = HeaderRefreshRules.persistedFailureMessage(exception)
+            artifacts.fail(claim, errorMessage)
+        }
         // Files remain in custody until processChapter's producer scope has really unwound.
 
         notificationLock.withLock {
             try {
                 notificationManager.cancel(NOTIF_CHAPTER_BASE + chapter.chapterId.toInt())
+                notifiedChapterIds.remove(chapter.chapterId)
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to cancel error notification", e)
             }
@@ -420,7 +427,7 @@ class DownloadWorkerV2(
         val notifManager = context.getSystemService(NotificationManager::class.java)!!
         val notification = buildChapterProgressNotification(chapterId, mangaId, chapterNumber, downloaded, total)
         notifManager.notify(NOTIF_CHAPTER_BASE + chapterId.toInt(), notification)
-        lastNotifiedChapterId = chapterId
+        notifiedChapterIds += chapterId
     }
 
     internal fun buildChapterProgressNotification(
@@ -455,16 +462,19 @@ class DownloadWorkerV2(
 
         return PendingIntent.getBroadcast(
             context,
-            (chapterId and 0xFFFF).toInt(),
+            chapterId.hashCode(),
             cancelChapterIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
 
-    private fun clearAllDownloadNotifications() {
-        context.getSystemService(NotificationManager::class.java)?.apply {
-            cancel(NOTIF_ALL_ID)
-            lastNotifiedChapterId?.let { cancel(NOTIF_CHAPTER_BASE + it.toInt()) }
+    private suspend fun clearAllDownloadNotifications() {
+        notificationLock.withLock {
+            context.getSystemService(NotificationManager::class.java)?.apply {
+                cancel(NOTIF_ALL_ID)
+                notifiedChapterIds.forEach { cancel(NOTIF_CHAPTER_BASE + it.toInt()) }
+            }
+            notifiedChapterIds.clear()
         }
     }
 

@@ -42,6 +42,7 @@ import me.manga.kira.presentation.mvi.MviState
 data class HomeState(
     val sourceTabs: List<SourceTab> = emptyList(),
     val activeTabIndex: Int = 0,
+    val hasResolvedTabs: Boolean = false,
     val siteState: SiteState = SiteState.WORKING,
     // Native default: LIST view (popular carousel + detailed rows). `HomeScreen.kt:110`
     // `var isGridView by remember { mutableStateOf(false) }` — false = list. The grid is the
@@ -71,7 +72,8 @@ data class HomeState(
 ) : MviState {
 
     /** Convenience: true on the very first feed fetch (no items yet) — drives the full-screen spinner. */
-    val isInitialFeedLoading: Boolean get() = isFeedLoading && feed.isEmpty()
+    val isInitialFeedLoading: Boolean
+        get() = (!hasResolvedTabs || isFeedLoading) && feed.isEmpty() && feedError == null && siteState == SiteState.WORKING
 
     /** The currently-selected source tab, or null if the tab strip hasn't loaded yet. */
     val activeTab: SourceTab? get() = sourceTabs.getOrNull(activeTabIndex)
@@ -82,8 +84,8 @@ data class HomeState(
      * either the library (cross-screen toggles) or the feed (refresh / pagination) changes, with no
      * per-item observation.
      */
-    val savedKeys: Set<MangaKey>
-        get() = if (libraryKeys.isEmpty()) {
+    val savedKeys: Set<MangaKey> by lazy {
+        if (libraryKeys.isEmpty()) {
             emptySet()
         } else {
             feed.asSequence()
@@ -91,4 +93,5 @@ data class HomeState(
                 .filter { it in libraryKeys }
                 .toSet()
         }
+    }
 }

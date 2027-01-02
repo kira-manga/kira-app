@@ -52,30 +52,28 @@ class SearchRepositoryImpl(
             }
         }
 
-    private suspend fun activeApi(): String? {
-        val persisted = sourcesRepository.activeApiFlow.value
-        val enabledApis =
+    private suspend fun orderedEnabledApis(): List<String> {
+        val enabledSet =
             sourcesRepository.allSources
                 .first()
-                .asSequence()
-                .filter { it.isEnabled && sourceRegistry.isConfigBacked(it.name) }
-                .sortedBy { it.priority }
-                .map { it.name }
-                .toList()
+                .filter { it.isEnabled }
+                .mapTo(hashSetOf()) { it.name }
+        return sourceRegistry.catalog
+            .first()
+            .descriptors
+            .mapNotNull { descriptor -> descriptor.api.takeIf { it in enabledSet } }
+    }
+
+    private suspend fun activeApi(): String? {
+        val persisted = sourcesRepository.activeApiFlow.value
+        val enabledApis = orderedEnabledApis()
         return enabledApis.firstOrNull { it == persisted } ?: enabledApis.firstOrNull()
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun searchAllRepos(query: String): Flow<Map<String, AppResult<List<HomeFeedItem>>?>> =
         flow {
-            val apis =
-                sourcesRepository.allSources
-                    .first()
-                    .asSequence()
-                    .filter { it.isEnabled && sourceRegistry.isConfigBacked(it.name) }
-                    .sortedBy { it.priority }
-                    .map { it.name }
-                    .toList()
+            val apis = orderedEnabledApis()
 
             val accumulated = linkedMapOf<String, AppResult<List<HomeFeedItem>>?>()
             apis.forEach { accumulated[it] = null }

@@ -61,8 +61,45 @@ private fun domainHost(authority: String): String? {
     val host = authority.substringBefore(':')
     val hasSingleSeparator = separator == authority.indexOf(':')
     val hasValidPort = separator < 0 || isValidPortSuffix(authority.substring(separator))
-    return host.takeIf { !hasBrackets && it.isNotEmpty() && hasSingleSeparator && hasValidPort }
+    return host.takeIf {
+        !hasBrackets &&
+            it.isNotEmpty() &&
+            hasSingleSeparator &&
+            hasValidPort &&
+            isValidDomainOrIpv4Host(it)
+    }
 }
+
+/**
+ * Validates a bare domain name or canonical IPv4 host (rejecting malformed dots, punctuation, or
+ * non-canonical IPv4 literals).
+ */
+fun isValidDomainOrIpv4Host(host: String): Boolean {
+    val trimmed = host.removeSuffix(".")
+    val usableRegName =
+        host.isNotEmpty() &&
+            !host.startsWith('.') &&
+            host.all { it.code >= NON_ASCII_THRESHOLD || isAllowedAsciiHostChar(it) } &&
+            trimmed.isNotEmpty() &&
+            trimmed.split('.').all { label ->
+                label.isNotEmpty() && label.length <= MAX_DNS_LABEL_LENGTH
+            } &&
+            trimmed.length <= MAX_DNS_NAME_LENGTH
+    val lastLabel = trimmed.substringAfterLast('.')
+    val numericLooking =
+        lastLabel.isNotEmpty() &&
+            (
+                lastLabel.all { it in '0'..'9' } ||
+                    (lastLabel.startsWith("0x", ignoreCase = true) && lastLabel.drop(2).all { it.isAsciiHex() })
+            )
+    return usableRegName && (!numericLooking || isCanonicalIpv4(host))
+}
+
+private fun isAllowedAsciiHostChar(ch: Char): Boolean =
+    ch in 'a'..'z' ||
+        ch in 'A'..'Z' ||
+        ch in '0'..'9' ||
+        ch in "-._"
 
 private fun isValidPortSuffix(suffix: String): Boolean {
     val digits = suffix.removePrefix(":")
@@ -70,7 +107,7 @@ private fun isValidPortSuffix(suffix: String): Boolean {
     return validFormat && digits.toIntOrNull()?.let { it in MIN_PORT..MAX_PORT } == true
 }
 
-private fun isCanonicalIpv4(host: String): Boolean {
+fun isCanonicalIpv4(host: String): Boolean {
     val dotCountValid =
         !host.startsWith('.') &&
             !host.endsWith('.') &&
@@ -130,6 +167,9 @@ private const val SCHEME_SEPARATOR_LENGTH = 3
 private const val ASCII_SPACE = 0x20
 private const val ASCII_DEL = 0x7F
 private const val C1_CONTROL_MAX = 0x9F
+private const val NON_ASCII_THRESHOLD = 0xA0
+private const val MAX_DNS_LABEL_LENGTH = 63
+private const val MAX_DNS_NAME_LENGTH = 253
 private const val MIN_PORT = 1
 private const val MAX_PORT = 65_535
 private const val IPV4_DOT_COUNT = 3

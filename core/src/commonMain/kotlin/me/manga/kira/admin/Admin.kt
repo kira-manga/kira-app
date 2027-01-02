@@ -1,5 +1,7 @@
 package me.manga.kira.admin
 
+import kotlin.concurrent.Volatile
+
 /**
  * Admin runtime toggles consumed by source/destination switching logic.
  *
@@ -73,16 +75,6 @@ package me.manga.kira.admin
  */
 object Admin {
     // C1: fail-closed default — only the host bootstraps flip this, and only in debug builds.
+    @Volatile
     var isAdmin: Boolean = false
-
-    /**
-     * Phase 7.x.settings.testingmode — admin-only "Testing Mode" runtime flag, restored from the
-     * legacy source `Admin` object (which held `var testingMode by mutableStateOf(false)`). The
-     * Compose-runtime `mutableStateOf` wrapper lived in the UI layer; here it is a plain `var`
-     * (commonMain can't reference `androidx.compose.runtime`). The rework Settings hub's
-     * admin-gated switch reads + flips this value via the `:composeApp` route adapter; the `:ui`
-     * row mirrors it into local Compose state for immediate visual feedback. Defaults `false`
-     * (parity with the legacy source default).
-     */
-    var testingMode: Boolean = false
 }

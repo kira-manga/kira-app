@@ -2,10 +2,14 @@ package me.manga.kira.data.local.entity
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import me.manga.kira.presentation.features.repo_settings.domain.SourceState
 
-@Entity(tableName = "sources")
+@Entity(
+    tableName = "sources",
+    indices = [Index(value = ["origin", "repoId"])],
+)
 data class SourcesEntity(
     @PrimaryKey
     val name: String,
@@ -19,7 +23,16 @@ data class SourcesEntity(
     val imageUrlVersion: Int,
     @ColumnInfo(defaultValue = "0")
     val userEditedBaseUrl: Boolean = false,
-)
+    @ColumnInfo(defaultValue = "'OFFICIAL'")
+    val origin: String = ORIGIN_OFFICIAL,
+    @ColumnInfo(defaultValue = "NULL")
+    val repoId: String? = null,
+) {
+    companion object {
+        const val ORIGIN_OFFICIAL = "OFFICIAL"
+        const val ORIGIN_EXTERNAL = "EXTERNAL"
+    }
+}
 
 /*
  * §253 audit-trail postscript — cluster280 §253 sweep (2026-05-29)

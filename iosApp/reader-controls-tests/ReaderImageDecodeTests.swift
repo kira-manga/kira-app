@@ -1,3 +1,4 @@
+import ImageIO
 import UIKit
 import XCTest
 
@@ -116,6 +117,42 @@ final class ReaderImageDecodeTests: XCTestCase {
             XCTAssertNil(ReaderImageDecode.downsample(fileURL: file, targetWidthPx: 100), fixture.name)
             XCTAssertNil(ReaderImageDecode.localAspect(fileURL: file), fixture.name)
         }
+    }
+
+    @MainActor
+    func testExifOrientationFiveThroughEightSwapsDimensionsForAspectAndDownsample() throws {
+        let files = try ReaderTestFiles()
+        let normalJpeg = try makeJpegWithExifOrientation(width: 40, height: 20, orientation: 1)
+        let normalFile = try files.write(normalJpeg, name: "orient-1.jpg")
+        XCTAssertEqual(try XCTUnwrap(ReaderImageDecode.localAspect(fileURL: normalFile)), 0.5, accuracy: 0.05)
+        let normalDecoded = try XCTUnwrap(ReaderImageDecode.downsample(fileURL: normalFile, targetWidthPx: 40))
+        XCTAssertEqual(normalDecoded.size.height / normalDecoded.size.width, 0.5, accuracy: 0.05)
+
+        for orientation in [5, 6, 7, 8] {
+            let rotatedJpeg = try makeJpegWithExifOrientation(width: 40, height: 20, orientation: orientation)
+            let rotatedFile = try files.write(rotatedJpeg, name: "orient-\(orientation).jpg")
+            let aspect = try XCTUnwrap(ReaderImageDecode.localAspect(fileURL: rotatedFile), "orientation \(orientation)")
+            XCTAssertEqual(aspect, 2.0, accuracy: 0.05, "orientation \(orientation) must swap width/height")
+            let decoded = try XCTUnwrap(ReaderImageDecode.downsample(fileURL: rotatedFile, targetWidthPx: 20), "orientation \(orientation)")
+            XCTAssertEqual(decoded.size.height / decoded.size.width, 2.0, accuracy: 0.05, "orientation \(orientation) decoded aspect")
+        }
+    }
+
+    @MainActor
+    private func makeJpegWithExifOrientation(width: Int, height: Int, orientation: Int) throws -> Data {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let uiImage = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { ctx in
+            UIColor.systemBlue.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        let cgImage = try XCTUnwrap(uiImage.cgImage)
+        let data = NSMutableData()
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(data as CFMutableData, "public.jpeg" as CFString, 1, nil))
+        let properties: [CFString: Any] = [kCGImagePropertyOrientation: orientation]
+        CGImageDestinationAddImage(destination, cgImage, properties as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        return data as Data
     }
 
     // Fixture mutation only: recalculate IDAT CRC so compressed-stream validation, not a PNG checksum error,

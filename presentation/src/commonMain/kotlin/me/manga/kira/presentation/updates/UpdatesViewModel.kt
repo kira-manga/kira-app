@@ -160,6 +160,8 @@ open class UpdatesViewModel( // `open`: crash-safety test overrides onUnhandledE
      */
     private var observeJob: Job? = null
     private val pendingDeletes = mutableMapOf<Long, Job>()
+    private val pendingMarkReadIds = mutableSetOf<Long>()
+    private val pendingUndoIds = mutableSetOf<Long>()
 
     init {
         subscribeToUpdates()
@@ -179,8 +181,16 @@ open class UpdatesViewModel( // `open`: crash-safety test overrides onUnhandledE
     override suspend fun handle(intent: UpdatesIntent) {
         when (intent) {
             is UpdatesIntent.OnMarkAsRead -> {
+                val entry = intent.entry
+                if (!pendingMarkReadIds.add(entry.id)) return
                 // #29: launchSafely so a throw routes to onUnhandledError, not viewModelScope crash.
-                launchSafely { markUpdateAsRead(intent.entry) }
+                launchSafely {
+                    try {
+                        markUpdateAsRead(entry)
+                    } finally {
+                        pendingMarkReadIds.remove(entry.id)
+                    }
+                }
             }
             UpdatesIntent.OnMarkAllAsRead -> {
                 launchSafely { markAllUpdatesAsRead() }
@@ -209,13 +219,24 @@ open class UpdatesViewModel( // `open`: crash-safety test overrides onUnhandledE
             )
             is UpdatesIntent.OnChapterClick -> {
                 // Native parity (UpdatesScreen.kt:217-220): tapping the row body marks the
-                // chapter read BEFORE navigating to the reader. Guarded by !isRead because the
-                // underlying DAO query is a toggle (UPDATE notifications SET isRead = NOT isRead)
-                // — re-marking an already-read entry would flip it back to unread.
-                if (!intent.entry.isRead) {
-                    launchSafely { markUpdateAsRead(intent.entry) }
+                // chapter read BEFORE navigating to the reader. Guarded by !isRead and
+                // pendingMarkReadIds because the underlying DAO query is a toggle
+                // (UPDATE notifications SET isRead = NOT isRead) — a rapid double-tap before
+                // Room re-emits would otherwise invert isRead back to false and emit two
+                // NavigateToReader effects.
+                val entry = intent.entry
+                if (entry.id in pendingMarkReadIds) return
+                if (!entry.isRead) {
+                    pendingMarkReadIds.add(entry.id)
+                    launchSafely {
+                        try {
+                            markUpdateAsRead(entry)
+                        } finally {
+                            pendingMarkReadIds.remove(entry.id)
+                        }
+                    }
                 }
-                emit(UpdatesEffect.NavigateToReader(intent.entry))
+                emit(UpdatesEffect.NavigateToReader(entry))
             }
             is UpdatesIntent.OnDownloadClick -> {
                 launchSafely {
@@ -241,7 +262,15 @@ open class UpdatesViewModel( // `open`: crash-safety test overrides onUnhandledE
                 val entry = intent.entry
                 updateState { it.copy(pendingDeleteIds = it.pendingDeleteIds + entry.id) }
                 emit(UpdatesEffect.ShowUndoSnackbar(entry))
-                val deleteJob = launchSafely { deleteUpdateEntry(entry) }
+                val deleteJob =
+                    launchSafely {
+                        try {
+                            deleteUpdateEntry(entry)
+                        } catch (t: Throwable) {
+                            updateState { it.copy(pendingDeleteIds = it.pendingDeleteIds - entry.id) }
+                            throw t
+                        }
+                    }
                 pendingDeletes[entry.id] = deleteJob
                 deleteJob.invokeOnCompletion {
                     if (pendingDeletes[entry.id] === deleteJob) {
@@ -252,15 +281,20 @@ open class UpdatesViewModel( // `open`: crash-safety test overrides onUnhandledE
             is UpdatesIntent.OnUndoDelete -> {
                 // Re-insert the row (preserves id/date/position) and reveal it again. Serialize
                 // behind any in-flight delete for the same entry id so the delete cannot overtake
-                // and erase the restored row. Await the restore and surface a failure.
+                // and erase the restored row. Guard against duplicate concurrent undo taps.
                 val entry = intent.entry
-                pendingDeletes.remove(entry.id)?.join()
-                updateState { it.copy(pendingDeleteIds = it.pendingDeleteIds - entry.id) }
-                runCatchingCancellable { restoreUpdateEntry(entry) }
-                    .onFailure { throwable ->
-                        Logger.withTag(TAG).w(throwable) { "restore update entry failed" }
-                        emit(UpdatesEffect.ShowUndoFailed)
-                    }
+                if (!pendingUndoIds.add(entry.id)) return
+                try {
+                    pendingDeletes.remove(entry.id)?.join()
+                    updateState { it.copy(pendingDeleteIds = it.pendingDeleteIds - entry.id) }
+                    runCatchingCancellable { restoreUpdateEntry(entry) }
+                        .onFailure { throwable ->
+                            Logger.withTag(TAG).w(throwable) { "restore update entry failed" }
+                            emit(UpdatesEffect.ShowUndoFailed)
+                        }
+                } finally {
+                    pendingUndoIds.remove(entry.id)
+                }
             }
             is UpdatesIntent.OnConfirmDelete -> {
                 // Snackbar dismissed without Undo: nothing to delete (already done on request);

@@ -146,6 +146,7 @@ private fun SocialMediaButton(
             onClick()
         },
         modifier = Modifier
+            .size(buttonSize.coerceAtLeast(48.dp))
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .scale(scale),
         colors = IconButtonDefaults.iconButtonColors(

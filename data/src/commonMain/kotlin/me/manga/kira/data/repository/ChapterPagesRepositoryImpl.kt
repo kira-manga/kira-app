@@ -80,53 +80,37 @@ class ChapterPagesRepositoryImpl(
     // (where viewModelScope is already cancelled) and complete reliably off the main thread.
     private val cleanupScope = CoroutineScope(SupervisorJob() + dispatchers.io)
 
-    // Per-chapter serialization between the fire-and-forget extract-cache cleanup and a re-extract of
-    // the SAME chapter. The reader calls clearExtractedPages on every chapter change (and onCleared)
-    // while a rapid Next->Prev / exit->reopen can re-enter localPagesOrNull for the just-left chapter;
-    // both touch cacheDir/cbz_extract/<mangaId>/<chapterId>. Without this lock the recursive delete can
-    // interleave with extraction (broken file:// pages, or a silent network re-fetch). The map is keyed
-    // by Room chapterId; a missing key means "no cleanup ever scheduled" (the common streamed case).
-    private val cleanupLocks = mutableMapOf<Long, Mutex>()
-    private val cleanupLocksGuard = Mutex()
+    // Striped per-chapter serialization between fire-and-forget extract-cache cleanup and a
+    // re-extract of the same chapter, with O(1) bounded memory instead of an unbounded map.
+    private val cleanupLocks = Array(CLEANUP_LOCK_STRIPES) { Mutex() }
 
     // Per-chapter lease tracker so an outgoing Reader's fire-and-forget clearExtractedPages()
     // cannot delete files freshly extracted by an overlapping or immediately-following Reader
     // for the SAME chapter (e.g., switching reading modes or rapid exit -> reopen of a CBZ).
-    //
-    //
     private val chapterLeases = ChapterLeaseTracker()
 
-    private fun bumpChapterEpoch(
-        mangaUrl: String,
-        chapterUrl: String,
-    ) {
-        chapterLeases.acquire(mangaUrl, chapterUrl)
+    /** True while at least one Reader holds an active CBZ-extraction lease. */
+    fun hasActiveReaderLeases(): Boolean = chapterLeases.hasActiveLeases()
+
+    private fun leaseKey(
+        manga: Manga,
+        chapter: Chapter,
+    ): ChapterLeaseKey {
+        val descriptor = identityProvider.descriptorFor(manga.api)
+        val mangaKey = SourceCanonicalIdentity.canonicalKey(manga.api, manga.url, descriptor)
+        val chapterKey = SourceCanonicalIdentity.canonicalKey(manga.api, chapter.url, descriptor)
+        return ChapterLeaseKey(manga.api, mangaKey, chapterKey)
     }
 
-    private fun currentChapterEpoch(
-        mangaUrl: String,
-        chapterUrl: String,
-    ): Long = chapterLeases.currentEpoch(mangaUrl, chapterUrl)
-
-    // Preserve line alignment with existing baseline snapshot.
-    //
-    //
-    //
-    //
-    //
-    //
-
-    private suspend fun cleanupLockFor(chapterId: Long): Mutex =
-        cleanupLocksGuard.withLock {
-            cleanupLocks.getOrPut(chapterId) { Mutex() }
-        }
+    private fun cleanupLockFor(chapterId: Long): Mutex =
+        cleanupLocks[(chapterId.hashCode() and Int.MAX_VALUE) % CLEANUP_LOCK_STRIPES]
 
     override fun fetchPages(
         manga: Manga,
         chapter: Chapter,
-    ): Flow<AppResult<List<Page>>> {
-        bumpChapterEpoch(manga.url, chapter.url)
-        return flow {
+    ): Flow<AppResult<List<Page>>> =
+        flow {
+            chapterLeases.acquire(leaseKey(manga, chapter))
             // Downloaded-chapter fast path (native parity): serve local files instead of re-fetching
             // from the source when the chapter has been downloaded for offline reading. Falls through
             // to the network path when the chapter isn't downloaded or no readable local files exist.
@@ -154,7 +138,6 @@ class ChapterPagesRepositoryImpl(
             if (t is CancellationException) throw t
             emit(AppResult.Failure(classifyThrowable(t)))
         }.flowOn(dispatchers.io)
-    }
 
     /** Only a complete validated local roster wins over source recovery. */
     private suspend fun localPagesOrNull(
@@ -311,7 +294,8 @@ class ChapterPagesRepositoryImpl(
         manga: Manga,
         chapter: Chapter,
     ) {
-        val requestedEpoch = chapterLeases.releaseForCleanup(manga.url, chapter.url) ?: return
+        val key = leaseKey(manga, chapter)
+        val requestedEpoch = chapterLeases.releaseForCleanup(key) ?: return
         // Fire-and-forget on the app-lifetime scope (safe from onCleared). Resolve the chapter's
         // Room id/manga id the same way the local-read path does; [CbzReader.cleanupExtractedCache]
         // is itself a no-op when no extract dir exists, so chapters that were streamed (not a
@@ -324,12 +308,12 @@ class ChapterPagesRepositoryImpl(
             runCatchingCancellable {
                 // This independent root captures nothing from Room before fresh admission.
                 operations.withOperation {
-                    if (currentChapterEpoch(manga.url, chapter.url) != requestedEpoch) return@withOperation
+                    if (!chapterLeases.canCleanup(key, requestedEpoch)) return@withOperation
                     val chapterId = resolveLocalChapterId(manga, chapter) ?: return@withOperation
                     val entity = chapterDao.getChapterByIdSuspend(chapterId) ?: return@withOperation
                     // Serialize against re-extraction of the same chapter through real cleanup.
                     cleanupLockFor(chapterId).withLock {
-                        if (currentChapterEpoch(manga.url, chapter.url) != requestedEpoch) return@withLock
+                        if (!chapterLeases.canCleanup(key, requestedEpoch)) return@withLock
                         cbzReader.cleanupExtractedCache(entity.mangaId, chapterId)
                     }
                 }
@@ -378,5 +362,6 @@ class ChapterPagesRepositoryImpl(
 
     private companion object {
         private const val HEX = "0123456789ABCDEF"
+        private const val CLEANUP_LOCK_STRIPES = 32
     }
 }

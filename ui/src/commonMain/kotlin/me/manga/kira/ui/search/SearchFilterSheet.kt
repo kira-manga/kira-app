@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +36,7 @@ import me.manga.kira.ui.generated.resources.filters_pfix_reset
 import me.manga.kira.ui.generated.resources.search_pfix_apply_filters
 import me.manga.kira.ui.generated.resources.search_pfix_filter_sort_title
 import me.manga.kira.ui.generated.resources.search_pfix_filters_not_ready
+import me.manga.kira.ui.theme.LocalIsPureBlack
 import me.manga.kira.ui.theme.LocalSpacing
 import org.jetbrains.compose.resources.stringResource
 
@@ -63,9 +65,14 @@ fun SearchFilterSheet(
     onDismiss: () -> Unit,
 ) {
     val drafts = remember { SearchFilterDrafts() }
-    drafts.reconcile(filters, selections)
+    LaunchedEffect(filters, selections) {
+        drafts.reconcile(filters, selections)
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        if (LocalIsPureBlack.current) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        }
         if (filters.isEmpty()) {
             FiltersNotReady()
         } else {

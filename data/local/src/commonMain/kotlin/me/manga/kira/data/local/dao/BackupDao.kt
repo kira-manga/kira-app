@@ -55,6 +55,12 @@ interface BackupDao {
     @Query("SELECT * FROM history_items")
     suspend fun getAllHistoryOnce(): List<HistoryItemD>
 
+    @Query("SELECT * FROM history_items WHERE api = :api AND canonicalKey = :canonicalKey LIMIT 1")
+    suspend fun getHistoryByCanonicalKey(
+        api: String,
+        canonicalKey: String,
+    ): HistoryItemD?
+
     // --- Import primitives ---
 
     @Query("SELECT * FROM saved_manga WHERE api = :api AND canonicalKey = :canonicalKey LIMIT 1")
@@ -153,5 +159,11 @@ interface BackupDao {
         lastReadDate: LocalDateTime,
         lastReadPage: Int,
         totalPages: Int,
+    ): Int
+
+    @Query("UPDATE history_items SET mangaId = :mangaId WHERE id = :id AND mangaId = 0")
+    suspend fun linkHistoryMangaId(
+        id: Long,
+        mangaId: Long,
     ): Int
 }

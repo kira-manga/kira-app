@@ -7,12 +7,19 @@ import android.content.res.AssetManager
 import android.content.res.Resources
 import android.os.Bundle
 import androidx.work.Configuration
+import androidx.work.DelegatingWorkerFactory
+import androidx.work.WorkManager
 import co.touchlab.kermit.ExperimentalKermitApi
 import co.touchlab.kermit.Logger
 import co.touchlab.kermit.Severity
 import co.touchlab.kermit.crashlytics.CrashlyticsLogWriter
 import co.touchlab.kermit.platformLogWriter
 import com.google.firebase.FirebaseApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import me.manga.kira.admin.Admin
 import me.manga.kira.core.android.setAndroidAppContext
 import me.manga.kira.di.allReworkModules
@@ -24,13 +31,12 @@ import me.manga.kira.platform.firebase.firebaseServicesAvailable
 import me.manga.kira.platform.locale.AndroidLocaleOwner
 import me.manga.kira.platform.locale.AndroidLocaleResources
 import me.manga.kira.platform.locale.AndroidLocaleState
-import me.manga.kira.platform.notification.NotificationPresenter
 import me.manga.kira.platform.update.AppUpdateClient
 import me.manga.kira.work.LibraryRefreshScheduling
 import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
-import org.koin.androidx.workmanager.koin.workManagerFactory
+import org.koin.androidx.workmanager.factory.KoinWorkerFactory
 
 /**
  * Application entry point for the KMP Android app.
@@ -71,6 +77,9 @@ class MyApp :
     AndroidLocaleOwner,
     Configuration.Provider {
     private val log = Logger.withTag("MyApp")
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal var libraryRefreshScheduleJob: Job? = null
+        private set
     private var localeState: AndroidLocaleState? = null
     private var localeResources: AndroidLocaleResources? = null
 
@@ -133,20 +142,28 @@ class MyApp :
         initKoin(allReworkModules()) {
             if (BuildConfig.DEBUG) androidLogger()
             androidContext(this@MyApp)
-            workManagerFactory()
             modules(appKoinModule)
         }
 
-        // 2a) M2 (2026-07-03): schedule the 12h periodic background library refresh — the Android
-        //     twin of the iOS BGAppRefreshTask. Runs the existing LibraryRefreshWorker on a
-        //     CONNECTED+battery-not-low unique periodic chain (distinct from the manual
-        //     pull-to-refresh one-time chain); UPDATE policy makes the per-launch call free.
-        //     After initKoin so WorkManager's on-demand init picks up the KoinWorkerFactory.
-        try {
-            LibraryRefreshScheduling.schedule(this)
-        } catch (t: Throwable) {
-            log.e(t) { "Periodic library refresh scheduling failed" }
+        // Initialize WorkManager explicitly once with our Configuration (minimum logging level +
+        // DelegatingWorkerFactory backed by KoinWorkerFactory) so neither the logging floor nor
+        // worker injection can be shadowed or raced by on-demand initialization.
+        if (!WorkManager.isInitialized()) {
+            WorkManager.initialize(this, workManagerConfiguration)
         }
+
+        // 2a) M2 (2026-07-03): schedule the 12h periodic background library refresh off the main
+        //     thread — the Android twin of the iOS BGAppRefreshTask. Runs LibraryRefreshWorker on
+        //     a CONNECTED+battery-not-low unique periodic chain; UPDATE policy makes per-launch
+        //     scheduling idempotent.
+        libraryRefreshScheduleJob =
+            appScope.launch {
+                try {
+                    LibraryRefreshScheduling.schedule(this@MyApp)
+                } catch (t: Throwable) {
+                    log.e(t) { "Periodic library refresh scheduling failed" }
+                }
+            }
 
         // 3) No custom uncaught-exception handler — by design. Firebase Crashlytics installs the
         // default Thread.UncaughtExceptionHandler (via its Firebase init provider, reinforced by
@@ -156,19 +173,12 @@ class MyApp :
         // it — converting fatals into (often-lost) non-fatals and keeping them out of Firebase. We
         // deliberately install NONE: let crashes surface as real fatals the Crashlytics SDK captures.
 
-        // 4) Eagerly construct Koin singletons that mirror upstream's static `*Helper.init(this)` calls.
-        // `get()` on the application-Koin scope triggers immediate construction; the side-effects in
-        // each constructor (channel handshake for NotificationPresenter; Play Core manager init for
-        // AppUpdateClient) happen now rather than on first use.
+        // 4) Eagerly construct AppUpdateClient so Play Core manager initialization happens at app
+        // start rather than on first foreground check.
         try {
             get<AppUpdateClient>()
         } catch (t: Throwable) {
             log.e(t) { "AppUpdateClient eager init failed" }
-        }
-        try {
-            get<NotificationPresenter>()
-        } catch (t: Throwable) {
-            log.e(t) { "NotificationPresenter eager init failed" }
         }
 
         // 4b) Pre-create the FCM "App Messages" channel at app start (mirroring native
@@ -232,16 +242,20 @@ class MyApp :
         }
 
     /**
-     * Required by [Configuration.Provider]. The `KoinWorkerFactory` is installed in [onCreate]
-     * via `workManagerFactory()` and wired into Koin's `GlobalContext`; WorkManager pulls it from
-     * there when it first initializes.
+     * Required by [Configuration.Provider]. Supplies both the build-appropriate logging floor and
+     * a [DelegatingWorkerFactory] backed by [KoinWorkerFactory] so WorkManager resolves workers
+     * through Koin even if on-demand initialization happens before [onCreate] completes.
      */
     override val workManagerConfiguration: Configuration
         get() =
             Configuration
                 .Builder()
                 .setMinimumLoggingLevel(if (BuildConfig.DEBUG) android.util.Log.INFO else android.util.Log.WARN)
-                .build()
+                .setWorkerFactory(
+                    DelegatingWorkerFactory().apply {
+                        addFactory(KoinWorkerFactory())
+                    },
+                ).build()
 }
 
 /*

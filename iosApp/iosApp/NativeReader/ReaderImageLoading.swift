@@ -13,11 +13,14 @@ final class ReaderImageLoader: ReaderImageLoading {
     private let bytePolicy: ReaderPageBytePolicy
     private let memoryCache = NSCache<NSString, UIImage>()
     private let aspectCache = NSCache<NSString, NSNumber>()
-    private let ioQueue: DispatchQueue
+    /// Bounded decode queue (max 3 concurrent native ImageIO slots) — avoids GCD thread explosion
+    /// from blocking a `.concurrent` DispatchQueue on a semaphore.
+    private let decodeOperationQueue: OperationQueue
+    /// Dedicated serial background queue for disk-cache lookups so `cellForItemAt` never stalls the
+    /// main thread on filesystem I/O or `ReaderImageDiskCache.lock`.
+    private let diskLookupQueue = DispatchQueue(label: "me.manga.kira.reader.disk-lookup", qos: .userInitiated)
+    private let allowedLocalRootPrefixes: [String]
     private let fileDecoder: ((URL, CGFloat) -> UIImage?)?
-    /// Preserve three native decode slots and the existing 12k edge/width quality policy. Waiting
-    /// closures hold only identity, not encoded pages or the loader. This is not an ImageIO RSS cap.
-    private let decodeGate = DispatchSemaphore(value: 3)
     private let requests = ReaderImageRequests()
 
     /// Disk bytes awaiting a decode slot, not bytes in an encoded in-memory queue.
@@ -26,14 +29,23 @@ final class ReaderImageLoader: ReaderImageLoading {
     init(transport: ReaderPageDownloading? = nil,
          diskCache: ReaderImageDiskCaching? = nil,
          bytePolicy: ReaderPageBytePolicy = ReaderPageBytePolicy(),
-         decodeQueue: DispatchQueue = DispatchQueue(label: "me.manga.kira.reader.decode", qos: .userInitiated, attributes: .concurrent),
+         decodeQueue: DispatchQueue? = nil,
+         allowedLocalRoots: [URL] = ReaderImageLoader.defaultAllowedLocalRoots(),
          fileDecoder: ((URL, CGFloat) -> UIImage?)? = nil) {
         self.bytePolicy = bytePolicy
         self.transport = transport ?? ReaderPageTransport(configuration: Self.defaultConfiguration(), policy: bytePolicy)
         // Use the shared file-backed LRU cache in production; injected fake transports opt into a
         // disk cache explicitly so unit tests remain isolated from host Caches/.
         self.diskCache = diskCache ?? (transport == nil ? ReaderImageDiskCache.shared : nil)
-        ioQueue = decodeQueue
+        let opQueue = OperationQueue()
+        opQueue.name = "me.manga.kira.reader.decode"
+        opQueue.qualityOfService = .userInitiated
+        opQueue.maxConcurrentOperationCount = 3
+        if let decodeQueue = decodeQueue {
+            opQueue.underlyingQueue = decodeQueue
+        }
+        self.decodeOperationQueue = opQueue
+        self.allowedLocalRootPrefixes = allowedLocalRoots.map(Self.canonicalDirectoryPrefix)
         self.fileDecoder = fileDecoder
         configureMemoryCache()
         NotificationCenter.default.addObserver(self, selector: #selector(purgeMemoryCache),
@@ -43,8 +55,27 @@ final class ReaderImageLoader: ReaderImageLoading {
     deinit {
         NotificationCenter.default.removeObserver(self)
         requests.cancelAll()
+        decodeOperationQueue.cancelAllOperations()
         // URLSession retains its delegate; explicit invalidation breaks that transport/session cycle.
         transport.invalidate()
+    }
+
+    static func defaultAllowedLocalRoots(fileManager: FileManager = .default) -> [URL] {
+        var roots: [URL] = []
+        if let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first {
+            roots.append(documents.appendingPathComponent("manga", isDirectory: true))
+            roots.append(documents.appendingPathComponent("downloads", isDirectory: true))
+        }
+        if let caches = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first {
+            roots.append(caches.appendingPathComponent("cbz_extract", isDirectory: true))
+            #if DEBUG
+            roots.append(caches.appendingPathComponent("ui_fixtures", isDirectory: true))
+            #endif
+        }
+        #if DEBUG
+        roots.append(fileManager.temporaryDirectory)
+        #endif
+        return roots
     }
 
     static func defaultConfiguration() -> URLSessionConfiguration {
@@ -53,6 +84,12 @@ final class ReaderImageLoader: ReaderImageLoading {
         // single bounded 250 MB file-backed LRU disk cache under Caches/kira_reader_images.
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.urlCache = nil
+        // Isolate session cookie/credential state so external sources/repos cannot leak cookies
+        // into process-global HTTPCookieStorage.shared or poison cache keys.
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.httpCookieAcceptPolicy = .never
+        config.urlCredentialStorage = nil
         config.timeoutIntervalForRequest = 30
         return config
     }
@@ -89,25 +126,47 @@ final class ReaderImageLoader: ReaderImageLoading {
     func load(url: String, headers: [String: String], trustedHosts: Set<String> = [], targetWidthPx: CGFloat,
               onProgress: ((Double) -> Void)? = nil, completion: @escaping (UIImage?) -> Void) -> String {
         let effectiveHeaders: [String: String]
-        if let remote = URL(string: url), remote.scheme == "https" || remote.scheme == "http" {
+        if let remote = URL(string: url),
+           let scheme = remote.scheme?.lowercased(),
+           scheme == "https" || scheme == "http" {
             effectiveHeaders = readerSanitizedHeaders(headers, for: remote, trustedHosts: trustedHosts)
         } else {
             effectiveHeaders = headers
         }
-        let key = readerImageRequestKey(url: url, headers: effectiveHeaders, width: targetWidthPx)
-        if Thread.isMainThread, let cached = memoryCache.object(forKey: key as NSString) { completion(cached); return "" }
-        let registration = requests.register(key: key, progress: onProgress, completion: completion)
+        let memoryKey = readerImageRequestKey(url: url, headers: effectiveHeaders, width: targetWidthPx)
+        if Thread.isMainThread, let cached = memoryCache.object(forKey: memoryKey as NSString) { completion(cached); return "" }
+        let registration = requests.register(key: memoryKey, progress: onProgress, completion: completion)
         let owner = registration.token
         guard registration.isOwner else { return "\(owner)" }
-        let finish: (UIImage?) -> Void = { [weak self] image in self?.finish(image, key: key, owner: owner) }
-        if let cached = memoryCache.object(forKey: key as NSString) { finish(cached); return "\(owner)" }
+        let finish: (UIImage?) -> Void = { [weak self] image in self?.finish(image, key: memoryKey, owner: owner) }
+        if let cached = memoryCache.object(forKey: memoryKey as NSString) { finish(cached); return "\(owner)" }
         guard targetWidthPx.isFinite, targetWidthPx > 0 else { finish(nil); return "\(owner)" }
-        if let file = localURL(url) {
-            decodeLocal(file, key: key, owner: owner, width: targetWidthPx, finish: finish)
-        } else if let cachedFile = diskCache?.cachedFileURL(forKey: key) {
-            decodeLocal(cachedFile, key: key, owner: owner, width: targetWidthPx, finish: finish)
+        if isLocalPathCandidate(url) {
+            guard let file = localURL(url) else { finish(nil); return "\(owner)" }
+            decodeLocal(file, memoryKey: memoryKey, owner: owner, width: targetWidthPx, finish: finish)
+        } else if let cache = diskCache {
+            let diskKey = readerImageDiskCacheKey(url: url, headers: effectiveHeaders)
+            let requests = self.requests
+            diskLookupQueue.async { [weak self] in
+                guard let self = self, requests.isActive(key: memoryKey, owner: owner) else { return }
+                if let cachedFile = cache.cachedFileURL(forKey: diskKey) {
+                    self.decodeCached(
+                        cachedFile, cache: cache, url: url, headers: effectiveHeaders,
+                        trustedHosts: trustedHosts, memoryKey: memoryKey, diskKey: diskKey,
+                        owner: owner, width: targetWidthPx, finish: finish
+                    )
+                } else {
+                    self.download(
+                        url, headers: effectiveHeaders, trustedHosts: trustedHosts,
+                        memoryKey: memoryKey, diskKey: diskKey, owner: owner,
+                        width: targetWidthPx, finish: finish
+                    )
+                }
+            }
         } else {
-            download(url, headers: effectiveHeaders, trustedHosts: trustedHosts, key: key, owner: owner,
+            let diskKey = readerImageDiskCacheKey(url: url, headers: effectiveHeaders)
+            download(url, headers: effectiveHeaders, trustedHosts: trustedHosts,
+                     memoryKey: memoryKey, diskKey: diskKey, owner: owner,
                      width: targetWidthPx, finish: finish)
         }
         return "\(owner)"
@@ -115,58 +174,81 @@ final class ReaderImageLoader: ReaderImageLoading {
 
     func cancel(token: String) { requests.cancel(token: token) }
 
-    private func download(_ url: String, headers: [String: String], trustedHosts: Set<String>, key: String, owner: Int,
+    private func download(_ url: String, headers: [String: String], trustedHosts: Set<String>,
+                          memoryKey: String, diskKey: String, owner: Int,
                           width: CGFloat, finish: @escaping (UIImage?) -> Void) {
-        guard let remote = URL(string: url), remote.scheme == "https" || remote.scheme == "http" else { finish(nil); return }
+        guard let remote = URL(string: url),
+              let scheme = remote.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else { finish(nil); return }
         var request = URLRequest(url: remote)
         let sanitizedHeaders = readerSanitizedHeaders(headers, for: remote, trustedHosts: trustedHosts)
-        if !readerIsHostTrusted(remote.host, trustedHosts: trustedHosts) {
+        if scheme != "https" || !readerIsHostTrusted(remote.host, trustedHosts: trustedHosts) {
             request.httpShouldHandleCookies = false
         }
         for (name, value) in readerSortedHeaders(sanitizedHeaders) { request.setValue(value, forHTTPHeaderField: name) }
         let registry = requests
         let task = transport.task(for: request, trustedHosts: trustedHosts, progress: { [weak registry] fraction in
-            registry?.reportProgress(fraction, key: key, owner: owner)
+            registry?.reportProgress(fraction, key: memoryKey, owner: owner)
         }, completion: { [weak self] result in
             switch result {
             case .failure: finish(nil)
             case .success(let file):
-                guard let self = self, self.requests.store(file: file, key: key, owner: owner) else { file.discard(); return }
-                self.decodePending(key: key, owner: owner, width: width, finish: finish)
+                guard let self = self, self.requests.store(file: file, key: memoryKey, owner: owner) else { file.discard(); return }
+                self.decodePending(memoryKey: memoryKey, diskKey: diskKey, owner: owner, width: width, finish: finish)
             }
         })
         guard let task = task else { finish(nil); return }
-        if requests.attach(task: task, key: key, owner: owner) { task.resume() }
+        if requests.attach(task: task, key: memoryKey, owner: owner) { task.resume() }
     }
 
-    private func decodePending(key: String, owner: Int, width: CGFloat, finish: @escaping (UIImage?) -> Void) {
-        let gate = decodeGate, requests = requests
-        ioQueue.async { [weak self] in
-            guard requests.isActive(key: key, owner: owner) else { return }
-            gate.wait()
-            defer { gate.signal() }
-            guard let self = self, let file = requests.takeFile(key: key, owner: owner) else { return }
-            if let cache = self.diskCache, let claimed = file.claimForMove() {
-                guard let cachedURL = cache.store(from: claimed, forKey: key) else {
-                    finish(nil)
-                    return
-                }
-                finish(self.decode(cachedURL, width: width))
-            } else {
-                defer { file.discard() }
-                finish(self.decode(file.url, width: width))
+    private func decodePending(memoryKey: String, diskKey: String, owner: Int, width: CGFloat,
+                               finish: @escaping (UIImage?) -> Void) {
+        let requests = self.requests
+        decodeOperationQueue.addOperation { [weak self] in
+            guard requests.isActive(key: memoryKey, owner: owner) else { return }
+            guard let self = self, let file = requests.takeFile(key: memoryKey, owner: owner) else { return }
+            defer { file.discard() }
+            // Decode and validate BEFORE persisting into ReaderImageDiskCache so HTML 200 challenges,
+            // truncated JPEGs, or corrupt PNGs can never poison the disk cache.
+            guard let image = self.decode(file.url, width: width) else {
+                finish(nil)
+                return
             }
+            if let cache = self.diskCache,
+               requests.isActive(key: memoryKey, owner: owner),
+               let claimed = file.claimForMove() {
+                _ = cache.store(from: claimed, forKey: diskKey)
+            }
+            finish(image)
         }
     }
 
-    private func decodeLocal(_ file: URL, key: String, owner: Int, width: CGFloat, finish: @escaping (UIImage?) -> Void) {
-        let gate = decodeGate, requests = requests
-        ioQueue.async { [weak self] in
-            guard requests.isActive(key: key, owner: owner) else { return }
-            gate.wait()
-            defer { gate.signal() }
-            guard let self = self, requests.isActive(key: key, owner: owner) else { return }
-            // Downloaded chapter files and LRU disk-cache entries are borrowed. Never delete them here.
+    private func decodeCached(_ cachedFile: URL, cache: ReaderImageDiskCaching,
+                              url: String, headers: [String: String], trustedHosts: Set<String>,
+                              memoryKey: String, diskKey: String, owner: Int, width: CGFloat,
+                              finish: @escaping (UIImage?) -> Void) {
+        let requests = self.requests
+        decodeOperationQueue.addOperation { [weak self] in
+            guard let self = self, requests.isActive(key: memoryKey, owner: owner) else { return }
+            if let image = self.decode(cachedFile, width: width) {
+                finish(image)
+                return
+            }
+            // Stale, evicted, or corrupt disk-cache entry: purge it and fall back to network once.
+            cache.remove(forKey: diskKey)
+            guard requests.isActive(key: memoryKey, owner: owner) else { return }
+            self.download(url, headers: headers, trustedHosts: trustedHosts,
+                          memoryKey: memoryKey, diskKey: diskKey, owner: owner,
+                          width: width, finish: finish)
+        }
+    }
+
+    private func decodeLocal(_ file: URL, memoryKey: String, owner: Int, width: CGFloat,
+                             finish: @escaping (UIImage?) -> Void) {
+        let requests = self.requests
+        decodeOperationQueue.addOperation { [weak self] in
+            guard let self = self, requests.isActive(key: memoryKey, owner: owner) else { return }
+            // Downloaded chapter files are borrowed. Never delete them here.
             finish(self.decode(file, width: width))
         }
     }
@@ -189,14 +271,13 @@ final class ReaderImageLoader: ReaderImageLoading {
     #if DEBUG
     private func isDebugFixtureImageFile(_ file: URL) -> Bool {
         guard file.isFileURL else { return false }
-        let path = file.standardizedFileURL.path
+        let path = file.standardizedFileURL.resolvingSymlinksInPath().path
         let allowedRoots = [
-            URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).standardizedFileURL.path,
-            FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
-                .first?.standardizedFileURL.path,
-        ].compactMap { $0 }
+            URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true),
+            FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
+        ].compactMap { $0 }.map(Self.canonicalDirectoryPrefix)
         return allowedRoots.contains { root in
-            let fixturePrefix = (root.hasSuffix("/") ? root : "\(root)/") + "ui_fixtures/"
+            let fixturePrefix = root + "ui_fixtures/"
             return path.hasPrefix(fixturePrefix)
         }
     }
@@ -211,9 +292,48 @@ final class ReaderImageLoader: ReaderImageLoading {
         }
     }
 
+    private func isLocalPathCandidate(_ path: String) -> Bool {
+        if path.hasPrefix("/") { return true }
+        if let url = URL(string: path), url.isFileURL { return true }
+        return false
+    }
+
     private func localURL(_ path: String) -> URL? {
-        if path.hasPrefix("/") { return URL(fileURLWithPath: path) }
-        if let url = URL(string: path), url.isFileURL { return url }
-        return nil
+        let candidate: URL
+        if path.hasPrefix("/") {
+            candidate = URL(fileURLWithPath: path)
+        } else if let url = URL(string: path), url.isFileURL {
+            candidate = url
+        } else {
+            return nil
+        }
+        let resolvedPath = candidate.standardizedFileURL.resolvingSymlinksInPath().path
+        guard allowedLocalRootPrefixes.contains(where: { resolvedPath.hasPrefix($0) }) else {
+            return nil
+        }
+        return candidate
+    }
+
+    private static func canonicalDirectoryPrefix(_ url: URL) -> String {
+        let standardized = url.standardizedFileURL
+        let fileManager = FileManager.default
+        let resolved: URL
+        if fileManager.fileExists(atPath: standardized.path) {
+            resolved = standardized.resolvingSymlinksInPath()
+        } else {
+            var pending: [String] = []
+            var cursor = standardized
+            while cursor.path != "/" && !fileManager.fileExists(atPath: cursor.path) {
+                pending.append(cursor.lastPathComponent)
+                cursor.deleteLastPathComponent()
+            }
+            var rebuilt = cursor.resolvingSymlinksInPath()
+            for component in pending.reversed() {
+                rebuilt.appendPathComponent(component)
+            }
+            resolved = rebuilt.standardizedFileURL
+        }
+        let path = resolved.path
+        return path.hasSuffix("/") ? path : "\(path)/"
     }
 }

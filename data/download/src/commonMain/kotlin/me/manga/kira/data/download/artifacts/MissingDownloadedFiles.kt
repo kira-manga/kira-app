@@ -8,7 +8,6 @@ import me.manga.kira.data.local.entity.ChapterArtifactOwner
 import me.manga.kira.platform.filesystem.AppFileSystem
 import me.manga.kira.platform.filesystem.chapterDir
 import okio.Path
-import okio.Path.Companion.toPath
 
 /**
  * Negative evidence only, not a media validator. Existing, corrupt, inaccessible or ambiguous
@@ -66,11 +65,7 @@ class MissingDownloadedFiles(private val files: AppFileSystem) {
         return presence(stored, priorRoot.parent ?: return Presence.UNKNOWN)
     }
 
-    private fun parse(raw: String): Path? {
-        if (raw.isBlank()) return null
-        val path = raw.toPath()
-        return path.takeIf { it.isAbsolute && it.name.isNotBlank() && it.segments.none { part -> part == ".." || part == "." } }
-    }
+    private fun parse(raw: String): Path? = OfflinePathResolver.resolve(files, raw)
 
     internal fun presence(path: Path, root: Path): Presence {
         val relative = path.relativeTo(root)

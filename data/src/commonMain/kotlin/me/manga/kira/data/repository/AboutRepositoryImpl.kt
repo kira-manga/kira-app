@@ -61,11 +61,13 @@ import me.manga.kira.platform.version.AppVersionProvider as LegacyAppVersionProv
 class AboutRepositoryImpl(
     private val legacy: LegacyAppVersionProvider,
 ) : AboutRepository {
+    override fun current(): AppMetadata =
+        AppMetadata(
+            versionName = legacy.versionName,
+            packageName = legacy.packageName,
+        )
 
-    override suspend fun getMetadata(): AppMetadata = AppMetadata(
-        versionName = legacy.versionName,
-        packageName = legacy.packageName,
-    )
+    override suspend fun getMetadata(): AppMetadata = current()
 }
 
 /**

@@ -129,6 +129,7 @@ val downloadsReworkModule: Module = module {
             legacy = get(),
             chapterDownloadDao = get(),
             mangaDao = get(),
+            identityProvider = get(),
         )
     }
     single<DownloadsActionRepository> {

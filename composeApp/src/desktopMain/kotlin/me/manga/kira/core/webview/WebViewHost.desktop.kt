@@ -103,6 +103,16 @@ actual fun WebViewHost(
         if (kcefInitialized) KCEF.newClientOrNullBlocking { it?.printStackTrace() } else null
     }
 
+    LaunchedEffect(desktopController, kcefInitialized, kcefUnavailable, client) {
+        val initState =
+            when {
+                client != null -> WebViewInitialization.Ready
+                !kcefInitialized && !kcefUnavailable -> WebViewInitialization.Initializing
+                else -> WebViewInitialization.Unavailable
+            }
+        desktopController?.setInitialization(initState)
+    }
+
     if (client == null) {
         // We don't forward `onPageFinished` or `onCookiesAvailable` here, so the caller's
         // loading/saved state stays in its initial form (same contract as Android when WebView is
@@ -227,19 +237,19 @@ actual fun WebViewHost(
         }
     }
 
-    // Browser lifetime is keyed ONLY on the browser, so an unrelated key change (e.g. a churning
-    // uaRouter) can never force-close the still-remembered browser and leave a dead web view mounted.
-    DisposableEffect(browser, client) {
+    // Dispose client ONLY when client changes or host leaves composition; browser is disposed
+    // independently so changing `url` never disposes the still-remembered KCEFClient.
+    DisposableEffect(client) {
+        onDispose {
+            client.dispose()
+        }
+    }
+
+    DisposableEffect(browser) {
         onDispose {
             // close(true) = force close + dispose native resources synchronously. Required to
-            // avoid leaking the CEF helper subprocess when the screen is popped.
+            // avoid leaking the CEF helper subprocess when the screen is popped or URL changes.
             browser.close(true)
-            // This host allocates a fresh client per mount (cefApp.createClient() + a native
-            // message router). Dispose it here, after the browser is closed, so repeated visits
-            // to the CF-solver screen don't leak native CEF clients. This onDispose is declared
-            // before the uaRouter effect below, so it runs last — the router has already been
-            // removed/disposed by then.
-            client.dispose()
         }
     }
 
@@ -264,10 +274,14 @@ actual fun WebViewHost(
 }
 
 private class DesktopWebViewController : WebViewController {
-    private val _state = MutableStateFlow(WebViewNavState())
+    private val _state = MutableStateFlow(WebViewNavState(initialization = WebViewInitialization.Initializing))
     override val state: StateFlow<WebViewNavState> = _state
 
     private var browser: CefBrowser? = null
+
+    fun setInitialization(initialization: WebViewInitialization) {
+        _state.update { it.copy(initialization = initialization) }
+    }
 
     fun attach(cefBrowser: CefBrowser) {
         browser = cefBrowser
@@ -333,9 +347,11 @@ private fun captureCookies(
     val targetHost = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase()
     if (targetHost.isNullOrBlank()) return
     val collected = mutableListOf<String>()
-    val visited = CefCookieManager.getGlobalManager().visitAllCookies { cookie: CefCookie, count: Int, total: Int, _: BoolRef ->
+    val nowMs = System.currentTimeMillis()
+    CefCookieManager.getGlobalManager().visitAllCookies { cookie: CefCookie, count: Int, total: Int, _: BoolRef ->
+        val expired = cookie.hasExpires && cookie.expires != null && cookie.expires.time <= nowMs
         val cookieDomain = cookie.domain?.lowercase()
-        if (cookieDomain != null && cookie.name != null && cookie.value != null) {
+        if (!expired && cookieDomain != null && cookie.name != null && cookie.value != null) {
             val normalized = cookieDomain.trimStart('.')
             val matches =
                 targetHost == normalized ||
@@ -346,17 +362,11 @@ private fun captureCookies(
         }
         if (count == total - 1) {
             val header = collected.joinToString("; ")
-            // Cookie-name visibility for Bug 4 layer 2 debugging — values stay out of logs.
-            val names = collected.map { it.substringBefore('=') }
-            println("[Headers] Desktop captureCookies host=$targetHost total=$total kept=${collected.size} names=$names")
             if (header.isNotEmpty()) {
                 onCookiesAvailable(header)
             }
         }
         true
-    }
-    if (!visited) {
-        println("[Headers] Desktop captureCookies host=$targetHost visitAllCookies returned false")
     }
 }
 

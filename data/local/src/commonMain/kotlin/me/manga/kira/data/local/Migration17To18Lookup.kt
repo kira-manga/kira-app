@@ -185,12 +185,12 @@ internal object Migration17To18Lookup {
         val filesMarker = "/files/"
         val docsMarker = "/Documents/"
         return when {
-            filesMarker in normalized -> normalized.substringAfter(filesMarker).trimStart('/')
-            docsMarker in normalized -> normalized.substringAfter(docsMarker).trimStart('/')
             MANGA_SUBPATH_REGEX.containsMatchIn(normalized) ->
                 MANGA_SUBPATH_REGEX.find(normalized)?.groupValues?.get(1) ?: normalized
             DOWNLOADS_SUBPATH_REGEX.containsMatchIn(normalized) ->
                 DOWNLOADS_SUBPATH_REGEX.find(normalized)?.groupValues?.get(1) ?: normalized
+            filesMarker in normalized -> normalized.substringAfterLast(filesMarker).trimStart('/')
+            docsMarker in normalized -> normalized.substringAfterLast(docsMarker).trimStart('/')
             else -> normalized
         }
     }

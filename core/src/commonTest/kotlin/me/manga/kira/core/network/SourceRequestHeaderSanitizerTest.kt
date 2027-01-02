@@ -65,7 +65,6 @@ class SourceRequestHeaderSanitizerTest {
             )
         val expectedSafe =
             mapOf(
-                "Referer" to "https://source-a.example/",
                 "User-Agent" to "KiraTest/1.0",
             )
 
@@ -128,6 +127,11 @@ class SourceRequestHeaderSanitizerTest {
         assertTrue(SourceRequestHeaderSanitizer.isSensitiveHeader("X-Custom-Token"))
         assertTrue(SourceRequestHeaderSanitizer.isSensitiveHeader("X-Client-Secret"))
         assertTrue(SourceRequestHeaderSanitizer.isSensitiveHeader("X-User-Password"))
+        assertTrue(SourceRequestHeaderSanitizer.isSensitiveHeader("ApiKey"))
+        assertTrue(SourceRequestHeaderSanitizer.isSensitiveHeader("X-Auth"))
+        assertTrue(SourceRequestHeaderSanitizer.isSensitiveHeader("X-Session-Id"))
+        assertTrue(SourceRequestHeaderSanitizer.isSensitiveHeader("Cookie2"))
+        assertTrue(SourceRequestHeaderSanitizer.isSensitiveHeader("X-Credential-Id"))
         assertFalse(SourceRequestHeaderSanitizer.isSensitiveHeader("Referer"))
         assertFalse(SourceRequestHeaderSanitizer.isSensitiveHeader("User-Agent"))
         assertFalse(SourceRequestHeaderSanitizer.isSensitiveHeader("Accept"))
@@ -179,6 +183,65 @@ class SourceRequestHeaderSanitizerTest {
                 "Accept-Language" to "en-US",
             ),
             result,
+        )
+    }
+
+    @Test
+    fun untrustedHostReceivesStrictSubsetOfTierBWithNoRefererOrCustomHeaders() {
+        val headers =
+            mapOf(
+                "Cookie" to "cf_clearance=secret",
+                "X-Session-Id" to "sess-1",
+                "X-Client-Id" to "client-1",
+                "X-Custom-Header" to "custom",
+                "ApiKey" to "key-1",
+                "X-Auth" to "auth-1",
+                "Cookie2" to "c2",
+                "Referer" to "https://source-a.example/private/manga/42?x=1",
+                "User-Agent" to "KiraTest/1.0",
+                "Accept" to "image/webp",
+                "Accept-Language" to "en-US",
+            )
+        val result =
+            SourceRequestHeaderSanitizer.sanitizeForApi(
+                api = "source-a",
+                url = "https://evil.example/page.jpg",
+                headers = headers,
+                hostTrust = hostTrust,
+            )
+        assertEquals(
+            mapOf(
+                "User-Agent" to "KiraTest/1.0",
+                "Accept" to "image/webp",
+                "Accept-Language" to "en-US",
+            ),
+            result,
+        )
+    }
+
+    @Test
+    fun legacySanitizeRoutesUntrustedHostsThroughOriginOnlyRefererAndStripsCustomHeaders() {
+        val headers =
+            mapOf(
+                "Cookie" to "cf_clearance=secret",
+                "X-Custom-Id" to "leak-me",
+                "Referer" to "https://source-a.example/private/ch1?secret=1",
+                "User-Agent" to "KiraTest/1.0",
+                "Accept" to "image/webp",
+            )
+        val untrusted =
+            SourceRequestHeaderSanitizer.sanitize(
+                url = "https://cdn.other.example/img.webp",
+                headers = headers,
+                isTrustedHost = { false },
+            )
+        assertEquals(
+            mapOf(
+                "Referer" to "https://source-a.example/",
+                "User-Agent" to "KiraTest/1.0",
+                "Accept" to "image/webp",
+            ),
+            untrusted,
         )
     }
 }

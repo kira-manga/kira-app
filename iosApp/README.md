@@ -13,7 +13,7 @@ SwiftUI wrapper. The Kotlin/Native framework (`ComposeApp.framework`) is produce
   `ComposeApp` framework) inside a `UIViewControllerRepresentable`.
 - `iosApp/NativeReader/` — the shipping native UIKit reader (see `docs/ENGINEERING_NOTES.md` §3).
 - `iosApp/Info.plist` — Bundle metadata. `CFBundleShortVersionString`/`CFBundleVersion` mirror
-  Android's `1.0.5`. Includes `NSPhotoLibraryAddUsageDescription` (required by
+  Android's `1.0.7`. Includes `NSPhotoLibraryAddUsageDescription` (required by
   `ScreenshotProvider.saveBitmapBytesToGallery`). The obsolete HTTP exception is removed;
   no `NSAppTransportSecurity` override is present, so URL Loading System ATS defaults apply.
   This source policy is not a universal socket firewall or signed-build validation.

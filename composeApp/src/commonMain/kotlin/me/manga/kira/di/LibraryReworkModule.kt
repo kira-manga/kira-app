@@ -242,6 +242,7 @@ val libraryReworkModule: Module = module {
             // RANDOM-sort stable-shuffle seed persistence (native KEY_SEED parity).
             observeLibraryRandomSeed = get(),
             setLibraryRandomSeed = get(),
+            libraryPrefsRepository = get(),
         )
     }
 }

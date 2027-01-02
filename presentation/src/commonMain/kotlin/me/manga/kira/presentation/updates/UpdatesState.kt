@@ -174,9 +174,13 @@ data class UpdatesState(
      * deleted row, [items] no longer contains it; restoring the entry re-inserts the Room row
      * (see [pendingDeleteIds]), it is not recovered by merely dropping its id from the set.
      */
-    val visibleItems: List<UpdateEntry> get() =
-        if (pendingDeleteIds.isEmpty()) items
-        else items.filterNot { it.id in pendingDeleteIds }
+    val visibleItems: List<UpdateEntry> by lazy {
+        if (pendingDeleteIds.isEmpty()) {
+            items
+        } else {
+            items.filterNot { it.id in pendingDeleteIds }
+        }
+    }
 
     /**
      * Convenience: true when the snapshot is empty and we're not still loading. Uses
@@ -192,7 +196,7 @@ data class UpdatesState(
      * (no field) so the value stays in sync with [items] + [pendingDeleteIds] without a
      * redundant copy in [UpdatesViewModel.handle].
      */
-    val hasUnreadItems: Boolean get() = visibleItems.any { !it.isRead }
+    val hasUnreadItems: Boolean by lazy { visibleItems.any { !it.isRead } }
 
     /**
      * The single authoritative recency-bucketing of [visibleItems] (consolidates xcut-dup-11): the
@@ -208,15 +212,14 @@ data class UpdatesState(
      * (the prior `:ui` regroup dropped the exactly-7-days-ago row; this keeps it under OLDER).
      */
     @OptIn(ExperimentalTime::class)
-    val groupedVisibleItems: List<Pair<RecencyBucket, List<UpdateEntry>>>
-        get() {
-            val today: LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault())
-            val byBucket = visibleItems.groupBy { RecencyBucket.of(it.notificationDate, today) }
-            return RecencyBucket.entries.mapNotNull { bucket ->
-                val entries = byBucket[bucket]?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-                bucket to entries.sortedByDescending { it.chapterNumber.toDoubleOrNull() ?: 0.0 }
-            }
+    val groupedVisibleItems: List<Pair<RecencyBucket, List<UpdateEntry>>> by lazy {
+        val today: LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault())
+        val byBucket = visibleItems.groupBy { RecencyBucket.of(it.notificationDate, today) }
+        RecencyBucket.entries.mapNotNull { bucket ->
+            val entries = byBucket[bucket]?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            bucket to entries.sortedByDescending { it.chapterNumber.toDoubleOrNull() ?: 0.0 }
         }
+    }
 }
 
 /**

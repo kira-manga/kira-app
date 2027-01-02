@@ -1,5 +1,7 @@
 package me.manga.kira.domain.model.home
 
+import me.manga.kira.domain.model.sources.SourceOrigin
+
 /**
  * Pure-domain representation of one source/language tab in the Home tab row.
  *
@@ -33,6 +35,10 @@ data class SourceTab(
      * and pre-config rows stay label-complete. The UI renders THIS, never [api].
      */
     val displayName: String = api,
+    /** Origin of this source tab (built-in Kira catalog vs a user-added external JSON repository). */
+    val origin: SourceOrigin = SourceOrigin.BuiltInKira,
+    /** Optional human-readable name of the external repository providing this tab. */
+    val repoDisplayName: String? = null,
 )
 
 /**

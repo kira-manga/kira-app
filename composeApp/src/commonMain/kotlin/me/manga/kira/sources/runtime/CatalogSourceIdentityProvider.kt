@@ -1,18 +1,32 @@
 package me.manga.kira.sources.runtime
 
+import kotlinx.coroutines.flow.StateFlow
 import me.manga.kira.data.identity.SourceIdentityDescriptor
 import me.manga.kira.data.identity.SourceIdentityProvider
+import me.manga.kira.sources.contracts.ActiveSourceCatalogProvider
+import me.manga.kira.sources.contracts.ExternalSourceProvenance
 import me.manga.kira.sources.contracts.SourceUpdateManager
 import me.manga.kira.sources.contracts.model.SourceConfigDocument
 import kotlin.concurrent.Volatile
 
 /**
- * Memoized O(1) [SourceIdentityProvider] backed by [SourceUpdateManager.activeDocument].
- * Never opens a Room writer lock or queries SQLite on read paths.
+ * Memoized O(1) [SourceIdentityProvider] backed by [ActiveSourceCatalogProvider.currentDocument]
+ * so `WorkKey` canonicalization works for both official and external repo sources without opening
+ * a Room writer lock or querying SQLite on read paths.
  */
 class CatalogSourceIdentityProvider(
-    private val updateManager: SourceUpdateManager,
+    private val catalogProvider: ActiveSourceCatalogProvider,
 ) : SourceIdentityProvider {
+    constructor(updateManager: SourceUpdateManager) : this(
+        object : ActiveSourceCatalogProvider {
+            override val activeDocument: StateFlow<SourceConfigDocument> = updateManager.acceptedDocument
+
+            override fun currentDocument(): SourceConfigDocument = updateManager.activeDocument()
+
+            override fun originFor(api: String): ExternalSourceProvenance? = null
+        },
+    )
+
     @Volatile
     private var cache: CachedDescriptors? = null
 
@@ -22,7 +36,7 @@ class CatalogSourceIdentityProvider(
     }
 
     private fun descriptorMap(): Map<String, SourceIdentityDescriptor> {
-        val document = updateManager.activeDocument()
+        val document = catalogProvider.currentDocument()
         val current = cache
         if (current != null && current.revision == document.revision && current.document === document) {
             return current.byApi

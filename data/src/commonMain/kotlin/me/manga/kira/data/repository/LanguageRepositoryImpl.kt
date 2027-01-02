@@ -129,6 +129,7 @@ class LanguageRepositoryImpl(
     private val legacy: LegacySettingsRepository,
     private val localeSwitcher: LocaleSwitcher,
 ) : LanguageRepository {
+    override fun currentLanguageCode(): String = legacy.currentLanguage()
 
     override fun observeSelectedLanguageCode(): Flow<String> = legacy.languageFlow
 

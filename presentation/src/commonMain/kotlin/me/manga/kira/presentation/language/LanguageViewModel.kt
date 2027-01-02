@@ -3,6 +3,7 @@ package me.manga.kira.presentation.language
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -158,7 +159,12 @@ class LanguageViewModel(
     private val setLanguage: SetLanguageUseCase,
     private val sendLanguageRequest: SendLanguageRequestUseCase,
 ) : MviViewModel<LanguageState, LanguageIntent, LanguageEffect>(
-    initialState = LanguageState(languages = getSupportedLanguages()),
+    initialState =
+        LanguageState(
+            isLoading = false,
+            languages = getSupportedLanguages(),
+            selectedCode = observeSelectedLanguage.current(),
+        ),
 ) {
     private var requestJob: Job? = null
 
@@ -193,6 +199,7 @@ class LanguageViewModel(
             .onEach { code ->
                 updateState { it.copy(isLoading = false, selectedCode = code) }
             }
+            .catch { updateState { it.copy(isLoading = false) } }
             .launchIn(viewModelScope)
     }
 

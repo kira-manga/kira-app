@@ -10,6 +10,9 @@ protocol ReaderImageDiskCaching: AnyObject {
     /// above the configured byte cap. Returns the persistent cached file URL on success.
     func store(from temporaryURL: URL, forKey key: String) -> URL?
 
+    /// Removes a single cached image entry from disk (e.g. when decode validation fails).
+    func remove(forKey key: String)
+
     /// Removes every cached image file from disk.
     func clear()
 }
@@ -30,6 +33,8 @@ final class ReaderImageDiskCache: ReaderImageDiskCaching {
     private let fileManager: FileManager
     private let lock = NSLock()
     private let nowProvider: () -> Date
+    /// Lazily seeded running total of cached bytes; avoids O(N) directory `stat()` scans on every write.
+    private var cachedTotalBytes: Int64?
 
     init(
         directory: URL = ReaderImageDiskCache.defaultDirectory(),
@@ -70,26 +75,47 @@ final class ReaderImageDiskCache: ReaderImageDiskCaching {
         defer { lock.unlock() }
         do {
             try ensureDirectory()
+            var runningTotal = ensureTotalBytesLocked()
             let target = directory.appendingPathComponent(Self.fileName(forKey: key), isDirectory: false)
             if fileManager.fileExists(atPath: target.path) {
-                try? fileManager.removeItem(at: target)
+                let previousSize = regularFileSize(target)
+                if (try? fileManager.removeItem(at: target)) != nil {
+                    runningTotal = max(0, runningTotal - previousSize)
+                }
             }
             try fileManager.moveItem(at: temporaryURL, to: target)
             try? fileManager.setAttributes(
                 [.posixPermissions: 0o600, .modificationDate: nowProvider()],
                 ofItemAtPath: target.path
             )
-            evictIfNeeded(protecting: target.lastPathComponent)
+            runningTotal += regularFileSize(target)
+            cachedTotalBytes = runningTotal
+            if runningTotal > maxBytes {
+                evictIfNeeded(protecting: target.lastPathComponent)
+            }
             return target
         } catch {
+            cachedTotalBytes = nil
             try? fileManager.removeItem(at: temporaryURL)
             return nil
+        }
+    }
+
+    func remove(forKey key: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        let target = directory.appendingPathComponent(Self.fileName(forKey: key), isDirectory: false)
+        guard fileManager.fileExists(atPath: target.path) else { return }
+        let removedSize = regularFileSize(target)
+        if (try? fileManager.removeItem(at: target)) != nil, let current = cachedTotalBytes {
+            cachedTotalBytes = max(0, current - removedSize)
         }
     }
 
     func clear() {
         lock.lock()
         defer { lock.unlock() }
+        cachedTotalBytes = 0
         guard let entries = try? fileManager.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: nil,
@@ -105,7 +131,25 @@ final class ReaderImageDiskCache: ReaderImageDiskCaching {
     func totalSizeBytes() -> Int64 {
         lock.lock()
         defer { lock.unlock() }
-        return listEntries().reduce(0) { $0 + $1.size }
+        let total = listEntries().reduce(Int64(0)) { $0 + $1.size }
+        cachedTotalBytes = total
+        return total
+    }
+
+    private func ensureTotalBytesLocked() -> Int64 {
+        if let current = cachedTotalBytes { return current }
+        let total = listEntries().reduce(Int64(0)) { $0 + $1.size }
+        cachedTotalBytes = total
+        return total
+    }
+
+    private func regularFileSize(_ url: URL) -> Int64 {
+        guard let attrs = try? fileManager.attributesOfItem(atPath: url.path),
+              attrs[.type] as? FileAttributeType == .typeRegular,
+              let size = attrs[.size] as? NSNumber else {
+            return 0
+        }
+        return max(0, size.int64Value)
     }
 
     private func ensureDirectory() throws {
@@ -154,7 +198,10 @@ final class ReaderImageDiskCache: ReaderImageDiskCaching {
     private func evictIfNeeded(protecting protectedFileName: String) {
         let entries = listEntries()
         var total = entries.reduce(Int64(0)) { $0 + $1.size }
-        guard total > maxBytes else { return }
+        guard total > maxBytes else {
+            cachedTotalBytes = total
+            return
+        }
         let sorted = entries.sorted { lhs, rhs in
             if lhs.modifiedAt != rhs.modifiedAt {
                 return lhs.modifiedAt < rhs.modifiedAt
@@ -167,5 +214,6 @@ final class ReaderImageDiskCache: ReaderImageDiskCaching {
                 total -= entry.size
             }
         }
+        cachedTotalBytes = max(0, total)
     }
 }

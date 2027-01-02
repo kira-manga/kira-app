@@ -23,9 +23,11 @@ import me.manga.kira.data.identity.SourceIdentityDescriptor
 import me.manga.kira.data.identity.SourceIdentityProvider
 import me.manga.kira.data.identity.SourceOriginResolver
 import me.manga.kira.data.local.MIGRATION_17_18
+import me.manga.kira.data.local.MIGRATION_18_19
 import me.manga.kira.data.local.MangaDatabase
 import me.manga.kira.data.local.ReaderProgressConstraints
 import me.manga.kira.data.local.RoomMangaWriteTransaction
+import me.manga.kira.data.local.SourcesOriginConstraints
 import me.manga.kira.data.local.entity.SavedChapterEntity
 import me.manga.kira.data.local.entity.SavedMangaEntity
 import me.manga.kira.data.repository.LibraryRepositoryImpl
@@ -99,6 +101,7 @@ data class Stage6Inputs(
 @Suppress("TooManyFunctions", "MagicNumber", "LongParameterList")
 object RoomPersistenceSimulator {
     private const val MAX_STAGE3_CHAPTERS = 10
+    private const val SCHEME_SEP_LEN = 3
     private const val DEFAULT_SEED_TS = 1_700_000_000_000L
     private const val SYNTHETIC_LEGACY_HOST = "legacy-old-domain.example.invalid"
 
@@ -114,6 +117,7 @@ object RoomPersistenceSimulator {
             Room
                 .databaseBuilder<MangaDatabase>(name = dbFile.absolutePath)
                 .addCallback(ReaderProgressConstraints)
+                .addCallback(SourcesOriginConstraints)
                 .setDriver(driver)
                 .setQueryCoroutineContext(Dispatchers.IO)
                 .build()
@@ -243,8 +247,9 @@ object RoomPersistenceSimulator {
             val activeDb =
                 Room
                     .databaseBuilder<MangaDatabase>(name = dbFile.absolutePath)
-                    .addMigrations(MIGRATION_17_18)
+                    .addMigrations(MIGRATION_17_18, MIGRATION_18_19)
                     .addCallback(ReaderProgressConstraints)
+                    .addCallback(SourcesOriginConstraints)
                     .setDriver(ForeignKeysEnforcingDriver())
                     .setQueryCoroutineContext(Dispatchers.IO)
                     .build()
@@ -381,7 +386,14 @@ object RoomPersistenceSimulator {
 
             for (sample in effectiveSamples) {
                 if (seededApis.add(sample.api)) {
-                    insertV17Source(conn, sample.api, sample.language, sample.baseUrl, seededApis.size)
+                    insertV17Source(
+                        conn = conn,
+                        api = sample.api,
+                        language = sample.language,
+                        baseUrl = sample.baseUrl,
+                        imageBaseUrl = sample.imageBase.ifBlank { sample.baseUrl },
+                        priority = seededApis.size,
+                    )
                 }
                 val mangaId = nextMangaId++
                 insertV17Manga(conn, mangaId, sample, sample.mangaUrl, sample.coverUrl)
@@ -408,10 +420,10 @@ object RoomPersistenceSimulator {
                 // Also seed a historical previousHosts row for sources with previousHosts to prove deduplication!
                 val legacyHost = sample.previousHosts.firstOrNull()?.takeIf { it.isNotBlank() }
                 val activeHost = CanonicalUrlNormalizer.extractOrigin(sample.baseUrl)?.host
-                if (legacyHost != null && activeHost != null && activeHost in sample.mangaUrl) {
-                    val legacyMangaUrl = sample.mangaUrl.replace(activeHost, legacyHost)
-                    val legacyCoverUrl = sample.coverUrl.replace(activeHost, legacyHost)
-                    val legacyChapterUrl = sample.chapterUrl.replace(activeHost, legacyHost)
+                if (legacyHost != null && activeHost != null) {
+                    val legacyMangaUrl = replaceUrlHost(sample.mangaUrl, activeHost, legacyHost)
+                    val legacyCoverUrl = replaceUrlHost(sample.coverUrl, activeHost, legacyHost)
+                    val legacyChapterUrl = replaceUrlHost(sample.chapterUrl, activeHost, legacyHost)
                     if (legacyMangaUrl != sample.mangaUrl) {
                         val dupMangaId = nextMangaId++
                         insertV17Manga(conn, dupMangaId, sample, legacyMangaUrl, legacyCoverUrl)
@@ -451,11 +463,41 @@ object RoomPersistenceSimulator {
         }
     }
 
+    internal fun replaceUrlHost(
+        url: String,
+        fromHost: String,
+        toHost: String,
+    ): String {
+        val schemeSep = url.indexOf("://")
+        if (schemeSep <= 0) return url
+        val authorityStart = schemeSep + SCHEME_SEP_LEN
+        val rest = url.substring(authorityStart)
+        val authorityEnd =
+            rest.indexOfFirst { it == '/' || it == '?' || it == '#' }.let { if (it < 0) rest.length else it }
+        val authority = rest.substring(0, authorityEnd)
+        val atIdx = authority.lastIndexOf('@')
+        val userInfoPrefix = if (atIdx >= 0) authority.substring(0, atIdx + 1) else ""
+        val hostPort = if (atIdx >= 0) authority.substring(atIdx + 1) else authority
+        val colonIdx =
+            if (hostPort.startsWith('[')) {
+                val close = hostPort.indexOf(']')
+                if (close >= 0) hostPort.indexOf(':', close) else -1
+            } else {
+                hostPort.indexOf(':')
+            }
+        val host = if (colonIdx >= 0) hostPort.substring(0, colonIdx) else hostPort
+        val portSuffix = if (colonIdx >= 0) hostPort.substring(colonIdx) else ""
+        if (!host.equals(fromHost, ignoreCase = true)) return url
+        return url.substring(0, authorityStart) + userInfoPrefix + toHost + portSuffix + rest.substring(authorityEnd)
+    }
+
+    @Suppress("LongParameterList")
     private fun insertV17Source(
         conn: SQLiteConnection,
         api: String,
         language: String,
         baseUrl: String,
+        imageBaseUrl: String,
         priority: Int,
     ) {
         conn
@@ -471,7 +513,7 @@ object RoomPersistenceSimulator {
                 stmt.bindLong(2, priority.toLong())
                 stmt.bindText(3, language)
                 stmt.bindText(4, baseUrl)
-                stmt.bindText(5, baseUrl)
+                stmt.bindText(5, imageBaseUrl)
                 stmt.step()
             }
     }

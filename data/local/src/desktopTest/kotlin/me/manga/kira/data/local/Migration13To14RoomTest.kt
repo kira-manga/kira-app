@@ -29,12 +29,12 @@ class Migration13To14RoomTest {
         ReaderProgressFixture().use { fixture ->
             createReaderVersion(fixture.file, version)
             assertOldLibrary(fixture)
-            assertEquals(V18_VERSION, fixture.number("PRAGMA user_version"))
+            assertEquals(V19_VERSION, fixture.number("PRAGMA user_version"))
             assertNull(fixture.progress.findWork(READER_API, READER_WORK_URL))
             assertEquals(0L, fixture.number("SELECT COUNT(*) FROM reader_chapter_state"))
             fixture.reopen()
             assertOldLibrary(fixture)
-            assertEquals(V18_VERSION, fixture.number("PRAGMA user_version"))
+            assertEquals(V19_VERSION, fixture.number("PRAGMA user_version"))
             assertNull(fixture.progress.findSnapshot(READER_API, READER_WORK_URL, READER_CHAPTER_URL))
         }
     }
@@ -48,7 +48,7 @@ class Migration13To14RoomTest {
                     assertValidationAndRollback(fresh)
                     assertValidationAndRollback(migrated)
                     val triggers = fresh.definitions("trigger")
-                    assertEquals(4, triggers.size)
+                    assertEquals(6, triggers.size)
                     assertEquals(triggers, migrated.definitions("trigger"))
                     fresh.reopen()
                     migrated.reopen()
@@ -110,6 +110,6 @@ class Migration13To14RoomTest {
         )
 
     private companion object {
-        const val V18_VERSION = 18L
+        const val V19_VERSION = 19L
     }
 }

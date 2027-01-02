@@ -11,10 +11,18 @@ class IosLibwebpArtifactsTest < Minitest::Test
   ENTRYPOINT = File.join(ROOT, "release/ios/validate_artifacts.rb")
   FIXTURE_UUID = "00000000-0000-0000-0000-000000000065"
   APPLICATION_ID = "7CGZ2343AA.me.manga.kira"
-  COMMAND_PORTS = %w[codesign lipo otool security dwarfdump ditto].freeze
+  DARWIN_HOST = RbConfig::CONFIG["host_os"].include?("darwin")
+  COMMAND_PORTS =
+    if DARWIN_HOST
+      %w[codesign lipo otool security dwarfdump ditto].freeze
+    else
+      %w[rcodesign llvm-lipo llvm-objdump openssl llvm-dwarfdump unzip].freeze
+    end
+  SIGNATURE_PORT = DARWIN_HOST ? "codesign" : "rcodesign"
+  UNPACK_PORT = DARWIN_HOST ? "ditto" : "unzip"
   SUCCESSOR = 'load ARGV.fetch(0); File.write(ENV.fetch("UPLOAD_SENTINEL"), "fixture successor only\n")'
 
-  # These narrow command-port doubles provide no signing/export evidence. In particular ditto
+  # These narrow command-port doubles provide no signing/export evidence. In particular ditto/unzip
   # copies an owned directory fixture, not a real IPA. Real ZIP notice coverage lives separately.
   APPLE_COMMAND_DOUBLE = <<~'SH'
     #!/bin/sh
@@ -29,16 +37,36 @@ class IosLibwebpArtifactsTest < Minitest::Test
           -d) [ "$2" = --entitlements ]; [ "$3" = ':-' ]; cat "$FAKE_ENTITLEMENTS" ;;
           *) exit 91 ;;
         esac ;;
-      lipo) [ "$#" -eq 2 ]; [ "$1" = -archs ]; printf 'arm64\n' ;;
+      rcodesign)
+        [ "$#" -eq 2 ]
+        case "$1" in
+          verify) [ -f "$2" ] ;;
+          print-signature-info)
+            [ -f "$2" ]
+            printf 'entitlements_plist:\n'
+            sed "s/'/''/g; s/^/  - '/; s/\$/'/" "$FAKE_ENTITLEMENTS" ;;
+          *) exit 91 ;;
+        esac ;;
+      lipo|llvm-lipo) [ "$#" -eq 2 ]; [ "$1" = -archs ]; printf 'arm64\n' ;;
       otool) [ "$#" -eq 2 ]; [ "$1" = -L ]; printf 'unsigned test fixture:\n' ;;
+      llvm-objdump)
+        [ "$#" -eq 3 ]; [ "$1" = --macho ]; [ "$2" = --dylibs-used ]
+        printf 'unsigned test fixture:\n' ;;
       security)
         [ "$#" -eq 6 ]; [ "$1" = cms ]; [ "$2" = -D ]; [ "$3" = -i ]
         [ -f "$4" ]; [ "$5" = -o ]; cp "$FAKE_PROFILE" "$6" ;;
-      dwarfdump)
+      openssl)
+        [ "$#" -eq 9 ]; [ "$1" = smime ]; [ "$2" = -verify ]; [ "$3" = -noverify ]
+        [ "$4" = -inform ]; [ "$5" = DER ]; [ "$6" = -in ]; [ -f "$7" ]; [ "$8" = -out ]
+        cp "$FAKE_PROFILE" "$9" ;;
+      dwarfdump|llvm-dwarfdump)
         [ "$#" -eq 2 ]; [ "$1" = --uuid ]
         printf 'UUID: 00000000-0000-0000-0000-000000000065 (arm64) fixture\n' ;;
       ditto)
         [ "$#" -eq 4 ]; [ "$1" = -x ]; [ "$2" = -k ]; [ -f "$3" ]
+        cp -R "$FAKE_IPA_ROOT/Payload" "$4/" ;;
+      unzip)
+        [ "$#" -eq 4 ]; [ "$1" = -q ]; [ -f "$2" ]; [ "$3" = -d ]
         cp -R "$FAKE_IPA_ROOT/Payload" "$4/" ;;
       *) exit 92 ;;
     esac
@@ -51,8 +79,8 @@ class IosLibwebpArtifactsTest < Minitest::Test
       assert File.file?(environment.fetch("UPLOAD_SENTINEL"))
       result = JSON.parse(File.read(environment.fetch("KIRA_ARTIFACT_STATUS_FILE")))
       assert_equal true, result.fetch("libwebp_notices_valid")
-      assert_equal 4, command_calls(environment).count("codesign")
-      assert_equal 1, command_calls(environment).count("ditto")
+      assert_equal 4, command_calls(environment).count(SIGNATURE_PORT)
+      assert_equal 1, command_calls(environment).count(UNPACK_PORT)
       assert_empty Dir.children(environment.fetch("TMPDIR"))
     end
   end
@@ -70,8 +98,8 @@ class IosLibwebpArtifactsTest < Minitest::Test
       path = File.join(environment.fetch("FAKE_IPA_ROOT"), "Payload/Kira.app/Settings.bundle/Acknowledgements.plist")
       rewrite_plist(path) { |child| child.fetch("PreferenceSpecifiers").first["FooterText"] = "incomplete notice" }
       assert_entrypoint_refuses(environment)
-      assert_equal 2, command_calls(environment).count("codesign"), "only the archive may reach signature inspection"
-      assert_equal 1, command_calls(environment).count("ditto")
+      assert_equal 2, command_calls(environment).count(SIGNATURE_PORT), "only the archive may reach signature inspection"
+      assert_equal 1, command_calls(environment).count(UNPACK_PORT)
     end
   end
 
@@ -99,7 +127,7 @@ class IosLibwebpArtifactsTest < Minitest::Test
       path = File.join(environment.fetch("FAKE_IPA_ROOT"), "Payload/Kira.app/Info.plist")
       rewrite_plist(path) { |info| info["CFBundleIdentifier"] = "me.manga.kira.debug" }
       assert_entrypoint_refuses(environment, reason: "Artifact bundle ID is incorrect")
-      assert_equal 2, command_calls(environment).count("codesign")
+      assert_equal 2, command_calls(environment).count(SIGNATURE_PORT)
     end
   end
 

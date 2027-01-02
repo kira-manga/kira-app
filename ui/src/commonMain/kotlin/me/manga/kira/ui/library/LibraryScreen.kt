@@ -64,12 +64,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -285,22 +285,26 @@ internal fun LibraryScreenContent(
     // [LaunchedEffect] collector — `stringResource` cannot run inside the coroutine collector.
     val errorMessages = rememberAppErrorMessageResolver()
     val emptyLibraryMessage = stringResource(Res.string.library_empty)
+    val currentOnNavigateToDetails by rememberUpdatedState(onNavigateToDetails)
+    val currentOnNavigateToBackupExport by rememberUpdatedState(onNavigateToBackupExport)
+    val currentErrorMessages by rememberUpdatedState(errorMessages)
+    val currentEmptyLibraryMessage by rememberUpdatedState(emptyLibraryMessage)
 
     LaunchedEffect(Unit) { onIntent(LibraryIntent.OnEnter) }
 
     LaunchedEffect(effects) {
         effects.collect { effect ->
             when (effect) {
-                is LibraryEffect.NavigateToDetails -> onNavigateToDetails(effect.manga)
-                is LibraryEffect.NavigateToBackupExport -> onNavigateToBackupExport(effect.keys)
-                is LibraryEffect.ShowError -> scope.launch { snackbarHostState.showSnackbar(errorMessages(effect.error)) }
+                is LibraryEffect.NavigateToDetails -> currentOnNavigateToDetails(effect.manga)
+                is LibraryEffect.NavigateToBackupExport -> currentOnNavigateToBackupExport(effect.keys)
+                is LibraryEffect.ShowError -> scope.launch { snackbarHostState.showSnackbar(currentErrorMessages(effect.error)) }
                 is LibraryEffect.ShowBulkRemoveSuccess -> scope.launch {
                     snackbarHostState.showSnackbar(
                         getLocalizedPlural(Res.plurals.library_bulk_removed, effect.count),
                     )
                 }
                 is LibraryEffect.ShowEmptyLibraryRefresh -> scope.launch {
-                    snackbarHostState.showSnackbar(emptyLibraryMessage)
+                    snackbarHostState.showSnackbar(currentEmptyLibraryMessage)
                 }
             }
         }
@@ -1317,15 +1321,12 @@ private fun LibraryCard(
                 // on the cover, NOT in a Row below the cover. The detail badges (List / RemoveRedEye
                 // / Download / BookmarkAdd, all white) follow below the title, gated on
                 // `display.showDetails` exactly like native's `if (showDetails)` IconWithCount row.
+                // KiraCoverImage(scrim = true) already draws the hoisted bottom gradient scrim, so
+                // omit a second overlapping verticalGradient here.
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)),
-                            ),
-                        )
                         .padding(8.dp),
                 ) {
                     Text(

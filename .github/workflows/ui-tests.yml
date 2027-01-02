@@ -807,6 +807,7 @@ jobs:
           adb -s emulator-5554 shell am start -W -n me.manga.kira.debug/me.manga.kira.MainActivity \
             --es kira_ui_fixture full_catalog --es kira_ui_theme dark --es kira_ui_locale en
           adb devices
+          touch "$RUNNER_TEMP/launch.marker"
           x86sim --phone "$SIM_NAME" launch me.manga.kira.debug
 
       - name: Run two-seat Android + iOS session group parity checks
@@ -817,12 +818,29 @@ jobs:
           startup-timeout-seconds: '600'
           devices: |
             [
-              {"name": "android", "target": "android", "device": "emulator-5554", "app_ids": "me.manga.kira.debug", "live_view": true},
+              {"name": "android", "target": "android", "device": "emulator-5554", "app_ids": "me.manga.kira.debug", "android_a11y_daemon": "1", "android_ime": "1", "live_view": true},
               {"name": "ios", "target": "ios", "ios_backend": "x86sim", "device": "ci-phone", "app_ids": "me.manga.kira.debug", "live_view": true}
             ]
           run-command: |
             PYTHONPATH=.uita python3 scripts/ui-tests/run_kira_group_parity.py \
               "$UI_TEST_SESSIONS_MANIFEST" "$RUNNER_TEMP/ui-evidence-group"
+
+      - name: Collect multi-device crash logs and publish summary
+        if: ${{ always() }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/ui-evidence-group"
+          adb -s emulator-5554 logcat -d -b crash > "$RUNNER_TEMP/ui-evidence-group/android-crash-logcat.txt" 2>&1 || true
+          x86sim --phone "$SIM_NAME" logs me.manga.kira.debug --lines 2000 > "$RUNNER_TEMP/ui-evidence-group/ios-os_log.txt" 2>&1 || true
+          crash_status=0
+          bash .darwinkit/skills/ios-build-and-run-on-linux/scripts/collect-x86sim-crashes.sh \
+            --since "$RUNNER_TEMP/launch.marker" \
+            --bundle-id me.manga.kira.debug \
+            --out "$RUNNER_TEMP/ui-evidence-group" \
+            --fail-on-app-crash || crash_status=$?
+          if [[ -f "$RUNNER_TEMP/ui-evidence-group/parity-report.md" ]]; then
+            cat "$RUNNER_TEMP/ui-evidence-group/parity-report.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          test "$crash_status" = 0
 
       - name: Upload multi-device parity evidence
         if: ${{ always() }}

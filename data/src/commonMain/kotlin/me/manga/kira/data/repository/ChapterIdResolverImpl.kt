@@ -40,12 +40,30 @@ class ChapterIdResolverImpl(
         manga: Manga,
         chapterUrls: List<String>,
     ): Map<String, Long> {
-        val exact = chapterDao.getChapterIdMapByUrls(manga.url, chapterUrls)
-        if (exact.size == chapterUrls.size) return exact
-        val resolved = LinkedHashMap(exact)
+        if (chapterUrls.isEmpty()) return emptyMap()
+        val descriptor = identityProvider.descriptorFor(manga.api)
+        val mangaKey = SourceCanonicalIdentity.canonicalKey(manga.api, manga.url, descriptor)
+        val urlToKey = chapterUrls.associateWith { url -> SourceCanonicalIdentity.canonicalKey(manga.api, url, descriptor) }
+        val byCanonicalKey =
+            chapterDao.getChapterIdMapByCanonicalKeys(
+                api = manga.api,
+                mangaCanonicalKey = mangaKey,
+                canonicalKeys = urlToKey.values.toList(),
+            )
+        val resolved = LinkedHashMap<String, Long>(chapterUrls.size)
+        val unresolved = mutableListOf<String>()
         for (url in chapterUrls) {
-            if (url !in resolved) {
-                resolveChapterId(manga, url)?.let { resolved[url] = it }
+            val id = byCanonicalKey[urlToKey.getValue(url)]
+            if (id != null) {
+                resolved[url] = id
+            } else {
+                unresolved += url
+            }
+        }
+        if (unresolved.isNotEmpty()) {
+            val byUrl = chapterDao.getChapterIdMapByUrls(manga.url, unresolved)
+            for (url in unresolved) {
+                byUrl[url]?.let { resolved[url] = it }
             }
         }
         return resolved

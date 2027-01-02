@@ -76,10 +76,11 @@ final class ReaderPageProgressView: UIView {
         spinner.startAnimating()
     }
 
-    /// `fraction` in 0…1. Near-0 or near-1 falls back to the spinner to avoid an empty/full-ring flash.
+    /// `fraction` in 0…1. Near-0 or near-1 falls back to the spinner to avoid an empty/full-ring flash
+    /// (and keeps an indeterminate spinner visible while a downloaded image waits for / runs decode).
     func setFraction(_ fraction: Double) {
         guard fraction > 0.01, fraction < 0.99 else {
-            if fraction >= 0.99 { hide() } else { startIndeterminate() }
+            startIndeterminate()
             return
         }
         isHidden = false

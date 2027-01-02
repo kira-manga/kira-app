@@ -117,11 +117,17 @@ class ChapterDownloadCompletionTest {
             assertInvalidSavedChapter(missing, expectedSaved = null)
 
             val changedUrl = seed(DownloadingState.RUNNING, listOf("/offline/url.jpg"))
+            val hostMoved = changedUrl.saved.copy(url = "https://new-mirror.test/chapter/1")
+            db.backupDao().updateChapterRow(hostMoved)
+            assertTrue(
+                dao.completeDownload(changedUrl.download, changedUrl.saved.localImagePaths, COMPLETION_SIZE_BYTES),
+            )
+            assertEquals(hostMoved.copy(isDownloaded = true), db.chapterDao().getChapterByIdSuspend(hostMoved.id))
+
             val changedManga = seed(DownloadingState.RUNNING, listOf("/offline/manga.jpg"))
             val changedPaths = seed(DownloadingState.COMPRESSING, listOf("/offline/old.cbz"))
             val changes =
                 listOf(
-                    changedUrl to changedUrl.saved.copy(url = "https://example.test/replaced-chapter"),
                     changedManga to changedManga.saved.copy(mangaId = missing.saved.mangaId),
                     changedPaths to changedPaths.saved.copy(localImagePaths = emptyList()),
                 )

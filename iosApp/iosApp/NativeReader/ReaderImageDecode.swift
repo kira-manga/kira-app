@@ -9,7 +9,7 @@ enum ReaderImageDecode {
 
     static func downsample(fileURL: URL, targetWidthPx: CGFloat) -> UIImage? {
         guard targetWidthPx.isFinite, targetWidthPx > 0,
-              let source = source(fileURL), let size = dimensions(source) else { return nil }
+              let source = source(fileURL), let size = orientedDimensions(source) else { return nil }
         let requestedEdge = size.width >= size.height ? targetWidthPx : (targetWidthPx * size.height / size.width).rounded(.up)
         let edge = min(requestedEdge, min(maxPixelDimension, max(size.width, size.height)))
         let options: [CFString: Any] = [
@@ -35,12 +35,13 @@ enum ReaderImageDecode {
                   [kCGImageSourceShouldCache: false] as CFDictionary
               ),
               isComplete(source),
-              let size = dimensions(source) else { return nil }
+              let rawSize = dimensions(source),
+              let orientedSize = orientedDimensions(source) else { return nil }
         if isPng || CGImageSourceGetType(source) as String? == "public.png" {
             guard let png = png, CGImageSourceGetType(source) as String? == "public.png",
-                  size.width == CGFloat(png.width), size.height == CGFloat(png.height) else { return nil }
+                  rawSize.width == CGFloat(png.width), rawSize.height == CGFloat(png.height) else { return nil }
         }
-        return size.height / size.width
+        return orientedSize.height / orientedSize.width
     }
 
     private static func regularFileHeader(_ file: URL, maxBytes: Int) -> Data? {
@@ -102,5 +103,20 @@ enum ReaderImageDecode {
         let size = CGSize(width: CGFloat(width.doubleValue), height: CGFloat(height.doubleValue))
         guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else { return nil }
         return size
+    }
+
+    /// Applies EXIF orientation (`5...8` swap width and height) to match `kCGImageSourceCreateThumbnailWithTransform`.
+    private static func orientedDimensions(_ source: CGImageSource) -> CGSize? {
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? NSNumber,
+              let height = properties[kCGImagePropertyPixelHeight] as? NSNumber else { return nil }
+        var w = CGFloat(width.doubleValue)
+        var h = CGFloat(height.doubleValue)
+        if let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue,
+           (5...8).contains(orientation) {
+            swap(&w, &h)
+        }
+        guard w.isFinite, h.isFinite, w > 0, h > 0 else { return nil }
+        return CGSize(width: w, height: h)
     }
 }

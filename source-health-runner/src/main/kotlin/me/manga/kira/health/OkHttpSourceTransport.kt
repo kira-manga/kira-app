@@ -3,6 +3,7 @@ package me.manga.kira.health
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.manga.kira.core.identity.CanonicalUrlNormalizer
+import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.core.network.SourceRequestHeaderSanitizer
 import me.manga.kira.sources.contracts.HttpExecutor
 import me.manga.kira.sources.contracts.SensitiveHttpExecutor
@@ -31,6 +32,8 @@ import java.util.concurrent.TimeUnit
 class OkHttpSourceTransport(
     val uaProfile: UaProfile = UaProfile.OKHTTP_5_3_2,
     val client: OkHttpClient = buildProductionOkHttpClient(),
+    private val hostTrust: SourceHostTrust = SourceHostTrust { _, _ -> false },
+    private val sourceApiForRedirect: () -> String? = { null },
 ) : HttpExecutor,
     SensitiveHttpExecutor {
     private val traces = CopyOnWriteArrayList<ProbeTrace>()
@@ -84,7 +87,13 @@ class OkHttpSourceTransport(
             val prevOrigin = CanonicalUrlNormalizer.extractOrigin(currentUrl)
             val nextOrigin = CanonicalUrlNormalizer.extractOrigin(nextUrl)
             if (prevOrigin != nextOrigin) {
-                currentHeaders = SourceRequestHeaderSanitizer.stripSensitiveHeaders(currentHeaders)
+                currentHeaders =
+                    SourceRequestHeaderSanitizer.sanitizeForApi(
+                        api = sourceApiForRedirect(),
+                        url = nextUrl,
+                        headers = currentHeaders,
+                        hostTrust = hostTrust,
+                    )
             }
             currentUrl = nextUrl
             hops++

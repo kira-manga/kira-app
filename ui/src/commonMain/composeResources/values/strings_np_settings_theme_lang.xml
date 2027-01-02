@@ -62,7 +62,7 @@
     <string name="theme_light_desc">Light Mode</string>
     <string name="testing_mode">Testing Mode</string>
     <string name="use_kira_compressor">Use Kira Compressor</string>
-    <string name="use_kira_compressor_desc">Use Kira Compressor to reduce chapter size by over 50% and save storage</string>
+    <string name="use_kira_compressor_desc">Use Kira Compressor to reduce chapter size by over 50 percent and save storage</string>
     <string name="auto_convert_on_download">Auto-convert on Download</string>
     <string name="compress_existing_downloads">Compress Existing Downloads</string>
     <string name="compress_existing_downloads_desc">Compress all previously downloaded chapters. This will save storage space but may take some time.</string>

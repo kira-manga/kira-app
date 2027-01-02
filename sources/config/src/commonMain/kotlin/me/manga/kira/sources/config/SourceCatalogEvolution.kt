@@ -1,6 +1,7 @@
 package me.manga.kira.sources.config
 
 import me.manga.kira.sources.contracts.ActiveSourceDiagnostics
+import me.manga.kira.sources.contracts.OpenSourceNamespace
 import me.manga.kira.sources.contracts.SignedSourceCatalogManifest
 import me.manga.kira.sources.contracts.SourceCatalogAcceptanceFloor
 import me.manga.kira.sources.contracts.SourceCatalogDiagnostics
@@ -67,6 +68,9 @@ private fun tombstoneErrors(manifest: SourceCatalogManifest): List<String> =
 private fun entryErrors(entry: SourceCatalogEntry): List<String> =
     buildList {
         if (entry.api.isBlank() || entry.sourceRevision <= 0) add("invalid source identity")
+        if (entry.api.isNotBlank() && !OpenSourceNamespace.isOfficialApiAllowed(entry.api)) {
+            add("official catalog api must not use reserved external namespace")
+        }
         if (!CHECKSUM_PATTERN.matches(entry.checksum)) add("invalid source checksum")
         if (entry.lifecycle !in ALLOWED_LIFECYCLES) add("invalid source lifecycle")
         if (entry.engine != "generic") add("non-generic source is forbidden")

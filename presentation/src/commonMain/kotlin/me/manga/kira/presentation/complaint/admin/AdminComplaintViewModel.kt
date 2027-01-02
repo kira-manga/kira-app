@@ -1,9 +1,10 @@
 package me.manga.kira.presentation.complaint.admin
 
-import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import me.manga.kira.core.error.AppError
 import me.manga.kira.domain.model.complaint.ComplaintStatus
 import me.manga.kira.domain.model.complaint.ComplaintSummary
 import me.manga.kira.domain.model.complaint.ComplaintType
@@ -199,9 +200,13 @@ class AdminComplaintViewModel(
         if (current.isSubmittingAction) return
         val target = current.activeComplaint ?: return
         updateState { it.copy(isSubmittingAction = true, actionFailed = false) }
-        viewModelScope.launch {
-            val result = changeStatus(target, newStatus)
-            completeAction(result, action = AdminComplaintAction.STATUS_UPDATED)
+        launchSafely {
+            try {
+                val result = changeStatus(target, newStatus)
+                completeAction(result, action = AdminComplaintAction.STATUS_UPDATED)
+            } finally {
+                updateState { it.copy(isSubmittingAction = false) }
+            }
         }
     }
 
@@ -210,9 +215,13 @@ class AdminComplaintViewModel(
         if (current.isSubmittingAction) return
         val target = current.activeComplaint ?: return
         updateState { it.copy(isSubmittingAction = true, actionFailed = false) }
-        viewModelScope.launch {
-            val result = addClosureReason(target, reason)
-            completeAction(result, action = AdminComplaintAction.CLOSURE_REASON_ADDED)
+        launchSafely {
+            try {
+                val result = addClosureReason(target, reason)
+                completeAction(result, action = AdminComplaintAction.CLOSURE_REASON_ADDED)
+            } finally {
+                updateState { it.copy(isSubmittingAction = false) }
+            }
         }
     }
 
@@ -221,9 +230,13 @@ class AdminComplaintViewModel(
         if (current.isSubmittingAction) return
         val target = current.activeComplaint ?: return
         updateState { it.copy(isSubmittingAction = true, actionFailed = false) }
-        viewModelScope.launch {
-            val result = adminDeleteComplaint(target.id)
-            completeAction(result, action = AdminComplaintAction.DELETED)
+        launchSafely {
+            try {
+                val result = adminDeleteComplaint(target.id)
+                completeAction(result, action = AdminComplaintAction.DELETED)
+            } finally {
+                updateState { it.copy(isSubmittingAction = false) }
+            }
         }
     }
 
@@ -232,9 +245,13 @@ class AdminComplaintViewModel(
         if (current.isSubmittingAction) return
         val target = current.activeComplaint ?: return
         updateState { it.copy(isSubmittingAction = true, actionFailed = false) }
-        viewModelScope.launch {
-            val result = adminEditComplaint(target, type, subject, body)
-            completeAction(result, action = AdminComplaintAction.UPDATED)
+        launchSafely {
+            try {
+                val result = adminEditComplaint(target, type, subject, body)
+                completeAction(result, action = AdminComplaintAction.UPDATED)
+            } finally {
+                updateState { it.copy(isSubmittingAction = false) }
+            }
         }
     }
 
@@ -263,42 +280,51 @@ class AdminComplaintViewModel(
     }
 
     private var loadJob: Job? = null
+    private var loadGeneration = 0L
 
     private fun loadList() {
-        // Cancel-before-relaunch: a fresh load supersedes any in-flight one so two concurrent
-        // observeAllComplaints() results can't race on updateState (last-writer-wins could land the
-        // older snapshot of all/filtered/statistics). Cancel-before-relaunch is the documented
-        // house pattern for ordering-sensitive loads (see ReaderViewModel).
+        // Cancel-before-relaunch + generation fence: a fresh load supersedes any in-flight one so
+        // two concurrent observeAllComplaints() results can't race on updateState.
         loadJob?.cancel()
+        val generation = ++loadGeneration
         updateState { it.copy(isLoading = true, error = null) }
-        loadJob = viewModelScope.launch {
-            val result = observeAllComplaints()
-            if (result.isSuccess) {
-                val list = result.getOrNull().orEmpty()
-                updateState {
-                    it.copy(
-                        isLoading = false,
-                        error = null,
-                        all = list,
-                        filtered = applyFilterAndSort(list, it.searchQuery, it.selectedStatus, it.selectedType, it.selectedAppVersion, it.selectedSort),
-                        statistics = computeStatistics(list),
-                    )
-                }
-            } else {
-                // Don't leak the raw exception text into state (the inline error pane shows a
-                // generic localized message in :ui); log the cause for diagnostics.
-                Logger.withTag(TAG).w(result.exceptionOrNull()) { "loading all complaints failed" }
-                updateState {
-                    it.copy(
-                        isLoading = false,
-                        error = LOAD_FAILED,
-                        all = emptyList(),
-                        filtered = emptyList(),
-                        statistics = AdminComplaintStatistics(),
-                    )
+        loadJob =
+            launchSafely {
+                try {
+                    val result = observeAllComplaints()
+                    currentCoroutineContext().ensureActive()
+                    if (generation != loadGeneration) return@launchSafely
+                    if (result.isSuccess) {
+                        val list = result.getOrNull().orEmpty()
+                        updateState {
+                            it.copy(
+                                isLoading = false,
+                                error = null,
+                                all = list,
+                                filtered = applyFilterAndSort(list, it.searchQuery, it.selectedStatus, it.selectedType, it.selectedAppVersion, it.selectedSort),
+                                statistics = computeStatistics(list),
+                            )
+                        }
+                    } else {
+                        // Don't leak the raw exception text into state (the inline error pane shows a
+                        // generic localized message in :ui); log the cause for diagnostics.
+                        Logger.withTag(TAG).w(result.exceptionOrNull()) { "loading all complaints failed" }
+                        updateState {
+                            it.copy(
+                                isLoading = false,
+                                error = AppError.Unexpected(LOAD_FAILED),
+                                all = emptyList(),
+                                filtered = emptyList(),
+                                statistics = AdminComplaintStatistics(),
+                            )
+                        }
+                    }
+                } finally {
+                    if (generation == loadGeneration && state.value.isLoading) {
+                        updateState { it.copy(isLoading = false) }
+                    }
                 }
             }
-        }
     }
 
     private fun computeStatistics(list: List<ComplaintSummary>): AdminComplaintStatistics {

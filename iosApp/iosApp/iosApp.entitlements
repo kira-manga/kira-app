@@ -9,6 +9,7 @@
     <key>com.apple.developer.associated-domains</key>
     <array>
         <string>applinks:kiramanga.me</string>
+        <string>applinks:www.kiramanga.me</string>
     </array>
 </dict>
 </plist>

@@ -8,7 +8,7 @@ import ComposeApp
 /// forwards user actions back as intents. All list/append/resume/history/progress logic stays in the
 /// shared `ReaderViewModel`; this VC is a renderer. The scroll view sits at z-index 0 and fills the
 /// screen, so it always owns the pan; chrome bars float above it at the edges.
-final class ReaderHostViewController: UIViewController {
+final class ReaderHostViewController: UIViewController, UIGestureRecognizerDelegate {
     private let session: ReaderNativeSession
     private var attachment: ReaderNativeAttachment?
     private weak var observedScene: UIWindowScene?
@@ -37,6 +37,8 @@ final class ReaderHostViewController: UIViewController {
     private var sourceApi = ""
     private var autoHide: DispatchWorkItem?
     private var currentErrorMessage: String?
+    private weak var lastAppliedStringsRef: AnyObject?
+    private var lastLocaleIdentifier: String = Locale.current.identifier
     private var isDarkTheme: Bool = ReaderNativeBridge.shared.isDarkTheme
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
@@ -73,9 +75,10 @@ final class ReaderHostViewController: UIViewController {
         super.viewDidLoad()
         applyDarkTheme(ReaderNativeBridge.shared.isDarkTheme)
 
-        // Install the chrome bars first; the scroll view is inserted beneath them (index 0) in ensureChild.
-        chrome.install(in: view)
+        // Install loading/error overlays BEFORE chrome bars so errorStack sits beneath topBar/bottomBar;
+        // the scroll view is inserted beneath both (index 0) in ensureChild.
         installLoadingAndError()
+        chrome.install(in: view)
         wireChrome()
         observeAssistiveTechnology()
         updateControlsAccessibilityAction(uiVisible: chrome.visible)
@@ -99,6 +102,8 @@ final class ReaderHostViewController: UIViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        autoHide?.cancel()
+        autoHide = nil
         if presentedViewController != nil {
             dismiss(animated: false)
         }
@@ -111,6 +116,7 @@ final class ReaderHostViewController: UIViewController {
     }
 
     deinit {
+        autoHide?.cancel()
         sceneObservers.forEach { NotificationCenter.default.removeObserver($0) }
         accessibilityObservers.forEach { NotificationCenter.default.removeObserver($0) }
         // The remembered session may already serve a replacement VC. Detach only this VC's lease.
@@ -182,6 +188,8 @@ final class ReaderHostViewController: UIViewController {
         retryButton.tintColor = .tintColor
         retryButton.translatesAutoresizingMaskIntoConstraints = false
         retryButton.addTarget(self, action: #selector(retryTapped), for: .touchUpInside)
+        lastAppliedStringsRef = ReaderNativeBridge.shared.strings
+        lastLocaleIdentifier = Locale.current.identifier
         applyLocalizedStrings()
         errorStack.axis = .vertical
         errorStack.spacing = 12
@@ -190,14 +198,19 @@ final class ReaderHostViewController: UIViewController {
         errorStack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(errorStack)
 
+        let safe = view.safeAreaLayoutGuide
+        let errorCenterY = errorStack.centerYAnchor.constraint(equalTo: safe.centerYAnchor)
+        errorCenterY.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            loadingSpinner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            loadingSpinner.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            loadingSpinner.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            loadingSpinner.centerYAnchor.constraint(equalTo: safe.centerYAnchor),
             retryButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
-            errorStack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            errorStack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            errorStack.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 24),
-            errorStack.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -24),
+            errorStack.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            errorCenterY,
+            errorStack.topAnchor.constraint(greaterThanOrEqualTo: safe.topAnchor, constant: 64),
+            errorStack.bottomAnchor.constraint(lessThanOrEqualTo: safe.bottomAnchor, constant: -64),
+            errorStack.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: 24),
+            errorStack.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -24),
         ])
     }
 
@@ -303,8 +316,18 @@ final class ReaderHostViewController: UIViewController {
         updateControlsAccessibilityAction(uiVisible: snapshot.isUiVisible)
 
         // Full-screen loading / error state while the chapter has no pages yet (#4).
-        currentErrorMessage = snapshot.errorMessage
-        applyLocalizedStrings()
+        // Avoid walking the entire child view hierarchy on every scroll snapshot; refresh strings only
+        // when the error text, shared strings instance, or current locale actually changed.
+        let stringsRef: AnyObject? = ReaderNativeBridge.shared.strings
+        let localeId = Locale.current.identifier
+        if snapshot.errorMessage != currentErrorMessage
+            || stringsRef !== lastAppliedStringsRef
+            || localeId != lastLocaleIdentifier {
+            currentErrorMessage = snapshot.errorMessage
+            lastAppliedStringsRef = stringsRef
+            lastLocaleIdentifier = localeId
+            applyLocalizedStrings()
+        }
         let initialLoading = snapshot.isInitialLoading
         if initialLoading { loadingSpinner.startAnimating() } else { loadingSpinner.stopAnimating() }
         errorStack.isHidden = !(snapshot.hasError && snapshot.pages.isEmpty)
@@ -363,9 +386,11 @@ final class ReaderHostViewController: UIViewController {
         lastFeedSignature = .min // force re-sending the feed into the freshly-created child
 
         // Tap-to-toggle lives on the SCROLL view, never on a gesture wrapping it — so the pan is never
-        // stolen. cancelsTouchesInView=false keeps scrolling intact.
+        // stolen. cancelsTouchesInView=false keeps scrolling intact; delegate ignores UIControl taps
+        // (e.g. Retry / Open in WebView buttons inside ReaderPageErrorView).
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap))
         tap.cancelsTouchesInView = false
+        tap.delegate = self
         // Let the double-tap-to-zoom win first — otherwise a double-tap would toggle the chrome on its
         // first tap before zooming. Both paged and continuous (webtoon) modes have a zoom double-tap.
         if let paged = newChild as? PagedReaderViewController {
@@ -379,6 +404,15 @@ final class ReaderHostViewController: UIViewController {
         child = newChild
         didResume = false
         updateControlsAccessibilityAction(uiVisible: chrome.visible)
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        var current: UIView? = touch.view
+        while let view = current {
+            if view is UIControl { return false }
+            current = view.superview
+        }
+        return true
     }
 
     private var isAssistiveTechnologyActive: Bool {
@@ -463,7 +497,10 @@ final class ReaderHostViewController: UIViewController {
                 self?.session.onReadingModeChanged(modeName: name)
             })
         }
-        sheet.addAction(UIAlertAction(title: ReaderStrings.cancel, style: .cancel))
+        sheet.addAction(UIAlertAction(title: ReaderStrings.cancel, style: .cancel) { [weak self] _ in
+            guard let self = self, self.chrome.visible else { return }
+            self.scheduleAutoHide()
+        })
         // iPad only: anchor the popover so presentation doesn't crash on iPad while preserving the
         // native bottom action sheet (with Cancel button) on iPhone (including iOS 26+).
         if traitCollection.userInterfaceIdiom == .pad, let pop = sheet.popoverPresentationController {
@@ -479,6 +516,11 @@ final class ReaderHostViewController: UIViewController {
         guard presentedViewController == nil else { return }
         autoHide?.cancel()
         let activity = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+        activity.overrideUserInterfaceStyle = isDarkTheme ? .dark : .light
+        activity.completionWithItemsHandler = { [weak self] _, _, _, _ in
+            guard let self = self, self.chrome.visible else { return }
+            self.scheduleAutoHide()
+        }
         if let pop = activity.popoverPresentationController {
             pop.sourceView = view
             pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 72, width: 0, height: 0)

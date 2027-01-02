@@ -43,11 +43,10 @@ class RedirectSanitizingNetworkClientTest {
                 assertEquals("https://evil.test/steal.png", recorded[1].url)
                 assertEquals(
                     mapOf(
-                        "referer" to listOf("https://source-a.test/"),
                         "user-agent" to listOf("KiraTest/1.0"),
                     ),
                     recorded[1].headers.asMap(),
-                    "HTTP $status cross-origin redirect must strip Cookie, Authorization, and Proxy-Authorization",
+                    "HTTP $status cross-origin redirect must strip Cookie, Authorization, Proxy-Authorization, and Referer",
                 )
             }
         }
@@ -153,7 +152,8 @@ class RedirectSanitizingNetworkClientTest {
             untrustedClient.executeRequest(trustedRequest(sourceApi = null)) { it.code }
             assertNull(untrustedRecorded[1].headers["cookie"])
             assertNull(untrustedRecorded[1].headers["authorization"])
-            assertEquals("https://source-a.test/", untrustedRecorded[1].headers["referer"])
+            assertNull(untrustedRecorded[1].headers["referer"])
+            assertEquals("KiraTest/1.0", untrustedRecorded[1].headers["user-agent"])
         }
 
     @Test
@@ -203,7 +203,8 @@ class RedirectSanitizingNetworkClientTest {
             assertEquals(2, recorded.size)
             assertNull(recorded[1].headers["cookie"])
             assertNull(recorded[1].headers["authorization"])
-            assertEquals("https://source-a.test/", recorded[1].headers["referer"])
+            assertNull(recorded[1].headers["referer"])
+            assertEquals("KiraTest/1.0", recorded[1].headers["user-agent"])
         }
 
     @Test

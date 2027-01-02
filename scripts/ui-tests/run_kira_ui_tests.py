@@ -1503,6 +1503,8 @@ def run_full_visual_qa(
         jump_and_snap("40-settings-light-en.png", route="settings", cur_theme="light", wait_s=1.2)
         jump_and_snap("41-theme-picker-light-en.png", route="theme", cur_theme="light", wait_s=1.2)
         jump_and_snap("42-statistics-light-en.png", route="statistics", cur_theme="light", wait_s=1.2)
+        jump_and_snap("42b-start-reading-light-en.png", route="start_reading", cur_theme="light", wait_s=1.2)
+        jump_and_snap("42c-repo-settings-light-en.png", route="repo_settings", cur_theme="light", wait_s=1.2)
 
         # ── 7. Arabic RTL (ar) Full Sweep (AR Dark — verifies RTL & #104 plurals) ─
         jump_and_snap(
@@ -1549,6 +1551,8 @@ def run_full_visual_qa(
         jump_and_snap("50-settings-dark-ar.png", route="settings", cur_locale="ar", wait_s=1.2)
         jump_and_snap("51-downloads-dark-ar.png", route="downloads", cur_locale="ar", wait_s=1.2)
         jump_and_snap("52-language-picker-dark-ar.png", route="language", cur_locale="ar", wait_s=1.2)
+        jump_and_snap("52b-start-reading-dark-ar.png", route="start_reading", cur_locale="ar", wait_s=1.2)
+        jump_and_snap("52c-repo-settings-dark-ar.png", route="repo_settings", cur_locale="ar", wait_s=1.2)
 
         # ── 8. Lifecycle Resilience Check (Background → Foreground) ───────────────
         home_markers = (
@@ -1803,7 +1807,12 @@ def run_activation_deeplink_check(
             args.platform == "ios"
             and ('"open"' in lower and '"cancel"' in lower)
         )
-        left_start_reading = "continue to library" not in lower
+        left_start_reading = (
+            "continue to library" not in lower
+            and "skip to library" not in lower
+            and "continue with default" not in lower
+            and "kira.onboarding.primary_cta" not in lower
+        )
         activated_markers = (
             "request adding source",
             "enable/disable all",

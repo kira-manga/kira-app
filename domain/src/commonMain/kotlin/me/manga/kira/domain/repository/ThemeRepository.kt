@@ -77,6 +77,17 @@ import me.manga.kira.domain.model.theme.AppTheme
  *    that was subsequently fulfilled at §291.
  */
 interface ThemeRepository {
+    /**
+     * Synchronous snapshot of the persisted theme for initial ViewModel state, avoiding a
+     * first-frame flash before [observeAppTheme] emits.
+     */
+    fun currentTheme(): AppTheme = AppTheme.System
+
+    /**
+     * Synchronous snapshot of the persisted PureBlack flag for initial ViewModel state.
+     * Matches the first-run default (`true`).
+     */
+    fun currentPureBlack(): Boolean = true
 
     /**
      * Reactive current theme. Emits the latest value as a [AppTheme] tri-state.

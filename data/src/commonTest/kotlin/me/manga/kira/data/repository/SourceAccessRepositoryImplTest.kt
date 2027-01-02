@@ -29,4 +29,39 @@ class SourceAccessRepositoryImplTest {
             assertFalse(repository.activatePermanently())
             assertEquals(SourceAccessState.ACTIVATED, SourceAccessRepositoryImpl(settings).state.value)
         }
+
+    @Test
+    fun defaultCatalogEnabled_defaultsTrueAndPersistsToggle() =
+        runTest {
+            val settings = MapSettings()
+            val repository = SourceAccessRepositoryImpl(settings)
+
+            assertTrue(repository.isDefaultCatalogEnabled())
+            assertTrue(repository.defaultCatalogEnabled.value)
+
+            repository.setDefaultCatalogEnabled(false)
+            assertFalse(repository.isDefaultCatalogEnabled())
+            assertFalse(repository.defaultCatalogEnabled.value)
+            assertFalse(SourceAccessRepositoryImpl(settings).isDefaultCatalogEnabled())
+
+            repository.setDefaultCatalogEnabled(true)
+            assertTrue(repository.isDefaultCatalogEnabled())
+            assertTrue(repository.defaultCatalogEnabled.value)
+            assertEquals(SourceAccessState.ACTIVATED, repository.state.value)
+        }
+
+    @Test
+    fun externalSettingsMutations_updateReactiveFlows() {
+        val settings = MapSettings()
+        val repository = SourceAccessRepositoryImpl(settings)
+
+        assertEquals(SourceAccessState.LOCKED, repository.state.value)
+        assertTrue(repository.defaultCatalogEnabled.value)
+
+        settings.putInt("source_access_version", 1)
+        settings.putBoolean("default_catalog_enabled", false)
+
+        assertEquals(SourceAccessState.ACTIVATED, repository.state.value)
+        assertFalse(repository.defaultCatalogEnabled.value)
+    }
 }

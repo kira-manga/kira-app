@@ -1,8 +1,12 @@
 package me.manga.kira.sources.engine
 
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import me.manga.kira.core.error.AppError
 import me.manga.kira.core.result.AppResult
 import me.manga.kira.domain.model.Chapter
@@ -52,18 +56,22 @@ import me.manga.kira.source.contracts.model.SourceConfigDocument as SharedSource
  */
 @Suppress("LongParameterList")
 class GenericSourceClient(
-    config: SourceConfig,
+    private val config: SourceConfig,
     http: HttpExecutor,
     headerStore: HeaderStore,
     cloudflare: CloudflareChallengeSignal? = null,
-    baseUrlProvider: SourceBaseUrlProvider? = null,
+    private val baseUrlProvider: SourceBaseUrlProvider? = null,
     sensitiveHttp: SensitiveHttpExecutor? = null,
     sessionCryptography: SourceSessionCryptography? = null,
 ) : MangaSourceClient {
     private val engine =
         GenericSourceEngine(
             config = config.toSharedConfig(),
-            http = { request -> http.execute(request.toAppRequest()).toSharedResponse() },
+            http = { request ->
+                val verb = resolveActiveVerb()
+                val enriched = enrichRequestHeaders(request.toAppRequest(), verb, headerStore)
+                http.execute(enriched).toSharedResponse()
+            },
             headerStore = { api -> headerStore.headersFor(api) },
             cloudflare = cloudflare?.let { signal -> { api, url -> signal.onChallenge(api, url) } },
             baseUrlProvider = baseUrlProvider?.let { provider -> { api -> provider.baseUrlFor(api) } },
@@ -79,52 +87,8 @@ class GenericSourceClient(
     override val api: String = engine.api
 
     override suspend fun home(page: Int): AppResult<List<HomeFeedItem>> =
-        engine.home(page).toAppResult { items ->
-            items.map { item ->
-                HomeFeedItem(
-                    api = item.api,
-                    language = item.language,
-                    title = item.title,
-                    url = item.url,
-                    coverUrl = item.coverUrl,
-                    rating = item.rating,
-                    genres = item.genres,
-                    recentChapters =
-                        item.recentChapters.map { chapter ->
-                            HomeChapterRef(
-                                number = chapter.number,
-                                url = chapter.url,
-                                isDownloaded = false,
-                            )
-                        },
-                )
-            }
-        }
-
-    override suspend fun featured(page: Int): AppResult<List<FeaturedManga>> =
-        engine.featured(page).toAppResult { items ->
-            items.map { item ->
-                FeaturedManga(
-                    api = item.api,
-                    language = item.language,
-                    title = item.title,
-                    url = item.url,
-                    coverUrl = item.coverUrl,
-                )
-            }
-        }
-
-    override suspend fun search(
-        query: String,
-        page: Int,
-        filters: FilterSelections,
-    ): AppResult<List<HomeFeedItem>> =
-        engine
-            .search(
-                query = query,
-                page = page,
-                filters = SharedFilterSelections(filters.byId),
-            ).toAppResult { items ->
+        withContext(ActiveVerbContext("home")) {
+            engine.home(page).toAppResult { items ->
                 items.map { item ->
                     HomeFeedItem(
                         api = item.api,
@@ -145,32 +109,84 @@ class GenericSourceClient(
                     )
                 }
             }
+        }
+
+    override suspend fun featured(page: Int): AppResult<List<FeaturedManga>> =
+        withContext(ActiveVerbContext("featured")) {
+            engine.featured(page).toAppResult { items ->
+                items.map { item ->
+                    FeaturedManga(
+                        api = item.api,
+                        language = item.language,
+                        title = item.title,
+                        url = item.url,
+                        coverUrl = item.coverUrl,
+                    )
+                }
+            }
+        }
+
+    override suspend fun search(
+        query: String,
+        page: Int,
+        filters: FilterSelections,
+    ): AppResult<List<HomeFeedItem>> =
+        withContext(ActiveVerbContext("search")) {
+            engine
+                .search(
+                    query = query,
+                    page = page,
+                    filters = SharedFilterSelections(filters.byId),
+                ).toAppResult { items ->
+                    items.map { item ->
+                        HomeFeedItem(
+                            api = item.api,
+                            language = item.language,
+                            title = item.title,
+                            url = item.url,
+                            coverUrl = item.coverUrl,
+                            rating = item.rating,
+                            genres = item.genres,
+                            recentChapters =
+                                item.recentChapters.map { chapter ->
+                                    HomeChapterRef(
+                                        number = chapter.number,
+                                        url = chapter.url,
+                                        isDownloaded = false,
+                                    )
+                                },
+                        )
+                    }
+                }
+        }
 
     override suspend fun details(manga: Manga): AppResult<MangaDetails> =
-        engine.details(manga.toSharedRef()).toAppResult { details ->
-            MangaDetails(
-                api = details.api,
-                language = details.language,
-                title = details.title,
-                url = details.url,
-                coverUrl = details.coverUrl,
-                description = details.description,
-                author = details.author,
-                rating = details.rating,
-                status = details.status,
-                genres = details.genres,
-                chapters =
-                    details.chapters.map { chapter ->
-                        Chapter(
-                            number = chapter.number,
-                            name = chapter.name,
-                            url = chapter.url,
-                            date = chapter.date,
-                            isDownloaded = false,
-                            isBookmarked = false,
-                        )
-                    },
-            )
+        withContext(DetailsVerbContext(hasChaptersEndpoint = "chapters" in config.endpoints)) {
+            engine.details(manga.toSharedRef()).toAppResult { details ->
+                MangaDetails(
+                    api = details.api,
+                    language = details.language,
+                    title = details.title,
+                    url = details.url,
+                    coverUrl = details.coverUrl,
+                    description = details.description,
+                    author = details.author,
+                    rating = details.rating,
+                    status = details.status,
+                    genres = details.genres,
+                    chapters =
+                        details.chapters.map { chapter ->
+                            Chapter(
+                                number = chapter.number,
+                                name = chapter.name,
+                                url = chapter.url,
+                                date = chapter.date,
+                                isDownloaded = false,
+                                isBookmarked = false,
+                            )
+                        },
+                )
+            }
         }
 
     override fun pages(
@@ -178,22 +194,91 @@ class GenericSourceClient(
         chapter: Chapter,
     ): Flow<AppResult<List<Page>>> =
         flow {
-            emit(
-                engine
-                    .pages(
-                        manga = manga.toSharedRef(),
-                        chapter =
-                            SharedChapter(
-                                number = chapter.number,
-                                name = chapter.name,
-                                url = chapter.url,
-                                date = chapter.date,
-                            ),
-                    ).toAppResult { pages ->
-                        pages.map { page -> Page(url = page.url, headers = page.headers) }
-                    },
-            )
+            val result =
+                withContext(ActiveVerbContext("pages")) {
+                    engine
+                        .pages(
+                            manga = manga.toSharedRef(),
+                            chapter =
+                                SharedChapter(
+                                    number = chapter.number,
+                                    name = chapter.name,
+                                    url = chapter.url,
+                                    date = chapter.date,
+                                ),
+                        ).toAppResult { pages ->
+                            pages.map { page -> Page(url = page.url, headers = page.headers) }
+                        }
+                }
+            emit(result)
         }
+
+    private suspend fun resolveActiveVerb(): String? {
+        val ctx = currentCoroutineContext()
+        ctx[DetailsVerbContext]?.let { return it.nextVerb() }
+        return ctx[ActiveVerbContext]?.verb
+    }
+
+    private suspend fun enrichRequestHeaders(
+        request: SourceRequest,
+        verb: String?,
+        headerStore: HeaderStore,
+    ): SourceRequest {
+        val endpointHeaders = verb?.let { config.endpoints[it]?.headers }.orEmpty()
+        val needsBrowserPolicy = config.defaultHeadersPolicy.equals(BROWSER_HEADERS_POLICY, ignoreCase = true)
+        if (endpointHeaders.isEmpty() && !needsBrowserPolicy) return request
+
+        val effectiveBase = baseUrlProvider?.baseUrlFor(config.api)?.takeIf { it.isNotBlank() } ?: config.baseUrl
+        val merged = LinkedHashMap<String, String>(request.headers)
+        if (endpointHeaders.isNotEmpty()) {
+            val capturedKeys =
+                if (config.usesCapturedHeaders) {
+                    headerStore.headersFor(config.api).keys.mapTo(hashSetOf()) { it.trim().lowercase() }
+                } else {
+                    emptySet()
+                }
+            for ((rawName, rawValue) in endpointHeaders) {
+                val lowerName = rawName.trim().lowercase()
+                if (lowerName in capturedKeys) continue
+                val expanded =
+                    rawValue
+                        .replace("{baseUrl}", effectiveBase.trimEnd('/'))
+                        .replace("{imageBase}", config.imageBase.trimEnd('/'))
+                merged.keys.removeAll { it.trim().lowercase() == lowerName }
+                merged[rawName] = expanded
+            }
+        }
+        if (needsBrowserPolicy && merged.keys.none { it.trim().equals("user-agent", ignoreCase = true) }) {
+            merged["User-Agent"] = DEFAULT_BROWSER_USER_AGENT
+        }
+        return request.copy(headers = merged)
+    }
+
+    private class ActiveVerbContext(
+        val verb: String,
+    ) : AbstractCoroutineContextElement(Key) {
+        companion object Key : CoroutineContext.Key<ActiveVerbContext>
+    }
+
+    private class DetailsVerbContext(
+        private val hasChaptersEndpoint: Boolean,
+    ) : AbstractCoroutineContextElement(Key) {
+        private var calls = 0
+
+        fun nextVerb(): String {
+            val index = calls++
+            return if (index == 0 || !hasChaptersEndpoint) "details" else "chapters"
+        }
+
+        companion object Key : CoroutineContext.Key<DetailsVerbContext>
+    }
+
+    companion object {
+        const val BROWSER_HEADERS_POLICY = "browser"
+        const val DEFAULT_BROWSER_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+    }
 }
 
 private val configBridgeEncodeJson =

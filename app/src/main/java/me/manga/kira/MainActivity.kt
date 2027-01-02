@@ -16,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.lifecycleScope
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +26,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.manga.kira.App
 import me.manga.kira.core.storage.SharedPrefsHelper
 import me.manga.kira.core.storage.StorageKeys
@@ -124,11 +126,11 @@ class MainActivity : ComponentActivity() {
             App(crashDiagnosticsEnabled = BuildConfig.CRASH_DIAGNOSTICS_ENABLED)
         }
 
-        // A notification cold-launch delivers the tapped payload as this Activity's launch intent.
-        // Only on a FRESH create (savedInstanceState == null); on a recreation (rotation, theme
-        // change, process-death restore) the same launch intent is re-delivered and would otherwise
-        // re-navigate to the pushed screen (#2). handlePushIntent also clears the handled extras.
-        if (savedInstanceState == null) {
+        // A notification or deep-link cold-launch delivers the payload as this Activity's launch
+        // intent. Only handle it on a FRESH create that was NOT relaunched from Recents history
+        // (after process death, ActivityManager replays the root intent with
+        // FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY and savedInstanceState == null).
+        if (shouldHandleLaunchIntent(savedInstanceState, intent)) {
             handleSourceActivationIntent(intent)
             handlePushIntent(intent)
         }
@@ -353,20 +355,30 @@ class MainActivity : ComponentActivity() {
                 Manifest.permission.POST_NOTIFICATIONS,
             ) == PackageManager.PERMISSION_GRANTED
         if (alreadyGranted) return
-        try {
-            val prefs = GlobalContext.get().get<SharedPrefsHelper>()
-            // Defer this separate backfill while onboarding is active. It may still run after a new
-            // user skipped or declined the Theme request and completed the wizard.
-            if (prefs.getBoolean(StorageKeys.FIRST_LAUNCH, true)) return
-            if (prefs.getBoolean(StorageKeys.NOTIF_PERMISSION_ASKED, false)) return
-            // Launch BEFORE persisting the one-shot flag (2026-07 audit): a throw out of launch()
-            // is caught below, and persisting first would burn the single backfill ask on a launch
-            // that never showed the dialog. If the process dies between launch and the write, the
-            // worst case is one repeat ask — never a permanently-lost one.
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            prefs.putBoolean(StorageKeys.NOTIF_PERMISSION_ASKED, true)
-        } catch (t: Throwable) {
-            log.e(t) { "notification permission request failed" }
+        lifecycleScope.launch {
+            try {
+                val prefs = GlobalContext.get().get<SharedPrefsHelper>()
+                // Defer this separate backfill while onboarding is active, reading prefs off the
+                // main thread during cold start.
+                val shouldRequest =
+                    withContext(Dispatchers.IO) {
+                        !prefs.getBoolean(StorageKeys.FIRST_LAUNCH, true) &&
+                            !prefs.getBoolean(StorageKeys.NOTIF_PERMISSION_ASKED, false)
+                    }
+                if (!shouldRequest || isFinishing || isDestroyed) return@launch
+                // Launch BEFORE persisting the one-shot flag (2026-07 audit): a throw out of
+                // launch() is caught below, and persisting first would burn the single backfill
+                // ask on a launch that never showed the dialog. If the process dies between
+                // launch and the write, the worst case is one repeat ask — never a permanently-lost one.
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                withContext(Dispatchers.IO) {
+                    prefs.putBoolean(StorageKeys.NOTIF_PERMISSION_ASKED, true)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                log.e(t) { "notification permission request failed" }
+            }
         }
     }
 
@@ -439,7 +451,7 @@ class MainActivity : ComponentActivity() {
         return hasPayload
     }
 
-    private companion object {
+    internal companion object {
         const val KEY_FIRST_OPEN_TIME = "first_open_time"
         const val KEY_LAST_REVIEW_ATTEMPT_TIME = "last_review_attempt_time"
         const val KEY_LAST_REVIEW_ATTEMPT_VERSION = "last_review_attempt_version"
@@ -453,6 +465,13 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_QA_LOCALE = "locale"
         const val EXTRA_QA_ROUTE = "route"
         const val EXTRA_QA_SEQ = "seq"
+
+        fun shouldHandleLaunchIntent(
+            savedInstanceState: Bundle?,
+            intent: Intent?,
+        ): Boolean =
+            savedInstanceState == null &&
+                ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
     }
 }
 

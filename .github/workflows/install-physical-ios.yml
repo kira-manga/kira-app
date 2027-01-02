@@ -28,6 +28,8 @@ jobs:
         shell: bash
     env:
       KIRA_PACKAGES_USER: ${{ github.actor }}
+      KIRA_SOURCE_CONFIG_BASE_URL: ${{ vars.KIRA_SOURCE_CONFIG_BASE_URL }}
+      KIRA_SOURCE_CONFIG_PINNED_KEYS: ${{ vars.KIRA_SOURCE_CONFIG_PINNED_KEYS }}
       CI: "true"
       GRADLE_OPTS: "-Dorg.gradle.parallel=false -Dorg.gradle.workers.max=1"
     steps:

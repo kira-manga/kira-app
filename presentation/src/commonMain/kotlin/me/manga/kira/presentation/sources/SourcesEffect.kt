@@ -1,5 +1,6 @@
 package me.manga.kira.presentation.sources
 
+import me.manga.kira.core.error.AppError
 import me.manga.kira.presentation.mvi.MviEffect
 
 /**
@@ -86,4 +87,13 @@ sealed interface SourcesEffect : MviEffect {
      * `RepoSettingsScreen.kt:178-209` onError posture (`R.string.request_failed` + Retry action).
      */
     data class RequestFailed(val body: String) : SourcesEffect
+
+    // Part 2: External JSON repository management effects.
+    data class RepoAdded(val name: String) : SourcesEffect
+
+    data class RepoRemoved(val name: String) : SourcesEffect
+
+    data class RepoRefreshed(val name: String) : SourcesEffect
+
+    data class ShowRepoError(val error: AppError) : SourcesEffect
 }

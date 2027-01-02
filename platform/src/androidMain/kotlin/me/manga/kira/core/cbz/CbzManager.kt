@@ -4,15 +4,14 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
-import android.util.Log
+import co.touchlab.kermit.Logger
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import java.io.File
 import java.io.FileOutputStream
-import java.util.concurrent.Executors
+import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -39,9 +38,7 @@ class CbzManager(
     private val context: Context,
 ) {
 
-    @Suppress("unused")
-    private val compressionDispatcher =
-        Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+    private val log = Logger.withTag(TAG)
 
     private companion object {
         private const val TAG = "CbzManager"
@@ -66,7 +63,7 @@ class CbzManager(
                 chunks.add(chunk)
                 currentY += chunkHeight
             } catch (e: Exception) {
-                Log.e("BitmapSplitter", "Failed to create chunk at Y=$currentY", e)
+                log.e(e) { "Failed to create chunk at Y=$currentY" }
                 break
             }
         }
@@ -85,6 +82,7 @@ class CbzManager(
 
         val chapterDir = File(context.filesDir, "manga/$mangaId/chapter_$chapterId").apply { mkdirs() }
         val cbzFile = File(chapterDir, "chapter_${chapterId}.cbz")
+        val tempFile = File.createTempFile(".chapter_${chapterId}-", ".cbz.tmp", chapterDir)
 
         val filesToDelete = mutableListOf<File>()
         var pageCounter = 0
@@ -97,7 +95,7 @@ class CbzManager(
         }
 
         try {
-            ZipOutputStream(FileOutputStream(cbzFile)).use { zipOut ->
+            ZipOutputStream(FileOutputStream(tempFile)).use { zipOut ->
 
                 imageFiles.forEachIndexed { index, path ->
                     ensureActive()
@@ -105,47 +103,42 @@ class CbzManager(
 
                     val file = File(path)
                     if (!file.exists()) {
-                        Log.w("CBZ", "File not found: $path")
+                        log.w { "Source file missing at index=$index" }
                         return@forEachIndexed
                     }
 
                     val bitmap = BitmapFactory.decodeFile(file.absolutePath)
                     if (bitmap == null) {
-                        Log.e("CBZ", "FAILED DECODE: $path")
+                        log.e { "Failed to decode source image at index=$index" }
                         return@forEachIndexed
                     }
 
                     val width = bitmap.width
                     val height = bitmap.height
-                    val byteSize = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
-                        bitmap.allocationByteCount
-                    } else {
-                        @Suppress("DEPRECATION")
-                        bitmap.byteCount
-                    }
+                    val byteSize = bitmap.allocationByteCount
 
-                    Log.d("CBZ-BITMAP", "INDEX=$index | ${file.name} | WxH=${width}x${height} | bytes=$byteSize")
+                    log.d { "INDEX=$index | WxH=${width}x${height} | bytes=$byteSize" }
 
                     val needsSplitting = height > maxHeight || byteSize > maxMemoryBytes
 
                     var compressedIntoArchive = false
 
                     if (needsSplitting) {
-                        Log.w("CBZ", "Image too large, splitting: $path (${width}x${height}, $byteSize bytes)")
+                        log.w { "Image too large, splitting index=$index (${width}x${height}, $byteSize bytes)" }
 
                         val chunks = splitBitmapVertically(bitmap, maxHeight)
-                        Log.d("CBZ", "Split into ${chunks.size} chunks")
+                        log.d { "Split into ${chunks.size} chunks" }
 
                         chunks.forEachIndexed { chunkIndex, chunk ->
                             try {
-                                val entryName = "page_%04d.webp".format(pageCounter)
+                                val entryName = String.format(Locale.ROOT, "page_%04d.webp", pageCounter)
                                 zipOut.putNextEntry(ZipEntry(entryName))
 
                                 val success = chunk.compress(webpFormat, quality, zipOut)
                                 if (!success) {
-                                    Log.e("CBZ", "Failed to compress chunk $chunkIndex of $path")
+                                    log.e { "Failed to compress chunk $chunkIndex at index=$index" }
                                 } else {
-                                    Log.d("CBZ", "Compressed chunk $chunkIndex: $entryName")
+                                    log.d { "Compressed chunk $chunkIndex: $entryName" }
                                     compressedIntoArchive = true
                                 }
 
@@ -153,7 +146,7 @@ class CbzManager(
                                 pageCounter++
 
                             } catch (e: Exception) {
-                                Log.e("CBZ", "FAILED COMPRESS chunk $chunkIndex: $path", e)
+                                log.e(e) { "Failed compressing chunk $chunkIndex at index=$index" }
                             } finally {
                                 chunk.recycle()
                             }
@@ -161,12 +154,12 @@ class CbzManager(
 
                     } else {
                         try {
-                            val entryName = "page_%04d.webp".format(pageCounter)
+                            val entryName = String.format(Locale.ROOT, "page_%04d.webp", pageCounter)
                             zipOut.putNextEntry(ZipEntry(entryName))
 
                             val success = bitmap.compress(webpFormat, quality, zipOut)
                             if (!success) {
-                                Log.e("CBZ", "Failed to compress: $path")
+                                log.e { "Failed to compress image at index=$index" }
                             } else {
                                 compressedIntoArchive = true
                             }
@@ -175,7 +168,7 @@ class CbzManager(
                             pageCounter++
 
                         } catch (e: Exception) {
-                            Log.e("CBZ", "FAILED COMPRESS: $path", e)
+                            log.e(e) { "Failed compressing image at index=$index" }
                         }
                     }
 
@@ -185,27 +178,23 @@ class CbzManager(
                     if (compressedIntoArchive) {
                         filesToDelete.add(file)
                     } else {
-                        Log.w("CBZ", "Preserving source page (nothing compressed into archive): $path")
+                        log.w { "Preserving source page (nothing compressed into archive) at index=$index" }
                     }
                 }
             }
+            if (!tempFile.renameTo(cbzFile)) {
+                throw java.io.IOException("Failed to publish CBZ archive atomically")
+            }
         } catch (e: Throwable) {
-            // Mirror OptimizedCbzManager.createCbzParallel: a throw mid-write (incl. cancellation
-            // from ensureActive()/yield()) leaves a truncated chapter_<id>.cbz at the canonical
-            // path. Delete it so a later check never treats the partial archive as a complete CBZ.
-            if (cbzFile.exists()) {
-                cbzFile.delete()
+            if (tempFile.exists()) {
+                tempFile.delete()
             }
             throw e
         }
 
-        filesToDelete.forEach {
-            if (it.delete()) {
-                Log.d("CBZ", "Deleted original: ${it.name}")
-            }
-        }
+        filesToDelete.forEach { it.delete() }
 
-        Log.i("CBZ", "Created CBZ with $pageCounter pages: $cbzFile")
+        log.i { "Created CBZ with $pageCounter pages for chapter=$chapterId" }
         return@withContext cbzFile.absolutePath
     }
 
@@ -226,6 +215,7 @@ class CbzManager(
 
         val chapterDir = File(context.filesDir, "manga/$mangaId/chapter_$chapterId").apply { mkdirs() }
         val cbzFile = File(chapterDir, "chapter_${chapterId}.cbz")
+        val tempFile = File.createTempFile(".chapter_${chapterId}-", ".cbz.tmp", chapterDir)
 
         val filesToDelete = mutableListOf<File>()
 
@@ -236,54 +226,52 @@ class CbzManager(
             Bitmap.CompressFormat.WEBP
         }
 
-        ZipOutputStream(FileOutputStream(cbzFile)).use { zipOut ->
+        try {
+            ZipOutputStream(FileOutputStream(tempFile)).use { zipOut ->
 
-            imageFiles.forEachIndexed { index, path ->
+                imageFiles.forEachIndexed { index, path ->
 
-                ensureActive()
-                if (index % 2 == 0) yield()
+                    ensureActive()
+                    if (index % 2 == 0) yield()
 
-                val file = File(path)
-                if (!file.exists()) return@forEachIndexed
+                    val file = File(path)
+                    if (!file.exists()) return@forEachIndexed
 
-                val bitmap = BitmapFactory.decodeFile(file.absolutePath)
-                Log.e("CBZ-BITMAP", "Decode = $bitmap")
+                    val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+                    if (bitmap == null) {
+                        log.e { "Failed to decode source image at index=$index" }
+                        return@forEachIndexed
+                    }
 
-                if (bitmap == null) {
-                    Log.e("CBZ", "FAILED DECODE: $path")
-                    return@forEachIndexed
+                    zipOut.putNextEntry(ZipEntry(String.format(Locale.ROOT, "page_%04d.webp", index)))
+                    var compressed = false
+                    try {
+                        compressed = bitmap.compress(webpFormat, quality, zipOut)
+                    } catch (e: Exception) {
+                        log.e(e) { "Failed to compress image at index=$index" }
+                    }
+
+                    zipOut.closeEntry()
+                    bitmap.recycle()
+
+                    if (compressed) {
+                        filesToDelete.add(file)
+                    }
                 }
-                val width = bitmap.width
-                val height = bitmap.height
-                val byteSize = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
-                    bitmap.allocationByteCount
-                } else {
-                    @Suppress("DEPRECATION")
-                    bitmap.byteCount
-                }
-
-                Log.e(
-                    "CBZ-BITMAP",
-                    "INDEX=$index | ${file.name} | WxH=${width}x${height} | bytes=$byteSize",
-                )
-                zipOut.putNextEntry(ZipEntry("page_%04d.webp".format(index)))
-                try {
-                    bitmap.compress(webpFormat, quality, zipOut)
-                } catch (e: Exception) {
-                    Log.e("CBZException", "FAILED COMPRESS: $path   cuse ===== $e")
-                }
-
-                zipOut.closeEntry()
-
-                bitmap.recycle()
-
-                filesToDelete.add(file)
             }
+            if (!tempFile.renameTo(cbzFile)) {
+                throw java.io.IOException("Failed to publish CBZ archive atomically")
+            }
+        } catch (e: Throwable) {
+            if (tempFile.exists()) {
+                tempFile.delete()
+            }
+            throw e
         }
 
         filesToDelete.forEach { it.delete() }
 
-        Log.e("CBZ", "Created CBZ = $cbzFile")
+        log.i { "Created CBZ for chapter=$chapterId" }
 
         return@withContext cbzFile.absolutePath
     }
@@ -295,7 +283,7 @@ class CbzManager(
     ): List<String> = withContext(Dispatchers.IO) {
         val cbzFile = File(cbzPath)
         if (!cbzFile.exists()) {
-            Log.e(TAG, "CBZ file does not exist: $cbzPath")
+            log.e { "CBZ file does not exist for chapter=$chapterId" }
             return@withContext emptyList()
         }
 
@@ -303,6 +291,13 @@ class CbzManager(
         extractDir.mkdirs()
 
         extractDir.listFiles()?.forEach { it.delete() }
+        val canonicalExtractDir = extractDir.canonicalPath
+        val canonicalPrefix =
+            if (canonicalExtractDir.endsWith(File.separator)) {
+                canonicalExtractDir
+            } else {
+                canonicalExtractDir + File.separator
+            }
 
         val extractedPaths = mutableListOf<String>()
 
@@ -314,6 +309,11 @@ class CbzManager(
 
                 entries.forEach { entry ->
                     val outputFile = File(extractDir, entry.name)
+                    if (!outputFile.canonicalPath.startsWith(canonicalPrefix)) {
+                        log.w { "Skipping unsafe ZIP entry path outside extract directory" }
+                        return@forEach
+                    }
+                    outputFile.parentFile?.mkdirs()
 
                     zipFile.getInputStream(entry).use { input ->
                         FileOutputStream(outputFile).use { output ->
@@ -325,10 +325,10 @@ class CbzManager(
                 }
             }
 
-            Log.i(TAG, "Extracted ${extractedPaths.size} images from CBZ")
+            log.i { "Extracted ${extractedPaths.size} images from CBZ" }
             extractedPaths
         } catch (e: Exception) {
-            Log.e(TAG, "Error extracting CBZ file", e)
+            log.e(e) { "Error extracting CBZ file" }
             emptyList()
         }
     }
@@ -363,7 +363,7 @@ class CbzManager(
                     .count { !it.isDirectory && isImageFile(it.name) }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Error getting CBZ page count", e)
+            log.e(e) { "Error getting CBZ page count" }
             0
         }
     }
@@ -379,14 +379,14 @@ class CbzManager(
             // Cooperative cancellation must propagate, not be swallowed into a null return.
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Error converting files to CBZ", e)
+            log.e(e) { "Error converting files to CBZ" }
             null
         }
     }
 
     private fun isImageFile(filename: String): Boolean {
-        val extension = filename.substringAfterLast('.', "").lowercase()
-        return extension in listOf("jpg", "jpeg", "png", "gif", "webp", "bmp")
+        val extension = filename.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        return extension in listOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "avif")
     }
 
     suspend fun cleanupExtractedCache(mangaId: Long, chapterId: Long) = withContext(Dispatchers.IO) {

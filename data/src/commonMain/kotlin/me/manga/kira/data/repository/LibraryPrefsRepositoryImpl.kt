@@ -18,6 +18,7 @@ import me.manga.kira.domain.model.library.GridDensity
 import me.manga.kira.domain.model.library.LibraryCategory
 import me.manga.kira.domain.model.library.LibraryDisplay
 import me.manga.kira.domain.model.library.LibraryFilter
+import me.manga.kira.domain.model.library.LibraryPrefsSnapshot
 import me.manga.kira.domain.model.library.LibrarySort
 import me.manga.kira.domain.model.library.SortDirection
 import me.manga.kira.domain.repository.LibraryPrefsRepository
@@ -140,6 +141,30 @@ import me.manga.kira.domain.repository.LibraryPrefsRepository
 class LibraryPrefsRepositoryImpl(
     private val settings: ObservableSettings,
 ) : LibraryPrefsRepository {
+    override fun currentSnapshot(): LibraryPrefsSnapshot =
+        LibraryPrefsSnapshot(
+            sort = settings.getString(SORT_KEY, DEFAULT_SORT_NAME).toLibrarySort(),
+            randomSeed = settings.getLong(RANDOM_SEED_KEY, DEFAULT_RANDOM_SEED),
+            sortDirection =
+                if (settings.getBoolean(SORT_DIRECTION_KEY, DEFAULT_ASCENDING)) {
+                    SortDirection.ASCENDING
+                } else {
+                    SortDirection.DESCENDING
+                },
+            filter = settings.getString(FILTER_KEY, DEFAULT_FILTER_NAME).toLibraryFilter(),
+            gridDensity = settings.getString(GRID_DENSITY_KEY, DEFAULT_GRID_DENSITY_NAME).toGridDensity(),
+            itemsPerRow = settings.getInt(ITEMS_PER_ROW_KEY, DEFAULT_ITEMS_PER_ROW),
+            category = settings.getString(CATEGORY_KEY, DEFAULT_CATEGORY_NAME).toLibraryCategory(),
+            lastUpdated = settings.getString(LAST_UPDATED_KEY, "").toInstantOrNull(),
+            display =
+                LibraryDisplay(
+                    showSource = settings.getBoolean(SHOW_SOURCE_KEY, DEFAULT_SHOW_TOGGLE),
+                    showCount = settings.getBoolean(SHOW_COUNT_KEY, DEFAULT_SHOW_TOGGLE),
+                    showDetails = settings.getBoolean(SHOW_DETAILS_KEY, DEFAULT_SHOW_TOGGLE),
+                    showButtons = settings.getBoolean(SHOW_BUTTONS_KEY, DEFAULT_SHOW_TOGGLE),
+                    showTabs = settings.getBoolean(SHOW_TABS_KEY, DEFAULT_SHOW_TOGGLE),
+                ),
+        )
 
     override fun observeSort(): Flow<LibrarySort> =
         settings.getStringFlow(SORT_KEY, defaultValue = DEFAULT_SORT_NAME)

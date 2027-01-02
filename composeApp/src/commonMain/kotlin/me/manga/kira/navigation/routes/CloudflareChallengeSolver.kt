@@ -43,9 +43,11 @@ internal fun rememberCloudflareChallengeSolver(
     onRetry: (requestId: String) -> Unit,
     recoveryRequestId: (url: String, api: String) -> String?,
     isAvailable: () -> Boolean = ::isEmbeddedWebViewAvailable,
+    awaitPendingHeaders: suspend (api: String) -> Unit = {},
 ): (url: String, api: String) -> Unit {
     val currentRetry by rememberUpdatedState(onRetry)
     val currentRequestId by rememberUpdatedState(recoveryRequestId)
+    val currentAwaitPendingHeaders by rememberUpdatedState(awaitPendingHeaders)
     // The entry's SavedStateHandle survives the owner leaving composition while the browser is up.
     LaunchedEffect(navController, ownerEntry) {
         navController.currentBackStackEntryFlow
@@ -53,7 +55,13 @@ internal fun rememberCloudflareChallengeSolver(
             .collect {
                 val result = WebViewSolverReturn(ownerEntry)
                 val requestId = result.recoveryRequestId
-                if (result.consumeRetry() && requestId != null) currentRetry(requestId)
+                val recoveryApi = result.recoveryApi
+                if (result.consumeRetry() && requestId != null) {
+                    if (!recoveryApi.isNullOrBlank()) {
+                        currentAwaitPendingHeaders(recoveryApi)
+                    }
+                    currentRetry(requestId)
+                }
             }
     }
     return { url, api ->
@@ -82,7 +90,7 @@ private fun openCloudflareSolver(
             navController.previousBackStackEntry === owner &&
             browser.destination.hasRoute<Screen.WebView>()
         ) {
-            result.arm(browser, requestId)
+            result.arm(browser, requestId, route.api)
         }
     }
 }

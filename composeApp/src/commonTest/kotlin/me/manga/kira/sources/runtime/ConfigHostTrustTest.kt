@@ -192,4 +192,95 @@ class ConfigHostTrustTest {
         assertFalse(trust.ownsHost("Azora", ""))
         assertFalse(trust.ownsHost("Azora", "notazoramoon.com"))
     }
+
+    @Test
+    fun tier_b_requires_https_default_port_on_www_apex_and_suffixes() {
+        assertFalse(trust.allowsPublicTransportHeaders("Azora", "http://www.azoramoon.com/page.jpg"))
+        assertFalse(trust.allowsPublicTransportHeaders("Azora", "http://azoramoon.com/page.jpg"))
+        assertFalse(trust.allowsPublicTransportHeaders("Azora", "https://www.azoramoon.com:8443/page.jpg"))
+        assertFalse(trust.allowsPublicTransportHeaders("Azora", "https://edge.azora-cdn.org:8443/page.jpg"))
+    }
+
+    @Test
+    fun tier_a_trusted_hosts_excludes_previous_hosts_and_suffixes() {
+        val tierA = trust.tierATrustedHostsForApi("Azora")
+        assertEquals(setOf("azoramoon.com", "img.azora.net", "cdn.azora-images.net"), tierA)
+        assertFalse("azoramoon.co" in tierA)
+        assertFalse("oldimg.azora.net" in tierA)
+        assertFalse("azora-cdn.org" in tierA)
+    }
+
+    @Test
+    fun retired_previous_host_cannot_be_elevated_to_tier_a_via_trusted_hosts() {
+        val overlapDoc =
+            SourceConfigDocument(
+                schemaVersion = 1,
+                revision = 9L,
+                sources =
+                    listOf(
+                        SourceConfig(
+                            api = "Team X",
+                            language = "(AR)",
+                            baseUrl = "https://fareeqx.com",
+                            imageBase = "https://fareeqx.com",
+                            engine = "generic",
+                            previousHosts = listOf("olympustaff.com"),
+                            previousImageHosts = listOf("olympustaff.com"),
+                            trustedHosts = listOf("cdn.fareeqx.com", "olympustaff.com"),
+                        ),
+                    ),
+            )
+        val overlapTrust = ConfigHostTrust(MutableUpdateManager(overlapDoc))
+        assertTrue(overlapTrust.allowsSensitiveHeaders("Team X", "https://cdn.fareeqx.com/p1.webp"))
+        assertFalse(overlapTrust.allowsSensitiveHeaders("Team X", "https://olympustaff.com/p1.webp"))
+        assertEquals(setOf("fareeqx.com", "cdn.fareeqx.com"), overlapTrust.tierATrustedHostsForApi("Team X"))
+    }
+
+    @Test
+    fun official_sources_win_over_external_sources_on_host_isolation() {
+        val extApi = "ext:0123456789abcdef:azora-clone"
+        val communityApi = "ext:0123456789abcdef:community-only"
+        val combined =
+            SourceConfigDocument(
+                schemaVersion = 1,
+                revision = 5L,
+                sources =
+                    listOf(
+                        initialDoc.sources.first(),
+                        SourceConfig(
+                            api = extApi,
+                            language = "(AR)",
+                            baseUrl = "https://azoramoon.com",
+                            imageBase = "https://img.azora.net",
+                            engine = "generic",
+                        ),
+                        SourceConfig(
+                            api = communityApi,
+                            language = "(EN)",
+                            baseUrl = "https://community-manga.example",
+                            imageBase = "https://cdn.community-manga.example",
+                            engine = "generic",
+                        ),
+                    ),
+            )
+        val combinedTrust = ConfigHostTrust(MutableUpdateManager(combined))
+
+        assertEquals("Azora", combinedTrust.apiForHost("azoramoon.com"))
+        assertEquals(communityApi, combinedTrust.apiForHost("community-manga.example"))
+        assertFalse(combinedTrust.allowsSensitiveHeaders(extApi, "https://azoramoon.com/series/1"))
+        assertFalse(combinedTrust.allowsSensitiveHeaders(extApi, "https://img.azora.net/cover.jpg"))
+        assertTrue(combinedTrust.tierATrustedHostsForApi(extApi).isEmpty())
+        assertTrue(combinedTrust.allowsSensitiveHeaders(communityApi, "https://community-manga.example/ch/1"))
+
+        // When Default Kira is disabled (no active official source on azoramoon.com), community mirror works.
+        val externalOnly =
+            SourceConfigDocument(
+                schemaVersion = 1,
+                revision = 6L,
+                sources = listOf(combined.sources[1]),
+            )
+        val externalOnlyTrust = ConfigHostTrust(MutableUpdateManager(externalOnly))
+        assertEquals(extApi, externalOnlyTrust.apiForHost("azoramoon.com"))
+        assertTrue(externalOnlyTrust.allowsSensitiveHeaders(extApi, "https://azoramoon.com/series/1"))
+    }
 }

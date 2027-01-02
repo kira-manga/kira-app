@@ -17,28 +17,62 @@ class AndroidResourceLocales(
     private val rawApplicationBase: Context,
     private val dataStore: DataStoreHelper,
 ) {
+    private val systemLocaleLock = Any()
+    private var cachedSystemConfigLocales: LocaleList? = null
+    private var cachedAppBaseLocales: LocaleList? = null
+    private var cachedResolvedSystemLocales: LocaleList? = null
+
+    @Volatile
+    private var cachedLanguageTag: String? = null
+
+    /**
+     * Installs an in-memory cache for the persisted language tag, kept in sync by
+     * [AndroidLocaleState] via `OnSharedPreferenceChangeListener` so hot `getResources()` calls
+     * avoid hitting `SharedPreferences` on the main thread.
+     */
+    internal fun bindLanguageCache(initialTag: String): (String) -> Unit {
+        cachedLanguageTag = initialTag
+        return { updated -> cachedLanguageTag = updated }
+    }
+
     /** Copies [base], preserving non-locale configuration and the existing lenient tag semantics. */
     fun configuration(
         base: Configuration,
-        languageTag: String = dataStore.currentLanguage(),
+        languageTag: String = currentLanguageTag(),
     ): Configuration {
-        val locales =
-            if (languageTag.isBlank()) systemLocales() else LocaleList(Locale.forLanguageTag(languageTag))
+        val locales = effectiveLocales(languageTag)
         return Configuration(base).apply { setLocales(locales) }
     }
+
+    internal fun effectiveLocales(languageTag: String = currentLanguageTag()): LocaleList =
+        if (languageTag.isBlank()) systemLocales() else LocaleList(Locale.forLanguageTag(languageTag))
 
     /** Reads the selection once and returns a scoped context based on current raw app resources. */
     fun snapshot(): Context =
         rawApplicationBase.createConfigurationContext(configuration(rawApplicationBase.resources.configuration))
 
+    private fun currentLanguageTag(): String = cachedLanguageTag ?: dataStore.currentLanguage()
+
     private fun systemLocales(): LocaleList {
-        val frameworkLocales =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                rawApplicationBase.getSystemService(LocaleManager::class.java)?.systemLocales
-            } else {
-                null
+        val sysLocales = Resources.getSystem().configuration.locales
+        val baseLocales = rawApplicationBase.resources.configuration.locales
+        synchronized(systemLocaleLock) {
+            val cached = cachedResolvedSystemLocales
+            if (cached != null && cachedSystemConfigLocales == sysLocales && cachedAppBaseLocales == baseLocales) {
+                return cached
             }
-        val locales = frameworkLocales ?: Resources.getSystem().configuration.locales
-        return if (locales.isEmpty) LocaleList(Locale.ENGLISH) else locales
+            val frameworkLocales =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    rawApplicationBase.getSystemService(LocaleManager::class.java)?.systemLocales
+                } else {
+                    null
+                }
+            val locales = frameworkLocales ?: sysLocales
+            val resolved = if (locales.isEmpty) LocaleList(Locale.ENGLISH) else locales
+            cachedSystemConfigLocales = sysLocales
+            cachedAppBaseLocales = baseLocales
+            cachedResolvedSystemLocales = resolved
+            return resolved
+        }
     }
 }

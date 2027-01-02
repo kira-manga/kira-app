@@ -25,10 +25,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
@@ -104,17 +106,24 @@ fun VerticalFastScroller(
 
         val scrollerConstraints = constraints.copy(minWidth = 0, minHeight = 0)
         val scrollerPlaceable = subcompose("scroller") {
-            val layoutInfo = listState.layoutInfo
-            val showScroller = layoutInfo.visibleItemsInfo.size < layoutInfo.totalItemsCount
+            val showScroller by remember(listState) {
+                derivedStateOf {
+                    val info = listState.layoutInfo
+                    info.visibleItemsInfo.size < info.totalItemsCount
+                }
+            }
             if (!showScroller) return@subcompose
 
+            val afterContentPadding by remember(listState) {
+                derivedStateOf { listState.layoutInfo.afterContentPadding }
+            }
             val geometry =
                 with(LocalDensity.current) {
                     FastScrollerGeometry.create(
                         contentHeightPx = contentHeight,
                         topPaddingPx = topContentPadding.toPx(),
                         bottomPaddingPx = bottomContentPadding.toPx(),
-                        afterContentPaddingPx = layoutInfo.afterContentPadding,
+                        afterContentPaddingPx = afterContentPadding,
                         thumbHeightPx = ThumbLength.toPx(),
                     )
                 } ?: return@subcompose
@@ -122,6 +131,9 @@ fun VerticalFastScroller(
 
             val dragInteractionSource = remember { MutableInteractionSource() }
             val isThumbDragged by dragInteractionSource.collectIsDraggedAsState()
+            val isScrollInProgress by remember(listState) {
+                derivedStateOf { listState.isScrollInProgress }
+            }
             val thumbDragState =
                 rememberDraggableState { delta ->
                     thumbOffsetY = geometry.offsetAfterDelta(thumbOffsetY, delta)
@@ -135,41 +147,41 @@ fun VerticalFastScroller(
                 }
 
             // When thumb dragged
-            LaunchedEffect(thumbOffsetY) {
-                if (layoutInfo.totalItemsCount == 0 || !isThumbDragged) return@LaunchedEffect
+            LaunchedEffect(thumbOffsetY, isThumbDragged, geometry) {
+                val info = listState.layoutInfo
+                if (info.totalItemsCount == 0 || !isThumbDragged) return@LaunchedEffect
                 val scrollRatio = geometry.scrollRatio(thumbOffsetY)
-                val scrollItem = layoutInfo.totalItemsCount * scrollRatio
+                val scrollItem = info.totalItemsCount * scrollRatio
                 val scrollItemRounded = scrollItem.roundToInt()
-                val scrollItemSize = layoutInfo.visibleItemsInfo.find { it.index == scrollItemRounded }?.size ?: 0
+                val scrollItemSize = info.visibleItemsInfo.find { it.index == scrollItemRounded }?.size ?: 0
                 val scrollItemOffset = scrollItemSize * (scrollItem - scrollItemRounded)
                 listState.scrollToItem(index = scrollItemRounded, scrollOffset = scrollItemOffset.roundToInt())
                 scrolled.tryEmit(Unit)
             }
 
-            // Refresh resized bounds, including a refresh skipped until the drag returns to idle.
-            LaunchedEffect(
-                listState.firstVisibleItemIndex,
-                listState.firstVisibleItemScrollOffset,
-                geometry,
-                isThumbDragged,
-            ) {
-                if (listState.layoutInfo.totalItemsCount == 0 || isThumbDragged) return@LaunchedEffect
-                val scrollOffset = computeScrollOffset(state = listState)
-                val scrollRange = computeScrollRange(state = listState)
-                val available = (scrollRange.toFloat() - geometry.viewportHeightPx)
-                val proportion =
-                    if (available > 0f && available.isFinite()) {
-                        (scrollOffset.toFloat() / available).coerceIn(0f, 1f)
-                    } else {
-                        0f
+            // Observe scroll changes via snapshotFlow instead of recomposing & restarting LaunchedEffect per pixel.
+            LaunchedEffect(listState, geometry, isThumbDragged) {
+                if (isThumbDragged) return@LaunchedEffect
+                snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+                    .collect {
+                        if (listState.layoutInfo.totalItemsCount == 0) return@collect
+                        val scrollOffset = computeScrollOffset(state = listState)
+                        val scrollRange = computeScrollRange(state = listState)
+                        val available = (scrollRange.toFloat() - geometry.viewportHeightPx)
+                        val proportion =
+                            if (available > 0f && available.isFinite()) {
+                                (scrollOffset.toFloat() / available).coerceIn(0f, 1f)
+                            } else {
+                                0f
+                            }
+                        thumbOffsetY = geometry.offsetForScroll(proportion)
+                        scrolled.tryEmit(Unit)
                     }
-                thumbOffsetY = geometry.offsetForScroll(proportion)
-                scrolled.tryEmit(Unit)
             }
 
             // Thumb alpha
             val alpha = remember { Animatable(0f) }
-            val isThumbVisible = alpha.value > 0f
+            val isThumbVisible by remember(alpha) { derivedStateOf { alpha.value > 0f } }
             val fadeOutSpec = remember { fadeOutAnimationSpec() }
             val immediateFadeOutSpec = remember { immediateFadeOutAnimationSpec() }
             LaunchedEffect(scrolled, alpha) {
@@ -191,7 +203,7 @@ fun VerticalFastScroller(
                         .offset { IntOffset(0, geometry.placementOffset(thumbOffsetY)) }
                         .then(
                             // Recompose opts
-                            if (isThumbDragged || (isThumbVisible && !listState.isScrollInProgress)) {
+                            if (isThumbDragged || (isThumbVisible && !isScrollInProgress)) {
                                 Modifier.draggable(
                                     interactionSource = dragInteractionSource,
                                     orientation = Orientation.Vertical,
@@ -204,7 +216,7 @@ fun VerticalFastScroller(
                             // Exclude the thumb region from the OS edge / predictive-back gesture only when
                             // it is the active drag target — matches native LazyVerticalScrollerWithScrollBar.
                             // Android = systemGestureExclusion(); iOS/desktop = no-op (see gestureExclusion).
-                            if (isThumbVisible && !isThumbDragged && !listState.isScrollInProgress) {
+                            if (isThumbVisible && !isThumbDragged && !isScrollInProgress) {
                                 Modifier.gestureExclusion()
                             } else {
                                 Modifier
@@ -315,17 +327,24 @@ fun VerticalGridFastScroller(
         val scrollerConstraints = constraints.copy(minWidth = 0, minHeight = 0)
         val scrollerPlaceable =
             subcompose("scroller") {
-                val layoutInfo = state.layoutInfo
-                val showScroller = layoutInfo.visibleItemsInfo.size < layoutInfo.totalItemsCount
+                val showScroller by remember(state) {
+                    derivedStateOf {
+                        val info = state.layoutInfo
+                        info.visibleItemsInfo.size < info.totalItemsCount
+                    }
+                }
                 if (!showScroller) return@subcompose
 
+                val afterContentPadding by remember(state) {
+                    derivedStateOf { state.layoutInfo.afterContentPadding }
+                }
                 val geometry =
                     with(LocalDensity.current) {
                         FastScrollerGeometry.create(
                             contentHeightPx = contentHeight,
                             topPaddingPx = topContentPadding.toPx(),
                             bottomPaddingPx = bottomContentPadding.toPx(),
-                            afterContentPaddingPx = layoutInfo.afterContentPadding,
+                            afterContentPaddingPx = afterContentPadding,
                             thumbHeightPx = ThumbLength.toPx(),
                         )
                     } ?: return@subcompose
@@ -333,6 +352,9 @@ fun VerticalGridFastScroller(
 
                 val dragInteractionSource = remember { MutableInteractionSource() }
                 val isThumbDragged by dragInteractionSource.collectIsDraggedAsState()
+                val isScrollInProgress by remember(state) {
+                    derivedStateOf { state.isScrollInProgress }
+                }
                 val thumbDragState =
                     rememberDraggableState { delta ->
                         thumbOffsetY = geometry.offsetAfterDelta(thumbOffsetY, delta)
@@ -351,10 +373,11 @@ fun VerticalGridFastScroller(
                     }
 
                 // When thumb dragged
-                LaunchedEffect(thumbOffsetY) {
-                    if (layoutInfo.totalItemsCount == 0 || !isThumbDragged) return@LaunchedEffect
+                LaunchedEffect(thumbOffsetY, isThumbDragged, geometry, columnCount) {
+                    val info = state.layoutInfo
+                    if (info.totalItemsCount == 0 || !isThumbDragged) return@LaunchedEffect
                     val scrollRatio = geometry.scrollRatio(thumbOffsetY)
-                    val scrollItem = layoutInfo.totalItemsCount * scrollRatio
+                    val scrollItem = info.totalItemsCount * scrollRatio
                     val scrollItemWhole = scrollItem.toInt()
                     val columnNum = ((scrollItemWhole + 1) % columnCount).takeIf { it != 0 } ?: columnCount
                     val scrollItemFraction = if (scrollItemWhole == 0) scrollItem else scrollItem % scrollItemWhole
@@ -369,7 +392,7 @@ fun VerticalGridFastScroller(
                                 } else {
                                     scrollItemWhole
                                 }
-                            layoutInfo.visibleItemsInfo
+                            info.visibleItemsInfo
                                 .find { it.index == actualIndex }
                                 ?.size
                                 ?.height ?: 0
@@ -380,30 +403,29 @@ fun VerticalGridFastScroller(
                     scrolled.tryEmit(Unit)
                 }
 
-                // Refresh resized bounds, including a refresh skipped until the drag returns to idle.
-                LaunchedEffect(
-                    state.firstVisibleItemIndex,
-                    state.firstVisibleItemScrollOffset,
-                    geometry,
-                    isThumbDragged,
-                ) {
-                    if (state.layoutInfo.totalItemsCount == 0 || isThumbDragged) return@LaunchedEffect
-                    val scrollOffset = computeScrollOffset(state = state)
-                    val scrollRange = computeScrollRange(state = state)
-                    val available = (scrollRange.toFloat() - geometry.viewportHeightPx)
-                    val proportion =
-                        if (available > 0f && available.isFinite()) {
-                            (scrollOffset.toFloat() / available).coerceIn(0f, 1f)
-                        } else {
-                            0f
+                // Observe scroll changes via snapshotFlow instead of recomposing & restarting LaunchedEffect per pixel.
+                LaunchedEffect(state, geometry, isThumbDragged) {
+                    if (isThumbDragged) return@LaunchedEffect
+                    snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
+                        .collect {
+                            if (state.layoutInfo.totalItemsCount == 0) return@collect
+                            val scrollOffset = computeScrollOffset(state = state)
+                            val scrollRange = computeScrollRange(state = state)
+                            val available = (scrollRange.toFloat() - geometry.viewportHeightPx)
+                            val proportion =
+                                if (available > 0f && available.isFinite()) {
+                                    (scrollOffset.toFloat() / available).coerceIn(0f, 1f)
+                                } else {
+                                    0f
+                                }
+                            thumbOffsetY = geometry.offsetForScroll(proportion)
+                            scrolled.tryEmit(Unit)
                         }
-                    thumbOffsetY = geometry.offsetForScroll(proportion)
-                    scrolled.tryEmit(Unit)
                 }
 
                 // Thumb alpha
                 val alpha = remember { Animatable(0f) }
-                val isThumbVisible = alpha.value > 0f
+                val isThumbVisible by remember(alpha) { derivedStateOf { alpha.value > 0f } }
                 val fadeOutSpec = remember { fadeOutAnimationSpec() }
                 val immediateFadeOutSpec = remember { immediateFadeOutAnimationSpec() }
                 LaunchedEffect(scrolled, alpha) {
@@ -425,7 +447,7 @@ fun VerticalGridFastScroller(
                             .offset { IntOffset(0, geometry.placementOffset(thumbOffsetY)) }
                             .then(
                                 // Recompose opts
-                                if (isThumbDragged || (isThumbVisible && !state.isScrollInProgress)) {
+                                if (isThumbDragged || (isThumbVisible && !isScrollInProgress)) {
                                     Modifier.draggable(
                                         interactionSource = dragInteractionSource,
                                         orientation = Orientation.Vertical,
@@ -438,7 +460,7 @@ fun VerticalGridFastScroller(
                                 // Exclude the thumb region from the OS edge / predictive-back gesture only when
                                 // it is the active drag target — matches native LazyVerticalScrollerWithScrollBar.
                                 // Android = systemGestureExclusion(); iOS/desktop = no-op (see gestureExclusion).
-                                if (isThumbVisible && !isThumbDragged && !state.isScrollInProgress) {
+                                if (isThumbVisible && !isThumbDragged && !isScrollInProgress) {
                                     Modifier.gestureExclusion()
                                 } else {
                                     Modifier

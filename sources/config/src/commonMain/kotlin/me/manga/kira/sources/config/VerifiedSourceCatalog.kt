@@ -1,6 +1,7 @@
 package me.manga.kira.sources.config
 
 import me.manga.kira.core.result.AppResult
+import me.manga.kira.sources.contracts.OpenSourceRepoParser
 import me.manga.kira.sources.contracts.SignedSourceCatalogManifest
 import me.manga.kira.sources.contracts.SourceCatalogEngineCapabilities
 import me.manga.kira.sources.contracts.SourceCatalogEntry
@@ -92,15 +93,30 @@ internal class SourceCatalogVerifier(
         val activeApis = entries.mapTo(hashSetOf()) { it.api }
         val byApi = stored.sources.associateBy { it.api }
         val allowPartialV3 = parsed.schemaVersion >= V3_MANIFEST_SCHEMA_VERSION || stored.effectiveEntries.isNotEmpty()
+        val effectiveByApi = stored.effectiveEntries.associateBy { it.api }
+        val invalidEffectiveEntries =
+            effectiveByApi.size != stored.effectiveEntries.size ||
+                effectiveByApi.keys.any { it !in activeApis }
+        val hasExplicitPartialCommit = stored.effectiveEntries.isNotEmpty()
         val invalidShape =
             byApi.size != stored.sources.size ||
                 byApi.keys.any { it !in activeApis } ||
+                invalidEffectiveEntries ||
                 (!allowPartialV3 && byApi.size != entries.size)
         if (invalidShape) {
             return reject("catalog is incomplete")
         }
-        val effectiveByApi = stored.effectiveEntries.associateBy { it.api }
-        val verified = verifyStoredEntries(entries, byApi, effectiveByApi, allowPartialV3) ?: return null
+        val verified =
+            verifyStoredEntries(
+                entries = entries,
+                byApi = byApi,
+                effectiveByApi = effectiveByApi,
+                hasExplicitPartialCommit = hasExplicitPartialCommit,
+            ) ?: return null
+        val hasCompatibleEntries = entries.any(::hasCompatiblePrimaryOrFallback)
+        if (hasCompatibleEntries && verified.configs.isEmpty()) {
+            return reject("catalog is incomplete")
+        }
         val document =
             SourceConfigDocument(
                 schemaVersion = parsed.sourceSchemaVersion,
@@ -125,7 +141,7 @@ internal class SourceCatalogVerifier(
         entries: List<SourceCatalogEntry>,
         byApi: Map<String, SourceRevisionArtifact>,
         effectiveByApi: Map<String, SourceCatalogEntry>,
-        allowPartialV3: Boolean,
+        hasExplicitPartialCommit: Boolean,
     ): VerifiedEntries? {
         val configs = mutableListOf<SourceConfig>()
         val effectiveEntries = LinkedHashMap<String, SourceCatalogEntry>()
@@ -133,7 +149,9 @@ internal class SourceCatalogVerifier(
         for (entry in entries) {
             val artifact = byApi[entry.api]
             if (artifact == null) {
-                if (allowPartialV3) continue
+                val incompatibleWithoutFallback = !hasCompatiblePrimaryOrFallback(entry)
+                val intentionallyOmitted = hasExplicitPartialCommit && entry.api !in effectiveByApi
+                if (incompatibleWithoutFallback || intentionallyOmitted) continue
                 failure = "catalog is incomplete"
                 break
             }
@@ -148,6 +166,10 @@ internal class SourceCatalogVerifier(
         }
         return failure?.let { reject(it) } ?: VerifiedEntries(configs, effectiveEntries)
     }
+
+    private fun hasCompatiblePrimaryOrFallback(entry: SourceCatalogEntry): Boolean =
+        isEntryCompatible(entry, localEngineVersion, supportedCapabilities) ||
+            entry.asFallbackEntry()?.let { it.minEngineVersion <= localEngineVersion } == true
 
     private fun resolveStoredEntry(
         entry: SourceCatalogEntry,
@@ -172,8 +194,12 @@ internal class SourceCatalogVerifier(
         val keptResolved =
             if (primary == null && fallbackResolved == null) {
                 persistedEffective
-                    ?.takeIf { it.api == entry.api && it.engine == "generic" }
-                    ?.copy(lifecycle = entry.lifecycle, order = entry.order)
+                    ?.takeIf {
+                        it.api == entry.api &&
+                            it.engine == "generic" &&
+                            it.sourceRevision <= entry.sourceRevision &&
+                            isEntryCompatible(it, localEngineVersion, supportedCapabilities)
+                    }?.copy(lifecycle = entry.lifecycle, order = entry.order)
                     ?.let { kept ->
                         source(kept, artifact)
                             ?.takeIf(::validateSingle)
@@ -201,23 +227,18 @@ internal class SourceCatalogVerifier(
 }
 
 internal fun boundedStoredEvidence(stored: StoredSourceCatalog): Boolean {
-    val headerOk =
-        stored.sources.size <= SourceCatalogLimits.SOURCES &&
-            bounded(stored.manifest.payload, SourceCatalogLimits.MANIFEST_BYTES)
-    var bytes =
-        stored.manifest.payload
-            .encodeToByteArray()
-            .size
-            .toLong()
-    return headerOk &&
-        stored.sources.all { artifact ->
-            val ok = bounded(artifact.payload, SourceCatalogLimits.ARTIFACT_BYTES)
-            bytes += artifact.payload.encodeToByteArray().size
-            ok && bytes <= SourceCatalogLimits.EVIDENCE_BYTES
-        }
+    if (stored.sources.size > SourceCatalogLimits.SOURCES) return false
+    val manifestBytes = OpenSourceRepoParser.utf8ByteLength(stored.manifest.payload)
+    if (manifestBytes > SourceCatalogLimits.MANIFEST_BYTES) return false
+    var bytes = manifestBytes.toLong()
+    return stored.sources.all { artifact ->
+        val artifactBytes = OpenSourceRepoParser.utf8ByteLength(artifact.payload)
+        bytes += artifactBytes
+        artifactBytes <= SourceCatalogLimits.ARTIFACT_BYTES && bytes <= SourceCatalogLimits.EVIDENCE_BYTES
+    }
 }
 
 internal fun bounded(
     raw: String,
     maxBytes: Int,
-): Boolean = raw.length <= maxBytes && raw.encodeToByteArray().size <= maxBytes
+): Boolean = raw.length <= maxBytes && OpenSourceRepoParser.utf8ByteLength(raw) <= maxBytes

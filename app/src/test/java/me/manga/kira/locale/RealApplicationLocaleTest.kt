@@ -8,6 +8,7 @@ import co.touchlab.kermit.LogWriter
 import co.touchlab.kermit.Logger
 import co.touchlab.kermit.Severity
 import java.util.Locale
+import kotlinx.coroutines.runBlocking
 import me.manga.kira.MyApp
 import me.manga.kira.core.storage.StorageKeys
 import org.junit.After
@@ -51,7 +52,10 @@ abstract class RealApplicationLocaleTest {
     @After
     fun restoreLocaleEnvironment() {
         try {
-            if (guardsArmed) AppLocaleStartupGuards.assertExpectedStartup()
+            if (guardsArmed) {
+                runBlocking { app.libraryRefreshScheduleJob?.join() }
+                AppLocaleStartupGuards.assertExpectedStartup()
+            }
         } finally {
             try {
                 if (guardsArmed) stopKoin()

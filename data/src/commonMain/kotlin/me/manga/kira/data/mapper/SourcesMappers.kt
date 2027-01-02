@@ -2,7 +2,9 @@ package me.manga.kira.data.mapper
 
 import me.manga.kira.data.local.entity.SourcesEntity
 import me.manga.kira.domain.model.sources.Source
+import me.manga.kira.domain.model.sources.SourceOrigin
 import me.manga.kira.sources.contracts.model.RuntimeSourceDescriptor
+import me.manga.kira.sources.contracts.model.SourceTrustTier
 
 /**
  * Entity → domain mapper for the Sources slice.
@@ -50,6 +52,13 @@ internal fun SourcesEntity.toDomain(descriptor: RuntimeSourceDescriptor, catalog
     priority = catalogOrder,
     isEnabled = isEnabled,
     displayName = descriptor.displayName.ifBlank { name },
+    origin =
+        if (descriptor.trustTier == SourceTrustTier.EXTERNAL_UNSIGNED && !descriptor.repoId.isNullOrBlank()) {
+            SourceOrigin.CustomRepo(descriptor.repoId.orEmpty())
+        } else {
+            SourceOrigin.BuiltInKira
+        },
+    repoDisplayName = descriptor.repoName,
 )
 
 /**

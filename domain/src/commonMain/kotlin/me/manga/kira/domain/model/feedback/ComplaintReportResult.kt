@@ -20,7 +20,7 @@ enum class ComplaintReportBlock {
 }
 
 /** Typed, content-free failure. Diagnostic rendering deliberately excludes even nested error causes. */
-class ComplaintReportFailure(
+data class ComplaintReportFailure(
     val error: AppError,
     val block: ComplaintReportBlock? = null,
 ) {
@@ -37,7 +37,7 @@ enum class ComplaintReportReceiptRejection {
 
 /** Acknowledgement facts only; an applied ID/version is not a current history row or edit/delete tag. */
 sealed interface ComplaintReportApplication {
-    class Applied(
+    data class Applied(
         val id: String,
         val version: Long,
     ) : ComplaintReportApplication {
@@ -49,14 +49,14 @@ sealed interface ComplaintReportApplication {
     ) : ComplaintReportApplication
 
     /** Edit200 remains distinct from creation201 in the shared metadata-only recovery envelope. */
-    class Edit(
+    data class Edit(
         val application: ComplaintEditApplication,
     ) : ComplaintReportApplication {
         override fun toString(): String = "ComplaintReportApplication.Edit(redacted)"
     }
 
     /** Single-delete204 is not creation/edit acknowledgement or installation-delete-all completion. */
-    class OwnerDelete(
+    data class OwnerDelete(
         val application: ComplaintOwnerDeleteApplication,
     ) : ComplaintReportApplication {
         override fun toString(): String = "ComplaintReportApplication.OwnerDelete(redacted)"
@@ -67,7 +67,7 @@ sealed interface ComplaintReportApplication {
 enum class ComplaintReportPhase { PREPARED, MAY_HAVE_DISPATCHED }
 
 /** Opaque pending observation suitable for an explicit cancel or warned local-reset request. */
-class ComplaintReportPending(
+data class ComplaintReportPending(
     val handle: ComplaintPendingReport,
     val phase: ComplaintReportPhase,
 ) {
@@ -76,14 +76,14 @@ class ComplaintReportPending(
 
 /** Ambiguity and local cleanup failure remain distinct from a terminal completed operation. */
 sealed interface ComplaintReportAttempt {
-    class Completed(
+    data class Completed(
         val application: ComplaintReportApplication,
     ) : ComplaintReportAttempt {
         override fun toString(): String = "ComplaintReportAttempt.Completed(redacted)"
     }
 
     /** [knownApplication] may be applied/rejected even though durable pending cleanup failed. */
-    class Unresolved(
+    data class Unresolved(
         val failure: ComplaintReportFailure,
         val knownApplication: ComplaintReportApplication? = null,
         val pending: ComplaintReportPending? = null,
@@ -93,7 +93,7 @@ sealed interface ComplaintReportAttempt {
 }
 
 /** One metadata-only observation, not reconstructed prose or an authoritative inventory member. */
-class ComplaintReportObservation(
+data class ComplaintReportObservation(
     val pending: ComplaintReportPending,
     val attempt: ComplaintReportAttempt,
 ) {
@@ -110,11 +110,16 @@ class ComplaintReportRecovery(
     /** Returns a defensive copy; observations and handles are immutable, process-local values. */
     fun entries(): List<ComplaintReportObservation> = content.toList()
 
+    override fun equals(other: Any?): Boolean =
+        this === other || (other is ComplaintReportRecovery && content == other.content && stopped == other.stopped)
+
+    override fun hashCode(): Int = 31 * content.hashCode() + (stopped?.hashCode() ?: 0)
+
     override fun toString(): String = "ComplaintReportRecovery(redacted)"
 }
 
 /** The first submission includes its bounded pre-admission recovery observations. */
-class ComplaintReportSubmission(
+data class ComplaintReportSubmission(
     val attempt: ComplaintReportAttempt,
     val recovery: ComplaintReportRecovery,
 ) {

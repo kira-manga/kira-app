@@ -40,7 +40,7 @@ pass "committed shared version inputs take precedence over ambient CI numbering"
 legacy_app_version_line=$(grep -nF 'providers.environmentVariable("KIRA_APP_VERSION")' "$compose_gradle" | head -n 1 | cut -d: -f1)
 shared_app_version_line=$(grep -nF 'providers.environmentVariable("MOBILE_RELEASE_VERSION_NAME")' "$compose_gradle" | head -n 1 | cut -d: -f1)
 property_app_version_line=$(grep -nF 'providers.gradleProperty("kira.appVersion")' "$compose_gradle" | head -n 1 | cut -d: -f1)
-literal_app_version_line=$(grep -nF '.orElse("1.0.5")' "$compose_gradle" | head -n 1 | cut -d: -f1)
+literal_app_version_line=$(grep -nF '.orElse(releaseVersionName)' "$compose_gradle" | head -n 1 | cut -d: -f1)
 if ((legacy_app_version_line >= shared_app_version_line ||
       shared_app_version_line >= property_app_version_line ||
       property_app_version_line >= literal_app_version_line)); then

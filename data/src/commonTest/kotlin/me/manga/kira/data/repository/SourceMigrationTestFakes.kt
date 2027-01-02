@@ -159,13 +159,93 @@ internal class StatefulSourcesDao(
 
     override suspend fun disableOutsideCatalog(activeApis: List<String>): Int {
         val before = flow.value
-        flow.value = before.map { row -> if (row.name in activeApis) row else row.copy(isEnabled = false) }
-        return before.count { it.name !in activeApis && it.isEnabled }
+        flow.value =
+            before.map { row ->
+                if (row.origin != SourcesEntity.ORIGIN_OFFICIAL || row.name in activeApis) {
+                    row
+                } else {
+                    row.copy(isEnabled = false)
+                }
+            }
+        return before.count {
+            it.origin == SourcesEntity.ORIGIN_OFFICIAL && it.name !in activeApis && it.isEnabled
+        }
     }
 
     override suspend fun deleteOutsideCatalog(activeApis: List<String>): Int {
         val before = flow.value
-        flow.value = before.filter { it.name in activeApis }
+        flow.value =
+            before.filter { row ->
+                row.origin != SourcesEntity.ORIGIN_OFFICIAL || row.name in activeApis
+            }
+        return before.size - flow.value.size
+    }
+
+    override suspend fun deleteByRepoId(repoId: String): Int {
+        val before = flow.value
+        flow.value =
+            before.filterNot { row ->
+                row.origin == SourcesEntity.ORIGIN_EXTERNAL && row.repoId == repoId
+            }
+        return before.size - flow.value.size
+    }
+
+    override suspend fun setEnabledByRepoId(
+        repoId: String,
+        enabled: Boolean,
+    ): Int {
+        val before = flow.value
+        flow.value =
+            before.map { row ->
+                if (row.origin == SourcesEntity.ORIGIN_EXTERNAL && row.repoId == repoId) {
+                    row.copy(isEnabled = enabled)
+                } else {
+                    row
+                }
+            }
+        return before.count { it.origin == SourcesEntity.ORIGIN_EXTERNAL && it.repoId == repoId }
+    }
+
+    override suspend fun getExternalByRepoId(repoId: String): List<SourcesEntity> =
+        flow.value
+            .filter { it.origin == SourcesEntity.ORIGIN_EXTERNAL && it.repoId == repoId }
+            .sortedBy { it.priority }
+
+    override suspend fun disableExternalOutsideCatalog(
+        repoId: String,
+        activeApis: List<String>,
+    ): Int {
+        val before = flow.value
+        flow.value =
+            before.map { row ->
+                if (row.origin == SourcesEntity.ORIGIN_EXTERNAL &&
+                    row.repoId == repoId &&
+                    row.name !in activeApis
+                ) {
+                    row.copy(isEnabled = false)
+                } else {
+                    row
+                }
+            }
+        return before.count {
+            it.origin == SourcesEntity.ORIGIN_EXTERNAL &&
+                it.repoId == repoId &&
+                it.name !in activeApis &&
+                it.isEnabled
+        }
+    }
+
+    override suspend fun deleteExternalOutsideCatalog(
+        repoId: String,
+        activeApis: List<String>,
+    ): Int {
+        val before = flow.value
+        flow.value =
+            before.filterNot { row ->
+                row.origin == SourcesEntity.ORIGIN_EXTERNAL &&
+                    row.repoId == repoId &&
+                    row.name !in activeApis
+            }
         return before.size - flow.value.size
     }
 

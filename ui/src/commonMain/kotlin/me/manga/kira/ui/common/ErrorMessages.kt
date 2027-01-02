@@ -3,6 +3,7 @@
 package me.manga.kira.ui.common
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import me.manga.kira.core.error.AppError
 import me.manga.kira.core.error.TransportErrorMessages
 import me.manga.kira.ui.generated.resources.Res
@@ -32,6 +33,10 @@ import me.manga.kira.ui.generated.resources.error_source_unavailable
 import me.manga.kira.ui.generated.resources.error_storage
 import me.manga.kira.ui.generated.resources.error_validation
 import me.manga.kira.ui.generated.resources.library_cancelled
+import me.manga.kira.ui.generated.resources.onboarding_error_invalid_manifest
+import me.manga.kira.ui.generated.resources.onboarding_error_invalid_url
+import me.manga.kira.ui.generated.resources.onboarding_error_no_valid_sources
+import me.manga.kira.ui.generated.resources.onboarding_error_payload_too_large
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -62,6 +67,10 @@ data class AppErrorStrings(
     val emptyChapter: String,
     val parseFailed: String,
     val sourcePolicyBlocked: String,
+    val invalidRepoUrl: String = sourcePolicyBlocked,
+    val unsupportedRepoSchema: String = sourcePolicyBlocked,
+    val repoPayloadTooLarge: String = sourcePolicyBlocked,
+    val emptyRepository: String = sourcePolicyBlocked,
     val auth: String,
     val platform: String,
     val cancelled: String,
@@ -74,36 +83,104 @@ data class AppErrorStrings(
  */
 @Composable
 fun rememberAppErrorMessageResolver(): (AppError) -> String {
+    val network = stringResource(Res.string.error_network)
+    val noConnectivity = stringResource(Res.string.error_network_no_connectivity)
+    val timeout = stringResource(Res.string.error_network_timeout)
+    val badRequest = stringResource(Res.string.error_network_bad_request)
+    val unauthorized = stringResource(Res.string.error_network_unauthorized)
+    val forbidden = stringResource(Res.string.error_network_forbidden)
+    val notFound = stringResource(Res.string.error_network_not_found)
+    val requestTimeout = stringResource(Res.string.error_network_request_timeout)
+    val rateLimited = stringResource(Res.string.error_network_rate_limited)
+    val server = stringResource(Res.string.error_network_server)
+    val badGateway = stringResource(Res.string.error_network_bad_gateway)
+    val serviceUnavailable = stringResource(Res.string.error_network_service_unavailable)
+    val gatewayTimeout = stringResource(Res.string.error_network_gateway_timeout)
+    val cloudflareOrigin = stringResource(Res.string.error_network_cloudflare_origin)
+    val cloudflareChallenge = stringResource(Res.string.error_network_cloudflare_challenge)
+    val storage = stringResource(Res.string.error_storage)
+    val validation = stringResource(Res.string.error_validation)
+    val sourceUnavailable = stringResource(Res.string.error_source_unavailable)
+    val noEnabledSources = stringResource(Res.string.error_source_none_enabled)
+    val emptyChapter = stringResource(Res.string.error_source_empty_chapter)
+    val parseFailed = stringResource(Res.string.error_source_parse_failed)
+    val sourcePolicyBlocked = stringResource(Res.string.error_source_policy_blocked)
+    val invalidRepoUrl = stringResource(Res.string.onboarding_error_invalid_url)
+    val unsupportedRepoSchema = stringResource(Res.string.onboarding_error_invalid_manifest)
+    val repoPayloadTooLarge = stringResource(Res.string.onboarding_error_payload_too_large)
+    val emptyRepository = stringResource(Res.string.onboarding_error_no_valid_sources)
+    val auth = stringResource(Res.string.error_auth)
+    val platform = stringResource(Res.string.error_platform)
+    val cancelled = stringResource(Res.string.library_cancelled)
+    val unexpected = stringResource(Res.string.error_occurred)
+
     val strings =
-        AppErrorStrings(
-            network = stringResource(Res.string.error_network),
-            noConnectivity = stringResource(Res.string.error_network_no_connectivity),
-            timeout = stringResource(Res.string.error_network_timeout),
-            badRequest = stringResource(Res.string.error_network_bad_request),
-            unauthorized = stringResource(Res.string.error_network_unauthorized),
-            forbidden = stringResource(Res.string.error_network_forbidden),
-            notFound = stringResource(Res.string.error_network_not_found),
-            requestTimeout = stringResource(Res.string.error_network_request_timeout),
-            rateLimited = stringResource(Res.string.error_network_rate_limited),
-            server = stringResource(Res.string.error_network_server),
-            badGateway = stringResource(Res.string.error_network_bad_gateway),
-            serviceUnavailable = stringResource(Res.string.error_network_service_unavailable),
-            gatewayTimeout = stringResource(Res.string.error_network_gateway_timeout),
-            cloudflareOrigin = stringResource(Res.string.error_network_cloudflare_origin),
-            cloudflareChallenge = stringResource(Res.string.error_network_cloudflare_challenge),
-            storage = stringResource(Res.string.error_storage),
-            validation = stringResource(Res.string.error_validation),
-            sourceUnavailable = stringResource(Res.string.error_source_unavailable),
-            noEnabledSources = stringResource(Res.string.error_source_none_enabled),
-            emptyChapter = stringResource(Res.string.error_source_empty_chapter),
-            parseFailed = stringResource(Res.string.error_source_parse_failed),
-            sourcePolicyBlocked = stringResource(Res.string.error_source_policy_blocked),
-            auth = stringResource(Res.string.error_auth),
-            platform = stringResource(Res.string.error_platform),
-            cancelled = stringResource(Res.string.library_cancelled),
-            unexpected = stringResource(Res.string.error_occurred),
-        )
-    return { error -> resolveAppErrorMessage(error, strings) }
+        remember(
+            network,
+            noConnectivity,
+            timeout,
+            badRequest,
+            unauthorized,
+            forbidden,
+            notFound,
+            requestTimeout,
+            rateLimited,
+            server,
+            badGateway,
+            serviceUnavailable,
+            gatewayTimeout,
+            cloudflareOrigin,
+            cloudflareChallenge,
+            storage,
+            validation,
+            sourceUnavailable,
+            noEnabledSources,
+            emptyChapter,
+            parseFailed,
+            sourcePolicyBlocked,
+            invalidRepoUrl,
+            unsupportedRepoSchema,
+            repoPayloadTooLarge,
+            emptyRepository,
+            auth,
+            platform,
+            cancelled,
+            unexpected,
+        ) {
+            AppErrorStrings(
+                network = network,
+                noConnectivity = noConnectivity,
+                timeout = timeout,
+                badRequest = badRequest,
+                unauthorized = unauthorized,
+                forbidden = forbidden,
+                notFound = notFound,
+                requestTimeout = requestTimeout,
+                rateLimited = rateLimited,
+                server = server,
+                badGateway = badGateway,
+                serviceUnavailable = serviceUnavailable,
+                gatewayTimeout = gatewayTimeout,
+                cloudflareOrigin = cloudflareOrigin,
+                cloudflareChallenge = cloudflareChallenge,
+                storage = storage,
+                validation = validation,
+                sourceUnavailable = sourceUnavailable,
+                noEnabledSources = noEnabledSources,
+                emptyChapter = emptyChapter,
+                parseFailed = parseFailed,
+                sourcePolicyBlocked = sourcePolicyBlocked,
+                invalidRepoUrl = invalidRepoUrl,
+                unsupportedRepoSchema = unsupportedRepoSchema,
+                repoPayloadTooLarge = repoPayloadTooLarge,
+                emptyRepository = emptyRepository,
+                auth = auth,
+                platform = platform,
+                cancelled = cancelled,
+                unexpected = unexpected,
+            )
+        }
+    return remember(strings) { { error -> resolveAppErrorMessage(error, strings) } }
 }
 
 /** Pure exhaustive mapper from [AppError] to distinct, actionable user-facing copy. */
@@ -116,11 +193,26 @@ fun resolveAppErrorMessage(
         is AppError.Storage -> strings.storage
         is AppError.Validation -> resolveValidationErrorMessage(error, strings)
         is AppError.Source -> resolveSourceErrorMessage(error, strings)
-        is AppError.SourcePolicy -> strings.sourcePolicyBlocked
+        is AppError.SourcePolicy -> resolveSourcePolicyErrorMessage(error, strings)
         is AppError.Auth -> strings.auth
         is AppError.Platform -> strings.platform
         is AppError.Cancelled -> strings.cancelled
         is AppError.Unexpected -> strings.unexpected
+    }
+
+private fun resolveSourcePolicyErrorMessage(
+    error: AppError.SourcePolicy,
+    strings: AppErrorStrings,
+): String =
+    when (error) {
+        is AppError.SourcePolicy.InvalidRepoUrl -> strings.invalidRepoUrl
+        is AppError.SourcePolicy.UnsupportedSchema -> strings.unsupportedRepoSchema
+        is AppError.SourcePolicy.PayloadTooLarge -> strings.repoPayloadTooLarge
+        is AppError.SourcePolicy.EmptyRepository -> strings.emptyRepository
+        is AppError.SourcePolicy.UndeclaredHost,
+        is AppError.SourcePolicy.NonRootBaseUrl,
+        is AppError.SourcePolicy.AliasConflict,
+        -> strings.sourcePolicyBlocked
     }
 
 private fun resolveNetworkErrorMessage(

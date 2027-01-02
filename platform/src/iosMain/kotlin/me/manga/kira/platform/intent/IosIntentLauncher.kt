@@ -1,15 +1,19 @@
 package me.manga.kira.platform.intent
 
 import co.touchlab.kermit.Logger
-import kotlinx.cinterop.BetaInteropApi
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.useContents
+import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSBundle
-import platform.Foundation.NSCharacterSet
-import platform.Foundation.NSString
 import platform.Foundation.NSThread
 import platform.Foundation.NSURL
-import platform.Foundation.create
-import platform.Foundation.stringByAddingPercentEncodingWithAllowedCharacters
+import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
+import platform.UIKit.UISceneActivationStateForegroundActive
+import platform.UIKit.UIViewController
+import platform.UIKit.UIWindow
+import platform.UIKit.UIWindowScene
+import platform.UIKit.popoverPresentationController
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 
@@ -27,7 +31,7 @@ import platform.darwin.dispatch_get_main_queue
  * Body mirrors the legacy `:shared` `IntentLauncher.ios.kt` actual byte-for-byte; only the type
  * shape changed (`actual class` → `class : IntentLauncher`) and `actual fun` → `override`.
  */
-@OptIn(BetaInteropApi::class)
+@OptIn(ExperimentalForeignApi::class)
 class IosIntentLauncher : IntentLauncher {
     private val logger = Logger.withTag(TAG)
 
@@ -74,12 +78,63 @@ class IosIntentLauncher : IntentLauncher {
         text: String,
         title: String,
     ) {
-        // TODO(Phase 14): wire a SwiftUI bridge so this surface presents a real
-        //  UIActivityViewController. Until then we degrade to a mailto: link so the OS at least
-        //  hands the user a Mail compose sheet with the text prefilled.
-        val encoded = text.percentEncode()
-        val subject = if (title.isNotBlank()) "&subject=${title.percentEncode()}" else ""
-        openSystemUrl("mailto:?body=$encoded$subject")
+        if (NSThread.isMainThread) {
+            presentShareSheet(text, title)
+        } else {
+            dispatch_async(dispatch_get_main_queue()) {
+                presentShareSheet(text, title)
+            }
+        }
+    }
+
+    private fun presentShareSheet(
+        text: String,
+        title: String,
+    ) {
+        val presenter = resolveTopViewController()
+        if (presenter == null) {
+            logger.w { "shareText: no presenting view controller (no foreground window scene)" }
+            return
+        }
+        try {
+            val activityVC =
+                UIActivityViewController(
+                    activityItems = listOf(text),
+                    applicationActivities = null,
+                )
+            val popover = activityVC.popoverPresentationController
+            if (popover != null) {
+                val presenterView = presenter.view
+                popover.sourceView = presenterView
+                popover.sourceRect =
+                    presenterView.bounds.useContents {
+                        CGRectMake(size.width / 2.0, size.height / 2.0, 0.0, 0.0)
+                    }
+                popover.permittedArrowDirections = 0uL
+            }
+            presenter.presentViewController(activityVC, animated = true, completion = null)
+        } catch (t: Throwable) {
+            logger.e(t) { "shareText failed for title='$title'" }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun resolveTopViewController(): UIViewController? {
+        val app = UIApplication.sharedApplication
+        val sceneWindow =
+            app.connectedScenes
+                .filterIsInstance<UIWindowScene>()
+                .firstOrNull { it.activationState == UISceneActivationStateForegroundActive }
+                ?.let { scene ->
+                    val windows = scene.windows.filterIsInstance<UIWindow>()
+                    windows.firstOrNull { it.isKeyWindow() } ?: windows.firstOrNull()
+                }
+        var presenter = (sceneWindow ?: app.keyWindow)?.rootViewController ?: return null
+        while (true) {
+            val next = presenter.presentedViewController ?: break
+            presenter = next
+        }
+        return presenter
     }
 
     private fun openSystemUrl(url: String) {
@@ -108,12 +163,6 @@ class IosIntentLauncher : IntentLauncher {
             }
         }
     }
-
-    private fun String.percentEncode(): String =
-        NSString
-            .create(string = this)
-            .stringByAddingPercentEncodingWithAllowedCharacters(NSCharacterSet.alphanumericCharacterSet)
-            ?: this
 
     private companion object {
         const val TAG = "IntentLauncher"

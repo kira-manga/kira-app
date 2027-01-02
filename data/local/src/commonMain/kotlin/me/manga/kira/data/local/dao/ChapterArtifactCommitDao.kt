@@ -37,11 +37,14 @@ interface ChapterArtifactCommitDao {
     )
     suspend fun notifications(chapterId: Long, mangaId: Long, api: String): List<ChapterNotification>
 
-    @Query("SELECT id, api, url FROM saved_manga WHERE id = :mangaId")
+    @Query("SELECT id, api, url, canonicalKey FROM saved_manga WHERE id = :mangaId")
     suspend fun repairParent(mangaId: Long): ArtifactRepairParent?
 
-    @Query("SELECT * FROM history_items WHERE api = :api AND mangaUrl = :mangaUrl AND chapterUrl = :chapterUrl")
-    suspend fun repairHistory(api: String, mangaUrl: String, chapterUrl: String): List<HistoryItemD>
+    @Query(
+        "SELECT * FROM history_items " +
+            "WHERE (api = :api AND canonicalKey = :mangaCanonicalKey) OR (mangaId = :mangaId AND mangaId > 0)",
+    )
+    suspend fun repairHistoryForWork(api: String, mangaCanonicalKey: String, mangaId: Long): List<HistoryItemD>
 
     @Update(entity = HistoryItemD::class)
     suspend fun writeHistory(update: ArtifactReadableUpdate): Int

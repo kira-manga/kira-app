@@ -76,5 +76,7 @@ import me.manga.kira.domain.repository.ThemeRepository
 class ObserveAppThemeUseCase(
     private val repository: ThemeRepository,
 ) {
+    fun current(): AppTheme = repository.currentTheme()
+
     operator fun invoke(): Flow<AppTheme> = repository.observeAppTheme()
 }

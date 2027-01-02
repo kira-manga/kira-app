@@ -129,8 +129,11 @@ class IosLibwebpUploadLanesTest < Minitest::Test
       harness = FastfileHarness.new
       harness.run_lane(:upload_internal, platform: :android)
       command = [File.join(ROOT, "gradlew"), "--project-dir", ROOT, "--no-daemon", "--max-workers=2",
-                 "-Dorg.gradle.jvmargs=-Xmx3g", "-Pkotlin.compiler.execution.strategy=in-process", ":app:verifyReleaseBundleIdentity",
-                 "-Pkira.releaseBundleToVerify=#{path}"]
+                 "--dependency-verification=strict", "--no-configuration-cache", "--no-build-cache", "--offline",
+                 "-PkiraUseMavenLocal=false", "-Porg.gradle.java.installations.auto-download=false",
+                 "-Pandroid.builder.sdkDownload=false",
+                 "-Dorg.gradle.jvmargs=-Xmx3g", "-Pkotlin.compiler.execution.strategy=in-process",
+                 ":app:verifyReleaseBundleIdentity", "-Pkira.releaseBundleToVerify=#{path}"]
       assert_equal [[:artifact_inspection, command], :upload], harness.calls
       assert_equal path, harness.uploads.fetch(0).fetch(:aab)
       assert_equal "me.manga.kira", harness.uploads.fetch(0).fetch(:package_name)

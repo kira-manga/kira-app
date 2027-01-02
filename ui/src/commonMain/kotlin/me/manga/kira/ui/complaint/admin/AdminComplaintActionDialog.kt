@@ -403,7 +403,7 @@ private fun StatusChangeContent(
                 ) {
                     RadioButton(
                         selected = candidate == selectedStatus,
-                        onClick = { selectedStatus = candidate },
+                        onClick = null,
                         enabled = !isSubmitting,
                     )
                     ComplaintStatusChip(status = candidate)
@@ -798,7 +798,7 @@ private fun EditContent(
                         strokeWidth = 2.dp,
                     )
                 } else {
-                    Text(stringResource(Res.string.admincomplaint_save), color = MaterialTheme.colorScheme.onPrimary)
+                    Text(stringResource(Res.string.admincomplaint_save))
                 }
             }
         }

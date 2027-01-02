@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import platform.Foundation.NSNotificationCenter
 import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
+import platform.UIKit.UIApplicationStateBackground
 import platform.UIKit.UIApplicationWillEnterForegroundNotification
 import platform.UIKit.UIBackgroundTaskInvalid
 import platform.darwin.NSObjectProtocol
@@ -51,8 +52,11 @@ private class BackgroundAssertion(private val label: String) {
         // UIApplication lifecycle notifications is the main thread (same thread we register on).
         enterBgToken = center.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, null) { _ -> begin() }
         enterFgToken = center.addObserverForName(UIApplicationWillEnterForegroundNotification, null, null) { _ -> end() }
-        // Downloads are always user-initiated in the foreground, so no assertion is taken here;
-        // the didEnterBackground observer begins one if/when the user leaves the app mid-download.
+        // Acquire immediately when guarded work starts while already in the background
+        // (e.g. background fetch or a resumed background download).
+        if (app.applicationState == UIApplicationStateBackground) {
+            begin()
+        }
     }
 
     private fun begin() {

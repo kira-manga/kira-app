@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -99,6 +100,7 @@ import me.manga.kira.ui.generated.resources.backup_title
 import me.manga.kira.ui.generated.resources.desc_back
 import me.manga.kira.ui.generated.resources.downloads
 import me.manga.kira.ui.theme.LocalSpacing
+import me.manga.kira.ui.theme.pureBlackBorderStroke
 import me.manga.kira.ui.util.localizedPlural
 import org.jetbrains.compose.resources.stringResource
 
@@ -136,13 +138,16 @@ internal fun BackupScreenContent(
     onLaunchImportPicker: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val currentOnLaunchExportPicker by rememberUpdatedState(onLaunchExportPicker)
+    val currentOnLaunchImportPicker by rememberUpdatedState(onLaunchImportPicker)
+    val currentOnNavigateBack by rememberUpdatedState(onNavigateBack)
     LaunchedEffect(effects) {
         effects.collect { effect ->
             when (effect) {
                 is BackupEffect.LaunchExportPicker ->
-                    onLaunchExportPicker(effect.archivePath, effect.suggestedName)
-                BackupEffect.LaunchImportPicker -> onLaunchImportPicker()
-                BackupEffect.NavigateBack -> onNavigateBack()
+                    currentOnLaunchExportPicker(effect.archivePath, effect.suggestedName)
+                BackupEffect.LaunchImportPicker -> currentOnLaunchImportPicker()
+                BackupEffect.NavigateBack -> currentOnNavigateBack()
             }
         }
     }
@@ -245,7 +250,10 @@ internal fun BackupScreenContent(
 @Composable
 private fun ScopedSummaryCard(titles: List<String>) {
     val spacing = LocalSpacing.current
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        border = pureBlackBorderStroke(),
+    ) {
         Column(Modifier.padding(spacing.lg)) {
             Text(
                 text = stringResource(Res.string.backup_scoped_desc),
@@ -277,7 +285,10 @@ private fun BackupActionCard(
     extraContent: (@Composable () -> Unit)? = null,
 ) {
     val spacing = LocalSpacing.current
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        border = pureBlackBorderStroke(),
+    ) {
         Column(Modifier.padding(spacing.lg)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(

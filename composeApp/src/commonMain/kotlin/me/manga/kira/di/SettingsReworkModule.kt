@@ -2,9 +2,11 @@ package me.manga.kira.di
 
 import me.manga.kira.core.cache.ImageCacheClearer
 import me.manga.kira.core.dispatchers.DispatcherProvider
+import me.manga.kira.data.repository.ChapterPagesRepositoryImpl
 import me.manga.kira.data.repository.DownloadedChapterConversion
 import me.manga.kira.data.repository.SettingsRepositoryImpl
 import me.manga.kira.data.storage.OrphanStorageGc
+import me.manga.kira.domain.repository.ChapterPagesRepository
 import me.manga.kira.presentation.common.componants.images.CoilImageCacheClearer
 import me.manga.kira.domain.repository.SettingsRepository
 import me.manga.kira.domain.usecase.feedback.SubmitFeedbackUseCase
@@ -138,7 +140,20 @@ val settingsReworkModule: Module =
         }
         single { CoilImageCacheClearer(get()) }
         single<ImageCacheClearer> { get<CoilImageCacheClearer>() }
-        single { OrphanStorageGc(get(), get(), get(), get(), get(), get()) }
+        single {
+            OrphanStorageGc(
+                appFileSystem = get(),
+                chapterDao = get(),
+                downloadDao = get(),
+                artifactDao = get(),
+                backupDao = get(),
+                dispatchers = get(),
+                operations = get(),
+                hasActiveCbzLeases = {
+                    (get<ChapterPagesRepository>() as? ChapterPagesRepositoryImpl)?.hasActiveReaderLeases() == true
+                },
+            )
+        }
         single<SettingsRepository> {
             SettingsRepositoryImpl(
                 legacy = get(),
@@ -169,6 +184,19 @@ val settingsReworkModule: Module =
         factory { ClearCbzConversionUseCase(get()) }
 
         viewModel {
-            SettingsViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get())
+            SettingsViewModel(
+                observeSettings = get(),
+                updateToggle = get(),
+                clearCache = get(),
+                submitFeedback = get(),
+                observeReadingMode = get(),
+                setReadingMode = get(),
+                compressExistingDownloads = get(),
+                observeCbzConversion = get(),
+                stopCbzConversion = get(),
+                clearCbzConversion = get(),
+                observeAppTheme = get(),
+                observePureBlack = get(),
+            )
         }
     }

@@ -51,10 +51,13 @@ private const val READ_WRITE_TIMEOUT_SECONDS = 60L
 private const val PING_INTERVAL_SECONDS = 15L
 private const val SAN_DNS_TYPE = 2
 
-private fun certificateMatchesWasabi(cert: X509Certificate): Boolean {
-    fun isWasabiName(raw: String?): Boolean {
-        val name = raw?.trim()?.lowercase()?.removePrefix("*.") ?: return false
-        return name == "wasabisys.com" || name.endsWith(".wasabisys.com")
+private val WASABI_S3_NAME_REGEX =
+    Regex("""^(?:\*\.)?s3(?:\.[a-z0-9-]+)?\.wasabisys\.com$""")
+
+internal fun certificateMatchesWasabi(cert: X509Certificate): Boolean {
+    fun isWasabiS3Name(raw: String?): Boolean {
+        val name = raw?.trim()?.lowercase()?.removeSuffix(".") ?: return false
+        return WASABI_S3_NAME_REGEX.matches(name)
     }
     val dnsSans =
         runCatching { cert.subjectAlternativeNames }
@@ -62,12 +65,15 @@ private fun certificateMatchesWasabi(cert: X509Certificate): Boolean {
             .orEmpty()
             .filter { (it.getOrNull(0) as? Int) == SAN_DNS_TYPE }
             .mapNotNull { it.getOrNull(1) as? String }
-    if (dnsSans.any(::isWasabiName)) return true
+    // RFC 6125 §6.4.4: never fall back to CN when DNS SANs are present.
+    if (dnsSans.isNotEmpty()) {
+        return dnsSans.any(::isWasabiS3Name)
+    }
     val cn =
         cert.subjectX500Principal.name
             .splitToSequence(',')
             .map { it.trim() }
             .firstOrNull { it.startsWith("CN=", ignoreCase = true) }
             ?.substringAfter('=')
-    return isWasabiName(cn)
+    return isWasabiS3Name(cn)
 }

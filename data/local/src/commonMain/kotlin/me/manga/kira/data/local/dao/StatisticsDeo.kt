@@ -50,23 +50,51 @@ import kotlinx.coroutines.flow.Flow
 interface StatisticsDeo {
 
     // 1. Count total saved manga
-    @Query("SELECT COUNT(*) FROM saved_manga")
+    @Query("SELECT COUNT(*) FROM saved_manga WHERE isInLibrary = 1")
     fun getTotalMangaCount(): Flow<Int>
 
-    // 2. Count total chapters across all manga
-    @Query("SELECT COUNT(*) FROM saved_chapters")
+    // 2. Count total chapters across all library manga
+    @Query(
+        """
+        SELECT COUNT(*)
+          FROM saved_chapters c
+          INNER JOIN saved_manga m ON m.id = c.mangaId
+         WHERE m.isInLibrary = 1
+        """,
+    )
     fun getTotalChaptersCount(): Flow<Int>
 
     // 3. Count downloaded chapters
-    @Query("SELECT COUNT(*) FROM saved_chapters WHERE isDownloaded = 1")
+    @Query(
+        """
+        SELECT COUNT(*)
+          FROM saved_chapters c
+          INNER JOIN saved_manga m ON m.id = c.mangaId
+         WHERE m.isInLibrary = 1 AND c.isDownloaded = 1
+        """,
+    )
     fun getDownloadedChaptersCount(): Flow<Int>
 
     // 4. Count read chapters
-    @Query("SELECT COUNT(*) FROM saved_chapters WHERE isRead = 1")
+    @Query(
+        """
+        SELECT COUNT(*)
+          FROM saved_chapters c
+          INNER JOIN saved_manga m ON m.id = c.mangaId
+         WHERE m.isInLibrary = 1 AND c.isRead = 1
+        """,
+    )
     fun getReadChaptersCount(): Flow<Int>
 
     // 5. Count bookmarked chapters
-    @Query("SELECT COUNT(*) FROM saved_chapters WHERE isBookmarked = 1")
+    @Query(
+        """
+        SELECT COUNT(*)
+          FROM saved_chapters c
+          INNER JOIN saved_manga m ON m.id = c.mangaId
+         WHERE m.isInLibrary = 1 AND c.isBookmarked = 1
+        """,
+    )
     fun getBookmarkedChaptersCount(): Flow<Int>
 
     // 6. Count completed manga (at least one chapter, all chapters read)
@@ -74,14 +102,15 @@ interface StatisticsDeo {
         """
         SELECT COUNT(*)
           FROM saved_manga m
-         WHERE EXISTS(
+         WHERE m.isInLibrary = 1
+           AND EXISTS(
            SELECT 1 FROM saved_chapters c
             WHERE c.mangaId = m.id
          ) AND NOT EXISTS(
            SELECT 1 FROM saved_chapters c
             WHERE c.mangaId = m.id AND c.isRead = 0
          )
-        """
+        """,
     )
     fun getCompletedMangaCount(): Flow<Int>
 
@@ -90,11 +119,12 @@ interface StatisticsDeo {
         """
         SELECT COUNT(*)
           FROM saved_manga m
-         WHERE EXISTS(
+         WHERE m.isInLibrary = 1
+           AND EXISTS(
            SELECT 1 FROM saved_chapters c
             WHERE c.mangaId = m.id AND c.isRead = 1
          )
-        """
+        """,
     )
     fun getStartedMangaCount(): Flow<Int>
 }

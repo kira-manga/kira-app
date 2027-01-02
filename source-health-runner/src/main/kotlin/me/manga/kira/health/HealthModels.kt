@@ -188,6 +188,7 @@ data class HarvestedWorkSample(
     val chapterTitle: String,
     val chapterNumber: String,
     val chapterUrl: String,
+    val imageBase: String = baseUrl,
 )
 
 data class RunnerCliOptions(

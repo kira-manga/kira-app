@@ -2,7 +2,6 @@ package me.manga.kira.di
 
 import androidx.work.WorkManager
 import com.russhwolf.settings.ObservableSettings
-import me.manga.kira.core.cbz.CbzManager
 import me.manga.kira.core.cbz.CbzPagePolicy
 import me.manga.kira.core.cbz.OptimizedCbzManager
 import me.manga.kira.domain.auth.AndroidUserIdProvider
@@ -195,7 +194,6 @@ actual fun platformModule(): Module =
         // `:shared` `detectDeviceTier()` + `setAndroidDeviceTierContext(...)` opt-in registration
         // (both deleted). OptimizedCbzManager injects it to size its decode/compress semaphores.
         single<DeviceTierProbe> { AndroidDeviceTierProbe(androidContext()) }
-        single { CbzManager(androidContext()) }
         single { OptimizedCbzManager(androidContext(), get(), pagePolicy = CbzPagePolicy(inspector = get())) }
         single { WorkManager.getInstance(androidContext()) }
         // ChapterDownloadService + DownloadRepositoryImpl bindings moved to :data:download's

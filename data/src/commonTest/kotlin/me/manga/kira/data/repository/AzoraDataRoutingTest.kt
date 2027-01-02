@@ -11,6 +11,7 @@ import me.manga.kira.core.dispatchers.DispatcherProvider
 import me.manga.kira.core.error.AppError
 import me.manga.kira.core.result.AppResult
 import me.manga.kira.data.local.dao.ChapterDao
+import me.manga.kira.data.local.dao.ChapterIdCanonicalKey
 import me.manga.kira.data.local.dao.ChapterIdUrl
 import me.manga.kira.data.local.entity.SavedChapterEntity
 import me.manga.kira.domain.model.Chapter
@@ -483,6 +484,15 @@ class AzoraDataRoutingTest {
 
         override suspend fun getSavedChapterCanonicalKeys(mangaId: Long): List<String> = emptyList()
 
+        override suspend fun getChapterIdCanonicalKeyPairsBatch(
+            api: String,
+            mangaCanonicalKey: String,
+            canonicalKeys: List<String>,
+        ): List<ChapterIdCanonicalKey> =
+            canonicalKeys.mapNotNull { key ->
+                idByUrl(key)?.let { ChapterIdCanonicalKey(id = it, canonicalKey = key) }
+            }
+
         override suspend fun getChapterByIdSuspend(chapterId: Long): SavedChapterEntity? = byId(chapterId)
 
         override suspend fun getChapterIdsByUrlsBatch(
@@ -533,6 +543,11 @@ class AzoraDataRoutingTest {
         ): Flow<SavedChapterEntity?> = flowOf(null)
 
         override suspend fun markChaptersNotDownloaded(
+            ids: List<Long>,
+            emptyList: List<String>,
+        ) = error("unused")
+
+        override suspend fun markChaptersNotDownloadedBatch(
             ids: List<Long>,
             emptyList: List<String>,
         ) = error("unused")

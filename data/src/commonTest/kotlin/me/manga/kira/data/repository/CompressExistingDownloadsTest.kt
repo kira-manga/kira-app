@@ -11,8 +11,10 @@ import kotlinx.coroutines.test.runTest
 import me.manga.kira.core.cache.HttpCacheClearer
 import me.manga.kira.core.dispatchers.DispatcherProvider
 import me.manga.kira.core.storage.SharedPrefsHelper
+import me.manga.kira.data.local.dao.ActiveDownloadPair
 import me.manga.kira.data.local.dao.ChapterDao
 import me.manga.kira.data.local.dao.ChapterDownloadDao
+import me.manga.kira.data.local.dao.ChapterIdCanonicalKey
 import me.manga.kira.data.local.dao.ChapterIdUrl
 import me.manga.kira.data.local.dao.MangaDao
 import me.manga.kira.data.local.entity.ChapterDownloadEntity
@@ -151,6 +153,12 @@ class CompressExistingDownloadsTest {
 
         override suspend fun getSavedChapterCanonicalKeys(mangaId: Long): List<String> = error("unused")
 
+        override suspend fun getChapterIdCanonicalKeyPairsBatch(
+            api: String,
+            mangaCanonicalKey: String,
+            canonicalKeys: List<String>,
+        ): List<ChapterIdCanonicalKey> = error("unused")
+
         override suspend fun getChapterIdsByUrlsBatch(
             mangaUrl: String,
             urls: List<String>,
@@ -187,6 +195,11 @@ class CompressExistingDownloadsTest {
         override suspend fun getChapterByIdSuspend(chapterId: Long): SavedChapterEntity? = downloaded.firstOrNull { it.id == chapterId }
 
         override suspend fun markChaptersNotDownloaded(
+            ids: List<Long>,
+            emptyList: List<String>,
+        ) = error("unused")
+
+        override suspend fun markChaptersNotDownloadedBatch(
             ids: List<Long>,
             emptyList: List<String>,
         ) = error("unused")
@@ -344,6 +357,19 @@ class CompressExistingDownloadsTest {
     private class StateServingDownloadDao(
         private val stateByChapter: Map<Long, DownloadingState>,
     ) : FakeChapterDownloadDao() {
+        override suspend fun getAllActiveDownloadPairs(
+            runningState: DownloadingState,
+            compressingState: DownloadingState,
+            queuedState: DownloadingState,
+            downloadedState: DownloadingState,
+        ): List<ActiveDownloadPair> {
+            val activeStates = setOf(runningState, compressingState, queuedState, downloadedState)
+            return stateByChapter
+                .filterValues { it in activeStates }
+                .keys
+                .map { chapterId -> ActiveDownloadPair(mangaId = chapterId * 10, chapterId = chapterId) }
+        }
+
         override suspend fun getDownloadByChapter(chapterId: Long): ChapterDownloadEntity? =
             stateByChapter[chapterId]?.let { state ->
                 ChapterDownloadEntity(

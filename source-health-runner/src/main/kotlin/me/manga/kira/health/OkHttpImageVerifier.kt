@@ -28,6 +28,7 @@ data class ImageVerifyRequest(
     val effectiveHeaders: Map<String, String>,
     val config: SourceConfig,
     val isCover: Boolean,
+    val hostTrust: SourceHostTrust? = null,
 )
 
 /**
@@ -45,7 +46,7 @@ class OkHttpImageVerifier(
         coverUrl: String,
         hostTrust: SourceHostTrust,
     ): Map<String, String> {
-        val staticHeaders = config.headers + config.imageHeaders
+        val staticHeaders = expandImageHeaders(config, config.headers + config.imageHeaders)
         if (staticHeaders.isEmpty()) return emptyMap()
         val allowed =
             hostTrust.allowsSensitiveHeaders(config.api, coverUrl) ||
@@ -59,6 +60,44 @@ class OkHttpImageVerifier(
                 headers = staticHeaders,
                 hostTrust = hostTrust,
             )
+        }
+    }
+
+    /** Applies `hostTrust`-sanitized `config.imageHeaders` alongside `pageHeaders` for Stage 5 parity. */
+    fun filterPageHeaders(
+        config: SourceConfig,
+        pageUrl: String,
+        pageHeaders: Map<String, String>,
+        hostTrust: SourceHostTrust,
+    ): Map<String, String> {
+        val merged = LinkedHashMap<String, String>()
+        for ((name, value) in expandImageHeaders(config, config.imageHeaders)) {
+            merged[name] = value
+        }
+        for ((name, value) in pageHeaders) {
+            merged.keys.removeAll { it.equals(name, ignoreCase = true) }
+            merged[name] = value
+        }
+        if (merged.isEmpty()) return emptyMap()
+        return SourceRequestHeaderSanitizer.sanitizeForApi(
+            api = config.api,
+            url = pageUrl,
+            headers = merged,
+            hostTrust = hostTrust,
+        )
+    }
+
+    private fun expandImageHeaders(
+        config: SourceConfig,
+        headers: Map<String, String>,
+    ): Map<String, String> {
+        if (headers.isEmpty()) return emptyMap()
+        val base = config.baseUrl.trimEnd('/')
+        val imgBase = config.imageBase.trimEnd('/')
+        return headers.mapValues { (_, value) ->
+            value
+                .replace("{baseUrl}", base)
+                .replace("{imageBase}", imgBase)
         }
     }
 
@@ -83,7 +122,14 @@ class OkHttpImageVerifier(
                     traces = emptyList(),
                 )
             }
-            val primary = fetchImageBytes(request.url, request.effectiveHeaders, overrideUa = null)
+            val primary =
+                fetchImageBytes(
+                    url = request.url,
+                    headers = request.effectiveHeaders,
+                    overrideUa = null,
+                    api = request.config.api,
+                    hostTrust = request.hostTrust,
+                )
             if (primary.networkError != null) {
                 return@withContext ImageVerificationResult(
                     url = request.url,
@@ -281,13 +327,16 @@ class OkHttpImageVerifier(
     private fun isValidImageSuccess(attempt: ImageFetchAttempt): Boolean =
         attempt.networkError == null &&
             attempt.status in HTTP_OK_START..HTTP_OK_END &&
-            FailureClassifier.isValidImageBytes(attempt.bytes)
+            FailureClassifier.isValidImageBytes(attempt.bytes) &&
+            !FailureClassifier.isBelowMinImageSize(attempt.bytes)
 
     @Suppress("LongMethod", "ReturnCount", "NestedBlockDepth", "CyclomaticComplexMethod")
     private fun fetchImageBytes(
         url: String,
         headers: Map<String, String>,
         overrideUa: String?,
+        api: String? = null,
+        hostTrust: SourceHostTrust? = null,
     ): ImageFetchAttempt {
         val traces = mutableListOf<ProbeTrace>()
         var currentUrl = url
@@ -339,7 +388,13 @@ class OkHttpImageVerifier(
                     val prevOrigin = CanonicalUrlNormalizer.extractOrigin(currentUrl)
                     val nextOrigin = CanonicalUrlNormalizer.extractOrigin(nextUrl)
                     if (prevOrigin != nextOrigin) {
-                        currentHeaders = SourceRequestHeaderSanitizer.stripSensitiveHeaders(currentHeaders)
+                        currentHeaders =
+                            SourceRequestHeaderSanitizer.sanitizeForApi(
+                                api = if (hostTrust != null) api else null,
+                                url = nextUrl,
+                                headers = currentHeaders,
+                                hostTrust = hostTrust ?: SourceHostTrust { _, _ -> false },
+                            )
                     }
                     currentUrl = nextUrl
                     hops++

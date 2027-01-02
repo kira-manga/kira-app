@@ -58,7 +58,7 @@
     <string name="details_unbookmark_chapter">Remover marcação do capítulo</string>
     <string name="error_auth">Erro de autenticação</string>
     <string name="error_network">Erro de rede</string>
-    <string name="error_network_forbidden">Acesso negado. Toque em Ajuda para resolver o problema </string>
+    <string name="error_network_forbidden">Acesso negado. Toque em Ajuda para resolver o problema.</string>
     <string name="error_platform">Não compatível com este dispositivo</string>
     <string name="error_storage">Erro de armazenamento</string>
     <string name="error_validation">Entrada inválida</string>
@@ -117,7 +117,7 @@
     <string name="no_failed_downloads">Nenhum download com falha</string>
     <string name="no_reading_history">Nenhum histórico de leitura ainda</string>
     <string name="no_updates">Nenhuma atualização ainda</string>
-    <string name="np_admin_active_filter_search">Busca: "%1$s"</string>
+    <string name="np_admin_active_filter_search">Busca: “%1$s”</string>
     <string name="np_admin_active_filter_status">Status: %1$s</string>
     <string name="np_admin_active_filter_type">Tipo: %1$s</string>
     <string name="np_admin_active_filter_version">Versão: v%1$s</string>

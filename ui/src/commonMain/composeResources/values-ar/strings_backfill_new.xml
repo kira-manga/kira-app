@@ -20,14 +20,14 @@
     <string name="details_resume_chapter">متابعة %1$s</string>
     <string name="details_resume_finished">لقد أنهيت هذه المانجا</string>
     <string name="details_unbookmark_chapter">إزالة إشارة الفصل</string>
-    <string name="error_network_forbidden">محظور، اضغط على المساعدة لحل المشكلة </string>
+    <string name="error_network_forbidden">محظور. اضغط على المساعدة لحل المشكلة.</string>
     <string name="feedback_submitted">شكرًا لك! تم إرسال ملاحظاتك.</string>
     <string name="home_source_icon">أيقونة المصدر</string>
     <string name="home_status_adult_body">يحتوي هذا المصدر على محتوى للبالغين وهو محظور حاليًا.</string>
     <string name="library_card_read_chapters_desc">الفصول المقروءة</string>
     <string name="library_more_options">خيارات أخرى</string>
     <string name="library_single_delete_message">سيتم حذف كل التقدّم وحالة القراءة والإشارات المرجعية والفصول المنزّلة لهذه المانجا نهائيًا ولا يمكن استعادتها.</string>
-    <string name="np_admin_active_filter_search">بحث: "%1$s"</string>
+    <string name="np_admin_active_filter_search">بحث: «%1$s»</string>
     <string name="np_admin_active_filter_status">الحالة: %1$s</string>
     <string name="np_admin_active_filter_type">النوع: %1$s</string>
     <string name="np_admin_active_filter_version">الإصدار: v%1$s</string>

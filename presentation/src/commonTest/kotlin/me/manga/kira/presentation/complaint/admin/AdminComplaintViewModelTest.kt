@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import me.manga.kira.core.error.AppError
 import me.manga.kira.domain.model.complaint.ComplaintStatus
 import me.manga.kira.domain.model.complaint.ComplaintSummary
 import me.manga.kira.domain.model.complaint.ComplaintType
@@ -22,6 +23,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -143,8 +145,9 @@ class AdminComplaintViewModelTest {
 
         val state = vm.state.value
         assertFalse(state.isLoading)
-        assertNotNull(state.error)
-        assertFalse(state.error!!.contains("PERMISSION_DENIED"), "raw Firestore text must never reach state")
+        val error = assertIs<AppError.Unexpected>(assertNotNull(state.error))
+        assertNull(error.cause, "raw Firestore causes must never cross into typed state")
+        assertFalse(error.message.contains("PERMISSION_DENIED"), "raw Firestore text must never reach state")
         assertEquals(AdminComplaintStatistics(), state.statistics)
     }
 

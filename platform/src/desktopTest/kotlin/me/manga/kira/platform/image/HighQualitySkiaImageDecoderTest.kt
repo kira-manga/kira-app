@@ -136,6 +136,27 @@ class HighQualitySkiaImageDecoderTest {
             }
         }
 
+    @Test
+    fun oversizedEncodedPayloadFailsBoundedAndClosesSource() =
+        runTest {
+            var closed = false
+            val payload = ByteArray(128) { it.toByte() }
+            val backing = Buffer().write(payload)
+            val trackingSource =
+                object : Source by backing {
+                    override fun close() {
+                        closed = true
+                        backing.close()
+                    }
+                }
+            val imageSource = ImageSource(trackingSource.buffer(), options.fileSystem)
+            val decoder = HighQualitySkiaImageDecoder(imageSource, options, maxEncodedBytes = 64)
+            assertFailsWith<IllegalStateException> {
+                decoder.decode()
+            }
+            assertTrue(closed, "HighQualitySkiaImageDecoder must close ImageSource on exit")
+        }
+
     private suspend fun assertSvgDecoded(
         bytes: ByteArray,
         mimeType: String?,

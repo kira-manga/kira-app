@@ -7,12 +7,16 @@ import me.manga.kira.sources.contracts.SignedSourceCatalogManifest
 import me.manga.kira.sources.contracts.SourceCatalogEntry
 import me.manga.kira.sources.contracts.SourceCatalogSignatureVerifier
 import me.manga.kira.sources.contracts.SourceRevisionArtifact
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.io.encoding.Base64
 
 /** Verifies the backend's exact signed-byte contract against application-pinned X.509 keys. */
+@OptIn(ExperimentalAtomicApi::class)
 class Ed25519ConfigSignatureVerifier(
     private val pinnedPublicKeys: Map<String, String>,
 ) : SourceCatalogSignatureVerifier {
+    private val decodedKeyCache = AtomicReference<Map<String, EdDSA.PublicKey>>(emptyMap())
     override fun verifyManifest(manifest: SignedSourceCatalogManifest): Boolean =
         runCatching {
             val metadata = manifest.metadata
@@ -78,15 +82,27 @@ class Ed25519ConfigSignatureVerifier(
         signatureBase64: String,
         payload: ByteArray,
     ): Boolean {
-        val publicKeyBytes = Base64.decode(requireNotNull(pinnedPublicKeys[keyId]))
         val signatureBytes = Base64.decode(signatureBase64)
         require(signatureBytes.size == ED25519_SIGNATURE_BYTES)
-        val publicKey =
+        val publicKey = decodedPublicKey(keyId)
+        return publicKey.signatureVerifier().tryVerifySignatureBlocking(payload, signatureBytes)
+    }
+
+    private fun decodedPublicKey(keyId: String): EdDSA.PublicKey {
+        decodedKeyCache.load()[keyId]?.let { return it }
+        val publicKeyBytes = Base64.decode(requireNotNull(pinnedPublicKeys[keyId]))
+        val decoded =
             CryptographyProvider.Default
                 .get(EdDSA)
                 .publicKeyDecoder(EdDSA.Curve.Ed25519)
                 .decodeFromByteArrayBlocking(EdDSA.PublicKey.Format.DER, publicKeyBytes)
-        return publicKey.signatureVerifier().tryVerifySignatureBlocking(payload, signatureBytes)
+        while (true) {
+            val current = decodedKeyCache.load()
+            current[keyId]?.let { return it }
+            if (decodedKeyCache.compareAndSet(current, current + (keyId to decoded))) {
+                return decoded
+            }
+        }
     }
 
     private fun sha256Hex(bytes: ByteArray): String =

@@ -211,9 +211,6 @@ internal fun settingsDestination(
         Screen.CrashDiagnostics.takeIf { crashDiagnosticsEnabled }
 }
 
-internal fun sourceManagementDestination(sourceAccessState: SourceAccessState): Screen =
-    if (sourceAccessState == SourceAccessState.ACTIVATED) {
-        Screen.RepoSettings(false)
-    } else {
-        Screen.StartReading(onboarding = false)
-    }
+internal fun sourceManagementDestination(
+    @Suppress("UNUSED_PARAMETER") sourceAccessState: SourceAccessState,
+): Screen = Screen.RepoSettings(isFirstOpen = false)

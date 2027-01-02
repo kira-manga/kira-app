@@ -11,6 +11,7 @@ import me.manga.kira.navigation.safePopBackStack
 import me.manga.kira.platform.intent.IntentLauncher
 import me.manga.kira.presentation.details.DetailsIntent
 import me.manga.kira.presentation.details.DetailsViewModel
+import me.manga.kira.sources.runtime.SourceHeaderPersistence
 import me.manga.kira.ui.details.DetailsScreen
 import me.manga.kira.ui.details.DetailsScreenByUrl
 import org.koin.compose.koinInject
@@ -85,6 +86,7 @@ fun MangaDetailsReworkScreenRoute(
 ) {
     val viewModel: DetailsViewModel = koinViewModel()
     val intentLauncher: IntentLauncher = koinInject()
+    val headerPersistence: SourceHeaderPersistence = koinInject()
 
     val args = backStackEntry.toRoute<Screen.MangaDetailsRework>()
 
@@ -93,6 +95,7 @@ fun MangaDetailsReworkScreenRoute(
         ownerEntry = backStackEntry,
         onRetry = { viewModel.submit(DetailsIntent.OnCloudflareSolverReturned(it)) },
         recoveryRequestId = viewModel::cloudflareRecoveryRequestId,
+        awaitPendingHeaders = headerPersistence::awaitPending,
     )
 
     val manga = Manga(
@@ -210,6 +213,7 @@ fun MangaDetailsByUrlReworkScreenRoute(
 ) {
     val viewModel: DetailsViewModel = koinViewModel()
     val intentLauncher: IntentLauncher = koinInject()
+    val headerPersistence: SourceHeaderPersistence = koinInject()
 
     val args = backStackEntry.toRoute<Screen.MangaDetails>()
 
@@ -218,6 +222,7 @@ fun MangaDetailsByUrlReworkScreenRoute(
         ownerEntry = backStackEntry,
         onRetry = { viewModel.submit(DetailsIntent.OnCloudflareSolverReturned(it)) },
         recoveryRequestId = viewModel::cloudflareRecoveryRequestId,
+        awaitPendingHeaders = headerPersistence::awaitPending,
     )
 
     DetailsScreenByUrl(

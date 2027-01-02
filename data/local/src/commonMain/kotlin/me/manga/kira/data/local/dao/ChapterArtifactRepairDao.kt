@@ -35,7 +35,7 @@ interface ChapterArtifactRepairDao {
     @Query("SELECT * FROM chapter_artifacts WHERE chapterId = :chapterId")
     suspend fun artifact(chapterId: Long): ChapterArtifactEntity?
 
-    @Query("SELECT id, api, url FROM saved_manga WHERE id = :mangaId")
+    @Query("SELECT id, api, url, canonicalKey FROM saved_manga WHERE id = :mangaId")
     suspend fun parent(mangaId: Long): ArtifactRepairParent?
 
     @Query(
@@ -43,8 +43,11 @@ interface ChapterArtifactRepairDao {
     )
     suspend fun notifications(chapterId: Long, mangaId: Long, api: String): List<ChapterNotification>
 
-    @Query("SELECT * FROM history_items WHERE api = :api AND mangaUrl = :mangaUrl AND chapterUrl = :chapterUrl")
-    suspend fun history(api: String, mangaUrl: String, chapterUrl: String): List<HistoryItemD>
+    @Query(
+        "SELECT * FROM history_items " +
+            "WHERE (api = :api AND canonicalKey = :mangaCanonicalKey) OR (mangaId = :mangaId AND mangaId > 0)",
+    )
+    suspend fun historyForWork(api: String, mangaCanonicalKey: String, mangaId: Long): List<HistoryItemD>
 
     @Update(entity = SavedChapterEntity::class)
     suspend fun writeSaved(update: ArtifactReadableUpdate): Int
@@ -106,14 +109,25 @@ private suspend fun ChapterArtifactRepairDao.clearMirrors(snapshot: ArtifactRepa
     for (mirror in notifications(chapter.id, chapter.mangaId, snapshot.parent.api)) {
         check(writeNotification(ArtifactReadableUpdate(mirror.id, false, emptyList())) == 1)
     }
-    // Rework history legitimately has mangaId=0; source + both URLs, not that ID, own it.
-    for (mirror in history(snapshot.parent.api, snapshot.parent.url, chapter.url)) {
-        check(writeHistory(ArtifactReadableUpdate(mirror.id, false, emptyList())) == 1)
+    // Match history by indexed (api, canonicalKey) / mangaId, then filter to the repaired chapter.
+    for (mirror in historyForWork(snapshot.parent.api, snapshot.parent.canonicalKey, snapshot.parent.id)) {
+        if (mirror.matchesRepairedChapter(chapter)) {
+            check(writeHistory(ArtifactReadableUpdate(mirror.id, false, emptyList())) == 1)
+        }
     }
 }
 
+internal fun HistoryItemD.matchesRepairedChapter(chapter: SavedChapterEntity): Boolean =
+    chapterUrl == chapter.url ||
+        (chapter.canonicalKey.startsWith("/") && chapterUrl.trimEnd('/').endsWith(chapter.canonicalKey.trimEnd('/')))
+
 /** Parent identity only; mutable library preferences must neither block nor be overwritten. */
-data class ArtifactRepairParent(val id: Long, val api: String, val url: String)
+data class ArtifactRepairParent(
+    val id: Long,
+    val api: String,
+    val url: String,
+    val canonicalKey: String = "",
+)
 
 /** Retained before probing; the writer rechecks every authority-bearing field in one transaction. */
 data class ArtifactRepairSnapshot(

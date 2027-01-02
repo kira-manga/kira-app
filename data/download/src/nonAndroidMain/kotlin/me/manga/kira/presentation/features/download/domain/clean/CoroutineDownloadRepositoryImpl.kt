@@ -29,6 +29,7 @@ import me.manga.kira.platform.notification.DownloadNotifier
 import me.manga.kira.platform.background.BackgroundExecutionGuard
 import me.manga.kira.platform.media.PageBytePolicy
 import me.manga.kira.platform.media.PageMediaInspector
+import me.manga.kira.core.dispatchers.platformIoDispatcher
 import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.core.util.data_classes.HandelDataClasses.toChapterDownloadEntity
 import me.manga.kira.core.util.data_classes.HandelDataClasses.toChapterEntity
@@ -263,7 +264,7 @@ class CoroutineDownloadRepositoryImpl(
                     throw ce
                 } catch (t: Throwable) {
                     log.e(t) { "Job for chapter ${next.chapterId} failed: ${t.message}" }
-                    runCatching { artifacts.fail(claim, t.message) }
+                    runCatching { artifacts.fail(claim, HeaderRefreshRules.persistedFailureMessage(t)) }
                 }
             }
         } catch (failure: Throwable) {
@@ -337,9 +338,9 @@ class CoroutineDownloadRepositoryImpl(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                val isChallenge = HeaderRefreshRules.isCloudflareChallengeFailure(t.message)
-                log.e(t) { "Resolve failed for chapter ${entity.chapterId} (challenge=$isChallenge): ${t.message}" }
-                artifacts.fail(claim, if (isChallenge) CLOUDFLARE_CHALLENGE else (t.message ?: "Resolve failed"))
+                val message = HeaderRefreshRules.persistedFailureMessage(t)
+                log.e(t) { "Resolve failed for chapter ${entity.chapterId}: $message" }
+                artifacts.fail(claim, message)
                 return
             }
         val imageUrls = resolved.imageUrls
@@ -350,7 +351,9 @@ class CoroutineDownloadRepositoryImpl(
 
         val savedChapter = entity.toChapterEntity()
         val outDir = appFileSystem.chapterDir(entity.mangaId, entity.chapterId)
-        artifacts.ownership.files(claim) { appFileSystem.fileSystem().createDirectories(outDir) }
+        withContext(platformIoDispatcher) {
+            artifacts.ownership.files(claim) { appFileSystem.fileSystem().createDirectories(outDir) }
+        }
 
         val downloadedPaths = mutableListOf<String>()
         for ((index, page) in resolved.pages.withIndex()) {
@@ -372,10 +375,11 @@ class CoroutineDownloadRepositoryImpl(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                log.e(t) { "Failed page $index of chapter ${entity.chapterId}: ${t.message}" }
+                val message = HeaderRefreshRules.persistedFailureMessage(t)
+                log.e(t) { "Failed page $index of chapter ${entity.chapterId}: $message" }
                 // Mark failed and bail. We keep the partially-downloaded pages on disk — the next
                 // retry will overwrite them and the cleanup path runs via deleteChapterFiles().
-                artifacts.fail(claim, t.message ?: "Page $index failed")
+                artifacts.fail(claim, message)
                 return
             }
 
@@ -390,7 +394,9 @@ class CoroutineDownloadRepositoryImpl(
         // M1 (clean seam): CBZ archiving + size capture + library/notification bookkeeping + the
         // terminal SUCCESS write now live in ChapterFinalizer (idempotent + reusable by the iOS
         // background engine, which finalizes once the background URLSession reports all pages done).
-        chapterFinalizer.finalize(entity, downloadedPaths, claim)
+        withContext(platformIoDispatcher) {
+            chapterFinalizer.finalize(entity, downloadedPaths, claim)
+        }
     }
 
     /** iOS download-notification title for a chapter ("<manga> - Ch <n>"). */
@@ -408,7 +414,7 @@ class CoroutineDownloadRepositoryImpl(
         claim: ChapterArtifactClaim,
         api: String,
     ): String =
-        withContext(Dispatchers.Default) {
+        withContext(platformIoDispatcher) {
             val dir = appFileSystem.chapterDir(chapter.mangaId, chapter.id)
             downloadValidatedPage(
                 httpClient,

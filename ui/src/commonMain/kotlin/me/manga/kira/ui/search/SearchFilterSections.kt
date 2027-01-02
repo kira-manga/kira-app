@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -169,8 +170,10 @@ private fun DropdownSection(
     selectedValue: String?,
     onChange: (List<String>) -> Unit,
 ) {
+    if (filter.options.isEmpty()) return
     var menuOpen by remember { mutableStateOf(false) }
-    val selectedLabel = filter.options.firstOrNull { it.value == selectedValue }?.label ?: filter.options.first().label
+    val selectedLabel =
+        filter.options.firstOrNull { it.value == selectedValue }?.label ?: filter.options.firstOrNull()?.label.orEmpty()
     Text(text = sectionTitle(filter), style = MaterialTheme.typography.titleMedium)
     ExposedDropdownMenuBox(expanded = menuOpen, onExpandedChange = { menuOpen = it }) {
         OutlinedTextField(
@@ -209,7 +212,14 @@ private fun ToggleSection(
 ) {
     val checked = (selected.firstOrNull() ?: filter.defaultValues.firstOrNull()) == "true"
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = LocalSpacing.current.sm),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = checked,
+                    role = Role.Switch,
+                    onValueChange = { onChange(listOf(if (it) "true" else "false")) },
+                ).padding(vertical = LocalSpacing.current.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -219,7 +229,7 @@ private fun ToggleSection(
         )
         Switch(
             checked = checked,
-            onCheckedChange = { onChange(listOf(if (it) "true" else "false")) },
+            onCheckedChange = null,
         )
     }
 }

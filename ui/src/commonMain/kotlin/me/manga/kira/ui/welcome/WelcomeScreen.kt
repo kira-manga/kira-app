@@ -31,7 +31,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -156,8 +155,8 @@ fun WelcomeScreen(
                         drawRect(
                             brush = Brush.linearGradient(
                                 colors = listOf(primary, secondary, base),
-                                start = Offset(0f, 1500f * sweep),
-                                end = Offset(1500f * (1f - sweep), 1500f),
+                                start = Offset(0f, size.height * sweep),
+                                end = Offset(size.width * (1f - sweep), size.height),
                             ),
                         )
                     },
@@ -215,8 +214,8 @@ fun WelcomeScreen(
                     onClick = onGetStarted,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 52.dp)
-                        .clip(RoundedCornerShape(26.dp)),
+                        .defaultMinSize(minHeight = 52.dp),
+                    shape = RoundedCornerShape(26.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                     ),

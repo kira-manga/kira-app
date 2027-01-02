@@ -139,11 +139,12 @@ final class ReaderPageTransportTests: XCTestCase {
         XCTAssertFalse(sanitized.httpShouldHandleCookies)
         XCTAssertEqual(sanitized.value(forHTTPHeaderField: "Referer"), "https://trusted.test/")
 
+        let trustedTransfer = try fixture.register(trustedHosts: ["trusted.test"], url: "https://trusted.test/page.jpg")
         var trustedRedirect = URLRequest(url: URL(string: "https://trusted.test/page-2.jpg")!)
         trustedRedirect.setValue("cf_clearance=secret", forHTTPHeaderField: "Cookie")
         trustedRedirect.setValue("Bearer token", forHTTPHeaderField: "Authorization")
         var observedTrusted: URLRequest?
-        fixture.transport.urlSession(.shared, task: transfer.task,
+        fixture.transport.urlSession(.shared, task: trustedTransfer.task,
                                      willPerformHTTPRedirection: fixture.response(status: 302, url: "https://trusted.test/page.jpg"),
                                      newRequest: trustedRedirect) { observedTrusted = $0 }
         XCTAssertEqual(observedTrusted?.value(forHTTPHeaderField: "Cookie"), "cf_clearance=secret")
@@ -208,6 +209,60 @@ final class ReaderPageTransportTests: XCTestCase {
         XCTAssertNil(sanitized.value(forHTTPHeaderField: "Proxy-Authorization"))
         XCTAssertFalse(sanitized.httpShouldHandleCookies)
         XCTAssertEqual(sanitized.value(forHTTPHeaderField: "Referer"), "https://trusted.test/")
+    }
+
+    func testRedirectToNonHttpSchemesIsBlocked() throws {
+        let fixture = try NativeReaderTransferFixture(limit: 4)
+        let transfer = try fixture.register(trustedHosts: ["trusted.test"], url: "https://trusted.test/page.jpg")
+        for blockedURL in ["file:///etc/passwd", "data:image/png;base64,AAAA", "ftp://trusted.test/page.jpg"] {
+            let redirect = URLRequest(url: URL(string: blockedURL)!)
+            var observed: URLRequest? = redirect
+            fixture.transport.urlSession(.shared, task: transfer.task,
+                                         willPerformHTTPRedirection: fixture.response(status: 302, url: "https://trusted.test/page.jpg"),
+                                         newRequest: redirect) { observed = $0 }
+            XCTAssertNil(observed, "Non-HTTP(S) redirect scheme must be blocked: \(blockedURL)")
+        }
+    }
+
+    func testMultiHopRedirectTaintPersistsAfterUntrustedDowngradedOrPortChangedHop() throws {
+        let chains: [(String, String)] = [
+            ("untrusted-host", "https://evil.test/hop.jpg"),
+            ("https-to-http-downgrade", "http://trusted.test/hop.jpg"),
+            ("port-change", "https://trusted.test:8443/hop.jpg"),
+        ]
+        for (label, taintHopURL) in chains {
+            let fixture = try NativeReaderTransferFixture(limit: 4)
+            let transfer = try fixture.register(trustedHosts: ["trusted.test"], url: "https://trusted.test/page.jpg")
+
+            var hop1 = URLRequest(url: URL(string: taintHopURL)!)
+            hop1.setValue("cf_clearance=secret", forHTTPHeaderField: "Cookie")
+            hop1.setValue("Bearer token", forHTTPHeaderField: "Authorization")
+            hop1.setValue("Basic proxy", forHTTPHeaderField: "Proxy-Authorization")
+            var observedHop1: URLRequest?
+            fixture.transport.urlSession(.shared, task: transfer.task,
+                                         willPerformHTTPRedirection: fixture.response(status: 302, url: "https://trusted.test/page.jpg"),
+                                         newRequest: hop1) { observedHop1 = $0 }
+            let sanitizedHop1 = try XCTUnwrap(observedHop1, label)
+            XCTAssertNil(sanitizedHop1.value(forHTTPHeaderField: "Cookie"), label)
+            XCTAssertFalse(sanitizedHop1.httpShouldHandleCookies, label)
+
+            // Hop 2 bounces back to the original trusted HTTPS host; taint must persist.
+            var hop2 = URLRequest(url: URL(string: "https://trusted.test/final.jpg")!)
+            hop2.setValue("cf_clearance=secret", forHTTPHeaderField: "Cookie")
+            hop2.setValue("Bearer token", forHTTPHeaderField: "Authorization")
+            hop2.setValue("Basic proxy", forHTTPHeaderField: "Proxy-Authorization")
+            hop2.setValue("https://trusted.test/", forHTTPHeaderField: "Referer")
+            var observedHop2: URLRequest?
+            fixture.transport.urlSession(.shared, task: transfer.task,
+                                         willPerformHTTPRedirection: fixture.response(status: 302, url: taintHopURL),
+                                         newRequest: hop2) { observedHop2 = $0 }
+            let sanitizedHop2 = try XCTUnwrap(observedHop2, label)
+            XCTAssertNil(sanitizedHop2.value(forHTTPHeaderField: "Cookie"), label)
+            XCTAssertNil(sanitizedHop2.value(forHTTPHeaderField: "Authorization"), label)
+            XCTAssertNil(sanitizedHop2.value(forHTTPHeaderField: "Proxy-Authorization"), label)
+            XCTAssertFalse(sanitizedHop2.httpShouldHandleCookies, label)
+            XCTAssertEqual(sanitizedHop2.value(forHTTPHeaderField: "Referer"), "https://trusted.test/", label)
+        }
     }
 }
 

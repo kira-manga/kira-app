@@ -17,7 +17,11 @@ import java.net.URI
  * Body mirrors the legacy `:shared` `IntentLauncher.desktop.kt` actual byte-for-byte; only the
  * type shape changed (`actual class` → `class : IntentLauncher`) and `actual fun` → `override`.
  */
-class DesktopIntentLauncher : IntentLauncher {
+class DesktopIntentLauncher internal constructor(
+    private val browseUrl: ((URI) -> Unit)?,
+) : IntentLauncher {
+
+    constructor() : this(browseUrl = null)
 
     private val logger = Logger.withTag(TAG)
 
@@ -26,15 +30,29 @@ class DesktopIntentLauncher : IntentLauncher {
     }.getOrNull()
 
     override fun openUrl(url: String) {
+        val uri = parseAllowedWebUri(url)
+        if (uri == null) {
+            logger.w { "Refusing to open url with unsupported or invalid scheme" }
+            return
+        }
+        val customBrowse = browseUrl
+        if (customBrowse != null) {
+            try {
+                customBrowse(uri)
+            } catch (t: Throwable) {
+                logger.w(t) { "Failed to open url" }
+            }
+            return
+        }
         val d = desktop
         if (d == null || !d.isSupported(Desktop.Action.BROWSE)) {
-            logger.w { "Desktop.BROWSE unsupported — cannot open url=$url" }
+            logger.w { "Desktop.BROWSE unsupported — cannot open url" }
             return
         }
         try {
-            d.browse(URI(url))
+            d.browse(uri)
         } catch (t: Throwable) {
-            logger.w(t) { "Failed to open url=$url" }
+            logger.w(t) { "Failed to open url" }
         }
     }
 
@@ -65,8 +83,16 @@ class DesktopIntentLauncher : IntentLauncher {
     private fun encode(s: String): String =
         java.net.URLEncoder.encode(s, Charsets.UTF_8).replace("+", "%20")
 
-    private companion object {
+    internal companion object {
         const val TAG = "IntentLauncher"
+        val ALLOWED_WEB_SCHEMES = setOf("http", "https")
+
+        fun parseAllowedWebUri(url: String): URI? {
+            val parsed = runCatching { URI(url) }.getOrNull() ?: return null
+            val scheme = parsed.scheme?.lowercase() ?: return null
+            if (scheme !in ALLOWED_WEB_SCHEMES) return null
+            return parsed
+        }
     }
 }
 

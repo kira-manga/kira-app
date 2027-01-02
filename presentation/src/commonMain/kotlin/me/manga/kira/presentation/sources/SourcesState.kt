@@ -1,7 +1,10 @@
 package me.manga.kira.presentation.sources
 
+import me.manga.kira.core.error.AppError
+import me.manga.kira.domain.model.sources.CustomSourceRepo
 import me.manga.kira.domain.model.sources.Source
 import me.manga.kira.presentation.mvi.MviState
+import me.manga.kira.presentation.sourceaccess.RepoUrlValidationError
 
 /**
  * Sources screen MVI state.
@@ -79,6 +82,18 @@ data class SourcesState(
     val isSubmittingComplaint: Boolean = false,
     /** Candidate selection permanently retires legacy source requests for this retained VM. */
     val legacyRequestRetired: Boolean = false,
+    // Part 2: Default Kira catalog & external JSON repository management.
+    val defaultCatalogEnabled: Boolean = true,
+    val customRepos: List<CustomSourceRepo> = emptyList(),
+    val addRepoDialogOpen: Boolean = false,
+    val addRepoUrlInput: String = "",
+    val addRepoValidationError: RepoUrlValidationError? = null,
+    val isAddingRepo: Boolean = false,
+    val addRepoError: AppError? = null,
+    val refreshingRepoIds: Set<String> = emptySet(),
+    val isRefreshingAllRepos: Boolean = false,
+    val pendingRemoveRepo: CustomSourceRepo? = null,
+    val pendingDeepLinkRepoUrl: String? = null,
 ) : MviState {
 
     /** Convenience: true when the snapshot is empty and we're not still loading. */
@@ -86,28 +101,13 @@ data class SourcesState(
 
     /**
      * Sources bucketed by [Source.language], with each bucket sorted by [Source.priority]
-     * (lower comes first). The `:ui` LazyColumn renders one section per entry in this map: a
-     * language header (with a per-language `Switch`) plus the per-source rows. Same
-     * regroup-in-`:presentation` posture as the History / Updates date grouping (§82.3, §83.3) —
-     * keeps the flat-domain contract while letting the screen render its preferred section shape.
-     *
-     * Sort parity-fix: native `RepoSettingsViewModel.kt:35` does
-     * `repoList = sourcesRepository.repoTaps.sortedBy { it.PRIORITY }` and then
-     * `groupedByLanguage()` (native line 114-115) groups that priority-sorted list, so within each
-     * language sources are ordered by `PRIORITY`. The upstream `legacy.allSources` flow is
-     * `SourcesDao.getAllSources()` = `SELECT * FROM sources ORDER BY priority`, so the rows already
-     * arrive priority-ordered; the `sortedBy { it.priority }` before the `groupBy` is a (harmless)
-     * defensive re-assertion of native's within-language priority ordering. `groupBy` is
-     * LinkedHashMap-backed, so the language-bucket (key) order remains the first-seen order of the
-     * priority-sorted list — matching native, which likewise relies on the priority-sorted list's
-     * first-seen language order.
+     * (lower comes first). Cached via [lazy] on this immutable snapshot to avoid per-recomposition
+     * sorting and map allocations.
      */
-    val groupedByLanguage: Map<String, List<Source>>
-        get() = items.sortedBy { it.priority }.groupBy { it.language }
+    val groupedByLanguage: Map<String, List<Source>> by lazy {
+        items.sortedBy { it.priority }.groupBy { it.language }
+    }
 
-    /**
-     * Convenience: count of currently-enabled sources. Computed (no field) so the value stays
-     * in sync with [items] without a redundant copy in [SourcesViewModel.handle].
-     */
-    val enabledCount: Int get() = items.count { it.isEnabled }
+    /** Convenience: count of currently-enabled sources (lazily cached per state instance). */
+    val enabledCount: Int by lazy { items.count { it.isEnabled } }
 }

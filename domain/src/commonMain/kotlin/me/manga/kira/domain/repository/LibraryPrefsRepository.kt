@@ -1,13 +1,14 @@
 package me.manga.kira.domain.repository
 
-import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
 import me.manga.kira.domain.model.library.GridDensity
 import me.manga.kira.domain.model.library.LibraryCategory
 import me.manga.kira.domain.model.library.LibraryDisplay
 import me.manga.kira.domain.model.library.LibraryFilter
+import me.manga.kira.domain.model.library.LibraryPrefsSnapshot
 import me.manga.kira.domain.model.library.LibrarySort
 import me.manga.kira.domain.model.library.SortDirection
+import kotlin.time.Instant
 
 /**
  * User library-display preference store.
@@ -102,6 +103,11 @@ import me.manga.kira.domain.model.library.SortDirection
  *    that was subsequently fulfilled across §§346 + 347.
  */
 interface LibraryPrefsRepository {
+    /**
+     * Synchronous snapshot of all persisted library display preferences for initial ViewModel
+     * state, avoiding a first-frame flash before the individual preference flows emit.
+     */
+    fun currentSnapshot(): LibraryPrefsSnapshot = LibraryPrefsSnapshot()
 
     /**
      * Hot stream of the user's current Library sort mode. Emits the persisted value (or

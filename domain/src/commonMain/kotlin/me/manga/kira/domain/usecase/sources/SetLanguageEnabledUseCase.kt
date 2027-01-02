@@ -1,6 +1,7 @@
 package me.manga.kira.domain.usecase.sources
 
 import me.manga.kira.domain.model.sources.SourceAccessState
+import me.manga.kira.domain.repository.CustomSourceRepoRepository
 import me.manga.kira.domain.repository.SourceAccessRepository
 import me.manga.kira.domain.repository.SourcesRepository
 
@@ -80,9 +81,17 @@ import me.manga.kira.domain.repository.SourcesRepository
 class SetLanguageEnabledUseCase(
     private val repository: SourcesRepository,
     private val sourceAccessRepository: SourceAccessRepository,
+    private val customRepoRepository: CustomSourceRepoRepository? = null,
 ) {
-    suspend operator fun invoke(language: String, enabled: Boolean): Boolean {
-        if (sourceAccessRepository.state.value != SourceAccessState.ACTIVATED) return false
+    suspend operator fun invoke(
+        language: String,
+        enabled: Boolean,
+    ): Boolean {
+        val hasDefaultAccess =
+            sourceAccessRepository.state.value == SourceAccessState.ACTIVATED ||
+                sourceAccessRepository.isDefaultCatalogEnabled()
+        val hasEnabledCustomRepos = customRepoRepository?.currentRepos()?.any { it.isEnabled } == true
+        if (!hasDefaultAccess && !hasEnabledCustomRepos) return false
         repository.setLanguageEnabled(language, enabled)
         return true
     }

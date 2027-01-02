@@ -1,5 +1,7 @@
 package me.manga.kira.presentation.features.statistics.domain
 
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.flow.Flow
@@ -57,7 +59,7 @@ import me.manga.kira.data.local.dao.StatisticsDeo
 //   - `startReadingSession()` — `ReadingSessionRepositoryImpl.kt` (Phase 6.4.x.statistics
 //     strangler-fig `start()` impl).
 //   - `endReadingSession()` — `ReadingSessionRepositoryImpl.kt` (matching `end()` impl).
-@OptIn(ExperimentalTime::class)
+@OptIn(ExperimentalTime::class, ExperimentalAtomicApi::class)
 class StatisticsRepository(
     statisticsDeo: StatisticsDeo,
     private val dataStoreHelper: DataStoreHelper,
@@ -78,19 +80,18 @@ class StatisticsRepository(
      */
     val readMinutesFlow: Flow<Int> = dataStoreHelper.readMinutesFlow
 
-    private var sessionStartMillis: Long = 0L
+    private val sessionStartMillis = AtomicLong(0L)
 
     fun startReadingSession() {
-        sessionStartMillis = Clock.System.now().toEpochMilliseconds()
+        sessionStartMillis.store(Clock.System.now().toEpochMilliseconds())
     }
 
     /** Call from ViewModel.onPause() (or Fragment.onPause()) */
     suspend fun endReadingSession() {
-        val start = sessionStartMillis
-        if (start == 0L) return  // no session in progress
+        val start = sessionStartMillis.exchange(0L)
+        if (start == 0L) return // no session in progress
 
         val elapsedMs = Clock.System.now().toEpochMilliseconds() - start
-        sessionStartMillis = 0L
 
         // Round down to whole minutes
         val addedMinutes = (elapsedMs / 60_000L).toInt()

@@ -17,12 +17,16 @@ import okio.Path.Companion.toPath
  */
 class AndroidAppFileSystem(context: Context) : AppFileSystem {
 
-    override val filesDir: Path = context.filesDir.absolutePath.toPath()
-    override val cacheDir: Path = context.cacheDir.absolutePath.toPath()
+    private val appContext: Context = context.applicationContext ?: context
 
-    // Secondary cache on external storage; null when no external volume is mounted. Captured at
-    // construction (Context is not retained). Swept by clearCacheLargerThan for native parity.
-    override val externalCacheDir: Path? = context.externalCacheDir?.absolutePath?.toPath()
+    override val filesDir: Path = appContext.filesDir.absolutePath.toPath()
+    override val cacheDir: Path = appContext.cacheDir.absolutePath.toPath()
+
+    // Secondary cache on external storage; null when no external volume is mounted. Resolved lazily
+    // so cold-start DI construction avoids eager external-storage Binder/I/O on the main thread.
+    override val externalCacheDir: Path? by lazy {
+        appContext.externalCacheDir?.absolutePath?.toPath()
+    }
 
     override fun fileSystem(): FileSystem = FileSystem.SYSTEM
 }

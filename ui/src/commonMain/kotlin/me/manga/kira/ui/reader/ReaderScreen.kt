@@ -145,6 +145,7 @@ import me.manga.kira.ui.generated.resources.np_reader_no_next_chapter
 import me.manga.kira.ui.generated.resources.np_reader_share
 import me.manga.kira.ui.common.rememberAppErrorMessageResolver
 import me.manga.kira.core.error.AppError
+import me.manga.kira.core.identity.CanonicalUrlNormalizer
 import me.manga.kira.domain.model.Chapter
 import me.manga.kira.domain.model.Manga
 import me.manga.kira.domain.model.reader.Page
@@ -497,18 +498,23 @@ internal fun ReaderScreenContent(
     // (a non-composable coroutine) can show it without calling stringResource.
     val notInLibraryMsg = stringResource(Res.string.np_reader_bookmark_not_in_library)
 
+    val currentOnNavigateBack by rememberUpdatedState(onNavigateBack)
+    val currentOnOpenInWebView by rememberUpdatedState(onOpenInWebView)
+    val currentErrorMessage by rememberUpdatedState(errorMessage)
+    val currentNotInLibraryMsg by rememberUpdatedState(notInLibraryMsg)
+
     LaunchedEffect(effects) {
         effects.collect { effect ->
             when (effect) {
-                ReaderEffect.NavigateBack -> onNavigateBack()
+                ReaderEffect.NavigateBack -> currentOnNavigateBack()
                 is ReaderEffect.ShowError ->
-                    scope.launch { snackbarHostState.showSnackbar(errorMessage(effect.error)) }
+                    scope.launch { snackbarHostState.showSnackbar(currentErrorMessage(effect.error)) }
                 // #15 — bookmark tapped on a not-in-library chapter (toggle no-op): nudge the
                 // user to add the manga to their Library first instead of silently doing nothing.
                 ReaderEffect.ShowNotInLibrary ->
-                    scope.launch { snackbarHostState.showSnackbar(notInLibraryMsg) }
+                    scope.launch { snackbarHostState.showSnackbar(currentNotInLibraryMsg) }
                 is ReaderEffect.OpenChapterInWebView ->
-                    onOpenInWebView(effect.url, effect.api)
+                    currentOnOpenInWebView(effect.url, effect.api)
                 // The route rejects a busy request BEFORE invoking this lazy capture. The collector
                 // returns immediately, so Back and other effects remain responsive while sharing.
                 ReaderEffect.ShareCurrentPage -> currentOnSharePage {
@@ -697,6 +703,7 @@ internal fun ReaderScreenContent(
                         onToggleUi = { onIntent(ReaderIntent.OnUiToggle) },
                         pageProgress = state.pageProgress,
                         pageProgressHandles = state.pageProgressHandles,
+                        errorMessages = errorMessage,
                     )
                 }
                 // #4 safety net: a loaded-but-empty, no-error state must NEVER render nothing (the
@@ -709,27 +716,8 @@ internal fun ReaderScreenContent(
                 )
             }
 
-            // Next-chapter transition overlay (GAP-RDR-05). Mirrors the legacy `NextChapterCard`
-            // / `errorCard`: once the user reaches the LAST page of the current chapter, a
-            // full-screen surface fades in over the page area showing "You are in <current>" →
-            // "Going to <next>", tappable to advance (dispatches OnNextChapter). When there is no
-            // next chapter, it shows a terminal "last chapter" message instead (legacy errorCard
-            // "No Next Chapter"). The card supplements the existing top-bar Next button + silent
-            // auto-advance with the visible transition affordance the audit flagged as missing.
-            //
-            // Gated on: pages loaded AND positioned on the last page. Suppressed for a 1-page
-            // chapter only when there's also no next chapter (nothing to transition to and the
-            // user just opened it). The overlay sits ABOVE the page Box but BELOW the chrome
-            // stack so the top bar / HUD stay tappable over it.
-            // #5: the floating last-page overlay is for PAGED modes only (pagers can't host an inline
-            // list item). Continuous-scroll modes (WEBTOON / CONTINUOUS_VERTICAL) render the
-            // next-chapter affordance INLINE as a boundary card after the last image in
-            // [ReaderVerticalList] — so gating here on `isPaged` avoids showing both.
-            // #14: when a next chapter EXISTS the pagers now append a full dummy "Next Chapter" page
-            // after the last image (see [ReaderHorizontalPager] / [ReaderVerticalPager]); the floating
-            // banner would duplicate that affordance, so it is shown only for the TERMINAL chapter
-            // (`!canGoNext`) to surface the "last chapter" message on the final image.
-            val onLastPage = state.hasPages && state.currentPageIndex >= state.pages.lastIndex
+            // Guard on pages.size > 1 so a 1-page terminal chapter is not covered immediately on open.
+            val onLastPage = state.pages.size > 1 && state.currentPageIndex >= state.pages.lastIndex
             if (onLastPage && state.readingMode.isPaged && !state.canGoNext) {
                 NextChapterOverlay(
                     currentChapter = state.activeChapter ?: chapter,
@@ -737,7 +725,7 @@ internal fun ReaderScreenContent(
                     isLoadingNext = state.isLoading,
                     // Terminal chapter: nothing to advance to (the card is a non-clickable message).
                     onGoToNext = { onIntent(ReaderIntent.OnNextChapter) },
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
                 )
             }
 
@@ -1308,6 +1296,7 @@ private fun ReaderPageLayout(
     onToggleUi: () -> Unit,
     pageProgress: Map<String, PageDownloadProgress>,
     pageProgressHandles: Map<String, PageProgressHandle>,
+    errorMessages: (AppError) -> String,
 ) {
     when (readingMode) {
         ReadingMode.RIGHT_TO_LEFT -> ReaderHorizontalPager(
@@ -1324,6 +1313,7 @@ private fun ReaderPageLayout(
             pageProgress = pageProgress,
             pageProgressHandles = pageProgressHandles,
             sourceApi = feedState.manga?.api,
+            errorMessages = errorMessages,
         )
         ReadingMode.LEFT_TO_RIGHT -> ReaderHorizontalPager(
             pages = feedState.pages,
@@ -1339,6 +1329,7 @@ private fun ReaderPageLayout(
             pageProgress = pageProgress,
             pageProgressHandles = pageProgressHandles,
             sourceApi = feedState.manga?.api,
+            errorMessages = errorMessages,
         )
         // DEFAULT and VERTICAL both render the paged-vertical layout in legacy
         // (`VerticalReadingMode.kt`). Treating `DEFAULT` as a synonym for `VERTICAL` here is
@@ -1359,6 +1350,7 @@ private fun ReaderPageLayout(
             pageProgress = pageProgress,
             pageProgressHandles = pageProgressHandles,
             sourceApi = feedState.manga?.api,
+            errorMessages = errorMessages,
         )
         // WEBTOON and CONTINUOUS_VERTICAL both render as free-scroll `LazyColumn` in legacy
         // (`WebToonReadingMode.kt` / `ContinuousVerticalReadingMode.kt`). They're not paged
@@ -1386,6 +1378,7 @@ private fun ReaderPageLayout(
             onToggleUi = onToggleUi,
             pageProgress = pageProgress,
             pageProgressHandles = pageProgressHandles,
+            errorMessages = errorMessages,
         )
     }
 }
@@ -1403,6 +1396,7 @@ private fun ReaderVerticalList(
     onToggleUi: () -> Unit,
     pageProgress: Map<String, PageDownloadProgress>,
     pageProgressHandles: Map<String, PageProgressHandle>,
+    errorMessages: (AppError) -> String,
 ) {
     // #5 continuous reader: render an interleaved feed (pages + inline chapter-boundary cards) instead
     // of the raw page list. `pages`/`currentPageIndex` stay in PAGE-index space (the VM is unchanged);
@@ -1485,7 +1479,10 @@ private fun ReaderVerticalList(
         contentScale = contentScale,
         pageProgress = pageProgress,
         pageProgressHandles = pageProgressHandles,
+        pageChapters = feedState.pageChapters,
+        anchorChapterUrl = feedState.chapter?.url,
         sourceApi = feedState.manga?.api,
+        errorMessages = errorMessages,
     )
 }
 
@@ -1502,7 +1499,10 @@ private fun ReaderVerticalListBody(
     contentScale: ContentScale,
     pageProgress: Map<String, PageDownloadProgress>,
     pageProgressHandles: Map<String, PageProgressHandle>,
+    pageChapters: List<String>,
+    anchorChapterUrl: String?,
     sourceApi: String?,
+    errorMessages: (AppError) -> String,
 ) {
     LazyColumn(
         state = listState,
@@ -1541,6 +1541,9 @@ private fun ReaderVerticalListBody(
         ) { index, item ->
             when (item) {
                 is ReaderFeedItem.Image -> {
+                    val chapterKey =
+                        (pageChapters.getOrNull(item.pageIndex) ?: anchorChapterUrl)
+                            ?.let(CanonicalUrlNormalizer::canonicalMediaPath)
                     ReaderPageItem(
                         page = item.page,
                         screenHeightDb = screenHeightDb,
@@ -1552,6 +1555,9 @@ private fun ReaderVerticalListBody(
                         // (image fits within its slot, native default). Passed down from ReaderVerticalList.
                         contentScale = contentScale,
                         sourceApi = sourceApi,
+                        chapterCanonicalKey = chapterKey,
+                        pageIndex = item.pageIndex,
+                        errorMessages = errorMessages,
                     )
                 }
                 // Inline chapter boundary AFTER the last image of a chapter (native parity). It is the
@@ -1603,6 +1609,7 @@ private fun ReaderHorizontalPager(
     pageProgress: Map<String, PageDownloadProgress>,
     pageProgressHandles: Map<String, PageProgressHandle>,
     sourceApi: String?,
+    errorMessages: (AppError) -> String,
 ) {
     // #14: when a next chapter exists, append ONE dummy "Next Chapter" page after the last image
     // (index == pages.size). The last image is then dwellable — it is no longer the pager's last
@@ -1693,6 +1700,9 @@ private fun ReaderHorizontalPager(
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Fit,
                         sourceApi = sourceApi,
+                        chapterCanonicalKey = CanonicalUrlNormalizer.canonicalMediaPath(activeChapter.url),
+                        pageIndex = index,
+                        errorMessages = errorMessages,
                     )
                 } else {
                     // Dummy "Next Chapter" page — full-viewport boundary card; tapping it also advances.
@@ -1737,6 +1747,7 @@ private fun ReaderVerticalPager(
     pageProgress: Map<String, PageDownloadProgress>,
     pageProgressHandles: Map<String, PageProgressHandle>,
     sourceApi: String?,
+    errorMessages: (AppError) -> String,
 ) {
     // #14: dummy "Next Chapter" page after the last image — see [ReaderHorizontalPager] for the full
     // rationale. The last image is dwellable and the advance fires only when swiping onto the dummy.
@@ -1805,6 +1816,9 @@ private fun ReaderVerticalPager(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit,
                 sourceApi = sourceApi,
+                chapterCanonicalKey = CanonicalUrlNormalizer.canonicalMediaPath(activeChapter.url),
+                pageIndex = index,
+                errorMessages = errorMessages,
             )
         } else {
             // Dummy "Next Chapter" page — full-viewport boundary card; tapping it also advances.
@@ -2051,6 +2065,8 @@ private fun ReaderVerticalPrefetchEffects(
     )
     ReaderVerticalLookaheadPrefetch(
         pages = feedState.pages,
+        pageChapters = feedState.pageChapters,
+        anchorChapterUrl = feedState.chapter?.url,
         currentPageIndex = currentPageIndex,
         sourceApi = feedState.manga?.api,
     )
@@ -2093,6 +2109,8 @@ private fun ReaderVerticalProactiveAppend(
 @Composable
 private fun ReaderVerticalLookaheadPrefetch(
     pages: List<Page>,
+    pageChapters: List<String>,
+    anchorChapterUrl: String?,
     currentPageIndex: Int,
     sourceApi: String?,
 ) {
@@ -2101,13 +2119,19 @@ private fun ReaderVerticalLookaheadPrefetch(
     val headerRefreshKey = LocalReaderHeaderRefreshKey.current
     val prefetchScope = rememberCoroutineScope()
     val activePrefetches = remember { LinkedHashMap<String, Job>() }
+    val lastRefreshKey = remember { mutableStateOf(headerRefreshKey) }
     DisposableEffect(Unit) {
         onDispose {
             activePrefetches.values.forEach { it.cancel() }
             activePrefetches.clear()
         }
     }
-    LaunchedEffect(currentPageIndex, pages, windowWidthPx, sourceApi, headerRefreshKey) {
+    LaunchedEffect(currentPageIndex, pages, pageChapters, anchorChapterUrl, windowWidthPx, sourceApi, headerRefreshKey) {
+        if (lastRefreshKey.value != headerRefreshKey) {
+            activePrefetches.values.forEach { it.cancel() }
+            activePrefetches.clear()
+            lastRefreshKey.value = headerRefreshKey
+        }
         if (pages.isEmpty()) {
             activePrefetches.values.forEach { it.cancel() }
             activePrefetches.clear()
@@ -2115,20 +2139,26 @@ private fun ReaderVerticalLookaheadPrefetch(
         }
         val start = (currentPageIndex + 1).coerceAtMost(pages.size)
         val endExclusive = (currentPageIndex + 1 + READER_LOOKAHEAD_PREFETCH_COUNT).coerceAtMost(pages.size)
-        val windowPages = (start until endExclusive).map { pages[it] }
-        val targetUrls = windowPages.mapTo(hashSetOf()) { it.url }
+        val windowIndices = (start until endExclusive).toList()
+        val targetUrls = windowIndices.mapTo(hashSetOf()) { pages[it].url }
         val staleKeys = activePrefetches.keys.filter { it !in targetUrls }
         staleKeys.forEach { key -> activePrefetches.remove(key)?.cancel() }
         val imageLoader = SingletonImageLoader.get(context)
-        windowPages.forEach { page ->
+        windowIndices.forEach { pageIndex ->
+            val page = pages[pageIndex]
             val existing = activePrefetches[page.url]
             if (existing == null || existing.isCancelled) {
+                val chapterKey =
+                    (pageChapters.getOrNull(pageIndex) ?: anchorChapterUrl)
+                        ?.let(CanonicalUrlNormalizer::canonicalMediaPath)
                 val request =
                     buildReaderPageRequest(
                         context = context,
                         page = page,
                         windowWidthPx = windowWidthPx,
                         sourceApi = sourceApi,
+                        chapterCanonicalKey = chapterKey,
+                        pageIndex = pageIndex,
                     )
                 activePrefetches[page.url] =
                     prefetchScope.launch(Dispatchers.Default) {

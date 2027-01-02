@@ -78,7 +78,7 @@
         "data/remote/build.gradle.kts": "b3b6b649da2b62cdea782e850b3a624306054ac665e49f4cdcec982097c25075",
         "desktopApp/build.gradle.kts": "33cbe01c54993042df2ce3bc5bf20dedaf23256969b1c3097ad77a226bdc99ba",
         "domain/build.gradle.kts": "ade4c1e77d35a3e57879b45159e2d10c96d0c33f879d53df4bc085f0208bb85f",
-        "gradle.properties": "fbcfeeae64de28e5a2756cd74a01f1c8b9eceedf395d5c114573c0aea6fc9f2a",
+        "gradle.properties": "381c2947f948976986c9bea3efbd11cfbe838b93c247ab2cd7ce7d977c3911da",
         "gradle/libs.versions.toml": "e6a465b467b3b2d312b2cca34509146d608cad567eb358ad70c33ae12f78bc2e",
         "platform/build.gradle.kts": "88de9859b66d47df9df0ff6765017939537a856292ed808697c4121f39109a94",
         "presentation/build.gradle.kts": "e084af1ba5a9906e7639f49f55d004075d91cf0c5cf32adcc493da960d432b92",

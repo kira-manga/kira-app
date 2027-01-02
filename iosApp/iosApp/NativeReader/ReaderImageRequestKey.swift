@@ -13,9 +13,24 @@ func readerIsSensitiveHeader(_ name: String) -> Bool {
 
 func readerIsHostTrusted(_ host: String?, trustedHosts: Set<String>) -> Bool {
     guard let raw = host?.trimmingCharacters(in: .whitespaces).lowercased(), !raw.isEmpty else { return false }
+    let normalizedHost = raw.hasSuffix(".") ? String(raw.dropLast()) : raw
+    guard !normalizedHost.isEmpty else { return false }
     return trustedHosts.contains { declared in
-        let normalized = declared.trimmingCharacters(in: .whitespaces).lowercased()
-        return !normalized.isEmpty && raw == normalized
+        let trimmed = declared.trimmingCharacters(in: .whitespaces).lowercased()
+        let normalized = trimmed.hasSuffix(".") ? String(trimmed.dropLast()) : trimmed
+        return !normalized.isEmpty && normalizedHost == normalized
+    }
+}
+
+func readerIsHostMatchingSuffix(_ host: String?, suffixes: Set<String>) -> Bool {
+    guard let raw = host?.trimmingCharacters(in: .whitespaces).lowercased(), !raw.isEmpty else { return false }
+    let normalizedHost = raw.hasSuffix(".") ? String(raw.dropLast()) : raw
+    guard !normalizedHost.isEmpty else { return false }
+    return suffixes.contains { suffix in
+        let trimmed = suffix.trimmingCharacters(in: .whitespaces).lowercased()
+            .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        guard !trimmed.isEmpty, trimmed.contains(".") else { return false }
+        return normalizedHost == trimmed || normalizedHost.hasSuffix(".\(trimmed)")
     }
 }
 
@@ -35,27 +50,54 @@ private func readerIsSchemeDowngrade(from previousURL: URL?, to nextURL: URL?) -
     return nextURL?.scheme?.lowercased() != "https"
 }
 
-func readerSanitizedHeaders(_ headers: [String: String], for url: URL, trustedHosts: Set<String>) -> [String: String] {
-    if readerIsHostTrusted(url.host, trustedHosts: trustedHosts) { return headers }
+func readerSanitizedHeaders(
+    _ headers: [String: String],
+    for url: URL,
+    trustedHosts: Set<String>,
+    tierBTrustedSuffixes: Set<String> = []
+) -> [String: String] {
+    let isHttps = url.scheme?.lowercased() == "https"
+    if isHttps && readerIsHostTrusted(url.host, trustedHosts: trustedHosts) {
+        return headers
+    }
+    _ = tierBTrustedSuffixes
     return headers.filter { !readerIsSensitiveHeader($0.key) }
+}
+
+func readerRedirectHopIsTainted(
+    _ request: URLRequest,
+    from previousURL: URL? = nil,
+    originalURL: URL? = nil,
+    trustedHosts: Set<String>
+) -> Bool {
+    guard let url = request.url else { return true }
+    if url.scheme?.lowercased() != "https" { return true }
+    let downgraded = readerIsSchemeDowngrade(from: previousURL, to: url)
+        || readerIsSchemeDowngrade(from: originalURL, to: url)
+    if downgraded { return true }
+    let nextPort = readerEffectivePort(for: url)
+    let prevChanged = previousURL.map { readerEffectivePort(for: $0) != nextPort } ?? false
+    let origChanged = originalURL.map { readerEffectivePort(for: $0) != nextPort } ?? false
+    if prevChanged || origChanged { return true }
+    return !readerIsHostTrusted(url.host, trustedHosts: trustedHosts)
 }
 
 func readerSanitizedRedirectRequest(
     _ request: URLRequest,
     from previousURL: URL? = nil,
     originalURL: URL? = nil,
-    trustedHosts: Set<String>
+    trustedHosts: Set<String>,
+    tainted: Bool = false,
+    tierBTrustedSuffixes: Set<String> = []
 ) -> URLRequest {
-    let downgraded = readerIsSchemeDowngrade(from: previousURL, to: request.url)
-        || readerIsSchemeDowngrade(from: originalURL, to: request.url)
-    let portChanged: Bool = {
-        guard let next = request.url else { return false }
-        let nextPort = readerEffectivePort(for: next)
-        let prevChanged = previousURL.map { readerEffectivePort(for: $0) != nextPort } ?? false
-        let origChanged = originalURL.map { readerEffectivePort(for: $0) != nextPort } ?? false
-        return prevChanged || origChanged
-    }()
-    if !downgraded, !portChanged, let url = request.url, readerIsHostTrusted(url.host, trustedHosts: trustedHosts) {
+    _ = tierBTrustedSuffixes
+    let isTainted = tainted || readerRedirectHopIsTainted(
+        request,
+        from: previousURL,
+        originalURL: originalURL,
+        trustedHosts: trustedHosts
+    )
+    if !isTainted {
         return request
     }
     var sanitized = request
@@ -82,6 +124,23 @@ func readerImageRequestKey(url: String, headers: [String: String], width: CGFloa
     }
     append(url)
     append(String(Double(width)))
+    for (name, value) in readerSortedHeaders(headers) {
+        append(name.lowercased())
+        append(value)
+    }
+    return hash.finalize().map { String(format: "%02x", $0) }.joined()
+}
+
+/// Disk cache stores the raw downloaded file independent of decode width so pinch-zoom, rotation,
+/// and reading-mode switches reuse the cached file without re-downloading.
+func readerImageDiskCacheKey(url: String, headers: [String: String]) -> String {
+    var hash = SHA256()
+    func append(_ value: String) {
+        let bytes = Data(value.utf8)
+        hash.update(data: Data("\(bytes.count):".utf8))
+        hash.update(data: bytes)
+    }
+    append(url)
     for (name, value) in readerSortedHeaders(headers) {
         append(name.lowercased())
         append(value)

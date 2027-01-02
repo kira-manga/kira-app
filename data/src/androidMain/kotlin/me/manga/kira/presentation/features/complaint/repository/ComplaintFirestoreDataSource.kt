@@ -5,7 +5,6 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.Filter
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ServerTimestamp
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import me.manga.kira.presentation.features.complaint.model.Complaint
 import me.manga.kira.presentation.features.complaint.model.ComplaintStatus
@@ -78,10 +77,8 @@ class ComplaintFirestoreDataSource(
                 try {
                     // Support both new and legacy single-letter fields
                     val uid = doc.getString("userId") ?: doc.getString("a") ?: "0"
-                    val type =
-                        ComplaintType.valueOf(
-                            doc.getString("type") ?: doc.getString("b") ?: ComplaintType.CUSTOM.name,
-                        )
+                    val rawType = doc.getString("type") ?: doc.getString("b") ?: ComplaintType.CUSTOM.name
+                    val type = runCatching { ComplaintType.valueOf(rawType) }.getOrDefault(ComplaintType.CUSTOM)
                     val subject = doc.getString("subject") ?: doc.getString("c") ?: "0"
                     val body = doc.getString("body") ?: doc.getString("d") ?: "0"
 
@@ -114,48 +111,40 @@ class ComplaintFirestoreDataSource(
             .reversed()
     }
 
-    override suspend fun getAllComplaints(): List<Complaint> =
-        try {
-            val snapshot = complaintsCol.get().await()
-            snapshot.documents.mapNotNull { doc ->
-                try {
-                    val userId = doc.getString("userId") ?: doc.getString("a") ?: "0"
-                    val type =
-                        ComplaintType.valueOf(
-                            doc.getString("type") ?: doc.getString("b") ?: ComplaintType.CUSTOM.name,
-                        )
-                    val subject = doc.getString("subject") ?: doc.getString("c") ?: "0"
-                    val body = doc.getString("body") ?: doc.getString("d") ?: "0"
-                    val status =
-                        doc.getString("status")?.toComplaintStatus()
-                            ?: doc.getString("f")?.toComplaintStatus()
-                            ?: doc.getString("e")?.toComplaintStatus()
-                            ?: ComplaintStatus.OPEN
+    override suspend fun getAllComplaints(): List<Complaint> {
+        val snapshot = complaintsCol.get().await()
+        return snapshot.documents.mapNotNull { doc ->
+            try {
+                val userId = doc.getString("userId") ?: doc.getString("a") ?: "0"
+                val rawType = doc.getString("type") ?: doc.getString("b") ?: ComplaintType.CUSTOM.name
+                val type = runCatching { ComplaintType.valueOf(rawType) }.getOrDefault(ComplaintType.CUSTOM)
+                val subject = doc.getString("subject") ?: doc.getString("c") ?: "0"
+                val body = doc.getString("body") ?: doc.getString("d") ?: "0"
+                val status =
+                    doc.getString("status")?.toComplaintStatus()
+                        ?: doc.getString("f")?.toComplaintStatus()
+                        ?: doc.getString("e")?.toComplaintStatus()
+                        ?: ComplaintStatus.OPEN
 
-                    @Suppress("UNCHECKED_CAST")
-                    val metadata = (doc.get("metadata") ?: doc.get("g")) as? Map<String, Any> ?: emptyMap()
+                @Suppress("UNCHECKED_CAST")
+                val metadata = (doc.get("metadata") ?: doc.get("g")) as? Map<String, Any> ?: emptyMap()
 
-                    Complaint(
-                        id = doc.id,
-                        userId = userId,
-                        type = type,
-                        subject = subject,
-                        body = body,
-                        status = status,
-                        metadata = metadata.mapValues { it.value.toString() },
-                        createdAt = doc.extractCreatedAt(),
-                    )
-                } catch (_: Exception) {
-                    log.e { "Failed to parse a complaint document" }
-                    null
-                }
+                Complaint(
+                    id = doc.id,
+                    userId = userId,
+                    type = type,
+                    subject = subject,
+                    body = body,
+                    status = status,
+                    metadata = metadata.mapValues { it.value.toString() },
+                    createdAt = doc.extractCreatedAt(),
+                )
+            } catch (_: Exception) {
+                log.e { "Failed to parse a complaint document" }
+                null
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            log.e { "Failed to fetch complaints" }
-            emptyList()
         }
+    }
 
     override suspend fun updateComplaint(complaint: Complaint) {
         val dto = ComplaintDto.fromDomain(complaint)

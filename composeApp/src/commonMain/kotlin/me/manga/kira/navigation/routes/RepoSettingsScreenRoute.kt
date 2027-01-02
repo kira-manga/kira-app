@@ -1,6 +1,7 @@
 package me.manga.kira.navigation.routes
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -8,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
+import androidx.navigation.toRoute
 import me.manga.kira.core.result.AppResult
 import me.manga.kira.di.ComplaintBackendEntrypoint
 import me.manga.kira.di.ComplaintBackendHostOwner
@@ -15,6 +17,7 @@ import me.manga.kira.navigation.Screen
 import me.manga.kira.navigation.safeNavigate
 import me.manga.kira.navigation.safePopBackStack
 import me.manga.kira.platform.intent.IntentLauncher
+import me.manga.kira.presentation.sources.SourcesIntent
 import me.manga.kira.presentation.sources.SourcesViewModel
 import me.manga.kira.ui.complaint.ComplaintUnavailableDialog
 import me.manga.kira.ui.sources.SourcesScreen
@@ -121,11 +124,18 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun RepoSettingsScreenRoute(
     navController: NavController,
-    @Suppress("UNUSED_PARAMETER") backStackEntry: NavBackStackEntry,
+    backStackEntry: NavBackStackEntry,
     complaintHost: ComplaintBackendHostOwner = koinInject(),
 ) {
     val viewModel: SourcesViewModel = koinViewModel()
     val launcher: IntentLauncher = koinInject()
+    val args = runCatching { backStackEntry.toRoute<Screen.RepoSettings>() }.getOrNull()
+    val pendingRepoUrl = args?.pendingRepoUrl
+    LaunchedEffect(pendingRepoUrl) {
+        if (!pendingRepoUrl.isNullOrBlank()) {
+            viewModel.submit(SourcesIntent.OnReceiveDeepLinkRepo(pendingRepoUrl))
+        }
+    }
     val selection by complaintHost.selection.collectAsState()
     var unavailable by remember(complaintHost) { mutableStateOf(false) }
     val refuse: (String) -> Unit = remember(complaintHost) { { unavailable = true } }

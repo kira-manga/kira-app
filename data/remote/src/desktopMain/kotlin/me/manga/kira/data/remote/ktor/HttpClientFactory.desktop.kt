@@ -4,24 +4,11 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.plugins.logging.LogLevel
-import io.ktor.client.plugins.logging.Logging
 import io.ktor.serialization.kotlinx.json.json
-import me.manga.kira.core.network.SourceRequestHeaderSanitizer
 import okio.Path
 import okio.Path.Companion.toPath
 import java.io.File
 
-/**
- * Debug/release signal for HTTP logging on Desktop (JVM).
- *
- * Native gates the HttpLoggingInterceptor on BuildConfig.DEBUG (Android-only). Desktop has no such
- * build flag, so debuggability is probed via the JVM class-assertion status
- * (`desiredAssertionStatus()` is enabled in dev/debug runs via `-ea`, disabled in normal release
- * runs). The Logging plugin below is installed with `LogLevel.NONE`, so nothing is logged in any
- * run today; the flag exists so a manual bump to HEADERS/BODY stays gated to debug runs and never
- * leaks request bodies in a release run — without an out-of-scope build or DI change.
- */
 private object HttpLoggingFlag
 
 actual val isHttpLoggingEnabled: Boolean = HttpLoggingFlag::class.java.desiredAssertionStatus()
@@ -33,21 +20,13 @@ actual fun createHttpClient(
     val cache = if (cacheResponses) createPersistentHttpCache(httpCacheDirectory()) else null
     return HttpClient(CIO) {
         this.followRedirects = followRedirects
-        install(ContentNegotiation) { json(DefaultJson) }
-        // Network request/response logging intentionally OFF (LogLevel.NONE) — debug the reader/library
-        // FLOW via FlowLog (tag "KiraFlow"), not request bodies. Bump to HEADERS/BODY to debug networking.
-        if (isHttpLoggingEnabled) {
-            install(Logging) {
-                level = LogLevel.NONE
-                sanitizeHeader { header -> SourceRequestHeaderSanitizer.isSensitiveHeader(header) }
-            }
+        engine {
+            // Disable CIO's default 15s whole-request ceiling so slow-but-progressing downloads
+            // and large chapter responses are bounded only by HttpTimeout's connect/socket timeouts.
+            requestTimeout = 0
         }
+        install(ContentNegotiation) { json(DefaultJson) }
         install(HttpTimeout) {
-            // Parity with native AppModule.provideOkHttpClient: connectTimeout(30s) + readTimeout(60s)
-            // + writeTimeout(60s), and NO whole-request/callTimeout. socketTimeoutMillis approximates
-            // native's read/write timeout (Ktor has no separate write timeout). requestTimeoutMillis is
-            // intentionally omitted: native imposes no whole-request ceiling, so a slow-but-progressing
-            // large response must not be aborted as long as each read stays under the socket timeout.
             connectTimeoutMillis = 30_000
             socketTimeoutMillis = 60_000
         }

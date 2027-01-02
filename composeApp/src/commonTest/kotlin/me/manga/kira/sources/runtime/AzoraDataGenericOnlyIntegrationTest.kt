@@ -296,6 +296,25 @@ class AzoraDataGenericOnlyIntegrationTest {
 
         override suspend fun deleteOutsideCatalog(activeApis: List<String>): Int = 0
 
+        override suspend fun deleteByRepoId(repoId: String): Int = 0
+
+        override suspend fun setEnabledByRepoId(
+            repoId: String,
+            enabled: Boolean,
+        ): Int = 0
+
+        override suspend fun getExternalByRepoId(repoId: String): List<SourcesEntity> = emptyList()
+
+        override suspend fun disableExternalOutsideCatalog(
+            repoId: String,
+            activeApis: List<String>,
+        ): Int = 0
+
+        override suspend fun deleteExternalOutsideCatalog(
+            repoId: String,
+            activeApis: List<String>,
+        ): Int = 0
+
         override suspend fun updateCatalogMetadata(
             api: String,
             priority: Int,

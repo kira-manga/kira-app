@@ -78,6 +78,7 @@ object CatalogLoader {
                 override val enabled: Boolean = baseUrl.isNotBlank() && pinnedPublicKeys.isNotEmpty()
             }
         val httpClient = HttpClient(CIO)
+        var ownershipTransferred = false
         val remoteCatalog = KtorRemoteSourceCatalog(httpClient, remoteConfig)
 
         val tempDir = Files.createTempDirectory("kira-catalog-load-").toFile()
@@ -108,17 +109,36 @@ object CatalogLoader {
                     validator = DefaultSourceConfigValidator(DefaultStrategyRegistry()),
                     remote = remoteCatalog,
                 )
-            manager.refresh(force = true)
+            val refreshResult = manager.refresh(force = true)
+            val diag = manager.diagnostics.value
+            if (refreshResult is AppResult.Failure) {
+                error(
+                    "Live catalog refresh failed (origin=${diag.origin}, error=${refreshResult.error}, " +
+                        "lastSyncError=${diag.lastSyncError})",
+                )
+            }
+            if (remoteConfig.enabled && diag.origin.name != "REMOTE") {
+                System.err.println(
+                    "WARNING: --mode live did not activate REMOTE catalog (origin=${diag.origin}, " +
+                        "lastSyncError=${diag.lastSyncError})",
+                )
+            }
             val doc = manager.activeDocument()
-            val origin = manager.diagnostics.value.origin.name
-            LoadedCatalog(
-                document = doc,
-                origin = origin,
-                remoteCatalog = remoteCatalog,
-                signatureVerifier = verifier,
-                httpClient = httpClient,
-            )
+            val origin = diag.origin.name
+            val loaded =
+                LoadedCatalog(
+                    document = doc,
+                    origin = origin,
+                    remoteCatalog = remoteCatalog,
+                    signatureVerifier = verifier,
+                    httpClient = httpClient,
+                )
+            ownershipTransferred = true
+            loaded
         } finally {
+            if (!ownershipTransferred) {
+                runCatching { httpClient.close() }
+            }
             runCatching { db.close() }
             tempDir.deleteRecursively()
         }

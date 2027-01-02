@@ -119,6 +119,38 @@ class StorageCleanupTest {
             }
         }
 
+    @Test
+    fun orphanStorageGcPreservesCbzExtractDirectoryWhenReaderLeaseIsActive() =
+        runTest {
+            val root = Files.createTempDirectory("kira-orphan-gc-lease-")
+            val db = inMemoryDb()
+            try {
+                val appFs = testFs(root)
+                val extractedPage = appFs.cacheDir / "cbz_extract" / "1_1" / "page_0.jpg"
+                FileSystem.SYSTEM.createDirectories(checkNotNull(extractedPage.parent))
+                FileSystem.SYSTEM.write(extractedPage) { writeUtf8("page") }
+
+                val gc =
+                    OrphanStorageGc(
+                        appFileSystem = appFs,
+                        chapterDao = db.chapterDao(),
+                        downloadDao = db.chapterDownloadingDao(),
+                        artifactDao = db.chapterArtifactDao(),
+                        backupDao = db.backupDao(),
+                        dispatchers = TestDispatchers,
+                        hasActiveCbzLeases = { true },
+                    )
+                gc.sweep()
+                assertTrue(
+                    FileSystem.SYSTEM.exists(extractedPage),
+                    "active reader lease must prevent OrphanStorageGc from deleting extracted CBZ pages",
+                )
+            } finally {
+                db.close()
+                check(root.toFile().deleteRecursively())
+            }
+        }
+
     private suspend fun seedCommittedChapter(
         db: MangaDatabase,
         committedRel: String,

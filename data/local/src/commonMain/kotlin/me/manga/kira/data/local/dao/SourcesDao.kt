@@ -126,11 +126,46 @@ interface SourcesDao {
     @Query("DELETE FROM sources WHERE name = :name")
     suspend fun deleteSourceByName(name: String): Int
 
-    @Query("UPDATE sources SET isEnabled = 0 WHERE name NOT IN (:activeApis)")
+    @Query("UPDATE sources SET isEnabled = 0 WHERE origin = 'OFFICIAL' AND name NOT IN (:activeApis)")
     suspend fun disableOutsideCatalog(activeApis: List<String>): Int
 
-    @Query("DELETE FROM sources WHERE name NOT IN (:activeApis)")
+    @Query("DELETE FROM sources WHERE origin = 'OFFICIAL' AND name NOT IN (:activeApis)")
     suspend fun deleteOutsideCatalog(activeApis: List<String>): Int
+
+    @Query("DELETE FROM sources WHERE origin = 'EXTERNAL' AND repoId = :repoId")
+    suspend fun deleteByRepoId(repoId: String): Int
+
+    @Query("UPDATE sources SET isEnabled = :enabled WHERE origin = 'EXTERNAL' AND repoId = :repoId")
+    suspend fun setEnabledByRepoId(
+        repoId: String,
+        enabled: Boolean,
+    ): Int
+
+    @Query("SELECT * FROM sources WHERE origin = 'EXTERNAL' AND repoId = :repoId ORDER BY priority")
+    suspend fun getExternalByRepoId(repoId: String): List<SourcesEntity>
+
+    @Query(
+        """
+        UPDATE sources
+        SET isEnabled = 0
+        WHERE origin = 'EXTERNAL' AND repoId = :repoId AND name NOT IN (:activeApis)
+        """,
+    )
+    suspend fun disableExternalOutsideCatalog(
+        repoId: String,
+        activeApis: List<String>,
+    ): Int
+
+    @Query(
+        """
+        DELETE FROM sources
+        WHERE origin = 'EXTERNAL' AND repoId = :repoId AND name NOT IN (:activeApis)
+        """,
+    )
+    suspend fun deleteExternalOutsideCatalog(
+        repoId: String,
+        activeApis: List<String>,
+    ): Int
 
     @Query(
         """

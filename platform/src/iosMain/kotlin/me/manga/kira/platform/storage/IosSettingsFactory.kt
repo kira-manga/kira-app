@@ -17,10 +17,10 @@ import platform.Foundation.NSUserDefaults
 class IosSettingsFactory : SettingsFactory {
 
     override fun create(name: String): Settings =
-        NSUserDefaultsSettings(NSUserDefaults(suiteName = name))
+        NSUserDefaultsSettings(NSUserDefaults(suiteName = name) ?: NSUserDefaults.standardUserDefaults)
 
     override fun createObservable(name: String): ObservableSettings =
-        NSUserDefaultsSettings(NSUserDefaults(suiteName = name))
+        NSUserDefaultsSettings(NSUserDefaults(suiteName = name) ?: NSUserDefaults.standardUserDefaults)
 }
 
 /*

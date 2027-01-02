@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import me.manga.kira.core.logging.FlowLog
 import me.manga.kira.data.identity.SourceCanonicalIdentity
+import me.manga.kira.data.identity.SourceIdentityDescriptor
 import me.manga.kira.data.identity.SourceIdentityProvider
 import me.manga.kira.data.identity.SourceOriginResolver
 import me.manga.kira.data.local.dao.HistoryDao
@@ -66,10 +67,11 @@ class HistoryRepositoryImpl(
         // structurally-equal snapshots before the per-row domain mapping (same family as
         // LibraryRepositoryImpl.observeLibrary).
         historyDao.getAllHistory().distinctUntilChanged().map { rows ->
+            val descriptors = HashMap<String, SourceIdentityDescriptor?>()
             rows.map { entity ->
-                val descriptor = identityProvider.descriptorFor(entity.api)
+                val descriptor = descriptors.getOrPut(entity.api) { identityProvider.descriptorFor(entity.api) }
                 val resolvedMangaUrl = SourceOriginResolver.resolve(entity.mangaUrl, entity.canonicalKey, descriptor)
-                val chapterKey = SourceCanonicalIdentity.canonicalKey(entity.api, entity.chapterUrl, identityProvider)
+                val chapterKey = SourceCanonicalIdentity.canonicalKey(entity.api, entity.chapterUrl, descriptor)
                 val resolvedChapterUrl = SourceOriginResolver.resolve(entity.chapterUrl, chapterKey, descriptor)
                 entity.copy(mangaUrl = resolvedMangaUrl, chapterUrl = resolvedChapterUrl).toDomain()
             }

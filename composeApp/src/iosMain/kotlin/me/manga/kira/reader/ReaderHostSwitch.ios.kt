@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,8 +51,13 @@ import me.manga.kira.composeapp.generated.resources.retry
 import me.manga.kira.domain.model.Chapter
 import me.manga.kira.domain.model.Manga
 import me.manga.kira.presentation.reader.ReaderViewModel
+import me.manga.kira.sources.contracts.HeaderStore
+import me.manga.kira.sources.contracts.SourceRegistry
 import me.manga.kira.sources.runtime.ConfigHostTrust
+import me.manga.kira.sources.runtime.SourceHeaderPersistence
+import me.manga.kira.sources.runtime.sourceImageHeaders
 import me.manga.kira.ui.common.rememberAppErrorMessageResolver
+import me.manga.kira.ui.reader.LocalReaderHeaderRefreshKey
 import me.manga.kira.ui.reader.ReaderScreen
 import me.manga.kira.ui.theme.LocalIsDarkTheme
 import org.jetbrains.compose.resources.stringResource
@@ -113,6 +119,10 @@ private fun NativeReaderHost(
 ) {
     val scope = rememberCoroutineScope()
     val configHostTrust: ConfigHostTrust = koinInject()
+    val sourceRegistry: SourceRegistry = koinInject()
+    val headerStore: HeaderStore = koinInject()
+    val headerPersistence: SourceHeaderPersistence = koinInject()
+    val routeHeaderRefreshKey = LocalReaderHeaderRefreshKey.current
     val currentOnNavigateBack by rememberUpdatedState(onNavigateBack)
     val errorMessageResolver = rememberAppErrorMessageResolver()
     val currentErrorMessageResolver by rememberUpdatedState(errorMessageResolver)
@@ -129,10 +139,22 @@ private fun NativeReaderHost(
                 // for a full frame before it asks Navigation to push the WebView.
                 onOpenInWebViewEffect = webViewTransition.requestOpen,
                 onSolveCloudflare = webViewTransition.requestSolveCloudflare,
-                trustedHostsForApi = configHostTrust::trustedHostsForApi,
+                hostTrust = configHostTrust,
+                tierATrustedHostsForApi = configHostTrust::tierATrustedHostsForApi,
                 formatError = { error -> currentErrorMessageResolver(error) },
             )
         }
+    val effectiveRefreshKey = routeHeaderRefreshKey + webViewTransition.resumeCount
+    LaunchedEffect(session, manga.api, effectiveRefreshKey) {
+        if (effectiveRefreshKey > 0 && manga.api.isNotBlank()) {
+            headerPersistence.awaitPending(manga.api)
+            val freshHeaders =
+                sourceImageHeaders(sourceRegistry.descriptor(manga.api)) {
+                    headerStore.headersFor(manga.api)
+                }
+            session.applyRefreshedHeaders(effectiveRefreshKey, freshHeaders)
+        }
+    }
     val isDarkTheme = LocalIsDarkTheme.current
     ReaderNativeBridge.setDarkTheme(isDarkTheme)
     syncReaderNativeStrings()
@@ -171,6 +193,7 @@ private data class PendingWebViewRequest(
 
 private data class NativeReaderWebViewTransition(
     val readerMounted: Boolean,
+    val resumeCount: Int,
     val requestOpen: (url: String, api: String) -> Unit,
     val requestSolveCloudflare: (url: String, api: String) -> Unit,
 )
@@ -185,6 +208,7 @@ private fun rememberWebViewTransition(
     val currentOnSolveCloudflare by rememberUpdatedState(onSolveCloudflare)
     var pendingWebView by remember { mutableStateOf<PendingWebViewRequest?>(null) }
     var navigationDispatched by remember { mutableStateOf(false) }
+    var resumeCount by remember { mutableIntStateOf(0) }
     val requestOpen: (String, String) -> Unit =
         remember {
             { url, api -> pendingWebView = PendingWebViewRequest(url, api, isCloudflareChallenge = false) }
@@ -202,6 +226,7 @@ private fun rememberWebViewTransition(
                 if (event == Lifecycle.Event.ON_RESUME && navigationDispatched) {
                     navigationDispatched = false
                     pendingWebView = null
+                    resumeCount++
                 }
             }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -229,6 +254,7 @@ private fun rememberWebViewTransition(
 
     return NativeReaderWebViewTransition(
         readerMounted = pendingWebView == null,
+        resumeCount = resumeCount,
         requestOpen = requestOpen,
         requestSolveCloudflare = requestSolveCloudflare,
     )

@@ -14,8 +14,10 @@ import me.manga.kira.data.local.MIGRATION_14_15
 import me.manga.kira.data.local.MIGRATION_15_16
 import me.manga.kira.data.local.MIGRATION_16_17
 import me.manga.kira.data.local.MIGRATION_17_18
+import me.manga.kira.data.local.MIGRATION_18_19
 import me.manga.kira.data.local.MangaDatabase
 import me.manga.kira.data.local.ReaderProgressConstraints
+import me.manga.kira.data.local.SourcesOriginConstraints
 import me.manga.kira.data.local.entity.SavedChapterEntity
 import me.manga.kira.data.local.entity.SavedMangaEntity
 import java.io.Closeable
@@ -94,8 +96,16 @@ internal class ReaderProgressFixture : Closeable {
     private fun openDatabase(): MangaDatabase =
         Room
             .databaseBuilder<MangaDatabase>(name = file.absolutePath)
-            .addMigrations(MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
+            .addMigrations(
+                MIGRATION_13_14,
+                MIGRATION_14_15,
+                MIGRATION_15_16,
+                MIGRATION_16_17,
+                MIGRATION_17_18,
+                MIGRATION_18_19,
+            )
             .addCallback(ReaderProgressConstraints)
+            .addCallback(SourcesOriginConstraints)
             .setDriver(ReaderProgressForeignKeysDriver(BundledSQLiteDriver()))
             .setQueryCoroutineContext(Dispatchers.Default)
             .build()

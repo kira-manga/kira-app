@@ -43,6 +43,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
@@ -54,7 +55,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.collectLatest
 import me.manga.kira.domain.model.complaint.ComplaintHistory
 import me.manga.kira.domain.model.complaint.ComplaintStatus
 import me.manga.kira.domain.model.complaint.ComplaintSummary
@@ -209,16 +209,21 @@ fun ComplaintScreen(
     val deletedMessage = stringResource(Res.string.np_complaint_action_deleted)
     val bodyCopiedMessage = stringResource(Res.string.np_complaint_body_copied)
 
+    val currentReplySent by rememberUpdatedState(replySentMessage)
+    val currentUpdated by rememberUpdatedState(updatedMessage)
+    val currentDeleted by rememberUpdatedState(deletedMessage)
+    val currentBodyCopied by rememberUpdatedState(bodyCopiedMessage)
+
     LaunchedEffect(viewModel) {
-        viewModel.effects.collectLatest { effect ->
+        viewModel.effects.collect { effect ->
             val message =
                 when (effect) {
                     is ComplaintEffect.ShowActionSuccess ->
                         when (effect.action) {
-                            ComplaintAction.REPLY_SENT -> replySentMessage
-                            ComplaintAction.UPDATED -> updatedMessage
-                            ComplaintAction.DELETED -> deletedMessage
-                            ComplaintAction.BODY_COPIED -> bodyCopiedMessage
+                            ComplaintAction.REPLY_SENT -> currentReplySent
+                            ComplaintAction.UPDATED -> currentUpdated
+                            ComplaintAction.DELETED -> currentDeleted
+                            ComplaintAction.BODY_COPIED -> currentBodyCopied
                         }
                 }
             scope.launch { snackbarHostState.showSnackbar(message) }
@@ -709,6 +714,8 @@ private fun ComplaintInfoItem(
 @Composable
 private fun apiLevelToAndroidVersion(apiLevel: Int): String =
     when (apiLevel) {
+        36 -> "Android 16"
+        35 -> "Android 15"
         34 -> "Android 14"
         33 -> "Android 13"
         32 -> "Android 12L"

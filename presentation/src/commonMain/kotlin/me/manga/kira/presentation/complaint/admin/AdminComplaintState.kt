@@ -1,5 +1,6 @@
 package me.manga.kira.presentation.complaint.admin
 
+import me.manga.kira.core.error.AppError
 import me.manga.kira.domain.model.complaint.ComplaintStatus
 import me.manga.kira.domain.model.complaint.ComplaintSummary
 import me.manga.kira.domain.model.complaint.ComplaintType
@@ -140,7 +141,7 @@ import me.manga.kira.presentation.mvi.MviState
  */
 data class AdminComplaintState(
     val isLoading: Boolean = true,
-    val error: String? = null,
+    val error: AppError? = null,
     val all: List<ComplaintSummary> = emptyList(),
     val filtered: List<ComplaintSummary> = emptyList(),
     val searchQuery: String = "",

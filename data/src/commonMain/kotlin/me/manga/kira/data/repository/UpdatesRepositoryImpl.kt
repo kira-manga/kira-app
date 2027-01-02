@@ -3,6 +3,10 @@ package me.manga.kira.data.repository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import me.manga.kira.data.identity.SourceCanonicalIdentity
+import me.manga.kira.data.identity.SourceIdentityDescriptor
+import me.manga.kira.data.identity.SourceIdentityProvider
+import me.manga.kira.data.identity.SourceOriginResolver
 import me.manga.kira.data.local.dao.LibraryDeo
 import me.manga.kira.data.local.dao.NotificationDao
 import me.manga.kira.data.mapper.toDomain
@@ -121,6 +125,7 @@ import me.manga.kira.domain.repository.UpdatesRepository
 class UpdatesRepositoryImpl(
     private val notificationDao: NotificationDao,
     private val libraryDeo: LibraryDeo,
+    private val identityProvider: SourceIdentityProvider = SourceIdentityProvider { null },
 ) : UpdatesRepository {
 
     // Emits the raw `notificationDate DESC` DAO rows mapped to domain; the recency-bucketing +
@@ -131,7 +136,19 @@ class UpdatesRepositoryImpl(
         // distinctUntilChanged (2026-07 audit): dedupe structurally-equal Room re-emissions before
         // the per-row domain mapping (same family as LibraryRepositoryImpl.observeLibrary).
         notificationDao.getAllNotifications().distinctUntilChanged().map { notifications ->
-            notifications.map { it.toDomain() }
+            val descriptors = HashMap<String, SourceIdentityDescriptor?>()
+            notifications.map { notification ->
+                val descriptor =
+                    descriptors.getOrPut(notification.api) { identityProvider.descriptorFor(notification.api) }
+                val mangaKey = SourceCanonicalIdentity.canonicalKey(notification.api, notification.mangaUrl, descriptor)
+                val chapterKey =
+                    SourceCanonicalIdentity.canonicalKey(notification.api, notification.chapterUrl, descriptor)
+                val resolvedMangaUrl = SourceOriginResolver.resolve(notification.mangaUrl, mangaKey, descriptor)
+                val resolvedChapterUrl = SourceOriginResolver.resolve(notification.chapterUrl, chapterKey, descriptor)
+                notification
+                    .copy(mangaUrl = resolvedMangaUrl, chapterUrl = resolvedChapterUrl)
+                    .toDomain()
+            }
         }
 
     override suspend fun markAsRead(entry: UpdateEntry) {

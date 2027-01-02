@@ -43,6 +43,7 @@ data class SearchState(
     val mode: SearchModeTab = SearchModeTab.SINGLE,
     val single: UiState<List<HomeFeedItem>> = UiState.Success(emptyList()),
     val multi: Map<String, UiState<List<HomeFeedItem>>> = emptyMap(),
+    val isMultiLoading: Boolean = false,
     val filters: List<SourceFilter> = emptyList(),
     val selections: Map<String, List<String>> = emptyMap(),
     val hasSearched: Boolean = false,

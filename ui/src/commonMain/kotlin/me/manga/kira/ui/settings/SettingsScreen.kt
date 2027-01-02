@@ -221,6 +221,7 @@ import me.manga.kira.ui.generated.resources.you_ll_receive_a_prompt_response
 import me.manga.kira.ui.generated.resources.your_feedback
 import me.manga.kira.ui.components.KiraSocialMediaRow
 import me.manga.kira.ui.theme.LocalBottomBarPadding
+import me.manga.kira.ui.theme.LocalIsPureBlack
 import me.manga.kira.ui.theme.LocalSpacing
 import me.manga.kira.ui.util.formatByteSize
 import me.manga.kira.ui.util.localizedPlural
@@ -979,9 +980,13 @@ private fun SettingsHeader() {
  */
 @Composable
 private fun SectionDivider() {
-    HorizontalDivider(
-        color = MaterialTheme.colorScheme.background.copy(alpha = 0.8f),
-    )
+    val color =
+        if (LocalIsPureBlack.current) {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        } else {
+            MaterialTheme.colorScheme.background.copy(alpha = 0.8f)
+        }
+    HorizontalDivider(color = color)
 }
 
 @Composable
@@ -1162,7 +1167,9 @@ private fun NavRow(
         // for RTL. The prior rework omitted it entirely, losing the navigational affordance; restored
         // here to match the source of truth (shown even on the inert Help row, which native renders
         // via the same SettingsNavigationItem with the default endIcon).
-        NavChevron()
+        if (onClick != null) {
+            NavChevron()
+        }
     }
 }
 
@@ -1263,7 +1270,10 @@ private fun CacheRow(
         // clear is in flight the KMP-extra spinner (in-flight feedback, no native counterpart)
         // takes the trailing slot; the chevron returns once the clear completes.
         if (isClearing) {
-            CircularProgressIndicator()
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                strokeWidth = 2.dp,
+            )
         } else {
             NavChevron()
         }
@@ -1775,7 +1785,9 @@ private fun ReadingModeDialog(
             // P2-SET (F8) — native ReadingModeChips: FlowColumn of full-width FilterChips, each with
             // a per-mode leading glyph + the localized title; the staged pick is highlighted via the
             // chip's `selected` state (native ReadingModeChips.kt:34-101).
-            FlowColumn(modifier = Modifier.fillMaxWidth()) {
+            FlowColumn(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            ) {
                 ReadingMode.entries.forEach { mode ->
                     val isSelected = mode == selected
                     FilterChip(
@@ -2108,6 +2120,7 @@ private fun CbzConvertingBody(progress: CbzConversionProgress) {
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = stringResource(Res.string.chapter, progress.currentChapterNumber),

@@ -129,6 +129,31 @@ interface ChapterDao {
 
     @Query(
         """
+        SELECT chapter.id, chapter.canonicalKey FROM saved_chapters AS chapter
+        INNER JOIN saved_manga AS manga ON manga.id = chapter.mangaId
+        WHERE manga.api = :api AND manga.canonicalKey = :mangaCanonicalKey
+          AND chapter.canonicalKey IN (:canonicalKeys)
+        """,
+    )
+    suspend fun getChapterIdCanonicalKeyPairsBatch(
+        api: String,
+        mangaCanonicalKey: String,
+        canonicalKeys: List<String>,
+    ): List<ChapterIdCanonicalKey>
+
+    suspend fun getChapterIdMapByCanonicalKeys(
+        api: String,
+        mangaCanonicalKey: String,
+        canonicalKeys: List<String>,
+    ): Map<String, Long> =
+        canonicalKeys
+            .distinct()
+            .chunked(500)
+            .flatMap { batch -> getChapterIdCanonicalKeyPairsBatch(api, mangaCanonicalKey, batch) }
+            .associate { it.canonicalKey to it.id }
+
+    @Query(
+        """
         SELECT chapter.id FROM saved_chapters AS chapter
         INNER JOIN saved_manga AS manga ON manga.id = chapter.mangaId
         WHERE manga.url = :mangaUrl AND chapter.url = :url LIMIT 1
@@ -237,6 +262,17 @@ interface ChapterDao {
     @Query("SELECT * FROM saved_chapters WHERE id = :chapterId LIMIT 1")
     suspend fun getChapterByIdSuspend(chapterId: Long): SavedChapterEntity?
 
+    @Transaction
+    suspend fun markChaptersNotDownloaded(
+        ids: List<Long>,
+        emptyList: List<String> = emptyList(),
+    ) {
+        if (ids.isEmpty()) return
+        ids.chunked(500).forEach { batch ->
+            markChaptersNotDownloadedBatch(batch, emptyList)
+        }
+    }
+
     @Query(
         """
       UPDATE saved_chapters
@@ -245,7 +281,7 @@ interface ChapterDao {
         WHERE id IN (:ids)
     """,
     )
-    suspend fun markChaptersNotDownloaded(
+    suspend fun markChaptersNotDownloadedBatch(
         ids: List<Long>,
         emptyList: List<String> = emptyList(),
     )
@@ -287,6 +323,12 @@ interface ChapterDao {
 data class ChapterIdUrl(
     val id: Long,
     val url: String,
+)
+
+/** Row projection (id + canonicalKey) for source-scoped chapter id resolution on [ChapterDao]. */
+data class ChapterIdCanonicalKey(
+    val id: Long,
+    val canonicalKey: String,
 )
 
 /**

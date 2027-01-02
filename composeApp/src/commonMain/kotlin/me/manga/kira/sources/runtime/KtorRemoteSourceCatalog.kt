@@ -16,6 +16,8 @@ import io.ktor.utils.io.cancel
 import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.io.Buffer
+import kotlinx.io.readByteArray
 import me.manga.kira.sources.contracts.ConfigSignatureMetadata
 import me.manga.kira.sources.contracts.RemoteSourceCatalog
 import me.manga.kira.sources.contracts.SignedSourceCatalogManifest
@@ -189,21 +191,23 @@ class KtorRemoteSourceCatalog(
         headers[HttpHeaders.ContentLength]?.toLongOrNull()?.let { check(it <= limit.toLong()) }
         val channel = bodyAsChannel()
         try {
-            val bytes = ByteArray(limit + 1)
+            val chunk = ByteArray(READ_CHUNK_BYTES)
+            val buffer = Buffer()
             var size = 0
             while (true) {
                 currentCoroutineContext().ensureActive()
-                val count = channel.readAvailable(bytes, size, minOf(READ_CHUNK_BYTES, bytes.size - size))
+                val count = channel.readAvailable(chunk, 0, minOf(chunk.size, limit - size + 1))
                 if (count == -1) {
                     break
                 }
                 size += count
                 // Reject on the extra byte, without awaiting EOF or another chunk.
                 check(size <= limit) { "$label exceeds the configured size limit" }
+                buffer.write(chunk, 0, count)
             }
             channel.closedCause?.let { throw it }
             currentCoroutineContext().ensureActive()
-            return bytes.decodeToString(endIndex = size, throwOnInvalidSequence = true)
+            return buffer.readByteArray().decodeToString(throwOnInvalidSequence = true)
         } finally {
             // Also unblock the client-owned copier if it is backpressured on this consumed channel.
             channel.cancel()

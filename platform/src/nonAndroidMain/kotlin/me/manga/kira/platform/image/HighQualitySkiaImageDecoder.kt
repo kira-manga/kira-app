@@ -14,6 +14,8 @@ import coil3.size.Precision
 import coil3.svg.isSvg
 import coil3.util.component1
 import coil3.util.component2
+import okio.Buffer
+import okio.BufferedSource
 import okio.use
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Canvas
@@ -53,10 +55,16 @@ import org.jetbrains.skia.impl.use as skiaUse
 internal class HighQualitySkiaImageDecoder(
     private val source: ImageSource,
     private val options: Options,
+    private val maxEncodedBytes: Int = MAX_ENCODED_IMAGE_BYTES,
 ) : Decoder {
 
     override suspend fun decode(): DecodeResult {
-        val bytes = source.source().use { it.readByteArray() }
+        val bytes =
+            source.use { imageSource ->
+                imageSource.source().use { buffered ->
+                    readBoundedEncodedBytes(buffered, maxEncodedBytes)
+                }
+            }
         return decodeEncodedImageWithSkia(bytes, options)
     }
 
@@ -73,6 +81,30 @@ internal class HighQualitySkiaImageDecoder(
             return HighQualitySkiaImageDecoder(result.source, options)
         }
     }
+
+    companion object {
+        const val MAX_ENCODED_IMAGE_BYTES: Int = 64 * 1024 * 1024
+        internal const val READ_CHUNK_BYTES: Long = 64L * 1024L
+    }
+}
+
+internal fun readBoundedEncodedBytes(
+    source: BufferedSource,
+    maxBytes: Int = HighQualitySkiaImageDecoder.MAX_ENCODED_IMAGE_BYTES,
+): ByteArray {
+    val buffer = Buffer()
+    var total = 0L
+    val limit = maxBytes.toLong()
+    while (true) {
+        val toRead = minOf(HighQualitySkiaImageDecoder.READ_CHUNK_BYTES, limit - total + 1L)
+        val read = source.read(buffer, toRead)
+        if (read == -1L) break
+        total += read
+        if (total > limit) {
+            throw IllegalStateException("Encoded image exceeds maximum allowed size of $maxBytes bytes")
+        }
+    }
+    return buffer.readByteArray()
 }
 
 /**

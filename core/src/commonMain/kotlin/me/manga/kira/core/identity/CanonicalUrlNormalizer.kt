@@ -10,6 +10,11 @@ object CanonicalUrlNormalizer {
     private const val SCHEME_SEP = "://"
     private const val DEFAULT_HTTP_PORT = 80
     private const val DEFAULT_HTTPS_PORT = 443
+    private const val MIN_PORT = 1
+    private const val MAX_PORT = 65_535
+    private const val MAX_PORT_DIGITS = 5
+    private const val ASCII_PRINTABLE_MIN = 0x20
+    private const val ASCII_DEL = 0x7F
     private const val HEX_PERCENT_LEN = 3
 
     /**
@@ -30,6 +35,17 @@ object CanonicalUrlNormalizer {
         return when {
             trimmed.isEmpty() -> ""
             trimmed.startsWith(ABS_PREFIX) -> trimmed
+            trimmed.startsWith("//") -> {
+                val scheme = parseHttpUrl(baseUrl.trim())?.scheme ?: "https"
+                canonicalizeAbsolute(
+                    "$scheme:$trimmed",
+                    baseUrl,
+                    basePath,
+                    identityHosts,
+                    previousHosts,
+                    userMirrorBaseUrl,
+                )
+            }
             trimmed.startsWith("/") -> normalizeRelativePath(trimmed, resolveBasePath(basePath, baseUrl))
             else -> canonicalizeAbsolute(trimmed, baseUrl, basePath, identityHosts, previousHosts, userMirrorBaseUrl)
         }
@@ -106,20 +122,20 @@ object CanonicalUrlNormalizer {
     }
 
     /** Extracts a bare lowercase host without scheme, port, or path, or null if invalid. */
+    @Suppress("ReturnCount")
     fun normalizeBareHost(raw: String): String? {
-        val trimmed = raw.trim().lowercase().removeSuffix(".")
+        val trimmed = raw.trim()
         if (trimmed.isEmpty()) return null
-        val host =
-            if (SCHEME_SEP in trimmed) {
-                parseHttpUrl(trimmed)?.host
-            } else {
-                trimmed
-                    .substringBefore('/')
-                    .substringBefore('?')
-                    .substringBefore('#')
-                    .substringBefore(':')
-            }
-        return host?.takeIf { it.isNotEmpty() && it.none { ch -> ch.isWhitespace() || ch == '@' } }
+        if (SCHEME_SEP in trimmed) {
+            return parseHttpUrl(trimmed)?.host
+        }
+        val authority =
+            trimmed
+                .substringBefore('/')
+                .substringBefore('?')
+                .substringBefore('#')
+        if (authority.isEmpty() || '@' in authority) return null
+        return parseHostAndPort(authority)?.first
     }
 
     @Suppress("LongParameterList", "ReturnCount")
@@ -136,12 +152,14 @@ object CanonicalUrlNormalizer {
         if (!matchesHostSet(parsed.host, knownHosts)) {
             return ABS_PREFIX + trimmed
         }
+        val mirrorHost = userMirrorBaseUrl?.let { parseHttpUrl(it.trim())?.host }
         val mirrorBasePath = userMirrorBaseUrl?.let { extractPathFromBaseUrl(it) }.orEmpty()
         val effectiveBasePath =
             when {
                 basePath.isNotBlank() -> normalizeBasePath(basePath)
                 mirrorBasePath.isNotEmpty() &&
-                    parseHttpUrl(userMirrorBaseUrl.orEmpty())?.host == parsed.host -> mirrorBasePath
+                    mirrorHost != null &&
+                    matchesHostSet(parsed.host, setOf(mirrorHost)) -> mirrorBasePath
                 else -> extractPathFromBaseUrl(baseUrl)
             }
         return normalizePathAndQuery(parsed.path, parsed.query, effectiveBasePath)
@@ -314,6 +332,7 @@ object CanonicalUrlNormalizer {
         val rest = raw.substring(schemeIdx + SCHEME_SEP.length).substringBefore('#')
         val authorityEnd = findAuthorityEnd(rest)
         val authority = rest.substring(0, authorityEnd)
+        if (authority.any(::isDisallowedAuthorityChar)) return null
         val hostPort = authority.substringAfterLast('@')
         val (host, port) = parseHostAndPort(hostPort) ?: return null
         val afterAuthority = rest.substring(authorityEnd)
@@ -333,23 +352,45 @@ object CanonicalUrlNormalizer {
 
     @Suppress("ReturnCount")
     private fun parseHostAndPort(hostPort: String): Pair<String, Int?>? {
-        if (hostPort.isEmpty() || hostPort.any { it.isWhitespace() || it == '@' }) return null
+        if (hostPort.isEmpty() || hostPort.any { isDisallowedAuthorityChar(it) || it == '@' }) return null
         return if (hostPort.startsWith('[')) {
             val closeIdx = hostPort.indexOf(']')
             if (closeIdx <= 1) return null
             val host = hostPort.substring(0, closeIdx + 1).lowercase()
             val after = hostPort.substring(closeIdx + 1)
-            val port = if (after.startsWith(':')) after.substring(1).toIntOrNull() else null
-            host to port
+            when {
+                after.isEmpty() -> host to null
+                after.startsWith(':') -> {
+                    val port = parseStrictPort(after.substring(1)) ?: return null
+                    host to port
+                }
+                else -> null
+            }
         } else {
             val colonIdx = hostPort.indexOf(':')
             val rawHost = if (colonIdx >= 0) hostPort.substring(0, colonIdx) else hostPort
+            if ('[' in rawHost || ']' in rawHost) return null
             val host = rawHost.lowercase().removeSuffix(".")
             if (host.isEmpty()) return null
-            val port = if (colonIdx >= 0) hostPort.substring(colonIdx + 1).toIntOrNull() else null
+            val port =
+                if (colonIdx >= 0) {
+                    parseStrictPort(hostPort.substring(colonIdx + 1)) ?: return null
+                } else {
+                    null
+                }
             host to port
         }
     }
+
+    private fun parseStrictPort(raw: String): Int? {
+        if (raw.isEmpty() || raw.length > MAX_PORT_DIGITS) return null
+        if (!raw.all { it in '0'..'9' }) return null
+        val value = raw.toIntOrNull() ?: return null
+        return value.takeIf { it in MIN_PORT..MAX_PORT }
+    }
+
+    private fun isDisallowedAuthorityChar(ch: Char): Boolean =
+        ch.isWhitespace() || ch == '\\' || ch.code < ASCII_PRINTABLE_MIN || ch.code == ASCII_DEL
 
     private data class ParsedHttpUrl(
         val scheme: String,

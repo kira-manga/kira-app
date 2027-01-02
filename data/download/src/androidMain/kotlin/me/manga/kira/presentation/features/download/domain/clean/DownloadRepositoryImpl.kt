@@ -139,7 +139,7 @@ class DownloadRepositoryImpl(
     // guarantees a drain pass runs AFTER any current work (appended), and REPLACEs a terminal/failed
     // chain, without cancelling a legitimately in-flight download (which REPLACE would).
     override suspend fun reconcileInterruptedDownloads(): Unit = operations.withOperation {
-        dao.reEnqueueInterrupted()
+        dao.reEnqueueInterrupted(excludeChapterId = ActiveAndroidDownload.current())
         enqueueRequest(ExistingWorkPolicy.APPEND_OR_REPLACE)
     }
 }

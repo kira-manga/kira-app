@@ -281,7 +281,7 @@
     <string name="show_items_count">Show Items Count</string>
     <string name="show_items_details">Show Items Details</string>
     <string name="show_items_source">Show Items Source</string>
-    <string name="show_tabs_all_likes_etc">Show Tabs (All,likes,Etc.)</string>
+    <string name="show_tabs_all_likes_etc">Show Tabs (All, Likes, etc.)</string>
     <string name="sort_alphabetic">Alphabetically</string>
     <string name="sort_date_added">Date added</string>
     <string name="sort_last_read">Last read</string>

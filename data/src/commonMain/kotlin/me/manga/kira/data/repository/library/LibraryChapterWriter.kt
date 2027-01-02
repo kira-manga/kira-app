@@ -22,10 +22,7 @@ class LibraryChapterWriter(
         owner: SavedMangaEntity,
         fetched: List<Chapter>,
     ): List<Chapter> {
-        val savedKeys =
-            libraryDao
-                .getSavedChapterUrls(owner.id)
-                .mapTo(mutableSetOf()) { session.canonicalKey(owner.api, it) }
+        val savedKeys = libraryDao.getSavedChapterCanonicalKeys(owner.id).toHashSet()
         val distinct = fetched.distinctBy { session.canonicalKey(owner.api, it.url) }
         return distinct.filter { session.canonicalKey(owner.api, it.url) !in savedKeys }
     }

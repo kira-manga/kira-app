@@ -1,12 +1,30 @@
 package me.manga.kira.ui.theme
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
+
+/** `true` when [KiraTheme] is rendering the AMOLED pure-black dark color scheme. */
+val LocalIsPureBlack = staticCompositionLocalOf { false }
+
+/** Subtle outline stroke used on PureBlack surfaces so cards, chips, and sheets remain distinguishable. */
+@Composable
+fun pureBlackBorderStroke(): BorderStroke? =
+    if (LocalIsPureBlack.current) {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = PURE_BLACK_BORDER_ALPHA))
+    } else {
+        null
+    }
+
+private const val PURE_BLACK_BORDER_ALPHA = 0.55f
+private val DefaultSpacing = Spacing()
 
 /**
  * Root theme composable for Yami screens.
@@ -99,38 +117,41 @@ fun KiraTheme(
     @Suppress("UNUSED_PARAMETER") dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val baseScheme = if (darkTheme) KiraDarkColorScheme else KiraLightColorScheme
-    val colorScheme = if (darkTheme && pureBlack) {
-        // Material3 components draw their chrome from the elevation / container slots, NOT just
-        // `surface`/`background`: cards, bottom sheets, dialogs, the bottom nav bar and the settings
-        // rows use surfaceContainer*, and elevated surfaces add a `surfaceTint` overlay. The old
-        // override only blacked `background` + `surfaceContainer`, so `surface` (a dark blue) and the
-        // higher container slots (dark gray) stayed visible — the user-reported "some components
-        // don't use pure dark". Black every surface a container can resolve to. `surfaceVariant` is
-        // deliberately LEFT as the dark gray so chips / dividers / unchecked switch tracks keep a
-        // visible contrast against the now-black surfaces.
-        baseScheme.copy(
-            background = Color.Black,
-            surface = Color.Black,
-            surfaceTint = Color.Black,
-            surfaceContainerLowest = Color.Black,
-            surfaceContainerLow = Color.Black,
-            surfaceContainer = Color.Black,
-            surfaceContainerHigh = Color.Black,
-            surfaceContainerHighest = Color.Black,
-        )
-    } else {
-        baseScheme
-    }
+    val isPureBlack = darkTheme && pureBlack
+    val colorScheme =
+        remember(darkTheme, isPureBlack) {
+            val baseScheme = if (darkTheme) KiraDarkColorScheme else KiraLightColorScheme
+            if (isPureBlack) {
+                // Material3 components draw their chrome from the elevation / container slots, NOT just
+                // `surface`/`background`: cards, bottom sheets, dialogs, the bottom nav bar and the settings
+                // rows use surfaceContainer*, and elevated surfaces add a `surfaceTint` overlay. Black every
+                // surface a container can resolve to while leaving `surfaceVariant` and `outlineVariant`
+                // readable so chips, dividers, and PureBlack borders keep clear contrast.
+                baseScheme.copy(
+                    background = Color.Black,
+                    surface = Color.Black,
+                    surfaceTint = Color.Black,
+                    surfaceContainerLowest = Color.Black,
+                    surfaceContainerLow = Color.Black,
+                    surfaceContainer = Color.Black,
+                    surfaceContainerHigh = Color.Black,
+                    surfaceContainerHighest = Color.Black,
+                )
+            } else {
+                baseScheme
+            }
+        }
+    val typography = kiraTypography()
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = kiraTypography(),
+        typography = typography,
         shapes = KiraShapes,
     ) {
         CompositionLocalProvider(
-            LocalSpacing provides Spacing(),
+            LocalSpacing provides DefaultSpacing,
             LocalIsDarkTheme provides darkTheme,
+            LocalIsPureBlack provides isPureBlack,
         ) {
             content()
         }

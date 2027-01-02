@@ -40,6 +40,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +83,7 @@ import me.manga.kira.ui.generated.resources.time_years_ago
 import me.manga.kira.ui.generated.resources.yesterday
 import me.manga.kira.ui.theme.LocalBottomBarPadding
 import me.manga.kira.ui.theme.LocalSpacing
+import me.manga.kira.ui.theme.pureBlackBorderStroke
 import me.manga.kira.ui.util.formatLocalizedDate
 import me.manga.kira.ui.util.localizedPlural
 import org.jetbrains.compose.resources.stringResource
@@ -160,12 +162,14 @@ internal fun HistoryScreenContent(
     modifier: Modifier = Modifier,
 ) {
     var showClearAllDialog by remember { mutableStateOf(false) }
+    val currentOnNavigateToDetails by rememberUpdatedState(onNavigateToDetails)
+    val currentOnNavigateToReader by rememberUpdatedState(onNavigateToReader)
 
     LaunchedEffect(effects) {
         effects.collect { effect ->
             when (effect) {
-                is HistoryEffect.NavigateToDetails -> onNavigateToDetails(effect)
-                is HistoryEffect.NavigateToReader -> onNavigateToReader(effect.entry)
+                is HistoryEffect.NavigateToDetails -> currentOnNavigateToDetails(effect)
+                is HistoryEffect.NavigateToReader -> currentOnNavigateToReader(effect.entry)
             }
         }
     }
@@ -347,6 +351,7 @@ private fun HistoryRow(
             .clip(cardShape)
             .clickable(onClick = onChapterClick),
         shape = cardShape,
+        border = pureBlackBorderStroke(),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface,
         ),

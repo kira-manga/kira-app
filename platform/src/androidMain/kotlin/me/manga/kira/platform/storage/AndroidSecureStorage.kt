@@ -3,12 +3,14 @@ package me.manga.kira.platform.storage
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import androidx.security.crypto.MasterKeys
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.security.GeneralSecurityException
+import java.security.KeyStore
 
 /**
  * Android actual for [SecureStorage] backed by Jetpack Security's
@@ -69,6 +71,12 @@ class AndroidSecureStorage(
     private fun recreateAfterCorruption(cause: Exception): SharedPreferences {
         log.w(cause) { "EncryptedSharedPreferences '$fileName' corrupted — deleting and recreating once" }
         appContext.deleteSharedPreferences(fileName)
+        runCatching {
+            KeyStore.getInstance(ANDROID_KEY_STORE).apply {
+                load(null)
+                deleteEntry(MasterKey.DEFAULT_MASTER_KEY_ALIAS)
+            }
+        }
         return createEncryptedPrefs()
     }
 
@@ -117,6 +125,7 @@ class AndroidSecureStorage(
 
     private companion object {
         const val DEFAULT_FILE_NAME = "kira_secure_prefs"
+        const val ANDROID_KEY_STORE = "AndroidKeyStore"
         const val TAG = "SecureStorage.android"
     }
 }

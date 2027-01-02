@@ -13,7 +13,6 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
-import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -89,68 +88,54 @@ class ComplaintFirestoreRestDataSource(
     }
 
     override suspend fun getAllComplaints(): List<Complaint> {
-        return try {
-            val endpoints = configuredEndpoints()
-            val docs = mutableListOf<FirestoreDocument>()
-            var pageToken: String? = null
-            do {
-                val token = pageToken
-                val response: HttpResponse =
-                    httpClient.get(endpoints.collectionUrl) {
-                        parameter("key", endpoints.apiKey)
-                        parameter("pageSize", PAGE_SIZE)
-                        if (token != null) parameter("pageToken", token)
-                    }
-                if (!response.status.isSuccess()) {
-                    log.e { "getAllComplaints failed: HTTP ${response.status.value}" }
-                    return emptyList()
+        val endpoints = configuredEndpoints()
+        val docs = mutableListOf<FirestoreDocument>()
+        var pageToken: String? = null
+        do {
+            val token = pageToken
+            val response: HttpResponse =
+                httpClient.get(endpoints.collectionUrl) {
+                    parameter("key", endpoints.apiKey)
+                    parameter("pageSize", PAGE_SIZE)
+                    if (token != null) parameter("pageToken", token)
                 }
-                val page: FirestoreListResponse = response.body()
-                page.documents?.let { docs.addAll(it) }
-                pageToken = page.nextPageToken
-            } while (pageToken != null)
-            docs.mapNotNull { doc ->
-                runCatching { doc.toComplaint() }
-                    .onFailure { log.e { "Failed to parse a complaint document" } }
-                    .getOrNull()
+            if (!response.status.isSuccess()) {
+                log.e { "getAllComplaints failed: HTTP ${response.status.value}" }
+                error("Firestore list failed: HTTP ${response.status.value}")
             }
-        } catch (c: CancellationException) {
-            throw c
-        } catch (_: Throwable) {
-            log.e { "Failed to fetch complaints" }
-            emptyList()
+            val page: FirestoreListResponse = response.body()
+            page.documents?.let { docs.addAll(it) }
+            pageToken = page.nextPageToken
+        } while (pageToken != null)
+        return docs.mapNotNull { doc ->
+            runCatching { doc.toComplaint() }
+                .onFailure { log.e { "Failed to parse a complaint document" } }
+                .getOrNull()
         }
     }
 
     override suspend fun getComplaintsByUser(userId: String): List<Complaint> {
         val trimmedUserId = userId.trim()
-        return try {
-            val endpoints = configuredEndpoints()
-            val response: HttpResponse =
-                httpClient.post(endpoints.runQueryUrl) {
-                    parameter("key", endpoints.apiKey)
-                    contentType(ContentType.Application.Json)
-                    setBody(buildUserIdQuery(trimmedUserId))
-                }
-            if (!response.status.isSuccess()) {
-                log.e { "getComplaintsByUser failed: HTTP ${response.status.value}" }
-                return emptyList()
+        val endpoints = configuredEndpoints()
+        val response: HttpResponse =
+            httpClient.post(endpoints.runQueryUrl) {
+                parameter("key", endpoints.apiKey)
+                contentType(ContentType.Application.Json)
+                setBody(buildUserIdQuery(trimmedUserId))
             }
-            val rows: List<RunQueryRow> = response.body()
-            rows
-                .mapNotNull { it.document }
-                .mapNotNull { doc ->
-                    runCatching { doc.toComplaint() }
-                        .onFailure { log.e { "Failed to parse a complaint document" } }
-                        .getOrNull()
-                }.sortedBy { it.createdAt }
-                .reversed()
-        } catch (c: CancellationException) {
-            throw c
-        } catch (_: Throwable) {
-            log.e { "Failed to fetch user complaints" }
-            emptyList()
+        if (!response.status.isSuccess()) {
+            log.e { "getComplaintsByUser failed: HTTP ${response.status.value}" }
+            error("Firestore query failed: HTTP ${response.status.value}")
         }
+        val rows: List<RunQueryRow> = response.body()
+        return rows
+            .mapNotNull { it.document }
+            .mapNotNull { doc ->
+                runCatching { doc.toComplaint() }
+                    .onFailure { log.e { "Failed to parse a complaint document" } }
+                    .getOrNull()
+            }.sortedBy { it.createdAt }
+            .reversed()
     }
 
     override suspend fun updateComplaint(complaint: Complaint) {

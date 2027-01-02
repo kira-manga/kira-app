@@ -2,6 +2,7 @@ package me.manga.kira.core.identity
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class CanonicalUrlNormalizerTest {
     @Test
@@ -91,6 +92,94 @@ class CanonicalUrlNormalizerTest {
                 canonicalKey = "/titles/99",
                 effectiveBaseUrl = "https://mangak.io",
                 identityHosts = listOf("api.mangak.io"),
+            ),
+        )
+    }
+
+    @Test
+    fun rejectsIpv6TrailingGarbageMalformedPortsBackslashesAndControlChars() {
+        assertNull(CanonicalUrlNormalizer.extractOrigin("https://[::1]evil.com/x"))
+        assertNull(CanonicalUrlNormalizer.extractOrigin("https://[::1]:abc/x"))
+        assertNull(CanonicalUrlNormalizer.extractOrigin("https://[::1]:0/x"))
+        assertNull(CanonicalUrlNormalizer.extractOrigin("https://[::1]:65536/x"))
+        assertNull(CanonicalUrlNormalizer.extractOrigin("https://example.com:abc/x"))
+        assertNull(CanonicalUrlNormalizer.extractOrigin("https://example.com:1:2/x"))
+        assertNull(CanonicalUrlNormalizer.extractOrigin("https://example.com:/x"))
+        assertNull(CanonicalUrlNormalizer.extractOrigin("https://example.com:0/x"))
+        assertNull(CanonicalUrlNormalizer.extractOrigin("https://example.com:-1/x"))
+        assertNull(CanonicalUrlNormalizer.extractOrigin("https://example.com:99999/x"))
+        assertNull(CanonicalUrlNormalizer.extractOrigin("https://evil.com\\@good.com/x"))
+        assertNull(CanonicalUrlNormalizer.extractOrigin("https://example.com\\x/path"))
+        assertNull(CanonicalUrlNormalizer.extractOrigin("https://exam\u0007ple.com/path"))
+        assertEquals(
+            HttpOrigin("https", "[::1]", 8443),
+            CanonicalUrlNormalizer.extractOrigin("https://[::1]:8443/x"),
+        )
+        assertEquals(
+            HttpOrigin("https", "[::1]", 443),
+            CanonicalUrlNormalizer.extractOrigin("https://[::1]/x"),
+        )
+    }
+
+    @Test
+    fun handlesProtocolRelativeUrlsUsingBaseScheme() {
+        assertEquals(
+            "abs:https://cdn.example.com/manga/1",
+            CanonicalUrlNormalizer.canonicalizeUrl(
+                rawUrl = "//cdn.example.com/manga/1",
+                baseUrl = "https://source.example",
+            ),
+        )
+        assertEquals(
+            "abs:http://cdn.example.com/manga/1",
+            CanonicalUrlNormalizer.canonicalizeUrl(
+                rawUrl = "//cdn.example.com/manga/1",
+                baseUrl = "http://source.example",
+            ),
+        )
+        assertEquals(
+            "/manga/1",
+            CanonicalUrlNormalizer.canonicalizeUrl(
+                rawUrl = "//source.example/manga/1/",
+                baseUrl = "https://source.example",
+            ),
+        )
+        assertEquals(
+            "abs:https://cdn.example.com/img.png",
+            CanonicalUrlNormalizer.canonicalizeUrl(
+                rawUrl = "//cdn.example.com/img.png",
+                baseUrl = "",
+            ),
+        )
+    }
+
+    @Test
+    fun normalizeBareHostSupportsBracketedIpv6AndRejectsMalformedPorts() {
+        assertEquals("[::1]", CanonicalUrlNormalizer.normalizeBareHost("[::1]"))
+        assertEquals("[::1]", CanonicalUrlNormalizer.normalizeBareHost("[::1]:8080"))
+        assertEquals("[2001:db8::1]", CanonicalUrlNormalizer.normalizeBareHost("[2001:DB8::1]/path"))
+        assertNull(CanonicalUrlNormalizer.normalizeBareHost("[::1]evil.com"))
+        assertNull(CanonicalUrlNormalizer.normalizeBareHost("example.com:abc"))
+        assertNull(CanonicalUrlNormalizer.normalizeBareHost("example.com\\bad"))
+        assertEquals("example.com", CanonicalUrlNormalizer.normalizeBareHost("Example.COM.:443/x"))
+    }
+
+    @Test
+    fun userMirrorBasePathMatchesWwwAndApexEquivalence() {
+        assertEquals(
+            "/series/42",
+            CanonicalUrlNormalizer.canonicalizeUrl(
+                rawUrl = "https://www.mirror.example/sub/series/42/",
+                baseUrl = "https://origin.example",
+                userMirrorBaseUrl = "https://mirror.example/sub",
+            ),
+        )
+        assertEquals(
+            "/series/42",
+            CanonicalUrlNormalizer.canonicalizeUrl(
+                rawUrl = "https://mirror.example/sub/series/42/",
+                baseUrl = "https://origin.example",
+                userMirrorBaseUrl = "https://www.mirror.example/sub",
             ),
         )
     }

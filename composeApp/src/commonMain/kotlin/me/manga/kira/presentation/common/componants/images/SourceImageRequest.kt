@@ -21,6 +21,7 @@ import me.manga.kira.core.network.SourceRequestHeaderSanitizer
 import me.manga.kira.platform.storage.DataStoreHelper
 import me.manga.kira.sources.contracts.SourceRegistry
 import me.manga.kira.sources.runtime.ConfigHostTrust
+import me.manga.kira.sources.runtime.mergeHeadersCaseInsensitive
 import me.manga.kira.sources.runtime.resolvedSourceHeaders
 import me.manga.kira.sources.runtime.sourceImageHeaders
 import me.manga.kira.ui.reader.sourceImageApi
@@ -132,9 +133,9 @@ fun rememberSourceImageRequest(
     val hostTrust: ConfigHostTrust = koinInject()
     val descriptor by remember(sourceRegistry, api) {
         sourceRegistry.catalog.map { snapshot ->
-            snapshot.descriptors.firstOrNull { it.api == api && it.siteState == "WORKING" }
+            snapshot.descriptors.firstOrNull { it.api == api }
         }.distinctUntilChanged()
-    }.collectAsState(initial = sourceRegistry.descriptor(api)?.takeIf { it.siteState == "WORKING" })
+    }.collectAsState(initial = sourceRegistry.descriptor(api))
     val currentDescriptor = descriptor
     val catalogBacked = currentDescriptor != null
     val localUrl = url.startsWith("file://") || url.startsWith("/")
@@ -143,11 +144,12 @@ fun rememberSourceImageRequest(
     val cachedForApi = cachedHeadersMap[api]
     val initialHeaders =
         remember(api, currentDescriptor, cachedForApi) {
-            val staticHeaders = currentDescriptor?.let { it.headers + it.imageHeaders }.orEmpty()
+            val staticHeaders =
+                currentDescriptor?.let { mergeHeadersCaseInsensitive(it.headers, it.imageHeaders) }.orEmpty()
             if (currentDescriptor == null || !currentDescriptor.usesCapturedHeaders) {
                 staticHeaders
             } else {
-                staticHeaders + cachedForApi.orEmpty()
+                mergeHeadersCaseInsensitive(staticHeaders, cachedForApi.orEmpty())
             }
         }
     var headersSnapshot by remember(api, currentDescriptor, initialHeaders) {

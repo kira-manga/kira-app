@@ -46,6 +46,9 @@ class PushDeepLinkTrustTest {
                                 language = "(AR)",
                                 baseUrl = "https://azoramoon.com",
                                 imageBase = "https://img.azora.net",
+                                previousHosts = listOf("old.azoramoon.co"),
+                                previousImageHosts = listOf("oldimg.azora.net"),
+                                trustedDomainSuffixes = listOf("azora-cdn.org"),
                                 engine = "generic",
                             ),
                         ),
@@ -109,5 +112,36 @@ class PushDeepLinkTrustTest {
         runTest {
             assertTrue(PushDestination.Updates.isHostTrustedFor(configTrust))
             assertTrue(PushDestination.Home.isHostTrustedFor(configTrust))
+        }
+
+    @Test
+    fun nonHttpsSchemesUserInfoAndRetiredPreviousHosts_areRejected() =
+        runTest {
+            assertFalse(
+                PushDestination.MangaDetail(api = "Azora", url = "http://azoramoon.com/series/1")
+                    .isHostTrustedFor(configTrust),
+            )
+            assertFalse(
+                PushDestination.MangaDetail(api = "Azora", url = "javascript://azoramoon.com/%0aalert(1)")
+                    .isHostTrustedFor(configTrust),
+            )
+            assertFalse(
+                PushDestination.MangaDetail(api = "Azora", url = "file://azoramoon.com/etc/passwd")
+                    .isHostTrustedFor(configTrust),
+            )
+            assertFalse(
+                PushDestination.MangaDetail(api = "Azora", url = "https://evil@azoramoon.com/series/1")
+                    .isHostTrustedFor(configTrust),
+            )
+            assertFalse(
+                PushDestination.MangaDetail(api = "Azora", url = "https://old.azoramoon.co/series/1")
+                    .isHostTrustedFor(configTrust),
+            )
+            assertFalse(
+                reader(coverUrl = "https://oldimg.azora.net/cover.jpg").isHostTrustedFor(configTrust),
+            )
+            assertTrue(
+                reader(coverUrl = "https://edge.azora-cdn.org/cover.jpg").isHostTrustedFor(configTrust),
+            )
         }
 }

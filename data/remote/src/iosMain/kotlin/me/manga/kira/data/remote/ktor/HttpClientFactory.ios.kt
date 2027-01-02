@@ -4,11 +4,10 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.darwin.Darwin
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.plugins.logging.LogLevel
-import io.ktor.client.plugins.logging.Logging
 import io.ktor.serialization.kotlinx.json.json
-import me.manga.kira.core.network.SourceRequestHeaderSanitizer
+import kotlinx.cinterop.ExperimentalForeignApi
 import me.manga.kira.data.remote.ktor.cache.ManagedHttpCache
+import platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.native.Platform
 
@@ -22,6 +21,7 @@ import kotlin.native.Platform
 @OptIn(ExperimentalNativeApi::class)
 actual val isHttpLoggingEnabled: Boolean = Platform.isDebugBinary
 
+@OptIn(ExperimentalForeignApi::class)
 actual fun createHttpClient(
     cacheResponses: Boolean,
     followRedirects: Boolean,
@@ -30,14 +30,6 @@ actual fun createHttpClient(
     return HttpClient(Darwin) {
         this.followRedirects = followRedirects
         install(ContentNegotiation) { json(DefaultJson) }
-        // Network request/response logging intentionally OFF (LogLevel.NONE) — debug the reader/library
-        // FLOW via FlowLog (tag "KiraFlow"), not request bodies. Bump to HEADERS/BODY to debug networking.
-        if (isHttpLoggingEnabled) {
-            install(Logging) {
-                level = LogLevel.NONE
-                sanitizeHeader { header -> SourceRequestHeaderSanitizer.isSensitiveHeader(header) }
-            }
-        }
         install(HttpTimeout) {
             // Parity with native AppModule.provideOkHttpClient: connectTimeout(30s) + readTimeout(60s)
             // + writeTimeout(60s), and NO whole-request/callTimeout. socketTimeoutMillis approximates
@@ -47,8 +39,16 @@ actual fun createHttpClient(
             connectTimeoutMillis = 30_000
             socketTimeoutMillis = 60_000
         }
+        engine {
+            configureSession {
+                URLCache = null
+                URLCredentialStorage = null
+                HTTPCookieStorage = null
+                HTTPShouldSetCookies = false
+                requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData
+            }
+        }
         // iOS uses the same aggregate owner in memory, not a per-URL-count approximation.
-        // No forced /dados policy here; Darwin requests already use reload-ignoring-cache policy.
         installManagedHttpCache(cache)
     }.attachResponseCache(cache)
 }

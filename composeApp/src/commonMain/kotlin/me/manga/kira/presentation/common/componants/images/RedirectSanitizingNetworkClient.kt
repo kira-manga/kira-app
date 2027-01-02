@@ -5,15 +5,16 @@ import coil3.network.NetworkHeaders
 import coil3.network.NetworkRequest
 import coil3.network.NetworkResponse
 import io.ktor.http.Url
+import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.core.network.SourceRequestHeaderSanitizer
 import me.manga.kira.sources.runtime.ConfigHostTrust
 import me.manga.kira.ui.reader.sourceImageApi
 
 /**
  * Wraps a platform Coil [NetworkClient] (configured with auto-redirects disabled) so HTTP
- * redirects are followed explicitly up to [MAX_REDIRECT_HOPS] hops while stripping sensitive
- * headers (`Cookie`, `Authorization`, `Proxy-Authorization`) whenever a redirect crosses to an
- * untrusted host or downgrades HTTPS to HTTP.
+ * redirects are followed explicitly up to [MAX_REDIRECT_HOPS] hops while enforcing the Two-Tier
+ * Header Split (`SourceRequestHeaderSanitizer.sanitizeForApi`) whenever a redirect crosses to an
+ * untrusted host, changes port, or downgrades HTTPS to HTTP.
  */
 internal class RedirectSanitizingNetworkClient(
     private val delegate: NetworkClient,
@@ -21,6 +22,7 @@ internal class RedirectSanitizingNetworkClient(
     private val apiForHost: (host: String) -> String? = { null },
     private val maxRedirects: Int = MAX_REDIRECT_HOPS,
     private val isTrustedTargetUrl: ((api: String, url: String) -> Boolean)? = null,
+    private val hostTrust: SourceHostTrust? = null,
 ) : NetworkClient {
     override suspend fun <T> executeRequest(
         request: NetworkRequest,
@@ -93,23 +95,62 @@ internal class RedirectSanitizingNetworkClient(
         effectiveApi: String?,
     ): NetworkHeaders {
         val headerMap = headers.asMap()
-        if (headerMap.keys.none(SourceRequestHeaderSanitizer::isSensitiveHeader)) return headers
-        if (isHttpsDowngrade(previousUrl, nextUrl)) return stripSensitiveNetworkHeaders(headerMap)
-        val nextHost = SourceRequestHeaderSanitizer.extractHost(nextUrl)
-        val trusted =
-            nextHost != null &&
-                if (effectiveApi != null) {
-                    val urlChecker = isTrustedTargetUrl
-                    if (urlChecker != null) {
-                        urlChecker(effectiveApi, nextUrl)
-                    } else {
-                        !hasPortChange(previousUrl, nextUrl) && isTrustedHost(effectiveApi, nextHost)
-                    }
-                } else {
-                    isSameOrigin(previousUrl, nextUrl)
-                }
-        return if (trusted) headers else stripSensitiveNetworkHeaders(headerMap)
+        if (headerMap.isEmpty()) return headers
+        val flatHeaders = headerMap.mapValues { (_, values) -> values.joinToString(", ") }
+        if (isHttpsDowngrade(previousUrl, nextUrl)) {
+            return toNetworkHeaders(
+                SourceRequestHeaderSanitizer.sanitizeForApi(
+                    api = null,
+                    url = nextUrl,
+                    headers = flatHeaders,
+                    hostTrust = UNTRUSTED_HOST_TRUST,
+                ),
+            )
+        }
+        val sanitized =
+            if (effectiveApi != null) {
+                val effectiveTrust = resolveRedirectTrust(previousUrl)
+                SourceRequestHeaderSanitizer.sanitizeForApi(
+                    api = effectiveApi,
+                    url = nextUrl,
+                    headers = flatHeaders,
+                    hostTrust = effectiveTrust,
+                )
+            } else if (isSameOrigin(previousUrl, nextUrl)) {
+                return headers
+            } else {
+                SourceRequestHeaderSanitizer.sanitizeForApi(
+                    api = null,
+                    url = nextUrl,
+                    headers = flatHeaders,
+                    hostTrust = UNTRUSTED_HOST_TRUST,
+                )
+            }
+        return toNetworkHeaders(sanitized)
     }
+
+    private fun resolveRedirectTrust(previousUrl: String): SourceHostTrust =
+        hostTrust ?: object : SourceHostTrust {
+            override fun ownsHost(
+                api: String,
+                host: String,
+            ): Boolean = isTrustedHost(api, host)
+
+            override fun allowsSensitiveHeaders(
+                api: String,
+                url: String,
+            ): Boolean {
+                val urlChecker = isTrustedTargetUrl
+                if (urlChecker != null) return urlChecker(api, url)
+                val nextHost = SourceRequestHeaderSanitizer.extractHost(url) ?: return false
+                return !hasPortChange(previousUrl, url) && isTrustedHost(api, nextHost)
+            }
+
+            override fun allowsPublicTransportHeaders(
+                api: String,
+                url: String,
+            ): Boolean = allowsSensitiveHeaders(api, url)
+        }
 
     private sealed interface RedirectStep<out T> {
         data class Follow(
@@ -134,6 +175,7 @@ internal fun wrapCoilNetworkClient(
             isTrustedTargetUrl = { api, nextUrl ->
                 hostTrust?.allowsSensitiveHeaders(api, nextUrl) == true
             },
+            hostTrust = hostTrust,
         ),
     )
 
@@ -157,15 +199,13 @@ internal fun resolveCoilRedirectUrl(
     return candidate?.takeIf { parsed != null && (scheme == "http" || scheme == "https") && parsed.host.isNotBlank() }
 }
 
-private fun stripSensitiveNetworkHeaders(headerMap: Map<String, List<String>>): NetworkHeaders =
+private val UNTRUSTED_HOST_TRUST = SourceHostTrust { _, _ -> false }
+
+private fun toNetworkHeaders(headers: Map<String, String>): NetworkHeaders =
     NetworkHeaders
         .Builder()
         .apply {
-            headerMap.forEach { (name, values) ->
-                if (!SourceRequestHeaderSanitizer.isSensitiveHeader(name)) {
-                    values.forEach { value -> add(name, value) }
-                }
-            }
+            headers.forEach { (name, value) -> add(name, value) }
         }.build()
 
 private fun isHttpsDowngrade(

@@ -17,18 +17,27 @@ import kotlin.math.roundToLong
  */
 fun formatBytes(bytes: Long): String {
     if (bytes <= 0L) return "0 B"
-    val digitGroups = (log10(bytes.toDouble()) / log10(1024.0)).toInt().coerceAtMost(4)
+    var digitGroups = (log10(bytes.toDouble()) / log10(1024.0)).toInt().coerceAtMost(MAX_DIGIT_GROUP)
     val value = bytes / 1024.0.pow(digitGroups.toDouble())
-    val unit = when (digitGroups) {
-        0 -> "B"
-        1 -> "KB"
-        2 -> "MB"
-        3 -> "GB"
-        else -> "TB"
-    }
     // Round half-up to one decimal and build the string by hand. Native uses "%.1f <unit>"
     // (round-half-up); doing the same here avoids both the truncation bias of `(v*10).toLong()`
     // (which would render 1.945 MB as "1.9 MB" vs native "2.0 MB") and any Double.toString tail.
-    val tenths = (value * 10).roundToLong()
+    var tenths = (value * 10).roundToLong()
+    if (tenths >= ROLLOVER_TENTHS && digitGroups < MAX_DIGIT_GROUP) {
+        digitGroups++
+        tenths = ONE_UNIT_TENTHS
+    }
+    val unit =
+        when (digitGroups) {
+            0 -> "B"
+            1 -> "KB"
+            2 -> "MB"
+            3 -> "GB"
+            else -> "TB"
+        }
     return "${tenths / 10}.${tenths % 10} $unit"
 }
+
+private const val MAX_DIGIT_GROUP = 4
+private const val ROLLOVER_TENTHS = 10_240L
+private const val ONE_UNIT_TENTHS = 10L

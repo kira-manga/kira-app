@@ -305,6 +305,7 @@ internal fun LanguageScreenContent(
     // Snackbar copy resolved in composable scope — stringResource can't run inside the
     // effect-collector coroutine below.
     val submittedMessage = stringResource(Res.string.request_submitted_successfully)
+    val currentSubmittedMessage by rememberUpdatedState(submittedMessage)
     // Stable across request-mode changes; owner disposal cancels consumed and queued snackbars.
     LaunchedEffect(effects) {
         effects.collect { effect ->
@@ -316,7 +317,7 @@ internal fun LanguageScreenContent(
                     is LanguageEffect.RequestSubmitted ->
                         // Native onSuccess uses SnackbarDuration.Short (LanguageSelectionScreen.kt:139).
                         snackbarHostState.showSnackbar(
-                            message = submittedMessage,
+                            message = currentSubmittedMessage,
                             duration = SnackbarDuration.Short,
                         )
                 }

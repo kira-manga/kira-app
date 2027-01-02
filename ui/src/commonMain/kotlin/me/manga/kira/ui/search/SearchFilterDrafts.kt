@@ -16,7 +16,7 @@ internal class SearchFilterDrafts {
         filters: List<SourceFilter>,
         selections: Map<String, List<String>>,
     ) {
-        fields =
+        val next =
             buildMap {
                 for (filter in filters.filter(::isTextInput)) {
                     val committed = (selections[filter.id] ?: filter.defaultValues).firstOrNull().orEmpty()
@@ -24,6 +24,9 @@ internal class SearchFilterDrafts {
                     put(filter.id, held?.reconcile(committed) ?: Field.initial(filter.type, committed))
                 }
             }
+        if (next != fields) {
+            fields = next
+        }
     }
 
     fun value(filterId: String): String = fields[filterId]?.value.orEmpty()

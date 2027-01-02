@@ -1,8 +1,10 @@
 package me.manga.kira.navigation.routes
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.toRoute
@@ -16,6 +18,8 @@ import me.manga.kira.presentation.reader.ReaderIntent
 import me.manga.kira.presentation.reader.ReaderViewModel
 import me.manga.kira.reader.ReaderHostSwitch
 import me.manga.kira.reader.rememberReaderSharing
+import me.manga.kira.sources.runtime.SourceHeaderPersistence
+import me.manga.kira.ui.reader.LocalReaderHeaderRefreshKey
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -87,6 +91,7 @@ fun ChapterImagesByLegacyArgsReworkScreenRoute(
     HideNavigationBarSideEffect()
 
     val viewModel: ReaderViewModel = koinViewModel()
+    val headerPersistence: SourceHeaderPersistence = koinInject()
 
     // Per-page download/decode progress reporter bridged to the rework's in-memory progress
     // repository (mirrors [ChapterImagesReworkScreenRoute]).
@@ -94,11 +99,16 @@ fun ChapterImagesByLegacyArgsReworkScreenRoute(
     // Same admission and entry-scoped lifetime as the typed Reader route.
     val sharing = rememberReaderSharing(backStackEntry)
     val isSharing by sharing.isSharing.collectAsState()
+    var headerRefreshKey by rememberWebViewHeaderRefreshKey(navController, backStackEntry)
     val solveCloudflare = rememberCloudflareChallengeSolver(
         navController = navController,
         ownerEntry = backStackEntry,
-        onRetry = { viewModel.submit(ReaderIntent.OnCloudflareSolverReturned(it)) },
+        onRetry = {
+            headerRefreshKey++
+            viewModel.submit(ReaderIntent.OnCloudflareSolverReturned(it))
+        },
         recoveryRequestId = viewModel::cloudflareRecoveryRequestId,
+        awaitPendingHeaders = headerPersistence::awaitPending,
     )
 
     val args = backStackEntry.toRoute<Screen.ChapterImagesFragment>()
@@ -131,18 +141,21 @@ fun ChapterImagesByLegacyArgsReworkScreenRoute(
         isBookmarked = false,
     )
 
-    ReaderHostSwitch(
-        viewModel = viewModel,
-        manga = manga,
-        chapter = chapter,
-        onNavigateBack = { navController.safePopBackStack() },
-        onOpenInWebView = { url, api ->
-            navController.safeNavigate(Screen.WebView(url, api))
-        },
-        // Admission precedes lazy viewport capture, just as in the typed Reader route.
-        onSharePage = sharing::request,
-        isSharing = isSharing,
-        // Reader parity item #6: AUTO 403→WebView recovery + auto-retry-on-return.
-        onSolveCloudflareChallenge = solveCloudflare,
-    )
+    CompositionLocalProvider(LocalReaderHeaderRefreshKey provides headerRefreshKey) {
+        ReaderHostSwitch(
+            viewModel = viewModel,
+            manga = manga,
+            chapter = chapter,
+            onNavigateBack = { navController.safePopBackStack() },
+            onOpenInWebView = { url, api ->
+                backStackEntry.savedStateHandle[PENDING_WEBVIEW_HEADER_REFRESH] = true
+                navController.safeNavigate(Screen.WebView(url, api))
+            },
+            // Admission precedes lazy viewport capture, just as in the typed Reader route.
+            onSharePage = sharing::request,
+            isSharing = isSharing,
+            // Reader parity item #6: AUTO 403→WebView recovery + auto-retry-on-return.
+            onSolveCloudflareChallenge = solveCloudflare,
+        )
+    }
 }

@@ -9,6 +9,10 @@ sealed interface ComplaintHistory {
     ) : ComplaintHistory {
         val items: List<ComplaintSummary> = items.toList()
 
+        override fun equals(other: Any?): Boolean = this === other || (other is Legacy && items == other.items)
+
+        override fun hashCode(): Int = items.hashCode()
+
         override fun toString(): String = "ComplaintHistory.Legacy(redacted)"
     }
 
@@ -19,12 +23,17 @@ sealed interface ComplaintHistory {
         val notices: List<ComplaintNotice> = notices.toList()
         val items: List<ComplaintOwnerRow> = items.toList()
 
+        override fun equals(other: Any?): Boolean =
+            this === other || (other is Backend && notices == other.notices && items == other.items)
+
+        override fun hashCode(): Int = 31 * notices.hashCode() + items.hashCode()
+
         override fun toString(): String = "ComplaintHistory.Backend(redacted)"
     }
 }
 
 /** Notices carry a localization key, never server-controlled subject/body or action authority. */
-class ComplaintNotice(
+data class ComplaintNotice(
     val id: String,
     val noticeKey: String,
     val createdAt: Instant,
@@ -36,7 +45,7 @@ class ComplaintNotice(
 
 /** Literal [ComplaintStatus.UNKNOWN] is Known; a future wire value is not that legacy status. */
 sealed interface ComplaintHistoryStatus {
-    class Known(
+    data class Known(
         val value: ComplaintStatus,
     ) : ComplaintHistoryStatus {
         override fun toString(): String = "ComplaintHistoryStatus.Known"
@@ -49,7 +58,7 @@ sealed interface ComplaintHistoryStatus {
 
 /** Future types retain no raw token and convey no compatible mutation contract. */
 sealed interface ComplaintHistoryType {
-    class Known(
+    data class Known(
         val value: ComplaintType,
     ) : ComplaintHistoryType {
         override fun toString(): String = "ComplaintHistoryType.Known"
@@ -65,7 +74,7 @@ sealed interface ComplaintHistoryType {
  * A validated immutable row is constructed atomically, not through a mutable builder/options bag.
  */
 @Suppress("LongParameterList")
-class ComplaintOwnerFields(
+data class ComplaintOwnerFields(
     val id: String,
     val body: String,
     val status: ComplaintHistoryStatus,
@@ -83,7 +92,18 @@ class ComplaintOwnerFields(
     override fun toString(): String = "ComplaintOwnerFields(redacted)"
 }
 
-enum class ComplaintHistoryPlatform { ANDROID, IOS }
+enum class ComplaintHistoryPlatform {
+    ANDROID,
+    IOS,
+    DESKTOP,
+    UNKNOWN,
+    ;
+
+    companion object {
+        fun fromWireToken(token: String): ComplaintHistoryPlatform =
+            entries.firstOrNull { it != UNKNOWN && it.name.equals(token, ignoreCase = true) } ?: UNKNOWN
+    }
+}
 
 /** Closed read projection. Contract recognition is not mutation authority: this slice is read-only. */
 sealed interface ComplaintOwnerRow {
@@ -102,7 +122,7 @@ sealed interface ComplaintOwnerRow {
             get() = fields.status is ComplaintHistoryStatus.Known && type is ComplaintHistoryType.Known
     }
 
-    class Report(
+    data class Report(
         override val fields: ComplaintOwnerFields,
         override val type: ComplaintHistoryType,
         val subject: String,
@@ -110,7 +130,7 @@ sealed interface ComplaintOwnerRow {
         override fun toString(): String = "ComplaintOwnerRow.Report(redacted)"
     }
 
-    class Reply(
+    data class Reply(
         override val fields: ComplaintOwnerFields,
         override val type: ComplaintHistoryType,
         val subject: String,
@@ -119,7 +139,7 @@ sealed interface ComplaintOwnerRow {
         override fun toString(): String = "ComplaintOwnerRow.Reply(redacted)"
     }
 
-    class NoticeReply(
+    data class NoticeReply(
         override val fields: ComplaintOwnerFields,
         val noticeKey: String,
         val replyToId: String,
@@ -134,7 +154,7 @@ sealed interface ComplaintOwnerRow {
  * UNRECOGNIZED kind: the decoder discards every other field. In particular this has no prose,
  * status/type/actionTag, parent/navigation target, or mutation capability. Never display kindToken.
  */
-class UnknownComplaintItem(
+data class UnknownComplaintItem(
     override val id: String,
     val kindToken: String,
     override val createdAt: Instant,

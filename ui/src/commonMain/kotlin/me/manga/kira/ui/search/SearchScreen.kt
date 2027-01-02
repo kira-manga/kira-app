@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -48,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
@@ -181,22 +181,29 @@ internal fun SearchScreenContent(
 
     LaunchedEffect(Unit) { onIntent(SearchIntent.OnLoadFilters) }
 
+    val currentOnNavigateToDetails by rememberUpdatedState(onNavigateToDetails)
+    val currentOnClose by rememberUpdatedState(onClose)
+    val currentOnSolveCloudflareChallenge by rememberUpdatedState(onSolveCloudflareChallenge)
+    val currentErrorMessages by rememberUpdatedState(errorMessages)
+    val currentOnIntent by rememberUpdatedState(onIntent)
+    val currentMode by rememberUpdatedState(state.mode)
+
     LaunchedEffect(effects) {
         effects.collect { effect ->
             when (effect) {
-                is SearchEffect.NavigateToDetails -> onNavigateToDetails(effect)
-                SearchEffect.Close -> onClose()
-                is SearchEffect.SolveCloudflareChallenge -> onSolveCloudflareChallenge(effect.url, effect.api)
-                is SearchEffect.ShowError -> scope.launch { snackbarHostState.showSnackbar(errorMessages(effect.error)) }
+                is SearchEffect.NavigateToDetails -> currentOnNavigateToDetails(effect)
+                SearchEffect.Close -> currentOnClose()
+                is SearchEffect.SolveCloudflareChallenge -> currentOnSolveCloudflareChallenge(effect.url, effect.api)
+                is SearchEffect.ShowError -> scope.launch { snackbarHostState.showSnackbar(currentErrorMessages(effect.error)) }
             }
         }
     }
 
     val pagerState = rememberPagerState(initialPage = state.mode.ordinal, pageCount = { 2 })
-    // Keep the pager and the MVI mode in sync (page swipe → intent; mode change → page scroll).
-    LaunchedEffect(pagerState.currentPage) {
-        val mode = SearchModeTab.entries[pagerState.currentPage]
-        if (mode != state.mode) onIntent(SearchIntent.OnModeTabChange(mode))
+    // Keep the pager and the MVI mode in sync using settledPage to avoid mid-swipe ping-pong.
+    LaunchedEffect(pagerState.settledPage) {
+        val mode = SearchModeTab.entries[pagerState.settledPage]
+        if (mode != currentMode) currentOnIntent(SearchIntent.OnModeTabChange(mode))
     }
     LaunchedEffect(state.mode) {
         if (pagerState.currentPage != state.mode.ordinal) pagerState.scrollToPage(state.mode.ordinal)
@@ -259,6 +266,7 @@ internal fun SearchScreenContent(
                     )
                     else -> MultiRepoResults(
                         results = state.multi,
+                        isLoading = state.isMultiLoading,
                         isIdle = isIdle,
                         onMangaClick = { onIntent(SearchIntent.OnMangaClick(it)) },
                         coverModel = coverModel,
@@ -548,7 +556,7 @@ private fun SingleResults(
                         top = 4.dp,
                         bottom = 16.dp + LocalBottomBarPadding.current,
                     ),
-                    modifier = Modifier.fillMaxSize().navigationBarsPadding(),
+                    modifier = Modifier.fillMaxSize(),
                 ) {
                     gridItems(
                         items = state.data,
@@ -575,23 +583,22 @@ private fun SingleResults(
 @Composable
 private fun MultiRepoResults(
     results: Map<String, UiState<List<HomeFeedItem>>>,
+    isLoading: Boolean,
     isIdle: Boolean,
     onMangaClick: (HomeFeedItem) -> Unit,
     coverModel: ((HomeFeedItem) -> Any?)?,
 ) {
     val spacing = LocalSpacing.current
     if (results.isEmpty()) {
-        // P3-SRCH-Low (native parity): native rendered nothing (just the banner + an empty list)
-        // when the multi-repo map was empty (`MultiRepoResults.kt:59-77`). Suppress the empty-state
-        // panel on the pristine idle state (no query yet); keep it only after a real fan-out that
-        // returned nothing, as an intentional UX/a11y improvement over native's silent empty list.
-        if (!isIdle) {
+        if (isLoading) {
+            CenteredSpinner()
+        } else if (!isIdle) {
             KiraEmptyState(title = stringResource(Res.string.search_empty))
         }
         return
     }
     LazyColumn(
-        modifier = Modifier.fillMaxSize().navigationBarsPadding(),
+        modifier = Modifier.fillMaxSize(),
         // GAP-MULT-01: legacy `MultiRepoResults` `LazyColumn` used 16.dp padding + 24.dp section
         // spacing. Moved to contentPadding (was a Modifier.padding) so sections can scroll under the
         // floating nav; bottom inset adds the nav footprint so the last section clears it.

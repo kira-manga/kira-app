@@ -41,6 +41,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
@@ -55,7 +56,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.flow.collectLatest
 import me.manga.kira.domain.model.downloads.DownloadState
 import me.manga.kira.domain.model.downloads.DownloadedChapter
 import me.manga.kira.presentation.downloads.DownloadsEffect
@@ -248,11 +248,13 @@ fun DownloadsScreen(
     // callable inside the suspend collector block).
     val actionFailedMessage = stringResource(Res.string.error_occurred)
 
+    val currentActionFailedMessage by rememberUpdatedState(actionFailedMessage)
+
     LaunchedEffect(viewModel) {
-        viewModel.effects.collectLatest { effect ->
+        viewModel.effects.collect { effect ->
             when (effect) {
                 DownloadsEffect.ShowActionFailed ->
-                    scope.launch { snackbarHostState.showSnackbar(actionFailedMessage) }
+                    scope.launch { snackbarHostState.showSnackbar(currentActionFailedMessage) }
             }
         }
     }

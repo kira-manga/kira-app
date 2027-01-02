@@ -59,14 +59,22 @@ class LanguageViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private class RecordingLanguageRepository : LanguageRepository {
+    private class RecordingLanguageRepository(
+        var initialCode: String = "",
+        var selectedFlowOverride: Flow<String>? = null,
+    ) : LanguageRepository {
         val selectedUpstream = MutableSharedFlow<String>(replay = 1)
         val setCalls = mutableListOf<String>()
-        override fun observeSelectedLanguageCode(): Flow<String> = selectedUpstream
+
+        override fun currentLanguageCode(): String = initialCode
+
+        override fun observeSelectedLanguageCode(): Flow<String> = selectedFlowOverride ?: selectedUpstream
+
         override fun getSupportedLanguages(): List<Language> = listOf(
             Language(code = "en", displayName = "English"),
             Language(code = "ar", displayName = "العربية"),
         )
+
         override suspend fun setLanguage(code: String) {
             setCalls += code
         }
@@ -111,7 +119,7 @@ class LanguageViewModelTest {
         val languages = RecordingLanguageRepository()
         val picker = viewModel(languages = languages)
         assertEquals(listOf("en", "ar"), picker.state.value.languages.map { it.code }, "sync supported-list read")
-        assertTrue(picker.state.value.isLoading, "no selected-code emission yet")
+        assertFalse(picker.state.value.isLoading, "sync currentLanguageCode seed eliminates loading flash")
         picker.submit(LanguageIntent.OnSelectLanguage("de"))
         assertEquals(listOf("de"), languages.setCalls)
         assertEquals("", picker.state.value.selectedCode, "only an upstream re-emit moves the indicator")
@@ -365,14 +373,28 @@ class LanguageViewModelTest {
     }
 
     @Test
-    fun supportedList_isPopulatedSynchronously_andLoadingClearsOnFirstCodeEmission() = runTest {
-        val languages = RecordingLanguageRepository()
+    fun supportedList_isPopulatedSynchronously_andSelectedCodeIsSeededWithoutLoadingFlash() = runTest {
+        val languages = RecordingLanguageRepository(initialCode = "en")
         val vm = viewModel(languages = languages)
 
         assertEquals(listOf("en", "ar"), vm.state.value.languages.map { it.code }, "sync init read")
-        assertTrue(vm.state.value.isLoading, "no selected-code emission yet")
+        assertFalse(vm.state.value.isLoading, "sync currentLanguageCode seed clears loading immediately")
+        assertEquals("en", vm.state.value.selectedCode)
 
         languages.selectedUpstream.tryEmit("ar")
+        assertFalse(vm.state.value.isLoading)
+        assertEquals("ar", vm.state.value.selectedCode)
+    }
+
+    @Test
+    fun upstreamSelectedLanguageError_isCaughtSafelyWithoutCrashing() = runTest {
+        val languages =
+            RecordingLanguageRepository(
+                initialCode = "ar",
+                selectedFlowOverride = kotlinx.coroutines.flow.flow { error("corrupt language store") },
+            )
+        val vm = viewModel(languages = languages)
+
         assertFalse(vm.state.value.isLoading)
         assertEquals("ar", vm.state.value.selectedCode)
     }

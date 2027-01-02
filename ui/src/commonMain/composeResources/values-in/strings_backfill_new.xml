@@ -58,7 +58,7 @@
     <string name="details_unbookmark_chapter">Hapus markah bab</string>
     <string name="error_auth">Kesalahan autentikasi</string>
     <string name="error_network">Kesalahan jaringan</string>
-    <string name="error_network_forbidden">Dilarang. Ketuk Bantuan untuk menyelesaikan masalah </string>
+    <string name="error_network_forbidden">Dilarang. Ketuk Bantuan untuk menyelesaikan masalah.</string>
     <string name="error_platform">Tidak didukung di perangkat ini</string>
     <string name="error_storage">Kesalahan penyimpanan</string>
     <string name="error_validation">Input tidak valid</string>
@@ -117,7 +117,7 @@
     <string name="no_failed_downloads">Tidak ada unduhan gagal</string>
     <string name="no_reading_history">Belum ada riwayat baca</string>
     <string name="no_updates">Belum ada pembaruan</string>
-    <string name="np_admin_active_filter_search">Cari: "%1$s"</string>
+    <string name="np_admin_active_filter_search">Cari: “%1$s”</string>
     <string name="np_admin_active_filter_status">Status: %1$s</string>
     <string name="np_admin_active_filter_type">Tipe: %1$s</string>
     <string name="np_admin_active_filter_version">Versi: v%1$s</string>

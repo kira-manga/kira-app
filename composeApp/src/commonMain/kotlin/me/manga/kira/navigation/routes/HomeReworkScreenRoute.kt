@@ -20,6 +20,7 @@ import me.manga.kira.presentation.home.HomeIntent
 import me.manga.kira.presentation.home.HomeViewModel
 import me.manga.kira.presentation.search.SearchIntent
 import me.manga.kira.presentation.search.SearchViewModel
+import me.manga.kira.sources.runtime.SourceHeaderPersistence
 import me.manga.kira.ui.home.HomeScreen
 import me.manga.kira.ui.search.SearchScreen
 import me.manga.kira.ui.sourceaccess.ActivatedHomeSourcePrompt
@@ -240,12 +241,7 @@ fun HomeReworkScreenRoute(
             },
             onSolveCloudflareChallenge = solveCloudflare,
             onNavigateToSources = {
-                val destination = if (sourceAccessState == SourceAccessState.ACTIVATED) {
-                    Screen.RepoSettings(false)
-                } else {
-                    Screen.StartReading(onboarding = false)
-                }
-                navController.safeNavigate(destination)
+                navController.safeNavigate(Screen.RepoSettings(isFirstOpen = false))
             },
             onHelp = {
                 // GAP-HOME-01 / GAP-HOME-26: the legacy Help affordance opened a full-screen
@@ -273,8 +269,9 @@ private fun rememberHomeAndSearchCloudflareSolver(
     isSearching: Boolean,
     homeViewModel: HomeViewModel,
     searchViewModel: SearchViewModel,
-): (String, String) -> Unit =
-    rememberCloudflareChallengeSolver(
+): (String, String) -> Unit {
+    val headerPersistence: SourceHeaderPersistence = koinInject()
+    return rememberCloudflareChallengeSolver(
         navController = navController,
         ownerEntry = backStackEntry,
         onRetry = { requestId ->
@@ -296,7 +293,9 @@ private fun rememberHomeAndSearchCloudflareSolver(
                 homeViewModel.cloudflareRecoveryRequestId(url, api)?.let { "$HOME_SOLVER_PREFIX$it" }
             }
         },
+        awaitPendingHeaders = headerPersistence::awaitPending,
     )
+}
 
 internal fun shouldShowNoSourceFallback(
     state: me.manga.kira.presentation.home.HomeState,

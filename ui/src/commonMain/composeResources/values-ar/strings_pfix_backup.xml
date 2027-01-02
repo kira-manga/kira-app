@@ -26,7 +26,7 @@
     <string name="backup_stopped_title">تم الإيقاف</string>
     <string name="backup_stopped_message">تم إيقاف العملية. البيانات التي تمت معالجتها محفوظة.</string>
     <string name="backup_failed_title">حدث خطأ ما</string>
-    <string name="backup_error_invalid_file">هذا الملف ليس نسخة احتياطية صالحة من كيرا.</string>
+    <string name="backup_error_invalid_file">هذا الملف ليس نسخة احتياطية صالحة من Kira.</string>
     <string name="backup_error_newer_version">أُنشئت هذه النسخة الاحتياطية بإصدار أحدث من التطبيق. حدّث التطبيق وحاول مجددًا.</string>
     <string name="backup_error_too_large">ستكون النسخة الاحتياطية كبيرة جدًا. جرّب التصدير بدون الفصول المحملة.</string>
     <string name="backup_error_io">تعذرت قراءة الملف أو كتابته. تحقق من المساحة المتاحة وحاول مجددًا.</string>

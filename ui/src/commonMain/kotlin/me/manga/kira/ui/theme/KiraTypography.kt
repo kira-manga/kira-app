@@ -2,6 +2,7 @@ package me.manga.kira.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -27,11 +28,14 @@ import org.jetbrains.compose.resources.Font
  * non-Latin scripts). Blanket-Gellix would regress Arabic rendering, so it is intentionally avoided.
  */
 @Composable
-private fun gellixFontFamily(): FontFamily = FontFamily(
-    Font(Res.font.gellix_regular, weight = FontWeight.Normal),
-    Font(Res.font.gellix_semibold, weight = FontWeight.Medium),
-    Font(Res.font.gellix_bold, weight = FontWeight.Bold),
-)
+private fun gellixFontFamily(): FontFamily {
+    val regular = Font(Res.font.gellix_regular, weight = FontWeight.Normal)
+    val semibold = Font(Res.font.gellix_semibold, weight = FontWeight.Medium)
+    val bold = Font(Res.font.gellix_bold, weight = FontWeight.Bold)
+    return remember(regular, semibold, bold) {
+        FontFamily(regular, semibold, bold)
+    }
+}
 
 /**
  * Material 3 [Typography] with the legacy Gellix overrides on the three legacy slots; all other
@@ -40,9 +44,11 @@ private fun gellixFontFamily(): FontFamily = FontFamily(
 @Composable
 fun kiraTypography(): Typography {
     val gellix = gellixFontFamily()
-    return Typography(
-        bodyLarge = TextStyle(fontFamily = gellix, fontWeight = FontWeight.Bold, fontSize = 16.sp),
-        titleMedium = TextStyle(fontFamily = gellix, fontWeight = FontWeight.Medium, fontSize = 14.sp),
-        titleSmall = TextStyle(fontFamily = gellix, fontWeight = FontWeight.Normal, fontSize = 12.sp),
-    )
+    return remember(gellix) {
+        Typography(
+            bodyLarge = TextStyle(fontFamily = gellix, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+            titleMedium = TextStyle(fontFamily = gellix, fontWeight = FontWeight.Medium, fontSize = 14.sp),
+            titleSmall = TextStyle(fontFamily = gellix, fontWeight = FontWeight.Normal, fontSize = 12.sp),
+        )
+    }
 }

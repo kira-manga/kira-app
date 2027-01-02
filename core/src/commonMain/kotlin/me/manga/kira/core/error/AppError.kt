@@ -79,15 +79,23 @@ package me.manga.kira.core.error
  *  verbatim per the audit-trail-preservation convention.
  */
 sealed class AppError {
-
     /** Optional underlying cause for logging/telemetry. Never leaked to UI. */
     abstract val cause: Throwable?
 
     /** Network category — Ktor failures, transport errors, timeouts. */
     sealed class Network : AppError() {
-        data class NoConnectivity(override val cause: Throwable? = null) : Network()
-        data class Timeout(override val cause: Throwable? = null) : Network()
-        data class Http(val statusCode: Int, override val cause: Throwable? = null) : Network()
+        data class NoConnectivity(
+            override val cause: Throwable? = null,
+        ) : Network()
+
+        data class Timeout(
+            override val cause: Throwable? = null,
+        ) : Network()
+
+        data class Http(
+            val statusCode: Int,
+            override val cause: Throwable? = null,
+        ) : Network()
 
         data class CloudflareChallenge(
             val statusCode: Int,
@@ -98,7 +106,10 @@ sealed class AppError {
             val retryAfterSeconds: Long? = null,
             override val cause: Throwable? = null,
         ) : Network()
-        data class Serialization(override val cause: Throwable? = null) : Network()
+
+        data class Serialization(
+            override val cause: Throwable? = null,
+        ) : Network()
     }
 
     /** Source content and parsing failures. */
@@ -129,44 +140,112 @@ sealed class AppError {
             val alias: String,
             override val cause: Throwable? = null,
         ) : SourcePolicy()
+
+        data class InvalidRepoUrl(
+            val url: String,
+            override val cause: Throwable? = null,
+        ) : SourcePolicy()
+
+        data class UnsupportedSchema(
+            val detail: String,
+            override val cause: Throwable? = null,
+        ) : SourcePolicy()
+
+        data class PayloadTooLarge(
+            val maxBytes: Long,
+            override val cause: Throwable? = null,
+        ) : SourcePolicy()
+
+        data class EmptyRepository(
+            val url: String,
+            override val cause: Throwable? = null,
+        ) : SourcePolicy()
     }
 
     /** Local persistence category — Room, DataStore, secure storage. */
     sealed class Storage : AppError() {
-        data class NotFound(val key: String, override val cause: Throwable? = null) : Storage()
-        data class Constraint(val description: String, override val cause: Throwable? = null) : Storage()
-        data class Io(override val cause: Throwable? = null) : Storage()
+        data class NotFound(
+            val key: String,
+            override val cause: Throwable? = null,
+        ) : Storage()
+
+        data class Constraint(
+            val description: String,
+            override val cause: Throwable? = null,
+        ) : Storage()
+
+        data class Io(
+            override val cause: Throwable? = null,
+        ) : Storage()
     }
 
     /** Input/validation category — user-facing field errors, malformed inputs. */
     sealed class Validation : AppError() {
-        data class Required(val field: String, override val cause: Throwable? = null) : Validation()
-        data class OutOfRange(val field: String, override val cause: Throwable? = null) : Validation()
-        data class Format(val field: String, override val cause: Throwable? = null) : Validation()
-        data class NoEnabledSources(override val cause: Throwable? = null) : Validation()
-        data class SourceUnavailable(val api: String, override val cause: Throwable? = null) : Validation()
+        data class Required(
+            val field: String,
+            override val cause: Throwable? = null,
+        ) : Validation()
+
+        data class OutOfRange(
+            val field: String,
+            override val cause: Throwable? = null,
+        ) : Validation()
+
+        data class Format(
+            val field: String,
+            override val cause: Throwable? = null,
+        ) : Validation()
+
+        data class NoEnabledSources(
+            override val cause: Throwable? = null,
+        ) : Validation()
+
+        data class SourceUnavailable(
+            val api: String,
+            override val cause: Throwable? = null,
+        ) : Validation()
     }
 
     /** Authorization category — missing/expired credentials, forbidden ops. */
     sealed class Auth : AppError() {
-        data class NotSignedIn(override val cause: Throwable? = null) : Auth()
-        data class Forbidden(override val cause: Throwable? = null) : Auth()
-        data class TokenExpired(override val cause: Throwable? = null) : Auth()
+        data class NotSignedIn(
+            override val cause: Throwable? = null,
+        ) : Auth()
+
+        data class Forbidden(
+            override val cause: Throwable? = null,
+        ) : Auth()
+
+        data class TokenExpired(
+            override val cause: Throwable? = null,
+        ) : Auth()
     }
 
     /** Platform category — permission denied, feature unavailable on this target. */
     sealed class Platform : AppError() {
-        data class PermissionDenied(val permission: String, override val cause: Throwable? = null) : Platform()
-        data class FeatureUnavailable(val feature: String, override val cause: Throwable? = null) : Platform()
+        data class PermissionDenied(
+            val permission: String,
+            override val cause: Throwable? = null,
+        ) : Platform()
+
+        data class FeatureUnavailable(
+            val feature: String,
+            override val cause: Throwable? = null,
+        ) : Platform()
     }
 
     /** Cancellation — operation was cancelled (typically coroutine scope cancellation). */
-    data class Cancelled(override val cause: Throwable? = null) : AppError()
+    data class Cancelled(
+        override val cause: Throwable? = null,
+    ) : AppError()
 
     /**
      * Unclassified failure escape hatch. Use only when truly nothing else fits AND the underlying
      * cause is preserved for telemetry. Producing this from new code is a code smell — prefer
      * extending the hierarchy with a new sealed case.
      */
-    data class Unexpected(val message: String, override val cause: Throwable? = null) : AppError()
+    data class Unexpected(
+        val message: String,
+        override val cause: Throwable? = null,
+    ) : AppError()
 }

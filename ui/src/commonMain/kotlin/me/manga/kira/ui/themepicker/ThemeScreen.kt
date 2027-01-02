@@ -1,6 +1,7 @@
 package me.manga.kira.ui.themepicker
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,7 +42,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +65,7 @@ import me.manga.kira.ui.generated.resources.theme_light
 import me.manga.kira.ui.generated.resources.theme_screen_title
 import me.manga.kira.ui.generated.resources.theme_system
 import me.manga.kira.ui.theme.LocalSpacing
+import me.manga.kira.ui.theme.pureBlackBorderStroke
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -446,13 +447,16 @@ private fun ThemePickerColumn(
         // padding(horizontal=16dp, vertical=8dp) + inner padding(16dp). Mirrored inline here
         // (the :ui module has no ItemsGroup component on its classpath and importing one is
         // out of this slice's scope).
+        val pickerShape = RoundedCornerShape(16.dp)
+        val pickerBorder = pureBlackBorderStroke()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.4f),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = pickerShape,
                 )
+                .let { m -> if (pickerBorder != null) m.border(pickerBorder, pickerShape) else m }
                 .padding(horizontal = 10.dp, vertical = 12.dp),
         ) {
             SecondaryTabRow(
@@ -462,9 +466,18 @@ private fun ThemePickerColumn(
                 contentColor = MaterialTheme.colorScheme.primary,
             ) {
                 AppTheme.entries.forEach { theme ->
+                    val isSelected = selected == theme
+                    val tabColor =
+                        if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     Tab(
-                        selected = selected == theme,
+                        selected = isSelected,
                         onClick = { onSelect(theme) },
+                        selectedContentColor = MaterialTheme.colorScheme.primary,
+                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
@@ -474,12 +487,13 @@ private fun ThemePickerColumn(
                             Icon(
                                 imageVector = themeIcon(theme),
                                 contentDescription = null,
+                                tint = tabColor,
                             )
                             BasicText(
                                 text = themeLabel(theme),
                                 style =
                                     MaterialTheme.typography.bodyMedium.copy(
-                                        color = MaterialTheme.colorScheme.primary,
+                                        color = tabColor,
                                         fontSize = 13.sp,
                                     ),
                                 maxLines = 1,
@@ -529,9 +543,8 @@ private fun ThemePickerColumn(
                         hasNotificationPermission,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
-                    .clip(RoundedCornerShape(26.dp)),
-                shape = MaterialTheme.shapes.medium,
+                    .height(50.dp),
+                shape = RoundedCornerShape(26.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                 ),

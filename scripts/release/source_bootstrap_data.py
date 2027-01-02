@@ -51,6 +51,8 @@ SCHEMAS = {
         "previousHosts": ("list:str", []), "previousImageHosts": ("list:str", []),
         "trustedHosts": ("list:str", []), "icon": ("icon?", None),
         "filters": ("list:filterDefinition", []),
+        "trustedDomainSuffixes": ("list:str", []), "imageHeaders": ("map:str", {}),
+        "defaultHeadersPolicy": ("str", "none"), "identityHosts": ("list:str", []),
     },
     "icon": {"resourceKey": ("str", ""), "remoteUrl": ("str", "")},
     "pagination": {"type": ("str", "page-number"), "param": ("str", "page"), "start": ("int", 1)},
@@ -59,7 +61,8 @@ SCHEMAS = {
         "scriptId": ("str", ""), "root": ("str", ""), "rootDirs": ("list:str", []),
         "listSelector": ("str", ""), "formBody": ("map:str", {}), "jsonBody": ("str", ""),
         "listFilters": ("list:filter", []), "pageParam": ("str", ""), "lastPageLocator": ("str", ""),
-        "singlePage": ("bool", False),
+        "singlePage": ("bool", False), "headers": ("map:str", {}),
+        "challengeMarkers": ("list:str", []), "pageStart": ("int", 1),
     },
     "filter": {
         "path": ("str", REQUIRED), "op": ("str", REQUIRED),

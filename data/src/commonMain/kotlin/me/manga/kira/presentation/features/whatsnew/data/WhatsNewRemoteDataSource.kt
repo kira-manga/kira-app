@@ -7,11 +7,14 @@ import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.request.get
-import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.contentLength
 import io.ktor.http.isSuccess
+import io.ktor.utils.io.readRemaining
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.io.IOException
+import kotlinx.io.readByteArray
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import me.manga.kira.core.dispatchers.platformIoDispatcher
@@ -73,8 +76,17 @@ class WhatsNewRemoteDataSource(
             log.e { "Failed to fetch features: HTTP ${response.status.value}" }
             return AppResult.Failure(AppError.Network.Http(response.status.value))
         }
-
-        val responseBody = response.bodyAsText()
+        val declaredLength = response.contentLength()
+        if (declaredLength != null && declaredLength > MAX_RESPONSE_BYTES) {
+            log.e { "What's New payload exceeds byte budget" }
+            return AppResult.Failure(AppError.Network.Serialization())
+        }
+        val bytes = response.bodyAsChannel().readRemaining(limit = MAX_RESPONSE_BYTES.toLong() + 1L).readByteArray()
+        if (bytes.size > MAX_RESPONSE_BYTES) {
+            log.e { "What's New payload exceeded streaming byte budget" }
+            return AppResult.Failure(AppError.Network.Serialization())
+        }
+        val responseBody = bytes.decodeToString()
         return if (responseBody.isBlank()) {
             log.e { "Empty response body" }
             AppResult.Failure(AppError.Network.Serialization())
@@ -127,7 +139,8 @@ class WhatsNewRemoteDataSource(
     }
 
     private fun normalizeLanguageCode(languageCode: String): String {
-        val normalized = languageCode.lowercase().split("-", "_").first()
+        val raw = languageCode.lowercase().split("-", "_").first()
+        val normalized = if (raw == "id") "in" else raw
 
         return if (normalized in SUPPORTED_LANGUAGES) {
             normalized
@@ -139,6 +152,7 @@ class WhatsNewRemoteDataSource(
     companion object {
         private const val TAG = "WhatsNewRemoteDataSource"
         private const val WHATS_NEW_URL = "https://kiramanga.me/whatsnew/35/whatsnew.json"
+        private const val MAX_RESPONSE_BYTES = 512 * 1024
 
         private const val FALLBACK_LANGUAGE = "en"
 

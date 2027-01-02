@@ -51,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
@@ -62,7 +63,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.collectLatest
 import me.manga.kira.domain.model.complaint.ComplaintStatus
 import me.manga.kira.domain.model.complaint.ComplaintSummary
 import me.manga.kira.domain.model.complaint.ComplaintType
@@ -81,6 +81,7 @@ import me.manga.kira.ui.complaint.displayName
 import me.manga.kira.ui.complaint.formatComplaintTimestamp
 import me.manga.kira.ui.components.KiraEmptyState
 import me.manga.kira.ui.components.KiraErrorState
+import me.manga.kira.ui.theme.pureBlackBorderStroke
 import me.manga.kira.ui.generated.resources.Res
 import me.manga.kira.ui.generated.resources.admincomplaint_by_app_version
 import me.manga.kira.ui.generated.resources.admincomplaint_by_status
@@ -225,15 +226,21 @@ fun AdminComplaintScreen(
     val updatedMessage = stringResource(Res.string.np_complaint_action_updated)
     val bodyCopiedMessage = stringResource(Res.string.np_complaint_body_copied)
 
+    val currentStatusUpdated by rememberUpdatedState(statusUpdatedMessage)
+    val currentClosureAdded by rememberUpdatedState(closureAddedMessage)
+    val currentDeleted by rememberUpdatedState(deletedMessage)
+    val currentUpdated by rememberUpdatedState(updatedMessage)
+    val currentBodyCopied by rememberUpdatedState(bodyCopiedMessage)
+
     LaunchedEffect(viewModel) {
-        viewModel.effects.collectLatest { effect ->
+        viewModel.effects.collect { effect ->
             val message = when (effect) {
                 is AdminComplaintEffect.ShowActionSuccess -> when (effect.action) {
-                    AdminComplaintAction.STATUS_UPDATED -> statusUpdatedMessage
-                    AdminComplaintAction.CLOSURE_REASON_ADDED -> closureAddedMessage
-                    AdminComplaintAction.DELETED -> deletedMessage
-                    AdminComplaintAction.UPDATED -> updatedMessage
-                    AdminComplaintAction.BODY_COPIED -> bodyCopiedMessage
+                    AdminComplaintAction.STATUS_UPDATED -> currentStatusUpdated
+                    AdminComplaintAction.CLOSURE_REASON_ADDED -> currentClosureAdded
+                    AdminComplaintAction.DELETED -> currentDeleted
+                    AdminComplaintAction.UPDATED -> currentUpdated
+                    AdminComplaintAction.BODY_COPIED -> currentBodyCopied
                 }
             }
             scope.launch { snackbarHostState.showSnackbar(message) }
@@ -826,6 +833,7 @@ private fun AdminComplaintRow(
             .clickable(onClick = onClick),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         shape = RoundedCornerShape(16.dp),
+        border = pureBlackBorderStroke(),
     ) {
         Column(
             modifier = Modifier.padding(spacing.md),
@@ -877,7 +885,7 @@ private fun AdminComplaintRow(
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.combinedClickable(
-                    onClick = {},
+                    onClick = onClick,
                     onLongClick = {
                         clipboardManager.setText(AnnotatedString(complaint.body))
                         onLongClickBody()

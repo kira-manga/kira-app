@@ -22,7 +22,6 @@ import me.manga.kira.platform.filesystem.AppFileSystem
 import me.manga.kira.presentation.features.download.data.DownloadingState
 import me.manga.kira.presentation.features.download.domain.clean.DownloadManifest
 import okio.IOException
-import okio.Path.Companion.toPath
 
 /** Live engine adapter: original attempt authority, exact-file sizes and post-producer settlement. */
 class ChapterDownloadArtifacts(
@@ -85,7 +84,7 @@ class ChapterDownloadArtifacts(
         val snapshot = commits.restoredDownloadSnapshot(claim)?.takeIf { it.download == expected }
         if (snapshot == null) RestoredDownloadAdmission.DEFERRED else {
             val media = withContext(platformIoDispatcher) { restoredFiles.inspect(snapshot, manifest) }
-            val decision = restoredAdmission(media, expected, manifest, native)
+            val decision = restoredAdmission(media, expected, snapshot, manifest, native)
             currentCoroutineContext().ensureActive()
             if (decision != RestoredDownloadAdmission.FAILED) decision else {
                 if (ownership.publish(claim) { commits.failMissingRestoredDownload(claim, snapshot) } == true) {
@@ -212,7 +211,8 @@ class ChapterDownloadArtifacts(
 
     suspend fun exactSize(paths: List<String>): Long = withContext(platformIoDispatcher) {
         paths.distinct().fold(0L) { total, path ->
-            val metadata = files.fileSystem().metadata(path.toPath())
+            val resolved = OfflinePathResolver.resolve(files, path) ?: throw IOException("Invalid artifact path")
+            val metadata = files.fileSystem().metadata(resolved)
             val size = metadata.size ?: throw IOException("Missing artifact size")
             if (!metadata.isRegularFile || size < 0 || total > Long.MAX_VALUE - size) {
                 throw IOException("Invalid artifact size")
@@ -229,6 +229,7 @@ internal enum class RestoredDownloadAdmission { READY, DEFERRED, FAILED }
 private fun restoredAdmission(
     media: RestoredDownloadMedia,
     row: ChapterDownloadEntity,
+    snapshot: me.manga.kira.data.local.dao.ArtifactRepairSnapshot,
     manifest: DownloadManifest?,
     native: RestoredNativePages,
 ): RestoredDownloadAdmission = when (media) {
@@ -238,6 +239,16 @@ private fun restoredAdmission(
     } else RestoredDownloadAdmission.DEFERRED
     RestoredDownloadMedia.Unproven -> RestoredDownloadAdmission.DEFERRED
     is RestoredDownloadMedia.Missing -> when {
+        // A legitimately persisted QUEUED chapter that has never claimed local media (no local paths,
+        // no committed artifact generation, and no partially downloaded pages on disk) is not missing
+        // restored media — allow it to resume cleanly on app restart.
+        row.state == DownloadingState.QUEUED &&
+            !snapshot.chapter.isDownloaded &&
+            snapshot.chapter.localImagePaths.isEmpty() &&
+            snapshot.artifact?.committedRelativePath == null &&
+            snapshot.artifact?.committedToken == null &&
+            (media.manifestMissing || media.pages.size == manifest?.pages?.size) ->
+            RestoredDownloadAdmission.READY
         !media.manifestMissing && media.pages.all { it in native.recovered } -> RestoredDownloadAdmission.READY
         media.manifestMissing && native.inFlight.isNotEmpty() -> RestoredDownloadAdmission.DEFERRED
         media.pages.any { it in native.inFlight } -> RestoredDownloadAdmission.DEFERRED

@@ -4,6 +4,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import me.manga.kira.core.error.AppError
 import me.manga.kira.core.result.AppResult
 import me.manga.kira.sources.contracts.SourceCatalogRateLimitedException
@@ -27,28 +29,42 @@ class SourceCatalogRefreshScheduler(
     private val nextRefreshAt = MutableStateFlow<String?>(null)
     val nextScheduledRefreshAt: StateFlow<String?> = nextRefreshAt.asStateFlow()
 
+    private val stateMutex = Mutex()
     private var hasInitialized = false
     private var lastAttemptAtMillis: Long? = null
     private var lastAttemptFailed = false
     private var consecutiveFailures = 0
     private var rateLimitedUntilMillis = 0L
+    private var successGeneration = 0L
 
     /** Runs one foreground lifecycle session; cancel when the app leaves STARTED. */
     suspend fun onForegroundSession() {
-        if (!hasInitialized) {
-            hasInitialized = true
+        val alreadyInitialized = stateMutex.withLock { hasInitialized }
+        if (!alreadyInitialized) {
             updateManager.restoreLocalSelection()
+            stateMutex.withLock { hasInitialized = true }
             runRefreshWithBackoff(force = false)
         } else {
-            consecutiveFailures = 0
-            val now = nowMillis()
-            val throttleMs = if (lastAttemptFailed) FAILED_RESUME_THROTTLE_MS else SUCCESS_RESUME_THROTTLE_MS
-            val lastAttempt = lastAttemptAtMillis
-            if (lastAttempt == null || now - lastAttempt >= throttleMs) {
-                val remainingRateLimit = rateLimitedUntilMillis - now
-                if (remainingRateLimit > 0L) {
-                    nextRefreshAt.value = futureIsoTimestamp(remainingRateLimit)
-                    delayMillis(remainingRateLimit)
+            val action =
+                stateMutex.withLock {
+                    consecutiveFailures = 0
+                    val now = nowMillis()
+                    val throttleMs = if (lastAttemptFailed) FAILED_RESUME_THROTTLE_MS else SUCCESS_RESUME_THROTTLE_MS
+                    val lastAttempt = lastAttemptAtMillis
+                    if (lastAttempt == null || now - lastAttempt >= throttleMs) {
+                        val remainingRateLimit = (rateLimitedUntilMillis - now).coerceAtLeast(0L)
+                        ResumeAction.Run(remainingRateLimit = remainingRateLimit, generation = successGeneration)
+                    } else {
+                        ResumeAction.Throttled
+                    }
+                }
+            if (action is ResumeAction.Run) {
+                if (action.remainingRateLimit > 0L) {
+                    publishNextRefreshAt(futureIsoTimestamp(action.remainingRateLimit))
+                    delayMillis(action.remainingRateLimit)
+                    if (stateMutex.withLock { successGeneration != action.generation }) {
+                        return
+                    }
                 }
                 runRefreshWithBackoff(force = false)
             }
@@ -57,8 +73,10 @@ class SourceCatalogRefreshScheduler(
 
     /** Explicit user-initiated refresh: resets backoff, bypasses throttle, and sends `no-cache`. */
     suspend fun manualRefresh(): AppResult<SourceConfigDocument> {
-        hasInitialized = true
-        consecutiveFailures = 0
+        stateMutex.withLock {
+            hasInitialized = true
+            consecutiveFailures = 0
+        }
         return executeAttempt(force = true)
     }
 
@@ -68,34 +86,53 @@ class SourceCatalogRefreshScheduler(
             if (result is AppResult.Success) {
                 return
             }
-            val delayMs = computeNextBackoffDelayMillis(result)
-            nextRefreshAt.value = futureIsoTimestamp(delayMs)
+            val (delayMs, generationBeforeDelay) =
+                stateMutex.withLock {
+                    computeNextBackoffDelayMillisLocked(result) to successGeneration
+                }
+            publishNextRefreshAt(futureIsoTimestamp(delayMs))
             delayMillis(delayMs)
+            if (stateMutex.withLock { successGeneration != generationBeforeDelay }) {
+                return
+            }
         }
     }
 
     private suspend fun executeAttempt(force: Boolean): AppResult<SourceConfigDocument> {
-        nextRefreshAt.value = null
+        publishNextRefreshAt(null)
         val result = updateManager.refresh(force = force)
-        val now = nowMillis()
-        lastAttemptAtMillis = now
-        if (result is AppResult.Success) {
-            lastAttemptFailed = false
-            consecutiveFailures = 0
-            rateLimitedUntilMillis = 0L
-            nextRefreshAt.value = futureIsoTimestamp(SUCCESS_RESUME_THROTTLE_MS)
-        } else {
-            lastAttemptFailed = true
-            val rateLimited = findRateLimitedException(result)
-            val retryAfterMs = rateLimited?.retryAfterSeconds?.coerceAtLeast(0L)?.times(MILLIS_PER_SECOND)
-            if (retryAfterMs != null && retryAfterMs > 0L) {
-                rateLimitedUntilMillis = maxOf(rateLimitedUntilMillis, now + retryAfterMs)
+        val nextIso =
+            stateMutex.withLock {
+                val now = nowMillis()
+                lastAttemptAtMillis = now
+                if (result is AppResult.Success) {
+                    lastAttemptFailed = false
+                    consecutiveFailures = 0
+                    rateLimitedUntilMillis = 0L
+                    successGeneration++
+                    futureIsoTimestamp(SUCCESS_RESUME_THROTTLE_MS)
+                } else {
+                    lastAttemptFailed = true
+                    val rateLimited = findRateLimitedException(result)
+                    val retryAfterMs = rateLimited?.retryAfterSeconds?.coerceAtLeast(0L)?.times(MILLIS_PER_SECOND)
+                    if (retryAfterMs != null && retryAfterMs > 0L) {
+                        rateLimitedUntilMillis = maxOf(rateLimitedUntilMillis, now + retryAfterMs)
+                    }
+                    null
+                }
             }
+        if (nextIso != null) {
+            publishNextRefreshAt(nextIso)
         }
         return result
     }
 
-    private fun computeNextBackoffDelayMillis(failure: AppResult<SourceConfigDocument>): Long {
+    private fun publishNextRefreshAt(isoTimestamp: String?) {
+        nextRefreshAt.value = isoTimestamp
+        (updateManager as? IncrementalSourceCatalogManager)?.recordNextScheduledRefreshAt(isoTimestamp)
+    }
+
+    private fun computeNextBackoffDelayMillisLocked(failure: AppResult<SourceConfigDocument>): Long {
         val stepIndex = minOf(consecutiveFailures, BACKOFF_STEPS_MS.lastIndex)
         consecutiveFailures = minOf(consecutiveFailures + 1, BACKOFF_STEPS_MS.size)
         val exponentialMs = BACKOFF_STEPS_MS[stepIndex]
@@ -118,6 +155,15 @@ class SourceCatalogRefreshScheduler(
             depth++
         }
         return matched
+    }
+
+    private sealed interface ResumeAction {
+        data object Throttled : ResumeAction
+
+        data class Run(
+            val remainingRateLimit: Long,
+            val generation: Long,
+        ) : ResumeAction
     }
 
     companion object {

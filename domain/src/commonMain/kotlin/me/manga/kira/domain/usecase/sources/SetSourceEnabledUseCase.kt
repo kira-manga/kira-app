@@ -84,9 +84,20 @@ class SetSourceEnabledUseCase(
     private val repository: SourcesRepository,
     private val sourceAccessRepository: SourceAccessRepository,
 ) {
-    suspend operator fun invoke(api: String, enabled: Boolean): Boolean {
-        if (sourceAccessRepository.state.value != SourceAccessState.ACTIVATED) return false
+    suspend operator fun invoke(
+        api: String,
+        enabled: Boolean,
+    ): Boolean {
+        val isCustomRepoSource = api.startsWith(EXTERNAL_API_PREFIX, ignoreCase = true)
+        val hasDefaultAccess =
+            sourceAccessRepository.state.value == SourceAccessState.ACTIVATED ||
+                sourceAccessRepository.isDefaultCatalogEnabled()
+        if (!isCustomRepoSource && !hasDefaultAccess) return false
         repository.setSourceEnabled(api, enabled)
         return true
+    }
+
+    private companion object {
+        const val EXTERNAL_API_PREFIX = "ext:"
     }
 }

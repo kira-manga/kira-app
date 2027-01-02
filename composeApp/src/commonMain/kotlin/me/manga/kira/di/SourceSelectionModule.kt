@@ -14,7 +14,7 @@ import org.koin.dsl.onClose
 internal val sourceSelectionModule = module {
     single { RoomSourceCatalogProjection(get()) }
     single { RoomSourceSelectionCommit(get(), get(), get()) }
-    single { CatalogSourceIdentityProvider(get()) }
+    single { CatalogSourceIdentityProvider(catalogProvider = get()) }
     single<SourceIdentityProvider> { get<CatalogSourceIdentityProvider>() }
     single { SourceSelectionBootstrap(get(), get()) } onClose { it?.close() }
     single<DownloadCatalogAdmission> { RoomDownloadCatalogAdmission(get(), get()) }

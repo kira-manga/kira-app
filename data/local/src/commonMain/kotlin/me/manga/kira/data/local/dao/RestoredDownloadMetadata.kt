@@ -37,8 +37,10 @@ internal suspend fun ChapterArtifactCommitDao.clearMissingRestored(
     for (mirror in notifications(chapter.id, chapter.mangaId, current.parent.api)) {
         check(writeNotification(ArtifactReadableUpdate(mirror.id, false, emptyList())) == 1)
     }
-    for (mirror in repairHistory(current.parent.api, current.parent.url, chapter.url)) {
-        check(writeHistory(ArtifactReadableUpdate(mirror.id, false, emptyList())) == 1)
+    for (mirror in repairHistoryForWork(current.parent.api, current.parent.canonicalKey, current.parent.id)) {
+        if (mirror.matchesRepairedChapter(chapter)) {
+            check(writeHistory(ArtifactReadableUpdate(mirror.id, false, emptyList())) == 1)
+        }
     }
     check(writeDownload(row.copy(state = DownloadingState.FAILED, progress = 0, sizeBytes = 0, errorMsg = null)) == row.id)
     check(writeArtifact(record.copy(retiring = true, committedToken = null, committedRelativePath = null)) == 1)

@@ -23,6 +23,9 @@ class SourceBaseUrlTest {
         assertNull(sourceBaseUrlHost("https://example.com\\path"))
         assertNull(sourceBaseUrlHost("https://example%2ecom"))
         assertNull(sourceBaseUrlHost("https://[not-an-ipv6]/api"))
+        assertNull(sourceBaseUrlHost("https://../api"))
+        assertNull(sourceBaseUrlHost("https://foo<bar>/api"))
+        assertNull(sourceBaseUrlHost("https://999.999.999.999/api"))
         assertFalse(isValidSourceBaseUrl(""))
     }
 }

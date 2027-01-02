@@ -11,17 +11,11 @@ import kotlin.test.assertFalse
  * consumer, the `/dev/source` registry feed, was deleted in SourceRegistry retirement Phase 6.)
  */
 class AdminDefaultsTest {
-
     @Test
     fun isAdmin_defaultsToFalse_failClosed() {
         assertFalse(
             Admin.isAdmin,
             "Admin.isAdmin must default to false — hosts opt IN for debug builds only (C1)",
         )
-    }
-
-    @Test
-    fun testingMode_defaultsToFalse() {
-        assertFalse(Admin.testingMode)
     }
 }

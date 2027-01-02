@@ -1,8 +1,12 @@
 package me.manga.kira.sources.runtime
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
+import me.manga.kira.sources.contracts.ActiveSourceCatalogProvider
+import me.manga.kira.sources.contracts.ExternalSourceProvenance
 import me.manga.kira.sources.contracts.MangaSourceClient
+import me.manga.kira.sources.contracts.OpenSourceNamespace
 import me.manga.kira.sources.contracts.SourceRegistry
 import me.manga.kira.sources.contracts.SourceUpdateManager
 import me.manga.kira.sources.contracts.model.RuntimeSourceDescriptor
@@ -10,48 +14,94 @@ import me.manga.kira.sources.contracts.model.SourceCatalogSnapshot
 import me.manga.kira.sources.contracts.model.SourceConfig
 import me.manga.kira.sources.contracts.model.SourceConfigDocument
 import me.manga.kira.sources.contracts.model.toRuntimeDescriptor
-import kotlin.concurrent.Volatile
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
- * Generic-only source registry with per-`(revision, api)` [MangaSourceClient] caching.
+ * Generic-only source registry with thread-safe atomic client caching keyed by `(api, SourceConfig)`
+ * (and official catalog revision for official sources).
  *
  * Caching avoids JSON-round-tripping [SourceConfig] and recompiling regexes on every verb call,
- * while automatically dropping stale revisions whenever the active [SourceConfigDocument] changes.
+ * keeps official clients warm when an external repo refreshes, and drops stale entries whenever an
+ * active config or official revision changes.
  */
+@OptIn(ExperimentalAtomicApi::class)
 class DefaultSourceRegistry(
-    private val updateManager: SourceUpdateManager,
+    private val catalogProvider: ActiveSourceCatalogProvider,
     private val genericClientFactory: (SourceConfig) -> MangaSourceClient,
 ) : SourceRegistry {
-    @Volatile
-    private var cache: RevisionClientCache? = null
+    constructor(
+        updateManager: SourceUpdateManager,
+        genericClientFactory: (SourceConfig) -> MangaSourceClient,
+    ) : this(
+        catalogProvider =
+            object : ActiveSourceCatalogProvider {
+                override val activeDocument: StateFlow<SourceConfigDocument> = updateManager.acceptedDocument
+
+                override fun currentDocument(): SourceConfigDocument = updateManager.activeDocument()
+
+                override fun originFor(api: String): ExternalSourceProvenance? = null
+            },
+        genericClientFactory = genericClientFactory,
+    )
+
+    private val cache = AtomicReference<Map<CacheKey, MangaSourceClient>>(emptyMap())
 
     override val catalog: Flow<SourceCatalogSnapshot> =
-        updateManager.acceptedDocument.map { document ->
+        catalogProvider.activeDocument.map { document ->
             SourceCatalogSnapshot(document.revision, document.activeDescriptors())
         }
 
     override fun get(api: String): MangaSourceClient? {
-        val document = updateManager.activeDocument()
+        val document = catalogProvider.currentDocument()
         val config = document.executableConfigFor(api) ?: return null
-        val current = cache?.takeIf { it.matches(document) }
-        return current?.clients?.get(api) ?: genericClientFactory(config).also { built ->
-            val baseMap = current?.clients.orEmpty()
-            cache =
-                RevisionClientCache(
-                    revision = document.revision,
-                    document = document,
-                    clients = baseMap + (api to built),
-                )
+        val key = cacheKey(api, document.revision, config)
+        cache.load()[key]?.let { return it }
+        val built = genericClientFactory(config)
+        val liveKeys =
+            document.sources
+                .asSequence()
+                .filter {
+                    it.engine == ENGINE_GENERIC &&
+                        it.lifecycle == LIFECYCLE_ACTIVE &&
+                        it.siteState == SITE_STATE_WORKING
+                }.map { cacheKey(it.api, document.revision, it) }
+                .toHashSet()
+        while (true) {
+            val current = cache.load()
+            current[key]?.let { return it }
+            val next = LinkedHashMap<CacheKey, MangaSourceClient>(current.size + 1)
+            for ((existingKey, existingClient) in current) {
+                if (existingKey in liveKeys) {
+                    next[existingKey] = existingClient
+                }
+            }
+            next[key] = built
+            if (cache.compareAndSet(current, next)) {
+                return built
+            }
         }
     }
 
-    override fun isConfigBacked(api: String): Boolean = updateManager.activeDocument().catalogConfigFor(api) != null
+    override fun isConfigBacked(api: String): Boolean =
+        catalogProvider.currentDocument().catalogConfigFor(api) != null
 
     override fun descriptor(api: String): RuntimeSourceDescriptor? =
-        updateManager.activeDocument().catalogConfigFor(api)?.toRuntimeDescriptor()
+        catalogProvider.currentDocument().catalogConfigFor(api)?.toRuntimeDescriptor()
 
     override fun genericDescriptors(): List<RuntimeSourceDescriptor> =
-        updateManager.activeDocument().activeDescriptors()
+        catalogProvider.currentDocument().activeDescriptors()
+
+    private fun cacheKey(
+        api: String,
+        officialRevision: Long,
+        config: SourceConfig,
+    ): CacheKey =
+        CacheKey(
+            api = api,
+            revision = if (OpenSourceNamespace.isExternalApi(api)) EXTERNAL_REVISION_SENTINEL else officialRevision,
+            config = config,
+        )
 
     private fun SourceConfigDocument.activeDescriptors(): List<RuntimeSourceDescriptor> =
         sources
@@ -64,18 +114,16 @@ class DefaultSourceRegistry(
     private fun SourceConfigDocument.executableConfigFor(api: String): SourceConfig? =
         catalogConfigFor(api)?.takeIf { it.siteState == SITE_STATE_WORKING }
 
-    private class RevisionClientCache(
+    private data class CacheKey(
+        val api: String,
         val revision: Long,
-        val document: SourceConfigDocument,
-        val clients: Map<String, MangaSourceClient>,
-    ) {
-        fun matches(activeDocument: SourceConfigDocument): Boolean =
-            revision == activeDocument.revision && document === activeDocument
-    }
+        val config: SourceConfig,
+    )
 
     private companion object {
         const val ENGINE_GENERIC = "generic"
         const val LIFECYCLE_ACTIVE = "active"
         const val SITE_STATE_WORKING = "WORKING"
+        const val EXTERNAL_REVISION_SENTINEL = -1L
     }
 }

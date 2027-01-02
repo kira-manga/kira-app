@@ -16,7 +16,11 @@ import kotlinx.datetime.todayIn
 @OptIn(ExperimentalTime::class)
 @Entity(
     tableName = "notifications",
-    indices = [Index(value = ["chapterId"], unique = true)],
+    indices = [
+        Index(value = ["chapterId"], unique = true),
+        Index(value = ["mangaId"]),
+        Index(value = ["notificationDate"]),
+    ],
 )
 data class ChapterNotification(
     @PrimaryKey(autoGenerate = true)

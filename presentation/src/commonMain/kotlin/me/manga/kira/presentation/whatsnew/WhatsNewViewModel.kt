@@ -151,7 +151,16 @@ class WhatsNewViewModel(
         when (intent) {
             WhatsNewIntent.OnRetry -> loadFeatures()
             WhatsNewIntent.OnMarkSeen -> markWhatsNewSeen()
-            is WhatsNewIntent.OnPageChanged -> updateState { it.copy(currentPage = intent.index) }
+            is WhatsNewIntent.OnPageChanged ->
+                updateState { state ->
+                    val clamped =
+                        if (state.features.isNotEmpty()) {
+                            intent.index.coerceIn(0, state.features.lastIndex)
+                        } else {
+                            intent.index.coerceAtLeast(0)
+                        }
+                    state.copy(currentPage = clamped)
+                }
             is WhatsNewIntent.OnOpenVideo -> emit(WhatsNewEffect.OpenVideo(intent.url))
         }
     }

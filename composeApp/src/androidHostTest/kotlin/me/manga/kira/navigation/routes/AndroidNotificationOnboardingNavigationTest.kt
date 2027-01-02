@@ -136,8 +136,8 @@ class AndroidNotificationOnboardingNavigationTest : AndroidWebViewComposeTest() 
             assertPermissionDenied()
         }
         // ui.Res is internal; the en fixture uses strings_pfix_source_access.xml's actual label.
-        val continueToLibrary = compose.onNodeWithText("Continue to Library")
-        continueToLibrary.performScrollTo().assertIsEnabled().performClick()
+        val skipToLibrary = compose.onNodeWithText("Skip to Library")
+        skipToLibrary.performScrollTo().assertIsEnabled().performClick()
         compose.waitForIdle()
         assertLibraryCompletion(fixture, explicitDenial)
     }

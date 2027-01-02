@@ -5,12 +5,14 @@ import me.manga.kira.domain.model.backup.BackupImportResult
 import me.manga.kira.domain.model.home.HomeFeedItem
 import me.manga.kira.domain.model.sources.SourceAccessState
 import me.manga.kira.navigation.Screen
+import me.manga.kira.navigation.sourceaccess.ExternalLinkAction
 import me.manga.kira.navigation.sourceaccess.SourceActivationRequestRouter
 import me.manga.kira.presentation.home.HomeState
 import me.manga.kira.presentation.settings.SettingsDestination
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -26,21 +28,46 @@ class SourceAccessNavigationTest {
     }
 
     @Test
-    fun activation_router_validates_without_retaining_the_link() {
+    fun activation_router_validates_activation_and_add_repo_deep_links_with_seq_protection() {
         val router = SourceActivationRequestRouter()
 
         assertFalse(router.submit("https://example.com"))
         assertFalse(router.pending.value)
+        assertNull(router.pendingLink.value)
+
         assertTrue(router.submit("  KIRAMANGA://activate  "))
         assertTrue(router.pending.value)
-        router.consume()
+        val first = assertNotNull(router.pendingLink.value)
+        assertEquals(ExternalLinkAction.ActivateDefaultBackend, first.action)
+
+        // Newer add-repo deep link supersedes with a higher seq; consuming old seq must not erase it.
+        assertTrue(router.submit("kiramanga://add-repo?url=https%3A%2F%2Fexample.org%2Frepo.json"))
+        val second = assertNotNull(router.pendingLink.value)
+        assertTrue(second.seq > first.seq)
+        assertEquals(ExternalLinkAction.AddExternalRepo("https://example.org/repo.json"), second.action)
+        router.consume(first.seq)
+        assertEquals(second, router.pendingLink.value)
+        router.consume(second.seq)
+        assertNull(router.pendingLink.value)
         assertFalse(router.pending.value)
+
+        // Universal-link add-repo (EN & AR) and strict HTTPS-only rejection.
+        assertTrue(router.submit("https://kiramanga.me/ar/add-repo?url=https%3A%2F%2Fcommunity.example.org%2Findex.json"))
+        assertEquals(
+            ExternalLinkAction.AddExternalRepo("https://community.example.org/index.json"),
+            router.pendingLink.value?.action,
+        )
+        router.consume()
+        assertFalse(router.submit("kiramanga://add-repo?url=http%3A%2F%2Fexample.org%2Frepo.json"))
+        assertFalse(router.submit("kiramanga://add-repo?url=https%3A%2F%2F127.0.0.1%2Frepo.json"))
+        assertFalse(router.submit("kiramanga://add-repo?url=https%3A%2F%2Flocalhost%2Frepo.json"))
+        assertNull(router.pendingLink.value)
     }
 
     @Test
-    fun settings_reveals_source_management_only_after_activation() {
+    fun settings_always_routes_directly_to_sources_management() {
         assertEquals(
-            Screen.StartReading(onboarding = false),
+            Screen.RepoSettings(isFirstOpen = false),
             sourceManagementDestination(SourceAccessState.LOCKED),
         )
         assertEquals(

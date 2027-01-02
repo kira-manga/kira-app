@@ -1,8 +1,11 @@
 package me.manga.kira.sources.engine
 
+import me.manga.kira.sources.contracts.OpenSourceNamespace
 import me.manga.kira.sources.contracts.SourceConfigValidator
 import me.manga.kira.sources.contracts.StrategyRegistry
 import me.manga.kira.sources.contracts.ValidationResult
+import me.manga.kira.sources.contracts.isCanonicalIpv4
+import me.manga.kira.sources.contracts.isValidDomainOrIpv4Host
 import me.manga.kira.sources.contracts.model.FilterDefinition
 import me.manga.kira.sources.contracts.model.SourceConfig
 import me.manga.kira.sources.contracts.model.SourceConfigDocument
@@ -35,8 +38,17 @@ class DefaultSourceConfigValidator(
     override fun validate(document: SourceConfigDocument): ValidationResult {
         val sharedResult = sharedValidator.validate(document.toSharedDocument())
         val errors = sharedResult.errors.toMutableList()
-        if (document.schemaVersion != SUPPORTED_SCHEMA_VERSION || document.sources.size > MAX_SOURCES) {
-            return ValidationResult.failed(errors)
+        if (document.sources.size > MAX_SOURCES) {
+            if (errors.none { "$MAX_SOURCES" in it || "maximum" in it.lowercase() }) {
+                errors += "document exceeds maximum source count ($MAX_SOURCES)"
+            }
+            return ValidationResult.failed(errors.distinct())
+        }
+        if (document.schemaVersion != SUPPORTED_SCHEMA_VERSION) {
+            if (errors.isEmpty()) {
+                errors += "unsupported schemaVersion ${document.schemaVersion}"
+            }
+            return ValidationResult.failed(errors.distinct())
         }
         for (source in document.sources) {
             validateAppHardening(source, errors)
@@ -59,6 +71,9 @@ class DefaultSourceConfigValidator(
         errors: MutableList<String>,
     ) {
         val tag = "source '${source.api}':"
+        if (!OpenSourceNamespace.isOfficialApiAllowed(source.api)) {
+            errors += "$tag api must not contain ':' or use the reserved 'ext:' namespace"
+        }
         if (!isValidAbsoluteHttpUrl(source.baseUrl)) {
             errors += "$tag baseUrl must be an absolute http(s) URL"
         }
@@ -69,10 +84,36 @@ class DefaultSourceConfigValidator(
         if (remoteIcon.isNotEmpty() && !isValidAbsoluteHttpUrl(remoteIcon, requireHttps = true)) {
             errors += "$tag icon remoteUrl must be an absolute https URL (no cleartext icons)"
         }
+        validatePhase1Fields(source, tag, errors)
         validateStaticHeaders(source, tag, errors)
         if (source.engine != "generic") return
         validateRegexTransforms(source, tag, errors)
         validateAppFilterHardening(source.filters, tag, errors)
+    }
+
+    private fun validatePhase1Fields(
+        source: SourceConfig,
+        tag: String,
+        errors: MutableList<String>,
+    ) {
+        if (source.defaultHeadersPolicy !in ALLOWED_DEFAULT_HEADERS_POLICIES) {
+            errors += "$tag defaultHeadersPolicy must be one of $ALLOWED_DEFAULT_HEADERS_POLICIES"
+        }
+        for (suffix in source.trustedDomainSuffixes) {
+            if (!isAllowedTrustedDomainSuffix(suffix)) {
+                errors += "$tag trustedDomainSuffix '$suffix' must be a multi-label non-public, non-shared domain"
+            }
+        }
+        for (host in source.identityHosts) {
+            if (!isValidBareHost(host)) {
+                errors += "$tag identityHost '$host' must be a valid bare host"
+            }
+        }
+        for ((verb, spec) in source.endpoints) {
+            if (spec.pageStart !in MIN_PAGE_START..MAX_PAGE_START) {
+                errors += "$tag endpoint '$verb' pageStart must be in $MIN_PAGE_START..$MAX_PAGE_START"
+            }
+        }
     }
 
     private fun validateStaticHeaders(
@@ -177,42 +218,11 @@ class DefaultSourceConfigValidator(
         return schemeAllowed && hostAllowed
     }
 
-    private fun isValidDomainOrIpv4Host(host: String): Boolean {
-        val trimmed = host.removeSuffix(".")
-        val usableRegName =
-            host.isNotEmpty() &&
-                host.all { it.code >= NON_ASCII_THRESHOLD || isAllowedAsciiHostChar(it) } &&
-                trimmed.split('.').all { label ->
-                    label.isNotEmpty() && label.length <= MAX_DNS_LABEL_LENGTH
-                } &&
-                trimmed.length <= MAX_DNS_NAME_LENGTH
-        val lastLabel = trimmed.substringAfterLast('.')
-        val numericLooking =
-            lastLabel.isNotEmpty() &&
-                (
-                    lastLabel.all { it in '0'..'9' } ||
-                        (lastLabel.startsWith("0x") && lastLabel.drop(2).all(::isAsciiHexChar))
-                )
-        return usableRegName && (!numericLooking || isCanonicalIpv4Host(host))
-    }
-
-    private fun isAllowedAsciiHostChar(ch: Char): Boolean =
-        ch in 'a'..'z' ||
-            ch in 'A'..'Z' ||
-            ch in '0'..'9' ||
-            ch in "-._~!$&'()*+,;="
-
-    private fun isAsciiHexChar(ch: Char): Boolean = ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F'
-
-    private fun isCanonicalIpv4Host(host: String): Boolean {
-        val octets = if (!host.startsWith('.') && !host.endsWith('.')) host.split('.') else emptyList()
-        if (octets.size != IPV4_OCTET_COUNT) return false
-        return octets.all { octet ->
-            octet.length in 1..IPV4_MAX_OCTET_DIGITS &&
-                octet.all { it in '0'..'9' } &&
-                (octet.length == 1 || octet.first() != '0') &&
-                (octet.toIntOrNull() ?: (IPV4_MAX_OCTET + 1)) <= IPV4_MAX_OCTET
-        }
+    private fun isValidBareHost(raw: String): Boolean {
+        val host = raw.trim()
+        if (host.isEmpty() || host != raw) return false
+        if ("://" in host || '/' in host || ':' in host || '?' in host || '#' in host || '@' in host) return false
+        return isValidDomainOrIpv4Host(host)
     }
 
     private fun isHttpFieldName(name: String): Boolean =
@@ -239,15 +249,101 @@ class DefaultSourceConfigValidator(
         const val SUPPORTED_SCHEMA_VERSION = 1
         internal const val MAX_SOURCES = 512
         internal const val MAX_FILTERS = 128
-        private const val NON_ASCII_THRESHOLD = 0xA0
-        private const val MAX_DNS_LABEL_LENGTH = 63
-        private const val MAX_DNS_NAME_LENGTH = 253
-        private const val IPV4_OCTET_COUNT = 4
-        private const val IPV4_MAX_OCTET_DIGITS = 3
-        private const val IPV4_MAX_OCTET = 255
+        private const val MIN_PAGE_START = 0
+        private const val MAX_PAGE_START = 1000
         private const val MIN_PRINTABLE_ASCII = 0x20
         private const val MAX_PRINTABLE_ASCII = 0x7E
         private val PRINTABLE_ASCII = MIN_PRINTABLE_ASCII..MAX_PRINTABLE_ASCII
         private const val HTTP_TOKEN_PUNCTUATION = "!#\$%&'*+-.^_`|~"
+        private val ALLOWED_DEFAULT_HEADERS_POLICIES = setOf("none", "browser")
+
+        internal val PUBLIC_SUFFIX_DENYLIST =
+            setOf(
+                "co.uk", "org.uk", "gov.uk", "ac.uk", "me.uk", "net.uk",
+                "com.au", "net.au", "org.au", "edu.au", "gov.au",
+                "co.jp", "or.jp", "ne.jp", "ac.jp", "go.jp",
+                "com.br", "net.br", "org.br", "gov.br",
+                "com.cn", "net.cn", "org.cn", "gov.cn",
+                "co.kr", "or.kr", "ne.kr", "go.kr",
+                "co.nz", "net.nz", "org.nz",
+                "co.in", "net.in", "org.in", "gen.in",
+                "com.mx", "org.mx", "com.tw", "org.tw",
+                "com.tr", "org.tr", "com.sg", "com.hk",
+                "co.za", "co.id", "or.id", "web.id",
+                "com.ar", "com.sa", "com.eg", "com.my",
+                "com.ph", "com.vn", "com.ua", "com.pl",
+                "com.es", "com.pe", "com.co", "com.ve",
+            )
+
+        internal val SHARED_HOSTING_DENYLIST =
+            setOf(
+                "github.io",
+                "githubusercontent.com",
+                "raw.githubusercontent.com",
+                "gitlab.io",
+                "bitbucket.io",
+                "pages.dev",
+                "workers.dev",
+                "r2.dev",
+                "trycloudflare.com",
+                "cloudfront.net",
+                "amazonaws.com",
+                "s3.amazonaws.com",
+                "netlify.app",
+                "vercel.app",
+                "b-cdn.net",
+                "firebaseapp.com",
+                "web.app",
+                "appspot.com",
+                "herokuapp.com",
+                "fly.dev",
+                "onrender.com",
+                "azurewebsites.net",
+                "blogspot.com",
+                "wordpress.com",
+                "tumblr.com",
+                "wixsite.com",
+                "fastly.net",
+                "akamaized.net",
+                "jsdelivr.net",
+                "unpkg.com",
+                "surge.sh",
+                "ngrok.io",
+                "ngrok-free.app",
+            )
+
+        /**
+         * Validates that [suffix] is a bare, multi-label ASCII domain suffix that is neither a
+         * public suffix (e.g. `co.uk`), a shared hosting/CDN domain (e.g. `github.io`), nor an IP.
+         */
+        @Suppress("ReturnCount")
+        internal fun isAllowedTrustedDomainSuffix(suffix: String): Boolean {
+            val trimmed = suffix.trim()
+            if (trimmed.isEmpty() || trimmed != suffix) return false
+            if (trimmed.startsWith('.') || trimmed.endsWith('.') || '*' in trimmed) return false
+            if ("://" in trimmed || '/' in trimmed || ':' in trimmed || '@' in trimmed) return false
+            val normalized = trimmed.lowercase()
+            if (!OpenSourceNamespace.isPublicAsciiDomainHost(normalized)) return false
+            if (isCanonicalIpv4(normalized)) return false
+            if (normalized in PUBLIC_SUFFIX_DENYLIST || normalized in SHARED_HOSTING_DENYLIST) return false
+            val labels = normalized.split('.')
+            if (labels.size == 2 && normalized in PUBLIC_SUFFIX_DENYLIST) return false
+            return !SHARED_HOSTING_DENYLIST.any { shared ->
+                normalized == shared || normalized.endsWith(".$shared")
+            }
+        }
+
+        /** Computes the registrable domain (eTLD+1) using [PUBLIC_SUFFIX_DENYLIST]. */
+        internal fun registrableDomain(host: String): String? {
+            val normalized = host.lowercase().removeSuffix(".")
+            val labels = normalized.split('.')
+            if (labels.size < 2) return null
+            val lastTwo = "${labels[labels.size - 2]}.${labels[labels.size - 1]}"
+            return if (lastTwo in PUBLIC_SUFFIX_DENYLIST) {
+                if (labels.size >= 3) "${labels[labels.size - 3]}.$lastTwo" else null
+            } else {
+                lastTwo
+            }
+        }
     }
 }

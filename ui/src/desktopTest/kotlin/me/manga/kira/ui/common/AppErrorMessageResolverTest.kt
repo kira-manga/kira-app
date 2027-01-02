@@ -33,6 +33,10 @@ class AppErrorMessageResolverTest {
             emptyChapter = "This chapter has no pages",
             parseFailed = "Couldn't read content from source",
             sourcePolicyBlocked = "Blocked by source security policy",
+            invalidRepoUrl = "Enter a valid HTTPS JSON repository URL.",
+            unsupportedRepoSchema = "This URL does not contain a valid kira-source-engine JSON repository.",
+            repoPayloadTooLarge = "Repository file exceeds the maximum allowed size.",
+            emptyRepository = "No valid compatible sources were found in this repository.",
             auth = "Authentication error",
             platform = "Unsupported on this device",
             cancelled = "Cancelled",
@@ -59,6 +63,22 @@ class AppErrorMessageResolverTest {
             assertEquals(strings.sourcePolicyBlocked, message)
             assertNotEquals(strings.storage, message)
         }
+        assertEquals(
+            strings.invalidRepoUrl,
+            resolveAppErrorMessage(AppError.SourcePolicy.InvalidRepoUrl("http://bad"), strings),
+        )
+        assertEquals(
+            strings.unsupportedRepoSchema,
+            resolveAppErrorMessage(AppError.SourcePolicy.UnsupportedSchema("v99"), strings),
+        )
+        assertEquals(
+            strings.repoPayloadTooLarge,
+            resolveAppErrorMessage(AppError.SourcePolicy.PayloadTooLarge(1_048_576L), strings),
+        )
+        assertEquals(
+            strings.emptyRepository,
+            resolveAppErrorMessage(AppError.SourcePolicy.EmptyRepository("https://example.org/empty.json"), strings),
+        )
     }
 
     @Test

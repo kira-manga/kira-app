@@ -43,10 +43,11 @@ final class ReaderBoundaryCell: UICollectionViewCell {
         stack.spacing = 8
         stack.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(stack)
+        let safe = contentView.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             stack.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
-            stack.leadingAnchor.constraint(greaterThanOrEqualTo: contentView.leadingAnchor, constant: 24),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor, constant: -24),
+            stack.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -24),
             stack.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
             icon.heightAnchor.constraint(equalToConstant: 28),
             icon.widthAnchor.constraint(equalToConstant: 28),

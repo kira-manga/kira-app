@@ -119,4 +119,22 @@ class BackupZipWriterTest {
         }
     }
 
+    @Test
+    fun zip32_constants_stay_strictly_below_zip64_sentinels() {
+        assertEquals(0xFFFE, BackupZipWriter.MAX_ZIP32_ENTRIES)
+        assertEquals(0xFFFFFFFEL, BackupZipWriter.MAX_ZIP32_OFFSET)
+    }
+
+    @Test
+    fun entry_name_exceeding_zip32_limit_fails_typed() {
+        val archive = tempFile("long-name.zip")
+        fs.sink(archive).buffer().use { sink ->
+            val writer = BackupZipWriter(sink)
+            val oversizedName = "a".repeat(0x10000)
+            assertFailsWith<ZipLimitExceededException> {
+                writer.writeEntryBytes(oversizedName, byteArrayOf(1))
+            }
+        }
+    }
+
 }

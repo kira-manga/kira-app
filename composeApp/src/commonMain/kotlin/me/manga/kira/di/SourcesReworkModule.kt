@@ -6,10 +6,18 @@ import me.manga.kira.domain.repository.SourceAccessRepository
 import me.manga.kira.domain.repository.SourcesRepository
 import me.manga.kira.domain.usecase.sourceaccess.ActivateSourceAccessUseCase
 import me.manga.kira.domain.usecase.sourceaccess.ObserveSourceAccessUseCase
+import me.manga.kira.domain.usecase.sources.AddCustomRepoUseCase
 import me.manga.kira.domain.usecase.sources.ClearNewSourcesBadgeUseCase
 import me.manga.kira.domain.usecase.sources.EnableDefaultLanguageSourcesUseCase
+import me.manga.kira.domain.usecase.sources.ObserveCustomReposUseCase
+import me.manga.kira.domain.usecase.sources.ObserveDefaultCatalogEnabledUseCase
 import me.manga.kira.domain.usecase.sources.ObserveNewSourcesBadgeUseCase
 import me.manga.kira.domain.usecase.sources.ObserveSourcesUseCase
+import me.manga.kira.domain.usecase.sources.RefreshAllCustomReposUseCase
+import me.manga.kira.domain.usecase.sources.RefreshCustomRepoUseCase
+import me.manga.kira.domain.usecase.sources.RemoveCustomRepoUseCase
+import me.manga.kira.domain.usecase.sources.SetCustomRepoEnabledUseCase
+import me.manga.kira.domain.usecase.sources.SetDefaultCatalogEnabledUseCase
 import me.manga.kira.domain.usecase.sources.SetLanguageEnabledUseCase
 import me.manga.kira.domain.usecase.sources.SetSourceEnabledUseCase
 import me.manga.kira.navigation.sourceaccess.SourceActivationRequestRouter
@@ -115,8 +123,22 @@ val sourcesReworkModule: Module =
         single<SourceAccessRepository> { SourceAccessRepositoryImpl(get()) }
         factory { ObserveSourceAccessUseCase(get()) }
         factory { ActivateSourceAccessUseCase(get()) }
+        factory { ObserveCustomReposUseCase(get()) }
+        factory { AddCustomRepoUseCase(get()) }
+        factory { RefreshCustomRepoUseCase(get()) }
+        factory { RefreshAllCustomReposUseCase(get()) }
+        factory { SetCustomRepoEnabledUseCase(get()) }
+        factory { RemoveCustomRepoUseCase(get()) }
+        factory { SetDefaultCatalogEnabledUseCase(get()) }
+        factory { ObserveDefaultCatalogEnabledUseCase(get()) }
         single { SourceActivationRequestRouter() }
-        viewModel { StartReadingViewModel(get()) }
+        viewModel {
+            StartReadingViewModel(
+                activateSourceAccess = get(),
+                addCustomRepo = get(),
+                setDefaultCatalogEnabled = get(),
+            )
+        }
 
         // Sources Migration Phase 2: the catalog shows only config-backed sources — SourcesRepositoryImpl
         // filters the legacy `sources` rows by SourceRegistry.isConfigBacked (bound in sourcesGenericModule,
@@ -126,7 +148,7 @@ val sourcesReworkModule: Module =
         }
         factory { ObserveSourcesUseCase(get()) }
         factory { SetSourceEnabledUseCase(get(), get()) }
-        factory { SetLanguageEnabledUseCase(get(), get()) }
+        factory { SetLanguageEnabledUseCase(get(), get(), get()) }
         // U2 (new-sources badge): Home tab strip observes; edit-tabs clears.
         factory { ObserveNewSourcesBadgeUseCase(get()) }
         factory { ClearNewSourcesBadgeUseCase(get()) }
@@ -138,5 +160,21 @@ val sourcesReworkModule: Module =
         // (see [settingsReworkModule] / `feedbackReworkModule`); we resolve via `get()` —
         // Koin's container is global across all `:composeApp` rework modules.
         // Added in Phase 7.x.sources.complaint to back the SourcesViewModel's new ctor dep.
-        viewModel { SourcesViewModel(get(), get(), get(), get(), get()) }
+        viewModel {
+            SourcesViewModel(
+                observeSources = get(),
+                setSourceEnabled = get(),
+                setLanguageEnabled = get(),
+                submitFeedback = get(),
+                enableDefaultLanguageSources = get(),
+                observeCustomRepos = get(),
+                observeDefaultCatalogEnabled = get(),
+                setDefaultCatalogEnabled = get(),
+                addCustomRepo = get(),
+                refreshCustomRepo = get(),
+                refreshAllCustomRepos = get(),
+                setCustomRepoEnabled = get(),
+                removeCustomRepo = get(),
+            )
+        }
     }

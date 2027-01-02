@@ -114,7 +114,10 @@ class ReaderStranglerDataTest {
             canonicalKey: String,
         ): HistoryItemD? = null
 
-        override suspend fun getHistoryItemByMangaUrl(mangaUrl: String): HistoryItemD? = null
+        override suspend fun getHistoryItemByMangaUrl(
+            api: String,
+            mangaUrl: String,
+        ): HistoryItemD? = null
 
         // --- unused by the impl under test: inert stubs ------------------------------------------
         override suspend fun updateMangaImageUrl(
