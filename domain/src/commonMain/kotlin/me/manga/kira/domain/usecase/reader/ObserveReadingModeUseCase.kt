@@ -66,5 +66,7 @@ import me.manga.kira.domain.repository.ReadingModeRepository
 class ObserveReadingModeUseCase(
     private val repository: ReadingModeRepository,
 ) {
+    fun current(): ReadingMode = repository.current()
+
     operator fun invoke(): Flow<ReadingMode> = repository.observe()
 }

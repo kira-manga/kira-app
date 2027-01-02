@@ -68,6 +68,8 @@ class FakeChapterPagesRepository : ChapterPagesRepository {
 }
 
 private class FakeReadingModeRepository : ReadingModeRepository {
+    override fun current(): ReadingMode = ReadingMode.WEBTOON
+
     override fun observe(): Flow<ReadingMode> = flowOf(ReadingMode.WEBTOON)
 
     override suspend fun set(mode: ReadingMode) = Unit
@@ -208,6 +210,7 @@ class RecordingMarkChapterReadRepository : MarkChapterReadRepository {
  */
 class ReaderTestEnv(
     chapterList: List<Chapter>,
+    readingModeRepository: ReadingModeRepository? = null,
 ) {
     val pages = FakeChapterPagesRepository()
     val markRead = RecordingMarkChapterReadRepository()
@@ -233,11 +236,13 @@ class ReaderTestEnv(
             genres = emptyList(),
             chapters = chapterList,
         )
+    private val readingModeRepo: ReadingModeRepository = readingModeRepository ?: FakeReadingModeRepository()
+
     val vm =
         ReaderViewModel(
             fetchPages = FetchChapterPagesUseCase(pages),
-            observeReadingMode = ObserveReadingModeUseCase(FakeReadingModeRepository()),
-            setReadingMode = SetReadingModeUseCase(FakeReadingModeRepository()),
+            observeReadingMode = ObserveReadingModeUseCase(readingModeRepo),
+            setReadingMode = SetReadingModeUseCase(readingModeRepo),
             listChapters = ListChaptersUseCase(FakeReaderMangaDetailsRepository(details), FakeSavedDetailsRepository()),
             startReadingSession = StartReadingSessionUseCase(readingSession),
             endReadingSession = EndReadingSessionUseCase(readingSession),
@@ -252,7 +257,10 @@ class ReaderTestEnv(
         )
 }
 
-fun readerTestEnv(chapterList: List<Chapter> = emptyList()): ReaderTestEnv = ReaderTestEnv(chapterList)
+fun readerTestEnv(
+    chapterList: List<Chapter> = emptyList(),
+    readingModeRepository: ReadingModeRepository? = null,
+): ReaderTestEnv = ReaderTestEnv(chapterList, readingModeRepository)
 
 fun readerChapter(n: String): Chapter =
     Chapter(number = n, name = "Ch $n", url = "ch/$n", date = null, isDownloaded = false, isBookmarked = false)

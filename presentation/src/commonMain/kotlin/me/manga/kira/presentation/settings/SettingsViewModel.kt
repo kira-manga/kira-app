@@ -161,7 +161,7 @@ class SettingsViewModel(
     private val stopCbzConversion: StopCbzConversionUseCase,
     private val clearCbzConversion: ClearCbzConversionUseCase,
 ) : MviViewModel<SettingsState, SettingsIntent, SettingsEffect>(
-    initialState = SettingsState(),
+    initialState = SettingsState(readingMode = observeReadingMode.current()),
 ) {
     private var feedbackJob: Job? = null
 

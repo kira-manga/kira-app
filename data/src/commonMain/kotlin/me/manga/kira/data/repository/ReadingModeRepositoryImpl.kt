@@ -62,6 +62,8 @@ import me.manga.kira.domain.repository.ReadingModeRepository
 class ReadingModeRepositoryImpl(
     private val settings: ObservableSettings,
 ) : ReadingModeRepository {
+    override fun current(): ReadingMode =
+        settings.getString(READING_MODE_KEY, defaultValue = DEFAULT_MODE_NAME).toReadingMode()
 
     override fun observe(): Flow<ReadingMode> =
         settings.getStringFlow(READING_MODE_KEY, defaultValue = DEFAULT_MODE_NAME)
