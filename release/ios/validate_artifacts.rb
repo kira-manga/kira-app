@@ -1,3 +1,4 @@
+require "date"
 require "fileutils"
 require "json"
 require "open3"
@@ -102,7 +103,7 @@ def signed_entitlements(app_path, binary_path)
   else
     out, _stderr, status = Open3.capture3("rcodesign", "print-signature-info", binary_path)
     raise "Signed entitlements could not be read" unless status.success?
-    parsed = YAML.safe_load(out, aliases: false)
+    parsed = YAML.safe_load(out, permitted_classes: [Time, Date, Symbol], aliases: false)
     lines = find_entitlements_plist_lines(parsed)
     raise "Signed entitlements XML was not found in code signature" unless lines
     lines.join("\n") + "\n"
