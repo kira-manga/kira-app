@@ -26,7 +26,8 @@ final class ReaderPageCell: UICollectionViewCell {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        contentView.backgroundColor = .systemBackground
+        backgroundColor = .clear
+        contentView.backgroundColor = .clear
         imageView.contentMode = .scaleAspectFit
         imageView.clipsToBounds = true
         imageView.translatesAutoresizingMaskIntoConstraints = false
@@ -54,6 +55,10 @@ final class ReaderPageCell: UICollectionViewCell {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    private var displayScale: CGFloat {
+        traitCollection.displayScale > 0 ? traitCollection.displayScale : UIScreen.main.scale
+    }
+
     /// - Parameters:
     ///   - widthPt: the current cell width in points (the zoomed strip width). The image decodes at
     ///     `widthPt * screenScale`, so zooming in re-decodes sharper (no blur) while 1× stays light.
@@ -63,7 +68,7 @@ final class ReaderPageCell: UICollectionViewCell {
         self.pageURL = url
         self.pageHeaders = headers
         self.pageTrustedHosts = trustedHosts
-        self.targetWidthPx = widthPt * UIScreen.main.scale
+        self.targetWidthPx = widthPt * displayScale
         self.onAspect = onAspect
         load()
     }

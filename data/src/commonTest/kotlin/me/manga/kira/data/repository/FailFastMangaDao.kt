@@ -9,6 +9,7 @@ import me.manga.kira.presentation.features.library.data.MangaChapterMetrics
 /** Legacy tests keep their existing overrides; newly reached DAO methods must fail, never succeed. */
 internal object FailFastMangaDao : MangaDao {
     override fun getAllChapterMetricsFlow(): Flow<List<MangaChapterMetrics>> = unused()
+    override suspend fun getChapterMetricsForManga(mangaId: Long): MangaChapterMetrics? = unused()
     override suspend fun updateManga(manga: SavedMangaEntity): Int = unused()
     override suspend fun update(manga: SavedMangaEntity): Unit = unused()
     override fun getAllSavedMangaFlow(): Flow<List<SavedMangaEntity>> = unused()

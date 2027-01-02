@@ -154,12 +154,92 @@ def navigate_surface(
     return False, "navigation_unavailable"
 
 
+def verify_app_foreground(
+    *,
+    seat_name: str,
+    app_id: str,
+    android_device: str,
+    ios_sim_name: str,
+) -> tuple[bool, str]:
+    """Verify the app under test is in the foreground before capturing parity evidence."""
+    lower = seat_name.lower()
+    if "android" in lower:
+        for attempt in range(2):
+            try:
+                proc = subprocess.run(
+                    ["adb", "-s", android_device, "shell", "dumpsys", "window"],
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    check=False,
+                )
+                focus_lines = [
+                    ln.strip()
+                    for ln in (proc.stdout or "").splitlines()
+                    if "mCurrentFocus" in ln or "mFocusedApp" in ln
+                ]
+                focus_blob = " ; ".join(focus_lines)
+                has_crash_dialog = (
+                    "Application Error" in focus_blob or "Application Not Responding" in focus_blob
+                )
+                if any(app_id in ln for ln in focus_lines) and not has_crash_dialog:
+                    return True, focus_blob[:240]
+                if attempt == 0:
+                    time.sleep(0.5)
+                    continue
+                return False, f"app_id={app_id} not focused; window=[{focus_blob[:220]}]"
+            except Exception as exc:
+                if attempt == 0:
+                    time.sleep(0.5)
+                    continue
+                return False, f"dumpsys window error: {exc}"
+
+    if "ios" in lower:
+        for attempt in range(2):
+            try:
+                proc = subprocess.run(
+                    ["x86sim", "--phone", ios_sim_name, "app-state", app_id, "--json"],
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    check=False,
+                )
+                payload = json.loads(proc.stdout or "{}")
+                apps = payload.get("apps") if isinstance(payload, dict) else None
+                is_running = isinstance(payload, dict) and (
+                    payload.get("running") is True
+                    or (
+                        isinstance(apps, list)
+                        and any(
+                            isinstance(a, dict)
+                            and a.get("bundle_id") == app_id
+                            and a.get("running") is True
+                            for a in apps
+                        )
+                    )
+                )
+                if is_running:
+                    return True, json.dumps(payload)[:240]
+                if attempt == 0:
+                    time.sleep(0.5)
+                    continue
+                return False, f"x86sim app-state not running: {(proc.stdout or proc.stderr or '').strip()[:240]}"
+            except Exception as exc:
+                if attempt == 0:
+                    time.sleep(0.5)
+                    continue
+                return False, f"x86sim app-state error: {exc}"
+
+    return True, "foreground guard skipped"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run Android + iOS side-by-side Kira parity checks.")
     parser.add_argument("manifest", help="Path to UI_TEST_SESSIONS_MANIFEST JSON")
     parser.add_argument("evidence_dir", help="Directory for side-by-side parity artifacts")
     parser.add_argument("--app-id", default="me.manga.kira.debug")
     parser.add_argument("--android-device", default="emulator-5554")
+    parser.add_argument("--ios-sim-name", default=os.environ.get("SIM_NAME", "ci-phone"))
     args = parser.parse_args()
 
     evidence = Path(args.evidence_dir)
@@ -221,6 +301,12 @@ def main() -> int:
 
                 surface_dir = seat_dir / surface
                 surface_dir.mkdir(parents=True, exist_ok=True)
+                fg_ok, fg_detail = verify_app_foreground(
+                    seat_name=seat_name,
+                    app_id=args.app_id,
+                    android_device=args.android_device,
+                    ios_sim_name=args.ios_sim_name,
+                )
                 tree = unwrap(ui.inspect(format="compact", interactive_only=False))
                 tree_text = tree.get("text") or json.dumps(tree)
                 (surface_dir / "tree.txt").write_text(tree_text, encoding="utf-8")
@@ -232,16 +318,17 @@ def main() -> int:
                 lower = tree_text.lower()
                 matched_markers = [marker for marker in markers if marker in lower]
                 markers_ok = bool(matched_markers) if markers else True
-                surface_ok = nav_ok and bool(tree_text.strip()) and len(shot) > 0 and markers_ok
+                surface_ok = nav_ok and fg_ok and bool(tree_text.strip()) and len(shot) > 0 and markers_ok
                 if not surface_ok:
                     failures.append(
                         f"{seat_name}/{surface}: parity capture failed "
-                        f"(nav_ok={nav_ok}, mode={nav_mode}, tree={len(tree_text)}, "
-                        f"png={len(shot)}, markers={len(matched_markers)}/{len(markers)})"
+                        f"(nav_ok={nav_ok}, fg_ok={fg_ok}, fg={fg_detail}, mode={nav_mode}, "
+                        f"tree={len(tree_text)}, png={len(shot)}, markers={len(matched_markers)}/{len(markers)})"
                     )
 
                 surface_results[surface] = {
                     "ok": surface_ok,
+                    "fg_ok": fg_ok,
                     "nav_mode": nav_mode,
                     "tree_chars": len(tree_text),
                     "screenshot_bytes": len(shot),

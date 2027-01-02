@@ -64,7 +64,7 @@
     <string name="library_cover_content_description">غلاف %1$s</string>
     <string name="library_empty_desc_format">%1$s فارغة</string>
     <string name="library_empty_message_format">%1$s فارغة</string>
-    <string name="library_open_random_manga">افتح مانغا عشوائية</string>
+    <string name="library_open_random_manga">افتح مانجا عشوائية</string>
     <string name="library_single_delete_title">حذف المانجا؟</string>
     <string name="library_source_badge_format">%1$s - %2$s</string>
     <string name="library_tab_likes">الإعجابات</string>
@@ -102,8 +102,8 @@
     <string name="report_bug_feature_desc">انقر لإرسال ملاحظاتك</string>
     <string name="report_bug_feature_title">الإبلاغ عن خطأ / طلب ميزة</string>
     <string name="searching_placeholder">بحث...</string>
-    <string name="setting_downloaded_only_desc">يقوم بترشيح جميع المانغات في مكتبتك</string>
-    <string name="setting_incognito_desc"> توقف عن حفظ سجل قراءتك.</string>
+    <string name="setting_downloaded_only_desc">يقوم بترشيح جميع المانجا في مكتبتك</string>
+    <string name="setting_incognito_desc">توقف عن حفظ سجل قراءتك.</string>
     <string name="settings_header_icon">أيقونة العنوان</string>
     <string name="sort_by_label">فرز حسب</string>
     <string name="sort_direction_ascending">تصاعدي</string>

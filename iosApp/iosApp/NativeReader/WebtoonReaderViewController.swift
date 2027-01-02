@@ -72,6 +72,7 @@ final class WebtoonReaderViewController: UIViewController,
     let zoomDoubleTap = UITapGestureRecognizer()
     private let zoomPinch = UIPinchGestureRecognizer()
     private var zoomScale: CGFloat = 1
+    private var isPinching = false
     private let maxZoom: CGFloat = 2.5
     private var lastBaseWidth: CGFloat = 0
     private var lastViewportH: CGFloat = 0
@@ -130,6 +131,7 @@ final class WebtoonReaderViewController: UIViewController,
         view.addSubview(hScroll)
 
         collectionView.backgroundColor = .black
+        collectionView.alwaysBounceVertical = true
         collectionView.dataSource = self
         collectionView.delegate = self
         collectionView.prefetchDataSource = self
@@ -158,16 +160,27 @@ final class WebtoonReaderViewController: UIViewController,
     private var viewportH: CGFloat { max(view.bounds.height, 1) }
     private var contentWidth: CGFloat { max(baseWidth * zoomScale, 1) }
     private var defaultAspect: CGFloat { viewportH / baseWidth }
+    private var displayScale: CGFloat { traitCollection.displayScale > 0 ? traitCollection.displayScale : UIScreen.main.scale }
 
     private func applyLayoutSizes() {
+        let widthChanged = lastBaseWidth > 0 && abs(lastBaseWidth - view.bounds.width) > 0.5
+        let rotationAnchor = (widthChanged && !isPinching && !rows.isEmpty) ? verticalAnchor() : nil
         if lastBaseWidth != view.bounds.width { cancelPrefetches() }
         lastBaseWidth = view.bounds.width
         lastViewportH = view.bounds.height
         hScroll.frame = view.bounds
         collectionView.frame = CGRect(x: 0, y: 0, width: contentWidth, height: viewportH)
         hScroll.contentSize = CGSize(width: contentWidth, height: viewportH)
-        hScroll.isScrollEnabled = zoomScale > 1.001
+        hScroll.isScrollEnabled = !isPinching && zoomScale > 1.001
         layout.invalidateLayout()
+        if let anchor = rotationAnchor, anchor.pos < rows.count {
+            collectionView.layoutIfNeeded()
+            if let attr = layout.layoutAttributesForItem(at: IndexPath(item: anchor.pos, section: 0)) {
+                let targetCenterY = attr.frame.minY + anchor.fraction * attr.frame.height
+                let maxY = max(0, collectionView.contentSize.height - viewportH)
+                collectionView.contentOffset.y = min(max(targetCenterY - viewportH / 2, 0), maxY)
+            }
+        }
     }
 
     // MARK: - Data
@@ -256,6 +269,7 @@ final class WebtoonReaderViewController: UIViewController,
     func scrollToPage(_ pageIndex: Int, animated: Bool) {
         guard pageIndex >= 0, pageIndex < pageToFeed.count else { return }
         lastReportedPage = pageIndex
+        collectionView.layoutIfNeeded()
         collectionView.scrollToItem(at: IndexPath(item: pageToFeed[pageIndex], section: 0), at: .top, animated: animated)
     }
 
@@ -302,26 +316,26 @@ final class WebtoonReaderViewController: UIViewController,
 
     private func updateAspect(_ pos: Int, _ aspect: CGFloat) {
         guard aspect > 0, abs((aspects[pos] ?? -1) - aspect) > 0.001 else { return }
-        let oldAspect = aspects[pos] ?? defaultAspect   // what sizeForItemAt is currently using for pos
         aspects[pos] = aspect
         // Defer off cellForItemAt: the aspect can arrive SYNCHRONOUSLY from inside cellForItemAt when the
         // image is already cached (local/downloaded fast decode, prefetched pages, or the header-seed
         // pass), and invalidating the layout *during* cellForItemAt is dropped by UICollectionView — the
         // cell would keep its placeholder height until a re-scroll.
         //
-        // On the hop we also ANCHOR the scroll: if the resizing cell is entirely ABOVE the viewport,
-        // compensate contentOffset by the height delta so a page loading/shrinking above never moves what
-        // the user is looking at — the upward-scroll "snap to a later page" bug that this chapter's ~360
-        // small pages triggered constantly (each shrank from a full-screen placeholder to its real size).
+        // On the hop we also ANCHOR the scroll: if the resizing cell starts above the viewport top
+        // (either fully above or partially entering from the top during upward scroll), compensate
+        // contentOffset by the delta against its current laid-out height, clamped so offset >= 0.
         DispatchQueue.main.async { [weak self] in
             guard let self = self, pos < self.rows.count, self.aspects[pos] == aspect else { return }
             let ip = IndexPath(item: pos, section: 0)
             let ctx = UICollectionViewFlowLayoutInvalidationContext()
             ctx.invalidateItems(at: [ip])
             if let frame = self.layout.layoutAttributesForItem(at: ip)?.frame,
-               frame.maxY <= self.collectionView.contentOffset.y {
+               frame.minY < self.collectionView.contentOffset.y {
                 let cw = self.contentWidth
-                ctx.contentOffsetAdjustment = CGPoint(x: 0, y: cw * aspect - cw * oldAspect)
+                let rawDelta = cw * aspect - frame.height
+                let clampedDelta = max(rawDelta, -self.collectionView.contentOffset.y)
+                ctx.contentOffsetAdjustment = CGPoint(x: 0, y: clampedDelta)
             }
             self.layout.invalidateLayout(with: ctx)
         }
@@ -367,7 +381,7 @@ final class WebtoonReaderViewController: UIViewController,
     // MARK: - Prefetch
 
     func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
-        let target = contentWidth * UIScreen.main.scale
+        let target = contentWidth * displayScale
         for ip in indexPaths where ip.item >= 0 && ip.item < rows.count && prefetchTokens[ip] == nil {
             if case .image(let page, _) = rows[ip.item] {
                 // Keep the per-request token so cancelPrefetching cancels only THIS prefetch — never a
@@ -415,6 +429,7 @@ final class WebtoonReaderViewController: UIViewController,
     }
 
     private func beginZoomGesture(focal: CGPoint) {
+        isPinching = true
         cancelPrefetches()
         // Disable both scrollers for the duration of the gesture so the scale never races a scroll
         // (the root cause of the classic webtoon "random scrolling on pinch" bug).
@@ -429,6 +444,7 @@ final class WebtoonReaderViewController: UIViewController,
     }
 
     private func endZoomGesture() {
+        isPinching = false
         collectionView.isScrollEnabled = true
         hScroll.isScrollEnabled = zoomScale > 1.001
         resharpenVisibleCells()
@@ -453,13 +469,27 @@ final class WebtoonReaderViewController: UIViewController,
     }
 
     private func verticalAnchor() -> (pos: Int, fraction: CGFloat) {
-        let centerY = collectionView.contentOffset.y + viewportH / 2
+        guard !rows.isEmpty else { return (0, 0) }
+        let maxContentY = max(0, collectionView.contentSize.height - 1)
+        let centerY = min(max(collectionView.contentOffset.y + viewportH / 2, 0), maxContentY)
         if let ip = collectionView.indexPathForItem(at: CGPoint(x: contentWidth / 2, y: centerY)),
            let attr = layout.layoutAttributesForItem(at: ip) {
             let f = (centerY - attr.frame.minY) / max(attr.frame.height, 1)
             return (ip.item, max(0, min(1, f)))
         }
-        return (0, 0)
+        var bestPos = 0
+        var bestDistance = CGFloat.greatestFiniteMagnitude
+        var bestFraction: CGFloat = 0
+        for ip in collectionView.indexPathsForVisibleItems {
+            guard let attr = layout.layoutAttributesForItem(at: ip) else { continue }
+            let dist = abs(attr.frame.midY - centerY)
+            if dist < bestDistance {
+                bestDistance = dist
+                bestPos = ip.item
+                bestFraction = max(0, min(1, (centerY - attr.frame.minY) / max(attr.frame.height, 1)))
+            }
+        }
+        return (bestPos, bestFraction)
     }
 
     private func resharpenVisibleCells() {
@@ -500,7 +530,6 @@ final class WebtoonReaderViewController: UIViewController,
         }
         let distanceToBottom = scrollView.contentSize.height - (scrollView.contentOffset.y + scrollView.bounds.height)
         if userDriven,
-           scrollView.contentSize.height > scrollView.bounds.height,
            scrollView.contentOffset.y > 0,
            distanceToBottom < viewportH * 0.5 {
             if !reachedEndLatched {

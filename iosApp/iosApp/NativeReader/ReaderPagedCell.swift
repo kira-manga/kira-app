@@ -21,6 +21,7 @@ final class ReaderPagedCell: UICollectionViewCell, UIScrollViewDelegate {
     private var pageHeaders: [String: String] = [:]
     private var pageTrustedHosts: Set<String> = []
     private var targetWidthPx: CGFloat = 2925
+    private var lastBoundsSize: CGSize = .zero
 
     /// Open the current chapter in the WebView (Cloudflare recovery) — set by the controller/host.
     var onOpenInWebView: (() -> Void)?
@@ -32,7 +33,8 @@ final class ReaderPagedCell: UICollectionViewCell, UIScrollViewDelegate {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        contentView.backgroundColor = .systemBackground
+        backgroundColor = .clear
+        contentView.backgroundColor = .clear
 
         scrollView.delegate = self
         scrollView.minimumZoomScale = 1
@@ -68,15 +70,20 @@ final class ReaderPagedCell: UICollectionViewCell, UIScrollViewDelegate {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    private var displayScale: CGFloat {
+        traitCollection.displayScale > 0 ? traitCollection.displayScale : UIScreen.main.scale
+    }
+
     func configure(url: String, headers: [String: String], trustedHosts: Set<String> = [], widthPt: CGFloat) {
         if pageURL != url || pageHeaders != headers || pageTrustedHosts != trustedHosts { imageView.image = nil }
         self.pageURL = url
         self.pageHeaders = headers
         self.pageTrustedHosts = trustedHosts
+        let fallbackWidth = window?.windowScene?.screen.bounds.width ?? UIScreen.main.bounds.width
         let safeWidthPt = (widthPt.isFinite && widthPt > 0)
             ? widthPt
-            : max(bounds.width > 0 ? bounds.width : UIScreen.main.bounds.width, 1)
-        self.targetWidthPx = safeWidthPt * UIScreen.main.scale * zoomDecodeFactor
+            : max(bounds.width > 0 ? bounds.width : fallbackWidth, 1)
+        self.targetWidthPx = safeWidthPt * displayScale * zoomDecodeFactor
         scrollView.setZoomScale(1, animated: false)
         load()
     }
@@ -107,7 +114,8 @@ final class ReaderPagedCell: UICollectionViewCell, UIScrollViewDelegate {
         cancelLoad()
         let generation = loadGeneration
         errorView.isHidden = true
-        progressView.startIndeterminate()
+        // Mirror ReaderPageCell: avoid flashing a spinner or error view on top of an already-displayed image.
+        if imageView.image == nil { progressView.startIndeterminate() } else { progressView.hide() }
         let loader = imageLoader
         let newToken = loader.load(
             url: url, headers: pageHeaders, trustedHosts: pageTrustedHosts, targetWidthPx: targetWidthPx,
@@ -123,7 +131,7 @@ final class ReaderPagedCell: UICollectionViewCell, UIScrollViewDelegate {
                     ReaderPerfLog.log("assign", ReaderPerfLog.tail(url)) // expect MAIN, should be trivial
                     self.imageView.image = image
                     self.errorView.isHidden = true
-                } else {
+                } else if self.imageView.image == nil {
                     self.errorView.isHidden = false
                 }
             }
@@ -151,7 +159,14 @@ final class ReaderPagedCell: UICollectionViewCell, UIScrollViewDelegate {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if scrollView.zoomScale == scrollView.minimumZoomScale {
+        let currentSize = scrollView.bounds.size
+        if currentSize != lastBoundsSize {
+            lastBoundsSize = currentSize
+            resetZoom()
+            scrollView.contentInset = .zero
+            imageView.frame = scrollView.bounds
+            scrollView.contentSize = scrollView.bounds.size
+        } else if scrollView.zoomScale == scrollView.minimumZoomScale {
             imageView.frame = scrollView.bounds
             scrollView.contentSize = scrollView.bounds.size
         }
@@ -162,6 +177,7 @@ final class ReaderPagedCell: UICollectionViewCell, UIScrollViewDelegate {
         cancelLoad()
         pageURL = nil
         pageTrustedHosts = []
+        lastBoundsSize = .zero
         onOpenInWebView = nil
         scrollView.setZoomScale(1, animated: false)
         scrollView.contentInset = .zero

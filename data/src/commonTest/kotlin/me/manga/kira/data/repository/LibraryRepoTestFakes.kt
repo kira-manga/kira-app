@@ -3,8 +3,10 @@ package me.manga.kira.data.repository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.datetime.LocalDateTime
+import me.manga.kira.data.local.dao.ActiveDownloadPair
 import me.manga.kira.data.local.dao.ChapterDao
 import me.manga.kira.data.local.dao.ChapterDownloadDao
+import me.manga.kira.data.local.dao.ChapterIdCanonicalKey
 import me.manga.kira.data.local.dao.ChapterIdUrl
 import me.manga.kira.data.local.dao.HistoryDao
 import me.manga.kira.data.local.dao.NotificationDao
@@ -56,6 +58,15 @@ open class FakeChapterDao(
 
     override suspend fun getSavedChapterCanonicalKeys(mangaId: Long): List<String> = emptyList()
 
+    override suspend fun getChapterIdCanonicalKeyPairsBatch(
+        api: String,
+        mangaCanonicalKey: String,
+        canonicalKeys: List<String>,
+    ): List<ChapterIdCanonicalKey> =
+        canonicalKeys.mapNotNull { key ->
+            idsByUrl[key]?.let { ChapterIdCanonicalKey(id = it, canonicalKey = key) }
+        }
+
     override suspend fun getChapterIdsByUrlsBatch(
         mangaUrl: String,
         urls: List<String>,
@@ -102,6 +113,11 @@ open class FakeChapterDao(
     ) = Unit
 
     override suspend fun markChaptersNotDownloaded(
+        ids: List<Long>,
+        emptyList: List<String>,
+    ) = Unit
+
+    override suspend fun markChaptersNotDownloadedBatch(
         ids: List<Long>,
         emptyList: List<String>,
     ) = Unit
@@ -178,7 +194,10 @@ class RecordingHistoryDao : HistoryDao {
         canonicalKey: String,
     ): HistoryItemD? = null
 
-    override suspend fun getHistoryItemByMangaUrl(mangaUrl: String): HistoryItemD? = null
+    override suspend fun getHistoryItemByMangaUrl(
+        api: String,
+        mangaUrl: String,
+    ): HistoryItemD? = null
 
     override suspend fun insertHistory(historyItemD: HistoryItemD) = Unit
 
@@ -211,6 +230,16 @@ open class FakeChapterDownloadDao(
         queuedState: DownloadingState,
     ): List<Long> = activeByManga[mangaId].orEmpty()
 
+    override suspend fun getAllActiveDownloadPairs(
+        runningState: DownloadingState,
+        compressingState: DownloadingState,
+        queuedState: DownloadingState,
+        downloadedState: DownloadingState,
+    ): List<ActiveDownloadPair> =
+        activeByManga.flatMap { (mangaId, chapterIds) ->
+            chapterIds.map { chapterId -> ActiveDownloadPair(mangaId = mangaId, chapterId = chapterId) }
+        }
+
     override suspend fun insert(download: ChapterDownloadEntity): Long = 0L
 
     override suspend fun insertAll(downloads: List<ChapterDownloadEntity>): List<Long> = emptyList()
@@ -226,7 +255,11 @@ open class FakeChapterDownloadDao(
     override suspend fun getCompletionArtifact(chapterId: Long): me.manga.kira.data.local.entity.ChapterArtifactEntity? = null
     override suspend fun writeCompletionArtifact(record: me.manga.kira.data.local.entity.ChapterArtifactEntity): Int = error("unused")
     override suspend fun writeCompletionPaths(update: me.manga.kira.data.local.dao.ArtifactReadableUpdate): Int = error("unused")
-    override suspend fun getCompletionNotifications(chapterId: Long, mangaId: Long, url: String, api: String): List<ChapterNotification> = emptyList()
+    override suspend fun getCompletionNotifications(
+        chapterId: Long,
+        mangaId: Long,
+        api: String,
+    ): List<ChapterNotification> = emptyList()
     override suspend fun writeCompletionNotification(update: me.manga.kira.data.local.dao.ArtifactReadableUpdate): Int = error("unused")
     override suspend fun updateProgressForArtifact(chapterId: Long, downloadId: Long, token: String, progress: Int) = Unit
     override suspend fun deleteHistoryAttempt(chapterId: Long, downloadId: Long) = Unit
@@ -241,7 +274,6 @@ open class FakeChapterDownloadDao(
     override suspend fun markMatchingChapterDownloaded(
         chapterId: Long,
         mangaId: Long,
-        url: String,
     ): Int = 0
 
     override suspend fun getCompletedWithoutDownloadedFlag(successState: DownloadingState) = emptyDownloadRows()
@@ -296,6 +328,14 @@ open class FakeChapterDownloadDao(
     override fun observeAllDownloads(): Flow<List<ChapterDownloadEntity>> = flowOf(emptyList())
 
     override fun observeDownloadsForMangaUrl(mangaUrl: String): Flow<List<ChapterDownloadEntity>> = flowOf(emptyList())
+
+    override fun observeDownloadsForMangaId(mangaId: Long): Flow<List<ChapterDownloadEntity>> = flowOf(emptyList())
+
+    override fun observeDownloadsForCanonicalKey(
+        api: String,
+        canonicalKey: String,
+        mangaUrl: String,
+    ): Flow<List<ChapterDownloadEntity>> = flowOf(emptyList())
 
     override suspend fun countByState(state: DownloadingState): Int = 0
 

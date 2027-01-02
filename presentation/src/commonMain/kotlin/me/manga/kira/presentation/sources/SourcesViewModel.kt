@@ -1,19 +1,31 @@
 package me.manga.kira.presentation.sources
 
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import me.manga.kira.core.error.AppError
+import me.manga.kira.core.result.AppResult
 import me.manga.kira.domain.model.complaint.ComplaintType
 import me.manga.kira.domain.usecase.feedback.SubmitFeedbackUseCase
+import me.manga.kira.domain.usecase.sources.AddCustomRepoUseCase
 import me.manga.kira.domain.usecase.sources.EnableDefaultLanguageSourcesUseCase
+import me.manga.kira.domain.usecase.sources.ObserveCustomReposUseCase
+import me.manga.kira.domain.usecase.sources.ObserveDefaultCatalogEnabledUseCase
 import me.manga.kira.domain.usecase.sources.ObserveSourcesUseCase
+import me.manga.kira.domain.usecase.sources.RefreshAllCustomReposUseCase
+import me.manga.kira.domain.usecase.sources.RefreshCustomRepoUseCase
+import me.manga.kira.domain.usecase.sources.RemoveCustomRepoUseCase
+import me.manga.kira.domain.usecase.sources.SetCustomRepoEnabledUseCase
+import me.manga.kira.domain.usecase.sources.SetDefaultCatalogEnabledUseCase
 import me.manga.kira.domain.usecase.sources.SetLanguageEnabledUseCase
 import me.manga.kira.domain.usecase.sources.SetSourceEnabledUseCase
 import me.manga.kira.presentation.mvi.MviViewModel
+import me.manga.kira.presentation.sourceaccess.RepoUrlValidator
 
 /**
  * Sources screen ViewModel.
@@ -132,16 +144,30 @@ import me.manga.kira.presentation.mvi.MviViewModel
  *  SourcesViewModel manifest. Original Phase 7.x.sources-era prose
  *  preserved verbatim per the audit-trail-preservation convention.
  */
+@Suppress("LongParameterList")
 class SourcesViewModel(
     observeSources: ObserveSourcesUseCase,
     private val setSourceEnabled: SetSourceEnabledUseCase,
     private val setLanguageEnabled: SetLanguageEnabledUseCase,
     private val submitFeedback: SubmitFeedbackUseCase,
     private val enableDefaultLanguageSources: EnableDefaultLanguageSourcesUseCase,
+    observeCustomRepos: ObserveCustomReposUseCase? = null,
+    observeDefaultCatalogEnabled: ObserveDefaultCatalogEnabledUseCase? = null,
+    private val setDefaultCatalogEnabled: SetDefaultCatalogEnabledUseCase? = null,
+    private val addCustomRepo: AddCustomRepoUseCase? = null,
+    private val refreshCustomRepo: RefreshCustomRepoUseCase? = null,
+    private val refreshAllCustomRepos: RefreshAllCustomReposUseCase? = null,
+    private val setCustomRepoEnabled: SetCustomRepoEnabledUseCase? = null,
+    private val removeCustomRepo: RemoveCustomRepoUseCase? = null,
 ) : MviViewModel<SourcesState, SourcesIntent, SourcesEffect>(
-    initialState = SourcesState(),
+    initialState =
+        SourcesState(
+            defaultCatalogEnabled = observeDefaultCatalogEnabled?.current() ?: true,
+            customRepos = observeCustomRepos?.current().orEmpty(),
+        ),
 ) {
     private var requestJob: Job? = null
+    private val pendingRepoActionIds = mutableSetOf<String>()
 
     /**
      * Screen-facing effects discard buffered legacy request outcomes after retirement. The UI
@@ -150,7 +176,14 @@ class SourcesViewModel(
     val screenEffects: Flow<SourcesEffect> =
         effects.filter { effect ->
             when (effect) {
-                SourcesEffect.RequestSubmitted, is SourcesEffect.RequestFailed -> !state.value.legacyRequestRetired
+                SourcesEffect.RequestSubmitted,
+                is SourcesEffect.RequestFailed,
+                -> !state.value.legacyRequestRetired
+                is SourcesEffect.RepoAdded,
+                is SourcesEffect.RepoRemoved,
+                is SourcesEffect.RepoRefreshed,
+                is SourcesEffect.ShowRepoError,
+                -> true
             }
         }
 
@@ -182,30 +215,256 @@ class SourcesViewModel(
             // DownloadsViewModel: clear the spinner; the screen renders its empty state.
             .catch { updateState { it.copy(isLoading = false) } }
             .launchIn(viewModelScope)
+
+        observeCustomRepos?.invoke()
+            ?.onEach { repos ->
+                updateState { it.copy(customRepos = repos) }
+            }
+            ?.catch { /* keep current customRepos state */ }
+            ?.launchIn(viewModelScope)
+
+        observeDefaultCatalogEnabled?.invoke()
+            ?.onEach { enabled ->
+                updateState { it.copy(defaultCatalogEnabled = enabled) }
+            }
+            ?.catch { /* keep current defaultCatalogEnabled state */ }
+            ?.launchIn(viewModelScope)
     }
 
     override suspend fun handle(intent: SourcesIntent) {
         when (intent) {
-            is SourcesIntent.OnToggleSource -> {
+            is SourcesIntent.OnToggleSource ->
                 // #29: launchSafely so a Room write throw routes to onUnhandledError, not a crash.
                 launchSafely { setSourceEnabled(intent.source.api, intent.enabled) }
-            }
-            is SourcesIntent.OnToggleLanguage -> {
+            is SourcesIntent.OnToggleLanguage ->
                 // #29: launchSafely so a Room write throw routes to onUnhandledError, not a crash.
                 launchSafely { setLanguageEnabled(intent.language, intent.enabled) }
-            }
-            is SourcesIntent.OnOpenComplaintDialog -> {
-                if (!state.value.legacyRequestRetired) updateState { it.copy(complaintDialogOpen = true) }
-            }
-            is SourcesIntent.OnDismissComplaintDialog -> {
-                if (state.value.legacyRequestRetired || state.value.isSubmittingComplaint) return
-                updateState { it.copy(complaintDialogOpen = false) }
-            }
+            is SourcesIntent.OnOpenComplaintDialog ->
+                updateState { it.copy(complaintDialogOpen = !it.legacyRequestRetired) }
+            is SourcesIntent.OnDismissComplaintDialog ->
+                updateState { it.copy(complaintDialogOpen = it.isSubmittingComplaint && it.complaintDialogOpen) }
             is SourcesIntent.OnSubmitComplaint ->
                 handleSubmitComplaint(body = intent.body, subject = intent.subject)
-            is SourcesIntent.OnSeedDefaultLanguage -> {
+            is SourcesIntent.OnSeedDefaultLanguage ->
                 // #29: launchSafely so a Room write throw routes to onUnhandledError, not a crash.
                 launchSafely { enableDefaultLanguageSources(intent.languageTag) }
+            is SourcesIntent.OnToggleDefaultCatalog ->
+                launchSafely { setDefaultCatalogEnabled?.invoke(intent.enabled) }
+            is SourcesIntent.OnRequestRemoveRepo -> updateState { it.copy(pendingRemoveRepo = intent.repo) }
+            SourcesIntent.OnDismissRemoveRepo -> updateState { it.copy(pendingRemoveRepo = null) }
+            SourcesIntent.OnDismissDeepLinkRepo -> updateState { it.copy(pendingDeepLinkRepoUrl = null) }
+            else -> handleCustomRepoIntent(intent)
+        }
+    }
+
+    private fun handleCustomRepoIntent(intent: SourcesIntent) {
+        when (intent) {
+            is SourcesIntent.OnOpenAddRepoDialog ->
+                updateState {
+                    it.copy(
+                        addRepoDialogOpen = true,
+                        addRepoUrlInput = intent.prefillUrl.orEmpty(),
+                        addRepoValidationError = null,
+                        addRepoError = null,
+                    )
+                }
+            SourcesIntent.OnDismissAddRepoDialog ->
+                if (!state.value.isAddingRepo) {
+                    updateState {
+                        it.copy(
+                            addRepoDialogOpen = false,
+                            addRepoUrlInput = "",
+                            addRepoValidationError = null,
+                            addRepoError = null,
+                        )
+                    }
+                }
+            is SourcesIntent.OnAddRepoUrlChange ->
+                updateState {
+                    it.copy(
+                        addRepoUrlInput = intent.url,
+                        addRepoValidationError = null,
+                        addRepoError = null,
+                    )
+                }
+            SourcesIntent.OnSubmitAddRepo -> handleSubmitAddRepo(state.value.addRepoUrlInput)
+            is SourcesIntent.OnRefreshRepo -> handleRefreshRepo(intent.repoId)
+            SourcesIntent.OnRefreshAllRepos -> handleRefreshAllRepos()
+            is SourcesIntent.OnToggleCustomRepo -> handleToggleCustomRepo(intent.repoId, intent.enabled)
+            SourcesIntent.OnConfirmRemoveRepo -> handleConfirmRemoveRepo()
+            is SourcesIntent.OnReceiveDeepLinkRepo ->
+                intent.url.trim().takeIf(String::isNotEmpty)?.let { trimmed ->
+                    updateState { it.copy(pendingDeepLinkRepoUrl = trimmed) }
+                }
+            SourcesIntent.OnConfirmDeepLinkRepo -> handleConfirmDeepLinkRepo()
+            else -> Unit
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught", "ReturnCount")
+    private fun handleSubmitAddRepo(rawUrl: String) {
+        if (state.value.isAddingRepo) return
+        val trimmed = rawUrl.trim()
+        val validationError = RepoUrlValidator.validate(trimmed)
+        if (validationError != null) {
+            updateState { it.copy(addRepoValidationError = validationError, addRepoError = null) }
+            return
+        }
+        val addRepo = addCustomRepo
+        if (addRepo == null) {
+            updateState {
+                it.copy(addRepoError = AppError.Platform.FeatureUnavailable(feature = "custom_repositories"))
+            }
+            return
+        }
+        updateState {
+            it.copy(
+                isAddingRepo = true,
+                addRepoValidationError = null,
+                addRepoError = null,
+            )
+        }
+        launchSafely {
+            try {
+                when (val result = addRepo(trimmed)) {
+                    is AppResult.Success -> {
+                        updateState {
+                            it.copy(
+                                isAddingRepo = false,
+                                addRepoDialogOpen = false,
+                                addRepoUrlInput = "",
+                                addRepoValidationError = null,
+                                addRepoError = null,
+                            )
+                        }
+                        emit(SourcesEffect.RepoAdded(result.value.name))
+                    }
+                    is AppResult.Failure -> {
+                        updateState { it.copy(isAddingRepo = false, addRepoError = result.error) }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                updateState {
+                    it.copy(
+                        isAddingRepo = false,
+                        addRepoError = AppError.Unexpected(message = t.message ?: "add repository failed", cause = t),
+                    )
+                }
+            } finally {
+                updateState { it.copy(isAddingRepo = false) }
+            }
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun handleConfirmDeepLinkRepo() {
+        val url = state.value.pendingDeepLinkRepoUrl?.takeIf { !state.value.isAddingRepo } ?: return
+        val preflightError =
+            when {
+                RepoUrlValidator.validate(url) != null -> AppError.SourcePolicy.InvalidRepoUrl(url)
+                addCustomRepo == null -> AppError.Platform.FeatureUnavailable(feature = "custom_repositories")
+                else -> null
+            }
+        val addRepo = addCustomRepo
+        if (preflightError != null || addRepo == null) {
+            updateState { it.copy(pendingDeepLinkRepoUrl = null) }
+            preflightError?.let { error -> launchSafely { emit(SourcesEffect.ShowRepoError(error)) } }
+            return
+        }
+        updateState { it.copy(isAddingRepo = true) }
+        launchSafely {
+            try {
+                when (val result = addRepo(url)) {
+                    is AppResult.Success -> {
+                        updateState { it.copy(isAddingRepo = false, pendingDeepLinkRepoUrl = null) }
+                        emit(SourcesEffect.RepoAdded(result.value.name))
+                    }
+                    is AppResult.Failure -> {
+                        updateState { it.copy(isAddingRepo = false, pendingDeepLinkRepoUrl = null) }
+                        emit(SourcesEffect.ShowRepoError(result.error))
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                updateState { it.copy(isAddingRepo = false, pendingDeepLinkRepoUrl = null) }
+                emit(
+                    SourcesEffect.ShowRepoError(
+                        AppError.Unexpected(message = t.message ?: "add repository failed", cause = t),
+                    ),
+                )
+            } finally {
+                updateState { it.copy(isAddingRepo = false) }
+            }
+        }
+    }
+
+    private fun handleRefreshRepo(repoId: String) {
+        val refresh = refreshCustomRepo ?: return
+        if (!pendingRepoActionIds.add(repoId)) return
+        updateState { it.copy(refreshingRepoIds = it.refreshingRepoIds + repoId) }
+        launchSafely {
+            try {
+                when (val result = refresh(repoId)) {
+                    is AppResult.Success -> emit(SourcesEffect.RepoRefreshed(result.value.name))
+                    is AppResult.Failure -> emit(SourcesEffect.ShowRepoError(result.error))
+                }
+            } finally {
+                pendingRepoActionIds.remove(repoId)
+                updateState { it.copy(refreshingRepoIds = it.refreshingRepoIds - repoId) }
+            }
+        }
+    }
+
+    private fun handleRefreshAllRepos() {
+        val refreshAll = refreshAllCustomRepos ?: return
+        if (state.value.isRefreshingAllRepos) return
+        updateState { it.copy(isRefreshingAllRepos = true) }
+        launchSafely {
+            try {
+                when (val result = refreshAll()) {
+                    is AppResult.Success -> Unit
+                    is AppResult.Failure -> emit(SourcesEffect.ShowRepoError(result.error))
+                }
+            } finally {
+                updateState { it.copy(isRefreshingAllRepos = false) }
+            }
+        }
+    }
+
+    private fun handleToggleCustomRepo(
+        repoId: String,
+        enabled: Boolean,
+    ) {
+        val toggle = setCustomRepoEnabled ?: return
+        if (!pendingRepoActionIds.add(repoId)) return
+        launchSafely {
+            try {
+                when (val result = toggle(repoId, enabled)) {
+                    is AppResult.Success -> Unit
+                    is AppResult.Failure -> emit(SourcesEffect.ShowRepoError(result.error))
+                }
+            } finally {
+                pendingRepoActionIds.remove(repoId)
+            }
+        }
+    }
+
+    private fun handleConfirmRemoveRepo() {
+        val target = state.value.pendingRemoveRepo
+        val remove = removeCustomRepo
+        if (target == null || remove == null || !pendingRepoActionIds.add(target.repoId)) return
+        updateState { it.copy(pendingRemoveRepo = null) }
+        launchSafely {
+            try {
+                when (val result = remove(target.repoId)) {
+                    is AppResult.Success -> emit(SourcesEffect.RepoRemoved(target.name))
+                    is AppResult.Failure -> emit(SourcesEffect.ShowRepoError(result.error))
+                }
+            } finally {
+                pendingRepoActionIds.remove(target.repoId)
             }
         }
     }

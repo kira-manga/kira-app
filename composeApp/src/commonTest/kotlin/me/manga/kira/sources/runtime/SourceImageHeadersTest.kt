@@ -52,4 +52,25 @@ class SourceImageHeadersTest {
         val cancelled = CancellationException("fixture")
         assertSame(cancelled, assertFailsWith<CancellationException> { sourceImageHeaders(descriptor) { throw cancelled } })
     }
+
+    @Test
+    fun header_merge_is_case_insensitive_and_avoids_duplicate_user_agent() = runTest {
+        val lowerStatic =
+            source.copy(
+                headers = mapOf("user-agent" to "static-lower", "referer" to "https://source.test"),
+                imageHeaders = mapOf("Referer" to "https://img.source.test/"),
+            ).toRuntimeDescriptor()
+        val merged =
+            sourceImageHeaders(lowerStatic) {
+                mapOf("User-Agent" to "captured-title-case", "Cookie" to "cf=1")
+            }
+        assertEquals(
+            mapOf(
+                "Referer" to "https://img.source.test/",
+                "User-Agent" to "captured-title-case",
+                "Cookie" to "cf=1",
+            ),
+            merged,
+        )
+    }
 }

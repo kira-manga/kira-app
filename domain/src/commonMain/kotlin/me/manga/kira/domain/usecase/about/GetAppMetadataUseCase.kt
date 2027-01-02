@@ -69,5 +69,7 @@ import me.manga.kira.domain.repository.AboutRepository
 class GetAppMetadataUseCase(
     private val repository: AboutRepository,
 ) {
+    fun current(): AppMetadata = repository.current()
+
     suspend operator fun invoke(): AppMetadata = repository.getMetadata()
 }

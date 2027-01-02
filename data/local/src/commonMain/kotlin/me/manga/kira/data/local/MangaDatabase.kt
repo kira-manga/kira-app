@@ -16,6 +16,7 @@ import me.manga.kira.data.local.dao.ChapterArtifactDao
 import me.manga.kira.data.local.dao.ChapterArtifactRepairDao
 import me.manga.kira.data.local.dao.ChapterDao
 import me.manga.kira.data.local.dao.ChapterDownloadDao
+import me.manga.kira.data.local.dao.ExternalSourceRepoDao
 import me.manga.kira.data.local.dao.HistoryDao
 import me.manga.kira.data.local.dao.LibraryDeo
 import me.manga.kira.data.local.dao.MangaDao
@@ -28,6 +29,7 @@ import me.manga.kira.data.local.entity.ActiveSourceCatalogEntity
 import me.manga.kira.data.local.entity.ChapterArtifactEntity
 import me.manga.kira.data.local.entity.ChapterDownloadEntity
 import me.manga.kira.data.local.entity.ChapterNotification
+import me.manga.kira.data.local.entity.ExternalSourceRepoEntity
 import me.manga.kira.data.local.entity.HistoryItemD
 import me.manga.kira.data.local.entity.ReaderChapterStateEntity
 import me.manga.kira.data.local.entity.ReaderWorkStateEntity
@@ -56,6 +58,7 @@ import me.manga.kira.data.local.entity.SourcesEntity
         ChapterDownloadEntity::class,
         ChapterArtifactEntity::class,
         SourcesEntity::class,
+        ExternalSourceRepoEntity::class,
         SourceCatalogManifestEntity::class,
         SourceCatalogEntryEntity::class,
         SourceRevisionArtifactEntity::class,
@@ -75,7 +78,8 @@ import me.manga.kira.data.local.entity.SourcesEntity
     // v15 -> v16: exact retained-input CONVERT roster for post-commit cleanup/restart.
     // v16 -> v17: reader progress/cleanup receipts and independently generated effective source selection.
     // v17 -> v18: host-independent canonical keys, storageUuid, relative offline paths, retire dead tables.
-    version = 18,
+    // v18 -> v19: external JSON source repositories, source origin namespace isolation, notification indexes.
+    version = 19,
     exportSchema = true,
 )
 @TypeConverters(
@@ -98,6 +102,7 @@ abstract class MangaDatabase : RoomDatabase() {
     abstract fun chapterArtifactCommitDao(): ChapterArtifactCommitDao
     abstract fun chapterArtifactRepairDao(): ChapterArtifactRepairDao
     abstract fun sourcesDao(): SourcesDao
+    abstract fun externalSourceRepoDao(): ExternalSourceRepoDao
     abstract fun sourceCatalogDao(): SourceCatalogDao
     abstract fun backupDao(): BackupDao
 

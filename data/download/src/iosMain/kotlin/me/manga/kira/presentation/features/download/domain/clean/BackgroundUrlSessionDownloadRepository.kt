@@ -21,6 +21,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
@@ -137,17 +138,20 @@ class BackgroundUrlSessionDownloadRepository(
 
     /** Whether the app is foregrounded. Drives [canCompressNow] (foreground compression is gated on a
      *  settled, healthy device; background compression needs a real BG-task window). */
+    @Volatile
     private var appActive = false
 
     /** Monotonic mark of the last foreground entry (didBecomeActive). [canCompressNow] requires the app to
      *  have been foreground for [FOREGROUND_SETTLE] before allowing a foreground encode, so compression
      *  never collides with launch/reopen warm-up (the confirmed freeze). Null until the first foregrounding. */
+    @Volatile
     private var foregroundedAtMark: TimeSource.Monotonic.ValueTimeMark? = null
 
     /** User opt-in to compress even while iOS Low Power Mode is active (settings toggle; default false =
      *  respect the battery-saving intent). Mirrors [DataStoreHelper.allowCompressionInLowPowerFlow]; kept as a
      *  plain cached field for the synchronous [canCompressNow] read (same advisory cross-thread pattern as
      *  [appActive]) and refreshed by the compression-gate watcher in `init`. */
+    @Volatile
     private var allowLowPowerCompression = false
 
     // ---- per-chapter hot-path caches (all access under [mutex]) ----
@@ -698,7 +702,13 @@ class BackgroundUrlSessionDownloadRepository(
                 "Download manifest custody changed"
             }
             val admission = if (claim.token in explicitAttempts) RestoredDownloadAdmission.READY else {
-                recoverRestoredLocked(entity, claim, manifest)
+                recoverRestoredLocked(entity, claim, manifest).also { decision ->
+                    // A legitimately persisted QUEUED chapter admitted cleanly on startup may proceed
+                    // to download its pages when its turn arrives.
+                    if (decision == RestoredDownloadAdmission.READY && entity.state == DownloadingState.QUEUED) {
+                        explicitAttempts += claim.token
+                    }
+                }
             }
             if (admission == RestoredDownloadAdmission.READY) withContext(platformIoDispatcher) {
                 // Only an admitted attempt may remove staging or bind a legacy readable roster.
@@ -843,7 +853,8 @@ class BackgroundUrlSessionDownloadRepository(
         // a kill mid-CBZ strands the row (the encode runs on applicationScope, not a cancellable BG-task Job);
         // the idempotent finalize re-runs (loose pages still on disk — markReadable kept it readable).
         val finalizePending = all.filter { it.state == DownloadingState.DOWNLOADED || it.state == DownloadingState.COMPRESSING }
-        if (canCompressNow()) {
+        val useCbz = dataStoreHelper.useCbzFormatFlow.first()
+        if (!useCbz || canCompressNow()) {
             finalizePending.forEach { launchFinalize(it.chapterId) }
         } else if (finalizePending.isNotEmpty()) {
             // Deferred while foreground only because the app hasn't settled yet (the launch pump runs at
@@ -1011,11 +1022,9 @@ class BackgroundUrlSessionDownloadRepository(
                     throw ce
                 } catch (t: Throwable) {
                     BgDownloadLog.error(t, "prepare.resolve.failed", "chapterId" to entity.chapterId)
-                    // Stamp a Cloudflare sentinel for a WebView-solvable challenge so the Details VM can
-                    // auto-route to the solver and re-enqueue (downloads parity with the reading path).
-                    val isChallenge = HeaderRefreshRules.isCloudflareChallengeFailure(t.message)
-                    val failMsg = if (isChallenge) CLOUDFLARE_CHALLENGE else (t.message ?: "Resolve failed")
-                    if (isChallenge) {
+                    // Route through HeaderRefreshRules so typed HTTP 403/429/503 challenges stamp the sentinel.
+                    val failMsg = HeaderRefreshRules.persistedFailureMessage(t)
+                    if (failMsg == CLOUDFLARE_CHALLENGE) {
                         BgDownloadLog.log("prepare.resolve.cloudflare", "chapterId" to entity.chapterId)
                     }
                     mutex.withLock { if (currentAttempt(claim) != null) failResolveLocked(entity.chapterId, failMsg) }
@@ -1138,7 +1147,8 @@ class BackgroundUrlSessionDownloadRepository(
         failure: Throwable,
         claim: ChapterArtifactClaim,
     ) {
-        val isChallenge = HeaderRefreshRules.isCloudflareChallengeFailure(failure.message)
+        val message = HeaderRefreshRules.persistedFailureMessage(failure)
+        val isChallenge = message == CLOUDFLARE_CHALLENGE
         BgDownloadLog.warn(
             "prefetch.resolve.failed",
             "chapterId" to entity.chapterId,
@@ -1148,8 +1158,6 @@ class BackgroundUrlSessionDownloadRepository(
             pausePrefetchLocked()
             // Turn arrived mid-scrape: this is now the real resolve, so surface its failure.
             if (currentAttempt(claim)?.state == DownloadingState.RUNNING) {
-                val message =
-                    if (isChallenge) CLOUDFLARE_CHALLENGE else (failure.message ?: "Resolve failed")
                 failResolveLocked(entity.chapterId, message)
             }
         }
@@ -1273,22 +1281,28 @@ class BackgroundUrlSessionDownloadRepository(
                 val live = freshSiteHeaders(manifest.api, chapterPageResolver.headerPolicy(manifest.api))
                 val pendingPages = plan.toEnqueue.filter { mayReplacePage(claim, it) }.mapNotNull(byIndex::get)
                 BgDownloadLog.log("reconcile.enqueue", "chapterId" to entity.chapterId, "pages" to plan.toEnqueue.size)
-                if (pendingPages.isNotEmpty()) artifacts.ownership.publish(claim) {
-                    // Both the store read and ownership admission can suspend across catalog changes.
-                    val headerPolicy = chapterPageResolver.headerPolicy(manifest.api)
-                    val requests = pendingPages.map { mp ->
-                        val headers = HeaderRefreshRules.headersForPolicy(headerPolicy, frozen = mp.headers, fresh = live)
-                        TransferRequest(
-                            mangaId = entity.mangaId,
-                            chapterId = entity.chapterId,
-                            pageIndex = mp.index,
-                            url = mp.url,
-                            headers = headers,
-                            attemptToken = claim.token,
-                            api = manifest.api,
-                        )
+                if (pendingPages.isNotEmpty()) {
+                    artifacts.ownership.publish(claim) {
+                        // Both the store read and ownership admission can suspend across catalog changes.
+                        val headerPolicy = chapterPageResolver.headerPolicy(manifest.api)
+                        val requests = pendingPages.map { mp ->
+                            val headers = HeaderRefreshRules.headersForPolicy(headerPolicy, frozen = mp.headers, fresh = live)
+                            TransferRequest(
+                                mangaId = entity.mangaId,
+                                chapterId = entity.chapterId,
+                                pageIndex = mp.index,
+                                url = mp.url,
+                                headers = headers,
+                                attemptToken = claim.token,
+                                api = manifest.api,
+                            )
+                        }
+                        transport.enqueue(requests)
                     }
-                    transport.enqueue(requests)
+                } else if (inFlight.isEmpty()) {
+                    // Guard against stranding CHAPTER_CONCURRENCY = 1 forever when unauthorized pages cannot enqueue.
+                    BgDownloadLog.warn("reconcile.stranded.unauthorized", "chapterId" to entity.chapterId)
+                    failChapterLocked(entity, null)
                 }
             }
             else -> BgDownloadLog.log("reconcile.waitInFlight", "chapterId" to entity.chapterId, "inFlight" to inFlight.size)
@@ -1817,7 +1831,7 @@ class BackgroundUrlSessionDownloadRepository(
      */
     private suspend fun failResolveLocked(
         chapterId: Long,
-        message: String,
+        message: String?,
     ) {
         val current = dao.getDownloadByChapter(chapterId)
         if (current == null || current.state != DownloadingState.RUNNING) {
@@ -1828,7 +1842,7 @@ class BackgroundUrlSessionDownloadRepository(
         fillWindowLocked()
     }
 
-    private suspend fun failChapterLocked(entity: ChapterDownloadEntity, message: String) {
+    private suspend fun failChapterLocked(entity: ChapterDownloadEntity, message: String?) {
         val claim = attempts[entity.chapterId] ?: return
         if (currentAttempt(claim)?.id != entity.id) return
         if (!artifacts.fail(claim, message)) return

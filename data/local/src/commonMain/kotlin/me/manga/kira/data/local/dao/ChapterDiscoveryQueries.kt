@@ -16,12 +16,23 @@ import kotlin.time.ExperimentalTime
 /** Room operations inherited by [LibraryDeo] so all refresh entry points share one transaction. */
 interface ChapterDiscoveryQueries {
     /** Resolves the exact saved parent; a same-titled manga is not an identity fallback. */
+    @Query("SELECT * FROM saved_manga WHERE api = :api AND canonicalKey = :canonicalKey LIMIT 1")
+    suspend fun getDiscoveryMangaByCanonicalKey(
+        api: String,
+        canonicalKey: String,
+    ): SavedMangaEntity?
+
+    /** Resolves the exact saved parent by raw URL when canonicalKey is not provided. */
     @Query("SELECT * FROM saved_manga WHERE api = :api AND url = :mangaUrl LIMIT 1")
     suspend fun getDiscoveryManga(api: String, mangaUrl: String): SavedMangaEntity?
 
     /** Reads the known URLs inside discovery's write transaction (also used by library save). */
     @Query("SELECT url FROM saved_chapters WHERE mangaId = :mangaId")
     suspend fun getSavedChapterUrls(mangaId: Long): List<String>
+
+    /** Reads the known canonical keys inside discovery's write transaction. */
+    @Query("SELECT canonicalKey FROM saved_chapters WHERE mangaId = :mangaId")
+    suspend fun getSavedChapterCanonicalKeys(mangaId: Long): List<String>
 
     /** Returns one ID per input; only positive IDs won a new chapter insertion. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -43,29 +54,37 @@ interface ChapterDiscoveryQueries {
         mangaUrl: String,
         chapters: List<SavedChapterEntity>,
         expectedMangaId: Long? = null,
+        mangaCanonicalKey: String? = null,
     ): List<ChapterNotification> = persistChapterDiscoveriesInTransaction(
-        api, mangaUrl, chapters, expectedMangaId, currentCoroutineContext(),
+        api, mangaUrl, chapters, expectedMangaId, mangaCanonicalKey, currentCoroutineContext(),
     )
 
     /** Room changes coroutine context; retain the entry caller for rollback checks. */
     @OptIn(ExperimentalTime::class)
+    @Suppress("LongParameterList", "ReturnCount")
     @Transaction
     suspend fun persistChapterDiscoveriesInTransaction(
         api: String,
         mangaUrl: String,
         chapters: List<SavedChapterEntity>,
         expectedMangaId: Long?,
+        mangaCanonicalKey: String?,
         callerContext: CoroutineContext,
     ): List<ChapterNotification> {
         callerContext.ensureActive()
         currentCoroutineContext().ensureActive()
         if (chapters.isEmpty()) return emptyList()
-        val manga = getDiscoveryManga(api, mangaUrl) ?: return emptyList()
+        val manga =
+            mangaCanonicalKey
+                ?.takeIf { it.isNotBlank() }
+                ?.let { getDiscoveryMangaByCanonicalKey(api, it) }
+                ?: getDiscoveryManga(api, mangaUrl)
+                ?: return emptyList()
         if (expectedMangaId != null && manga.id != expectedMangaId) return emptyList()
-        val known = getSavedChapterUrls(manga.id).toSet()
+        val knownKeys = getSavedChapterCanonicalKeys(manga.id).toSet()
         val now = Clock.System.now().toEpochMilliseconds()
-        val candidates = chapters.distinctBy { it.url }
-            .filterNot { it.url in known }
+        val candidates = chapters.distinctBy { it.canonicalKey.ifBlank { it.url } }
+            .filterNot { it.canonicalKey in knownKeys }
             .map { it.asDiscovery(manga.id, now) }
         return insertDiscoveryOutcome(manga, candidates, callerContext)
     }
@@ -103,6 +122,7 @@ private fun SavedChapterEntity.asDiscovery(mangaId: Long, fetchedAt: Long) = Sav
     date = date,
     isNew = true,
     fetchedAt = fetchedAt,
+    canonicalKey = canonicalKey,
 )
 
 private fun SavedChapterEntity.notification(manga: SavedMangaEntity, chapterId: Long) = ChapterNotification(

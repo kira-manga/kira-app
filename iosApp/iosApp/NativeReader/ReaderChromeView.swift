@@ -67,7 +67,7 @@ final class ReaderChromeBars {
         titleLabel.numberOfLines = 1
         chapterLabel.font = UIFont.preferredFont(forTextStyle: .caption1)
         chapterLabel.adjustsFontForContentSizeCategory = true
-        chapterLabel.textColor = .secondaryLabel
+        chapterLabel.textColor = UIColor.label.withAlphaComponent(0.75)
         chapterLabel.numberOfLines = 1
         let titleStack = UIStackView(arrangedSubviews: [titleLabel, chapterLabel])
         titleStack.axis = .vertical; titleStack.spacing = 1
@@ -108,19 +108,19 @@ final class ReaderChromeBars {
 
         NSLayoutConstraint.activate([
             // Top bar spans the width and reaches the very top so its glass backs the status bar; content
-            // is pinned inside the safe area.
+            // is pinned inside the safe area (both vertical and horizontal for landscape notch/Dynamic Island).
             topBar.topAnchor.constraint(equalTo: container.topAnchor),
             topBar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             topBar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             topStack.topAnchor.constraint(equalTo: safe.topAnchor, constant: 6),
-            topStack.leadingAnchor.constraint(equalTo: topBar.contentView.leadingAnchor, constant: 12),
-            topStack.trailingAnchor.constraint(equalTo: topBar.contentView.trailingAnchor, constant: -12),
+            topStack.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 12),
+            topStack.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -12),
             topStack.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
             topBar.bottomAnchor.constraint(equalTo: topStack.bottomAnchor, constant: 10),
 
-            // Bottom bar floats: inset from both edges and lifted above the home indicator.
-            bottomBar.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
-            bottomBar.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
+            // Bottom bar floats: inset from horizontal safe area and lifted above the home indicator.
+            bottomBar.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 12),
+            bottomBar.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -12),
             bottomBar.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -8),
             bottomStack.topAnchor.constraint(equalTo: bottomBar.contentView.topAnchor, constant: 12),
             bottomStack.leadingAnchor.constraint(equalTo: bottomBar.contentView.leadingAnchor, constant: 16),

@@ -46,14 +46,15 @@ class Migration17To18Test {
                 val db =
                     Room
                         .databaseBuilder<MangaDatabase>(dbPath.toString())
-                        .addMigrations(MIGRATION_17_18)
+                        .addMigrations(MIGRATION_17_18, MIGRATION_18_19)
                         .addCallback(ReaderProgressConstraints)
+                        .addCallback(SourcesOriginConstraints)
                         .setDriver(ForeignKeysOnDriver(BundledSQLiteDriver()))
                         .setQueryCoroutineContext(Dispatchers.IO)
                         .build()
                 try {
                     assertTeamXMergedWithoutLoss(db)
-                    assertExportedV18SchemaMatchesRuntimeIdentityHash(dbPath)
+                    assertExportedV19SchemaMatchesRuntimeIdentityHash(dbPath)
                     assertForeignKeyCheckClean(dbPath)
                     assertLekmangaSwatMelloAndBuddyMigrated(db)
                     assertHistoryUnsavedProgressAndNotificationsMigrated(db)
@@ -381,16 +382,16 @@ class Migration17To18Test {
         seedCatalogHistory(conn)
     }
 
-    private fun assertExportedV18SchemaMatchesRuntimeIdentityHash(dbPath: Path) {
-        val v18SchemaPath =
+    private fun assertExportedV19SchemaMatchesRuntimeIdentityHash(dbPath: Path) {
+        val v19SchemaPath =
             listOf(
-                Path.of("local/schemas/me.manga.kira.data.local.MangaDatabase/18.json"),
-                Path.of("data/local/schemas/me.manga.kira.data.local.MangaDatabase/18.json"),
+                Path.of("local/schemas/me.manga.kira.data.local.MangaDatabase/19.json"),
+                Path.of("data/local/schemas/me.manga.kira.data.local.MangaDatabase/19.json"),
             ).firstOrNull { Files.exists(it) }
-        assertNotNull(v18SchemaPath, "exported Room v18 schema 18.json must be committed")
+        assertNotNull(v19SchemaPath, "exported Room v19 schema 19.json must be committed")
         val exportedHash =
             Json
-                .parseToJsonElement(Files.readString(v18SchemaPath))
+                .parseToJsonElement(Files.readString(v19SchemaPath))
                 .jsonObject
                 .getValue("database")
                 .jsonObject
@@ -402,7 +403,7 @@ class Migration17To18Test {
                 conn.prepare("SELECT identity_hash FROM room_master_table WHERE id = 42").use { stmt ->
                     if (stmt.step()) stmt.getText(0) else null
                 }
-            assertEquals(exportedHash, runtimeHash, "18.json identityHash must match Room KSP runtime hash")
+            assertEquals(exportedHash, runtimeHash, "19.json identityHash must match Room KSP runtime hash")
         }
     }
 

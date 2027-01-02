@@ -27,9 +27,9 @@ interface SourceConfigValidator {
  * Outcome of validation. [errors] is empty iff [isValid]. Per-source problems are reported as
  * messages keyed by api in the text so each bad stanza is individually diagnosable.
  *
- * Acceptance is **all-or-nothing**: `IncrementalSourceCatalogManager` rejects the entire candidate
- * when any error exists. No per-source drop or tier merge is implemented; the complete previous
- * tier remains active.
+ * Whole-document validation is used for bundled/assembled catalogs; per-source validation
+ * ([SourceConfigValidator.validateSingleSource]) enables isolated Catalog v3 and external-repo
+ * admission so one invalid stanza never blocks healthy sibling sources.
  */
 data class ValidationResult(
     val isValid: Boolean,
@@ -40,4 +40,26 @@ data class ValidationResult(
 
         fun failed(errors: List<String>): ValidationResult = ValidationResult(isValid = false, errors = errors)
     }
+}
+
+/** Result of validating and namespacing one untrusted external [SourceConfig]. */
+sealed interface ExternalSourceValidationResult {
+    data class Valid(
+        val config: SourceConfig,
+    ) : ExternalSourceValidationResult
+
+    data class Invalid(
+        val errors: List<String>,
+    ) : ExternalSourceValidationResult
+}
+
+/**
+ * Validates one untrusted external JSON [SourceConfig] under `UNTRUSTED_EXTERNAL` rules and, when
+ * valid, rewrites its `api` to `ext:<repoId>:<rawApi>` and forces `enabled = false`.
+ */
+interface ExternalSourceValidator {
+    fun validateAndNamespace(
+        repoId: String,
+        source: SourceConfig,
+    ): ExternalSourceValidationResult
 }

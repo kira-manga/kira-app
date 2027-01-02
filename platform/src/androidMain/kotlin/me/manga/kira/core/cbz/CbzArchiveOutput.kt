@@ -5,6 +5,7 @@ import android.os.Build
 import android.system.Os
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import me.manga.kira.platform.media.PageBytePolicy
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -12,7 +13,7 @@ import java.io.OutputStream
 import java.util.Locale
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
-import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 /** Small I/O decorator boundary for host faults; ordinary callers use these real implementations. */
 open class CbzArchiveOutput {
@@ -30,46 +31,66 @@ open class CbzArchiveOutput {
     }
 }
 
-/** The central directory alone does not check payload CRC; read every entry with a fixed buffer. */
-internal suspend fun validateCbzArchive(
-    file: File,
-    expectedEntries: Int,
+/**
+ * Write an already-encoded page payload using [ZipEntry.STORED] so already-compressed image
+ * formats skip redundant DEFLATE work and support zero-extraction streaming reads.
+ */
+internal fun writeStoredZipEntry(
+    zip: ZipOutputStream,
+    name: String,
+    bytes: ByteArray,
 ) {
-    if (expectedEntries <= 0) throw IOException("Cannot publish an empty CBZ")
-    val buffer = ByteArray(CBZ_BUFFER_SIZE)
-    ZipFile(file).use { archive ->
-        if (archive.size() != expectedEntries) throw IOException("CBZ entry count mismatch")
-        val entries = archive.entries()
-        var index = 0
-        while (entries.hasMoreElements()) {
-            currentCoroutineContext().ensureActive()
-            validateCbzEntry(archive, entries.nextElement(), index, buffer)
-            index++
+    val crc32 = CRC32().apply { update(bytes) }.value
+    val entry =
+        ZipEntry(name).apply {
+            method = ZipEntry.STORED
+            size = bytes.size.toLong()
+            compressedSize = bytes.size.toLong()
+            crc = crc32
         }
-    }
+    zip.putNextEntry(entry)
+    zip.write(bytes)
+    zip.closeEntry()
+    zip.flush()
 }
 
-private suspend fun validateCbzEntry(
-    archive: ZipFile,
-    entry: ZipEntry,
-    index: Int,
-    buffer: ByteArray,
+/**
+ * Stream an owned bounded snapshot file into [zip] as [ZipEntry.STORED] with two fixed-buffer
+ * passes (pass 1 computes CRC-32 + size, pass 2 streams bytes) to avoid loading large verbatim
+ * pages into heap.
+ */
+internal suspend fun writeStoredZipEntryFromFile(
+    zip: ZipOutputStream,
+    name: String,
+    source: File,
+    policy: PageBytePolicy,
 ) {
-    if (entry.isDirectory || entry.name != cbzEntryName(index) || entry.size <= 0) {
-        throw IOException("Invalid CBZ entry at index $index")
-    }
-    val crc = CRC32()
-    var size = 0L
-    archive.getInputStream(entry).use { input ->
+    val buffer = ByteArray(CBZ_BUFFER_SIZE)
+    val crc32 = CRC32()
+    var total = 0L
+    source.inputStream().use { input ->
         while (true) {
             currentCoroutineContext().ensureActive()
             val count = input.read(buffer)
             if (count < 0) break
-            crc.update(buffer, 0, count)
-            size += count
+            total = policy.checkedTotal(total, count)
+            crc32.update(buffer, 0, count)
         }
     }
-    if (size != entry.size || crc.value != entry.crc) throw IOException("CBZ payload integrity failure")
+    policy.checkFileSize(total)
+    val entry =
+        ZipEntry(name).apply {
+            method = ZipEntry.STORED
+            size = total
+            compressedSize = total
+            crc = crc32.value
+        }
+    zip.putNextEntry(entry)
+    val copied = copyCbzPage(source, zip, policy)
+    if (copied != total) throw IOException("CBZ snapshot size changed during STORE copy")
+    currentCoroutineContext().ensureActive()
+    zip.closeEntry()
+    zip.flush()
 }
 
 internal fun cbzWebpFormat(): Bitmap.CompressFormat =

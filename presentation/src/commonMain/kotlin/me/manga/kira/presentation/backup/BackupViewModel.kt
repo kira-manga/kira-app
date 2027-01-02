@@ -1,9 +1,14 @@
 package me.manga.kira.presentation.backup
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.manga.kira.core.error.AppError
 import me.manga.kira.core.result.AppResult
+import me.manga.kira.core.util.runCatchingCancellable
 import me.manga.kira.domain.model.backup.BackupScope
 import me.manga.kira.domain.model.backup.isValid
 import me.manga.kira.domain.usecase.settings.ObserveCbzConversionUseCase
@@ -35,6 +40,7 @@ class BackupViewModel(
     BackupState(scope = scope, error = if (scope.isValid) null else AppError.Validation.Format("backup_scope")),
 ) {
     private var runInFlight = false
+    private var pendingExportArchivePath: String? = null
 
     init {
         launchSafely {
@@ -74,13 +80,15 @@ class BackupViewModel(
         try {
             updateState { it.copy(error = null) }
             when (val result = files.exportBackup(current.scope, current.includeDownloads)) {
-                is AppResult.Success ->
+                is AppResult.Success -> {
+                    pendingExportArchivePath = result.value.archivePath
                     emit(
                         BackupEffect.LaunchExportPicker(
                             archivePath = result.value.archivePath,
                             suggestedName = result.value.suggestedName,
                         ),
                     )
+                }
                 is AppResult.Failure ->
                     if (result.error !is AppError.Cancelled) {
                         updateState { it.copy(error = result.error) }
@@ -93,8 +101,9 @@ class BackupViewModel(
 
     private suspend fun finishExportHandoff(success: Boolean) {
         // The picker copied (or abandoned) the cache artifact — it is garbage on every outcome.
-        state.value.progress.exportResult
-            ?.let { files.discardExport(it.archivePath) }
+        val archivePath = pendingExportArchivePath ?: state.value.progress.exportResult?.archivePath
+        pendingExportArchivePath = null
+        archivePath?.let { files.discardExport(it) }
         if (!success) {
             // Save-picker dismissed: nothing was delivered, drop the terminal summary silently.
             progressActions.clear()
@@ -103,7 +112,7 @@ class BackupViewModel(
 
     private suspend fun requestImportPicker() {
         val current = state.value
-        if (!current.canStartRun || current.isScoped) return
+        if (runInFlight || !current.canStartRun || current.isScoped) return
         emit(BackupEffect.LaunchImportPicker)
     }
 
@@ -136,5 +145,16 @@ class BackupViewModel(
         if (state.value.progress.isRunning) return
         progressActions.clear()
         updateState { it.copy(error = null) }
+    }
+
+    override fun onCleared() {
+        val pending = pendingExportArchivePath
+        pendingExportArchivePath = null
+        if (pending != null) {
+            CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+                runCatchingCancellable { files.discardExport(pending) }
+            }
+        }
+        super.onCleared()
     }
 }

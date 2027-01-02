@@ -4,6 +4,7 @@ package me.manga.kira.ui.about
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -51,7 +53,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collectLatest
 import me.manga.kira.presentation.about.AboutEffect
 import me.manga.kira.presentation.about.AboutIntent
 import me.manga.kira.presentation.about.AboutState
@@ -68,7 +69,9 @@ import me.manga.kira.ui.generated.resources.privacy_policy
 import me.manga.kira.ui.generated.resources.rate_our_app
 import me.manga.kira.ui.generated.resources.version
 import me.manga.kira.ui.generated.resources.what_s_new
+import me.manga.kira.ui.theme.LocalIsPureBlack
 import me.manga.kira.ui.theme.LocalSpacing
+import me.manga.kira.ui.theme.pureBlackBorderStroke
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -221,8 +224,9 @@ private fun EffectBridge(
     effects: Flow<AboutEffect>,
     onEffect: (AboutEffect) -> Unit,
 ) {
+    val currentOnEffect by rememberUpdatedState(onEffect)
     LaunchedEffect(effects) {
-        effects.collectLatest(onEffect)
+        effects.collect { effect -> currentOnEffect(effect) }
     }
 }
 
@@ -398,14 +402,17 @@ internal fun AboutScreenContent(
  */
 @Composable
 private fun AboutItemsGroup(content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    val border = pureBlackBorderStroke()
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .background(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(16.dp),
-                ).padding(horizontal = 16.dp, vertical = 8.dp),
+                    shape = shape,
+                ).let { m -> if (border != null) m.border(border, shape) else m }
+                .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         content()
     }
@@ -486,19 +493,25 @@ private fun AboutRow(
                 )
             }
         }
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface,
-        )
+        if (onClick != null) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
     }
 }
 
 @Composable
 private fun AboutRowDivider() {
-    HorizontalDivider(
-        color = MaterialTheme.colorScheme.background.copy(alpha = 0.8f),
-    )
+    val color =
+        if (LocalIsPureBlack.current) {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        } else {
+            MaterialTheme.colorScheme.background.copy(alpha = 0.8f)
+        }
+    HorizontalDivider(color = color)
 }
 
 /**

@@ -1,7 +1,9 @@
 package me.manga.kira.data.repository
 
+import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CancellationException
 import me.manga.kira.core.error.AppError
+import me.manga.kira.core.error.TransportErrorMessages
 import me.manga.kira.core.result.AppResult
 import me.manga.kira.domain.auth.UserIdProvider
 import me.manga.kira.domain.model.complaint.ComplaintHistory
@@ -9,6 +11,7 @@ import me.manga.kira.domain.model.complaint.ComplaintStatus
 import me.manga.kira.domain.model.complaint.ComplaintSummary
 import me.manga.kira.domain.model.complaint.ComplaintType
 import me.manga.kira.domain.repository.ComplaintListRepository
+import me.manga.kira.platform.firebase.FirebaseServicesUnavailableException
 import me.manga.kira.presentation.features.complaint.model.Complaint as LegacyComplaint
 import me.manga.kira.presentation.features.complaint.model.ComplaintStatus as LegacyComplaintStatus
 import me.manga.kira.presentation.features.complaint.model.ComplaintType as LegacyComplaintType
@@ -19,15 +22,31 @@ class ComplaintListRepositoryImpl(
     private val legacy: LegacyGetUserComplaintUseCase,
     private val userIdProvider: UserIdProvider,
 ) : ComplaintListRepository {
+    private val log = Logger.withTag("ComplaintListRepository")
+
+    @Suppress("TooGenericExceptionCaught")
     override suspend fun loadUserComplaints(): AppResult<ComplaintHistory> =
         try {
             val userId = userIdProvider.getUserId()
             AppResult.Success(ComplaintHistory.Legacy(PINNED_COMPLAINTS + legacy(userId).map { it.toSummary() }))
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
-            AppResult.Failure(AppError.Network.NoConnectivity())
+        } catch (e: Exception) {
+            log.w(e) { "Failed to load user complaints" }
+            AppResult.Failure(classifyComplaintFailure(e))
         }
+
+    private fun classifyComplaintFailure(e: Exception): AppError {
+        if (e is FirebaseServicesUnavailableException) {
+            return AppError.Platform.FeatureUnavailable(feature = "complaints", cause = e)
+        }
+        val raw = e.message.orEmpty().lowercase()
+        return when {
+            TransportErrorMessages.isTimeoutMessage(raw) -> AppError.Network.Timeout(cause = e)
+            TransportErrorMessages.isConnectivityMessage(raw) -> AppError.Network.NoConnectivity(cause = e)
+            else -> AppError.Unexpected(message = e.message ?: e::class.simpleName.orEmpty(), cause = e)
+        }
+    }
 
     private fun LegacyComplaint.toSummary(): ComplaintSummary =
         ComplaintSummary(

@@ -5,6 +5,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,6 +106,7 @@ import me.manga.kira.ui.generated.resources.update_deleted
 import me.manga.kira.ui.generated.resources.updates_delete_all_confirm_message
 import me.manga.kira.ui.theme.LocalBottomBarPadding
 import me.manga.kira.ui.theme.LocalSpacing
+import me.manga.kira.ui.theme.pureBlackBorderStroke
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -260,32 +263,39 @@ internal fun UpdatesScreenContent(
     val undoLabel = stringResource(Res.string.undo)
     val downloadFailedMessage = stringResource(Res.string.np_download_enqueue_failed)
     val undoFailedMessage = stringResource(Res.string.np_undo_failed)
+    val currentOnIntent by rememberUpdatedState(onIntent)
+    val currentOnNavigateToDetails by rememberUpdatedState(onNavigateToDetails)
+    val currentOnNavigateToReader by rememberUpdatedState(onNavigateToReader)
+    val currentUpdateDeletedMessage by rememberUpdatedState(updateDeletedMessage)
+    val currentUndoLabel by rememberUpdatedState(undoLabel)
+    val currentDownloadFailedMessage by rememberUpdatedState(downloadFailedMessage)
+    val currentUndoFailedMessage by rememberUpdatedState(undoFailedMessage)
 
     LaunchedEffect(effects) {
         effects.collect { effect ->
             when (effect) {
-                is UpdatesEffect.NavigateToDetails -> onNavigateToDetails(effect)
-                is UpdatesEffect.NavigateToReader -> onNavigateToReader(effect.entry)
+                is UpdatesEffect.NavigateToDetails -> currentOnNavigateToDetails(effect)
+                is UpdatesEffect.NavigateToReader -> currentOnNavigateToReader(effect.entry)
                 is UpdatesEffect.ShowUndoSnackbar -> {
                     scope.launch {
                         val result = snackbarHostState.showSnackbar(
-                            message = updateDeletedMessage,
-                            actionLabel = undoLabel,
+                            message = currentUpdateDeletedMessage,
+                            actionLabel = currentUndoLabel,
                             withDismissAction = true,
                             duration = SnackbarDuration.Short,
                         )
                         when (result) {
                             SnackbarResult.ActionPerformed ->
-                                onIntent(UpdatesIntent.OnUndoDelete(effect.entry))
+                                currentOnIntent(UpdatesIntent.OnUndoDelete(effect.entry))
                             SnackbarResult.Dismissed ->
-                                onIntent(UpdatesIntent.OnConfirmDelete(effect.entry))
+                                currentOnIntent(UpdatesIntent.OnConfirmDelete(effect.entry))
                         }
                     }
                 }
                 UpdatesEffect.ShowDownloadEnqueueFailed -> {
                     scope.launch {
                         snackbarHostState.showSnackbar(
-                            message = downloadFailedMessage,
+                            message = currentDownloadFailedMessage,
                             duration = SnackbarDuration.Short,
                         )
                     }
@@ -293,7 +303,7 @@ internal fun UpdatesScreenContent(
                 UpdatesEffect.ShowUndoFailed -> {
                     scope.launch {
                         snackbarHostState.showSnackbar(
-                            message = undoFailedMessage,
+                            message = currentUndoFailedMessage,
                             duration = SnackbarDuration.Short,
                         )
                     }
@@ -684,10 +694,12 @@ private fun UpdatesRowContent(
     // Redesign 2026-06: each row is a rounded surface card (the `.row` mockup look) — an opaque
     // `surface` fill clipped to [cardShape]. The wrapping SwipeToDismissBox is clipped to the same
     // shape so the swipe-reveal background stays within the rounded bounds.
+    val pureBlackBorder = pureBlackBorderStroke()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface, cardShape)
+            .let { m -> if (pureBlackBorder != null) m.border(pureBlackBorder, cardShape) else m }
             .clickable(onClick = actions.onChapterClick)
             .updatesEntryActions(isRead = entry.isRead, actions = actions)
             .padding(horizontal = 12.dp, vertical = 11.dp),

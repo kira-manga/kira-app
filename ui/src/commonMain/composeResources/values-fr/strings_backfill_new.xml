@@ -58,7 +58,7 @@
     <string name="details_unbookmark_chapter">Retirer le marque-page du chapitre</string>
     <string name="error_auth">Erreur d'authentification</string>
     <string name="error_network">Erreur réseau</string>
-    <string name="error_network_forbidden">Interdit. Appuyez sur Aide pour résoudre le problème </string>
+    <string name="error_network_forbidden">Interdit. Appuyez sur Aide pour résoudre le problème.</string>
     <string name="error_platform">Non pris en charge sur cet appareil</string>
     <string name="error_storage">Erreur de stockage</string>
     <string name="error_validation">Saisie invalide</string>
@@ -117,7 +117,7 @@
     <string name="no_failed_downloads">Aucun téléchargement échoué</string>
     <string name="no_reading_history">Aucun historique de lecture pour le moment</string>
     <string name="no_updates">Aucune mise à jour pour le moment</string>
-    <string name="np_admin_active_filter_search">Recherche : "%1$s"</string>
+    <string name="np_admin_active_filter_search">Recherche : « %1$s »</string>
     <string name="np_admin_active_filter_status">Statut : %1$s</string>
     <string name="np_admin_active_filter_type">Type : %1$s</string>
     <string name="np_admin_active_filter_version">Version : v%1$s</string>

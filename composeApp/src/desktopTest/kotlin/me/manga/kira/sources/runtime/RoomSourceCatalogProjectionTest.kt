@@ -128,6 +128,38 @@ class RoomSourceCatalogProjectionTest {
             }
         }
 
+    @Test
+    fun officialProjectionNeverTouchesExternalRepoRows() =
+        runTest {
+            inMemoryDb { db ->
+                val sources = db.sourcesDao()
+                sources.insert(sourceEntity(name = "OfficialOne", priority = 0))
+                sources.insert(
+                    SourcesEntity(
+                        name = "ext:0123456789abcdef:community",
+                        isEnabled = true,
+                        priority = 10_000,
+                        language = "(EN)",
+                        baseUrl = "https://community.example",
+                        imageBaseUrl = "https://cdn.community.example",
+                        imageUrlVersion = 0,
+                        origin = SourcesEntity.ORIGIN_EXTERNAL,
+                        repoId = "0123456789abcdef",
+                    ),
+                )
+                val projection = RoomSourceCatalogProjection(sources)
+                projection.project(configs = listOf(sourceConfig("OfficialTwo")))
+
+                val allByName = sources.getAllSourcesOnce().associateBy { it.name }
+                assertNull(allByName["OfficialOne"])
+                assertNotNull(allByName["OfficialTwo"])
+                val ext = assertNotNull(allByName["ext:0123456789abcdef:community"])
+                assertEquals(SourcesEntity.ORIGIN_EXTERNAL, ext.origin)
+                assertEquals("0123456789abcdef", ext.repoId)
+                assertTrue(ext.isEnabled)
+            }
+        }
+
     private suspend fun inMemoryDb(block: suspend (MangaDatabase) -> Unit) {
         val db =
             Room

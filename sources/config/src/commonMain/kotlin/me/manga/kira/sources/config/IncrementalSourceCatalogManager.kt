@@ -79,12 +79,18 @@ class IncrementalSourceCatalogManager(
     private val refreshLock = Mutex()
     private var retained: CatalogPublication? = null
     private val activeSourceFloors = mutableMapOf<String, SourceRevisionFloor>()
+    private val quarantinedSources = mutableSetOf<QuarantinedSourceKey>()
 
     override val state: StateFlow<UpdateState> = updateState.asStateFlow()
     override val acceptedDocument: StateFlow<SourceConfigDocument> = active.asStateFlow()
     override val diagnostics: StateFlow<SourceCatalogDiagnostics> = catalogDiagnostics.asStateFlow()
 
     override fun activeDocument(): SourceConfigDocument = active.value
+
+    internal fun recordNextScheduledRefreshAt(isoTimestamp: String?) {
+        runtimeState = runtimeState.copy(nextScheduledRefreshAt = isoTimestamp)
+        publishDiagnostics()
+    }
 
     override suspend fun refresh(): AppResult<SourceConfigDocument> = selectCatalog(fetchRemote = true, force = false)
 
@@ -121,6 +127,8 @@ class IncrementalSourceCatalogManager(
                     }
                 finishSelection(remoteOutcome)
             } catch (cancelled: CancellationException) {
+                val currentOrigin = retained?.origin ?: UpdateState.Origin.BUNDLED
+                updateState.value = UpdateState.Active(active.value.revision, currentOrigin)
                 throw cancelled
             } catch (failure: Exception) {
                 recordFailureAndFail(failure)
@@ -131,7 +139,7 @@ class IncrementalSourceCatalogManager(
         base: CatalogPublication,
         force: Boolean,
     ): RemoteSyncOutcome {
-        val pendingRetry = hasPendingRejectedSources(base)
+        val pendingRetry = hasPendingRejectedSources(base, ignoreQuarantine = force)
         return when (val result = remote.fetchManifest(base.etag, force)) {
             SourceCatalogManifestResult.Unavailable -> {
                 if (!pendingRetry) {
@@ -153,23 +161,39 @@ class IncrementalSourceCatalogManager(
         }
     }
 
-    private fun hasPendingRejectedSources(base: CatalogPublication): Boolean {
-        val hasRejectedOutcome = runtimeState.sourceOutcomes.values.any { it.status == SourceSyncStatus.REJECTED }
+    private fun hasPendingRejectedSources(
+        base: CatalogPublication,
+        ignoreQuarantine: Boolean,
+    ): Boolean {
         val manifest = base.catalog.manifest
+        val activeManifestTargets =
+            manifest
+                ?.sources
+                ?.filter { it.lifecycle == "active" }
+                ?.mapNotNull { entry -> resolveCompatibleTarget(entry)?.let { entry.api to it } }
+                ?.toMap()
+                .orEmpty()
+        val hasUnquarantinedRejected =
+            runtimeState.sourceOutcomes.any { (api, outcome) ->
+                if (outcome.status != SourceSyncStatus.REJECTED) return@any false
+                val target = activeManifestTargets[api]
+                ignoreQuarantine || target == null || !isQuarantined(target)
+            }
         val hasLaggingActive =
-            manifest != null &&
-                manifest.sources.any { entry ->
-                    val target = if (entry.lifecycle == "active") resolveCompatibleTarget(entry) else null
-                    val effective = target?.let { base.catalog.effectiveEntriesByApi[entry.api] }
-                    val sameRevMismatch =
-                        effective != null &&
-                            effective.sourceRevision == target.sourceRevision &&
-                            effective.checksum != target.checksum
-                    target != null &&
-                        (effective == null || effective.sourceRevision < target.sourceRevision || sameRevMismatch)
-                }
-        return hasRejectedOutcome || hasLaggingActive
+            activeManifestTargets.any { (api, target) ->
+                if (!ignoreQuarantine && isQuarantined(target)) return@any false
+                val effective = base.catalog.effectiveEntriesByApi[api]
+                val sameRevMismatch =
+                    effective != null &&
+                        effective.sourceRevision == target.sourceRevision &&
+                        effective.checksum != target.checksum
+                effective == null || effective.sourceRevision < target.sourceRevision || sameRevMismatch
+            }
+        return hasUnquarantinedRejected || hasLaggingActive
     }
+
+    private fun isQuarantined(entry: SourceCatalogEntry): Boolean =
+        QuarantinedSourceKey(entry.api, entry.sourceRevision, entry.checksum) in quarantinedSources
 
     private fun resolveCompatibleTarget(entry: SourceCatalogEntry): SourceCatalogEntry? =
         if (isEntryCompatible(entry, localEngineVersion, supportedCapabilities)) {
@@ -408,6 +432,10 @@ class IncrementalSourceCatalogManager(
             priorConfig = prior.config?.copy(lifecycle = entry.lifecycle, priority = entry.order),
             priorArtifact = prior.artifact,
             priorEntry = prior.entry,
+            changedFromPrior =
+                prior.entry == null ||
+                    prior.config?.priority != entry.order ||
+                    prior.config?.lifecycle != entry.lifecycle,
         )
     }
 
@@ -504,11 +532,26 @@ class IncrementalSourceCatalogManager(
         accepted: SourceCatalogManifest?,
     ): RemoteSyncOutcome {
         val rejected = outcomes.filterIsInstance<EntryOutcome.Rejected>()
-        rejected.forEach { onRejected("${it.entry.api}: ${it.reason}") }
+        rejected.forEach { rejection ->
+            onRejected("${rejection.entry.api}: ${rejection.reason}")
+            if (rejection.fetchCause == null && rejection.category in DETERMINISTIC_REJECTION_CATEGORIES) {
+                quarantinedSources +=
+                    QuarantinedSourceKey(
+                        api = rejection.entry.api,
+                        sourceRevision = rejection.entry.sourceRevision,
+                        checksum = rejection.entry.checksum,
+                    )
+            }
+        }
+        outcomes.filterIsInstance<EntryOutcome.Activated>().forEach { activated ->
+            quarantinedSources.removeAll { it.api == activated.api }
+        }
+        val hasTransientFetchFailure = rejected.any { it.fetchCause != null }
+        val hasKeptPreviousChange = outcomes.any { it is EntryOutcome.KeptPrevious && it.changedFromPrior }
         val hasProgress =
             hasLifecycleKillSwitch(manifest, current, accepted) ||
                 outcomes.any { it is EntryOutcome.Activated && it.changedFromPrior } ||
-                outcomes.any { it is EntryOutcome.KeptPrevious }
+                (hasKeptPreviousChange && !hasTransientFetchFailure)
         val sourceOutcomes = buildSourceOutcomesMap(outcomes)
 
         return if (rejected.isNotEmpty() && !hasProgress) {
@@ -759,6 +802,7 @@ class IncrementalSourceCatalogManager(
             val priorConfig: SourceConfig?,
             val priorArtifact: SourceRevisionArtifact?,
             val priorEntry: SourceCatalogEntry?,
+            val changedFromPrior: Boolean = false,
         ) : EntryOutcome {
             override val api: String get() = entry.api
             override val syncStatus: SourceSyncStatus get() = status
@@ -814,9 +858,21 @@ class IncrementalSourceCatalogManager(
                     ?.checksum
     }
 
+    private data class QuarantinedSourceKey(
+        val api: String,
+        val sourceRevision: Long,
+        val checksum: String,
+    )
+
     private companion object {
         const val REFRESH_FAILED = "source catalog refresh failed"
         const val MAX_PARALLEL_DOWNLOADS = 4
+        val DETERMINISTIC_REJECTION_CATEGORIES =
+            setOf(
+                SourceCatalogErrorCategory.SIGNATURE,
+                SourceCatalogErrorCategory.VALIDATION,
+                SourceCatalogErrorCategory.ROLLBACK,
+            )
     }
 }
 

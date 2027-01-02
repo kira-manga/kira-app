@@ -75,5 +75,7 @@ import me.manga.kira.domain.repository.ThemeRepository
 class ObservePureBlackUseCase(
     private val repository: ThemeRepository,
 ) {
+    fun current(): Boolean = repository.currentPureBlack()
+
     operator fun invoke(): Flow<Boolean> = repository.observePureBlack()
 }

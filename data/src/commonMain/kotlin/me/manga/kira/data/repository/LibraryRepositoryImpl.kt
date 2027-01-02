@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import me.manga.kira.core.dispatchers.DispatcherProvider
 import me.manga.kira.core.result.AppResult
+import me.manga.kira.data.identity.SourceIdentityDescriptor
 import me.manga.kira.data.local.dao.MangaDao
 import me.manga.kira.data.local.entity.SavedMangaEntity
 import me.manga.kira.data.mapper.savedIdentity
@@ -80,8 +81,10 @@ class LibraryRepositoryImpl(
             mangaDao.getAllChapterMetricsFlow().distinctUntilChanged(),
         ) { mangas, metrics ->
             val byId = metrics.associateBy { it.mangaId }
+            val descriptors = HashMap<String, SourceIdentityDescriptor?>()
             mangas.map { rawEntity ->
-                val entity = rawEntity.withResolvedUrl(writes.owners.descriptorFor(rawEntity.api))
+                val descriptor = descriptors.getOrPut(rawEntity.api) { writes.owners.descriptorFor(rawEntity.api) }
+                val entity = rawEntity.withResolvedUrl(descriptor)
                 val counts = byId[entity.id]
                 entity.toLibraryManga(
                     totalChapters = counts?.totalChapters ?: 0,
@@ -112,9 +115,19 @@ class LibraryRepositoryImpl(
         withContext(dispatchers.io) {
             if (work.api.isBlank() || work.url.isBlank()) return@withContext null
             val key = writes.owners.canonicalKey(work.api, work.url)
-            mangaDao.getMangaByCanonicalKey(work.api, key)
-                ?.withResolvedUrl(writes.owners.descriptorFor(work.api))
-                ?.toLibraryManga(0, 0, 0, null, 0)
+            val entity =
+                mangaDao
+                    .getMangaByCanonicalKey(work.api, key)
+                    ?.withResolvedUrl(writes.owners.descriptorFor(work.api))
+                    ?: return@withContext null
+            val counts = mangaDao.getChapterMetricsForManga(entity.id)
+            entity.toLibraryManga(
+                totalChapters = counts?.totalChapters ?: 0,
+                readCount = counts?.readCount ?: 0,
+                downloadedCount = counts?.downloadedCount ?: 0,
+                lastReadTs = counts?.lastReadTs,
+                bookmarkedCount = counts?.bookmarkedCount ?: 0,
+            )
         }
     }
 

@@ -1,11 +1,5 @@
 package me.manga.kira.ui.whatsnew
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,6 +54,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,7 +75,6 @@ import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import me.manga.kira.core.error.AppError
 import me.manga.kira.domain.model.whatsnew.MediaType
@@ -204,8 +198,9 @@ private fun EffectBridge(
     effects: Flow<WhatsNewEffect>,
     onEffect: (WhatsNewEffect) -> Unit,
 ) {
+    val currentOnEffect by rememberUpdatedState(onEffect)
     LaunchedEffect(effects) {
-        effects.collectLatest(onEffect)
+        effects.collect { effect -> currentOnEffect(effect) }
     }
 }
 
@@ -548,34 +543,15 @@ private fun FeaturePager(
                     .weight(1f)
                     .fillMaxWidth(),
             contentPadding = PaddingValues(0.dp),
-            // No `key` — matches native (index-based default), which is crash-proof. A content key
-            // (e.g. feature title) would risk a duplicate-key crash since feature titles aren't a
-            // guaranteed-unique invariant, and there's no per-page saveable state that could bleed.
         ) { page ->
-            // Per-card horizontal slide + fade mirroring native `FeatureCard.kt:50-60`'s
-            // AnimatedVisibility (was a vertical slide + fade-in keyed to page composition). The
-            // card is visible only when its page is the active page; it slides in from the trailing
-            // edge (+width) and slides out toward the leading edge (-width), both 250ms, exactly as
-            // native does with `slideInHorizontally { it }` + `slideOutHorizontally { -it }`.
-            val isActive = page == pagerState.currentPage
-            AnimatedVisibility(
-                visible = isActive,
-                enter =
-                    slideInHorizontally(animationSpec = tween(250)) { it } +
-                        fadeIn(animationSpec = tween(250)),
-                exit =
-                    slideOutHorizontally(animationSpec = tween(250)) { -it } +
-                        fadeOut(animationSpec = tween(250)),
-            ) {
-                FeatureCard(
-                    feature = features[page],
-                    isTablet = isTablet,
-                    isLandscape = isLandscape,
-                    cardPadding = cardPadding,
-                    onOpenVideo = onOpenVideo,
-                    onImageClick = { url -> fullscreenImageUrl = url },
-                )
-            }
+            FeatureCard(
+                feature = features[page],
+                isTablet = isTablet,
+                isLandscape = isLandscape,
+                cardPadding = cardPadding,
+                onOpenVideo = onOpenVideo,
+                onImageClick = { url -> fullscreenImageUrl = url },
+            )
         }
         if (features.size > 1) {
             PageIndicatorRow(

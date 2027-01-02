@@ -485,6 +485,69 @@ class SourceHealthRunnerTest {
             assertEquals(1, report.migratedDownloadCount)
         }
 
+    @Test
+    fun replaceUrlHostOnlyRewritesHostSegmentAndPreservesMatchingPathSlug() {
+        assertEquals(
+            "https://olympustaff.com/series/fareeqx.com-special?q=fareeqx.com",
+            RoomPersistenceSimulator.replaceUrlHost(
+                url = "https://fareeqx.com/series/fareeqx.com-special?q=fareeqx.com",
+                fromHost = "fareeqx.com",
+                toHost = "olympustaff.com",
+            ),
+        )
+    }
+
+    @Test
+    fun stage5AppliesHostTrustSanitizedImageHeadersOnTrustedCdn() =
+        runTest {
+            val cover = validJpegBytes(seed = 61, size = 3072)
+            val page = validJpegBytes(seed = 62, size = 3072)
+            val server =
+                startServer { exchange ->
+                    val base = "http://127.0.0.1:${exchange.localAddress.port}"
+                    when (exchange.requestURI.path) {
+                        "/home", "/search" ->
+                            sendText(
+                                exchange,
+                                HTTP_OK,
+                                "application/json",
+                                """{"items":[{"id":"1","title":"ImageHeaders","cover":"$base/cover.jpg"}]}""",
+                            )
+                        "/series/1" ->
+                            sendText(
+                                exchange,
+                                HTTP_OK,
+                                "application/json",
+                                """{"title":"ImageHeaders","cover":"$base/cover.jpg",""" +
+                                    """"chapters":[{"number":"1","name":"Ch 1","url":"$base/ch/1"}]}""",
+                            )
+                        "/ch/1" ->
+                            sendText(exchange, HTTP_OK, "application/json", """{"pages":[{"url":"$base/p1.jpg"}]}""")
+                        "/cover.jpg" -> sendBytes(exchange, HTTP_OK, "image/jpeg", cover)
+                        "/p1.jpg" -> {
+                            val referer = exchange.requestHeaders.getFirst("Referer")
+                            if (referer == "$base/") {
+                                sendBytes(exchange, HTTP_OK, "image/jpeg", page)
+                            } else {
+                                sendText(exchange, HTTP_FORBIDDEN, "text/plain", "missing imageHeaders referer")
+                            }
+                        }
+                        else -> sendText(exchange, HTTP_NOT_FOUND, "text/plain", "not found")
+                    }
+                }
+            try {
+                val baseUrl = "http://127.0.0.1:${server.address.port}"
+                val config =
+                    baseJsonSourceConfig(api = "ImageHeadersTest", baseUrl = baseUrl)
+                        .copy(imageHeaders = mapOf("Referer" to "{baseUrl}/"))
+                val doc = SourceConfigDocument(schemaVersion = 1, revision = 1, sources = listOf(config))
+                val output = SourceStageVerifier(doc).verifySource(config)
+                assertEquals(StageStatus.PASS, output.result.overallStatus, "Findings: ${output.result.findings}")
+            } finally {
+                server.stop(0)
+            }
+        }
+
     private fun startServer(handler: (HttpExchange) -> Unit): HttpServer {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/") { exchange -> handler(exchange) }

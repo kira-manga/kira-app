@@ -9,6 +9,7 @@ import me.manga.kira.data.local.dao.BackupDao
 import me.manga.kira.data.local.dao.ChapterArtifactDao
 import me.manga.kira.data.local.dao.ChapterDao
 import me.manga.kira.data.local.dao.ChapterDownloadDao
+import me.manga.kira.platform.download.DownloadOperationExclusion
 import me.manga.kira.platform.filesystem.AppFileSystem
 import okio.FileSystem
 import okio.Path
@@ -23,12 +24,12 @@ data class OrphanStorageGcReport(
 /**
  * Lazy bounded startup garbage collector for orphaned offline/cache artifacts:
  * 1. Stale `*.tmp` / `*.part` staging files and unreferenced files under `filesDir/downloads/`
- * 2. Stale extracted page directories under `cacheDir/cbz_extract/`
+ * 2. Stale extracted page directories under `cacheDir/cbz_extract/` (skipped when readers hold leases)
  * 3. Legacy Android `cacheDir/okhttp_cache/` directory retired in Phase 2
  *
- * Strictly bounded by [maxEntriesPerPass] so startup latency stays negligible even with large
- * download libraries, and skips every file referenced by active downloads, committed artifacts, or
- * saved downloaded chapters.
+ * Strictly bounded by [maxEntriesPerPass] with lazy recursive traversal, bulk DAO queries,
+ * `HashSet` ancestor lookup, and [DownloadOperationExclusion] coordination so live downloads and
+ * open CBZ readers can never be raced.
  */
 @Suppress("LongParameterList")
 class OrphanStorageGc(
@@ -36,77 +37,102 @@ class OrphanStorageGc(
     private val chapterDao: ChapterDao,
     private val downloadDao: ChapterDownloadDao,
     private val artifactDao: ChapterArtifactDao,
+    @Suppress("UnusedPrivateProperty")
     private val backupDao: BackupDao,
     private val dispatchers: DispatcherProvider,
     private val maxEntriesPerPass: Int = DEFAULT_MAX_ENTRIES_PER_PASS,
+    private val operations: DownloadOperationExclusion? = null,
+    private val hasActiveCbzLeases: () -> Boolean = { false },
 ) {
     suspend fun sweep(): OrphanStorageGcReport =
         withContext(dispatchers.io) {
-            val fs = appFileSystem.fileSystem()
-            val budget = SweepBudget(maxEntriesPerPass)
-            val protectedPaths = collectProtectedPaths()
-            sweepDownloadsDir(fs, appFileSystem.filesDir / DOWNLOADS_DIR, protectedPaths, budget)
-            sweepStaleDir(fs, appFileSystem.cacheDir / CBZ_EXTRACT_DIR, budget)
-            sweepStaleDir(fs, appFileSystem.cacheDir / LEGACY_OKHTTP_CACHE_DIR, budget)
-            OrphanStorageGcReport(
-                deletedEntries = budget.deleted,
-                visitedEntries = budget.visited,
-                hitBudget = budget.exhausted,
-            )
+            if (operations != null) {
+                operations.withOperation { runSweep() }
+            } else {
+                runSweep()
+            }
         }
 
-    private suspend fun collectProtectedPaths(): Set<String> {
-        val protected = mutableSetOf<String>()
+    private suspend fun runSweep(): OrphanStorageGcReport {
+        val fs = appFileSystem.fileSystem()
+        val budget = SweepBudget(maxEntriesPerPass)
+        val protection = collectProtectedPaths()
+        sweepDownloadsDir(fs, appFileSystem.filesDir / DOWNLOADS_DIR, protection, budget)
+        if (!hasActiveCbzLeases()) {
+            sweepStaleDir(fs, appFileSystem.cacheDir / CBZ_EXTRACT_DIR, budget)
+        }
+        sweepStaleDir(fs, appFileSystem.cacheDir / LEGACY_OKHTTP_CACHE_DIR, budget)
+        return OrphanStorageGcReport(
+            deletedEntries = budget.deleted,
+            visitedEntries = budget.visited,
+            hitBudget = budget.exhausted,
+        )
+    }
+
+    private suspend fun collectProtectedPaths(): ProtectedPathIndex {
+        val exact = hashSetOf<String>()
+        val ancestors = hashSetOf<String>()
         val filesRoot = appFileSystem.filesDir.toString().trimEnd('/')
         chapterDao.getAllDownloadedChapters().forEach { chapter ->
             chapter.localImagePaths.forEach { raw ->
-                addProtectedVariants(protected, filesRoot, raw)
+                addProtectedVariants(exact, ancestors, filesRoot, raw)
             }
         }
-        artifactDao.getUnsettled().forEach { artifact ->
-            artifact.pendingRelativePath?.let { addProtectedVariants(protected, filesRoot, it) }
-            artifact.committedRelativePath?.let { addProtectedVariants(protected, filesRoot, it) }
-            artifact.retiredRelativePath?.let { addProtectedVariants(protected, filesRoot, it) }
+        artifactDao.getAll().forEach { artifact ->
+            artifact.pendingRelativePath?.let { addProtectedVariants(exact, ancestors, filesRoot, it) }
+            artifact.committedRelativePath?.let { addProtectedVariants(exact, ancestors, filesRoot, it) }
+            artifact.retiredRelativePath?.let { addProtectedVariants(exact, ancestors, filesRoot, it) }
         }
-        backupDao.getAllSavedManga().forEach { manga ->
-            artifactDao.getForManga(manga.id).forEach { artifact ->
-                artifact.committedRelativePath?.let { addProtectedVariants(protected, filesRoot, it) }
-                artifact.pendingRelativePath?.let { addProtectedVariants(protected, filesRoot, it) }
-            }
-            downloadDao.getActiveDownloadChapterIdsForManga(manga.id).forEach { chapterId ->
-                protected += "$filesRoot/manga/${manga.id}/chapter_$chapterId"
-                protected += "$filesRoot/$DOWNLOADS_DIR/${manga.id}/chapter_$chapterId"
-            }
+        downloadDao.getAllActiveDownloadPairs().forEach { pair ->
+            addWithAncestors(exact, ancestors, "$filesRoot/manga/${pair.mangaId}/chapter_${pair.chapterId}")
+            addWithAncestors(exact, ancestors, "$filesRoot/$DOWNLOADS_DIR/${pair.mangaId}/chapter_${pair.chapterId}")
         }
-        return protected
+        return ProtectedPathIndex(exact, ancestors)
     }
 
     private fun addProtectedVariants(
-        target: MutableSet<String>,
+        exact: MutableSet<String>,
+        ancestors: MutableSet<String>,
         filesRoot: String,
         rawPath: String,
     ) {
-        val normalized = rawPath.replace('\\', '/').trim()
+        val normalized = rawPath.replace('\\', '/').trim().trimEnd('/')
         if (normalized.isEmpty()) return
-        target += normalized
+        addWithAncestors(exact, ancestors, normalized)
         if (!normalized.startsWith("/")) {
-            target += "$filesRoot/$normalized"
+            addWithAncestors(exact, ancestors, "$filesRoot/$normalized")
+        }
+    }
+
+    private fun addWithAncestors(
+        exact: MutableSet<String>,
+        ancestors: MutableSet<String>,
+        path: String,
+    ) {
+        exact += path
+        var idx = path.lastIndexOf('/')
+        while (idx > 0) {
+            val prefix = path.substring(0, idx)
+            if (!ancestors.add(prefix)) break
+            idx = prefix.lastIndexOf('/')
         }
     }
 
     private suspend fun sweepDownloadsDir(
         fs: FileSystem,
         downloadsDir: Path,
-        protectedPaths: Set<String>,
+        protection: ProtectedPathIndex,
         budget: SweepBudget,
     ) {
         if (budget.exhausted || !fs.exists(downloadsDir)) return
-        val entries = runCatchingCancellable { fs.listRecursively(downloadsDir).toList() }.getOrElse { emptyList() }
+        val entries = runCatchingCancellable { fs.listRecursively(downloadsDir) }.getOrNull() ?: return
         val dirs = mutableListOf<Path>()
-        for (path in entries) {
+        val iterator = entries.iterator()
+        while (!budget.exhausted && runCatchingCancellable { iterator.hasNext() }.getOrDefault(false)) {
+            val path = runCatchingCancellable { iterator.next() }.getOrNull() ?: break
             currentCoroutineContext().ensureActive()
-            if (!budget.tryConsume()) break
-            processDownloadEntry(fs, path, protectedPaths, dirs, budget)
+            budget.tryConsume()
+            processDownloadEntry(fs, path, protection, dirs, budget)
         }
         pruneEmptyDirs(fs, dirs)
     }
@@ -114,21 +140,17 @@ class OrphanStorageGc(
     private suspend fun processDownloadEntry(
         fs: FileSystem,
         path: Path,
-        protectedPaths: Set<String>,
+        protection: ProtectedPathIndex,
         dirs: MutableList<Path>,
         budget: SweepBudget,
     ) {
         val meta = fs.metadataOrNull(path) ?: return
-        val pathStr = path.toString().replace('\\', '/')
-        if (isProtected(pathStr, protectedPaths)) return
+        val pathStr = path.toString().replace('\\', '/').trimEnd('/')
+        if (protection.isProtected(pathStr)) return
         if (meta.isDirectory) {
             dirs += path
         } else if (meta.isRegularFile) {
-            val isStaging =
-                path.name.endsWith(".tmp", ignoreCase = true) ||
-                    path.name.endsWith(".part", ignoreCase = true)
-            val shouldDelete = isStaging || pathStr !in protectedPaths
-            if (shouldDelete && runCatchingCancellable { fs.delete(path, mustExist = false) }.isSuccess) {
+            if (runCatchingCancellable { fs.delete(path, mustExist = false) }.isSuccess) {
                 budget.deleted++
             }
         }
@@ -140,11 +162,13 @@ class OrphanStorageGc(
         budget: SweepBudget,
     ) {
         if (budget.exhausted || !fs.exists(rootDir)) return
-        val entries = runCatchingCancellable { fs.listRecursively(rootDir).toList() }.getOrElse { emptyList() }
+        val entries = runCatchingCancellable { fs.listRecursively(rootDir) }.getOrNull() ?: return
         val dirs = mutableListOf<Path>()
-        for (path in entries) {
+        val iterator = entries.iterator()
+        while (!budget.exhausted && runCatchingCancellable { iterator.hasNext() }.getOrDefault(false)) {
+            val path = runCatchingCancellable { iterator.next() }.getOrNull() ?: break
             currentCoroutineContext().ensureActive()
-            if (!budget.tryConsume()) break
+            budget.tryConsume()
             val meta = fs.metadataOrNull(path)
             if (meta?.isDirectory == true) {
                 dirs += path
@@ -171,12 +195,20 @@ class OrphanStorageGc(
             }
     }
 
-    private fun isProtected(
-        candidate: String,
-        protectedPaths: Set<String>,
-    ): Boolean =
-        candidate in protectedPaths ||
-            protectedPaths.any { p -> candidate.startsWith("$p/") || p.startsWith("$candidate/") }
+    private class ProtectedPathIndex(
+        private val exact: Set<String>,
+        private val ancestors: Set<String>,
+    ) {
+        fun isProtected(candidate: String): Boolean {
+            var matched = candidate in exact || candidate in ancestors
+            var idx = candidate.lastIndexOf('/')
+            while (!matched && idx > 0) {
+                matched = candidate.substring(0, idx) in exact
+                idx = candidate.lastIndexOf('/', idx - 1)
+            }
+            return matched
+        }
+    }
 
     private class SweepBudget(
         private val limit: Int,

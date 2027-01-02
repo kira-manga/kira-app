@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.onEach
 import me.manga.kira.domain.model.complaint.ComplaintType
 import me.manga.kira.domain.model.reader.ReadingMode
 import me.manga.kira.domain.model.settings.CbzConversionProgress
+import me.manga.kira.domain.model.theme.AppTheme
 import me.manga.kira.domain.usecase.feedback.SubmitFeedbackUseCase
 import me.manga.kira.domain.usecase.reader.ObserveReadingModeUseCase
 import me.manga.kira.domain.usecase.reader.SetReadingModeUseCase
@@ -21,6 +22,8 @@ import me.manga.kira.domain.usecase.settings.ObserveCbzConversionUseCase
 import me.manga.kira.domain.usecase.settings.ObserveSettingsUseCase
 import me.manga.kira.domain.usecase.settings.StopCbzConversionUseCase
 import me.manga.kira.domain.usecase.settings.UpdateSettingsToggleUseCase
+import me.manga.kira.domain.usecase.theme.ObserveAppThemeUseCase
+import me.manga.kira.domain.usecase.theme.ObservePureBlackUseCase
 import me.manga.kira.presentation.mvi.MviViewModel
 
 /**
@@ -149,6 +152,7 @@ import me.manga.kira.presentation.mvi.MviViewModel
  *  SettingsViewModel manifest. Original Phase 7.x.settings-era prose
  *  preserved verbatim per the audit-trail-preservation convention.
  */
+@Suppress("LongParameterList")
 class SettingsViewModel(
     observeSettings: ObserveSettingsUseCase,
     observeReadingMode: ObserveReadingModeUseCase,
@@ -160,8 +164,15 @@ class SettingsViewModel(
     observeCbzConversion: ObserveCbzConversionUseCase,
     private val stopCbzConversion: StopCbzConversionUseCase,
     private val clearCbzConversion: ClearCbzConversionUseCase,
+    observeAppTheme: ObserveAppThemeUseCase? = null,
+    observePureBlack: ObservePureBlackUseCase? = null,
 ) : MviViewModel<SettingsState, SettingsIntent, SettingsEffect>(
-    initialState = SettingsState(readingMode = observeReadingMode.current()),
+    initialState =
+        initialSettingsState(
+            readingMode = observeReadingMode.current(),
+            theme = observeAppTheme?.current(),
+            pureBlack = observePureBlack?.current(),
+        ),
 ) {
     private var feedbackJob: Job? = null
 
@@ -203,7 +214,7 @@ class SettingsViewModel(
                         followSystemTheme = snapshot.followSystemTheme,
                         darkMode = snapshot.darkMode,
                         pureBlack = snapshot.pureBlack,
-                        cacheSizeBytes = snapshot.cacheSizeBytes,
+                        cacheSizeBytes = snapshot.cacheSizeBytes.takeIf { bytes -> bytes >= 0L },
                         useCbzFormat = snapshot.useCbzFormat,
                         autoConvertToCbz = snapshot.autoConvertToCbz,
                         allowCompressionInLowPower = snapshot.allowCompressionInLowPower,
@@ -363,3 +374,17 @@ class SettingsViewModel(
         const val TAG = "SettingsViewModel"
     }
 }
+
+private fun initialSettingsState(
+    readingMode: ReadingMode,
+    theme: AppTheme?,
+    pureBlack: Boolean?,
+): SettingsState =
+    SettingsState(
+        isLoading = false,
+        readingMode = readingMode,
+        followSystemTheme = theme == null || theme == AppTheme.System,
+        darkMode = theme == AppTheme.Dark,
+        pureBlack = pureBlack ?: true,
+        cacheSizeBytes = null,
+    )

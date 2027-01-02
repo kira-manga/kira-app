@@ -1,27 +1,43 @@
 package me.manga.kira.sources.runtime
 
+import kotlinx.coroutines.flow.StateFlow
 import me.manga.kira.core.identity.CanonicalUrlNormalizer
 import me.manga.kira.core.identity.HttpOrigin
 import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.core.network.SourceRequestHeaderSanitizer
+import me.manga.kira.sources.contracts.ActiveSourceCatalogProvider
+import me.manga.kira.sources.contracts.ExternalSourceProvenance
+import me.manga.kira.sources.contracts.OpenSourceNamespace
 import me.manga.kira.sources.contracts.SourceUpdateManager
 import me.manga.kira.sources.contracts.model.SourceConfig
 import me.manga.kira.sources.contracts.model.SourceConfigDocument
 import kotlin.concurrent.Volatile
 
 /**
- * Memoized per-revision host trust index enforcing the Two-Tier Header Split:
+ * Memoized per-revision host trust index enforcing the Two-Tier Header Split and official-vs-external
+ * host isolation:
  * - **Tier A (Sensitive credentials)**: exact-origin only (`baseUrl`, HTTPS `imageBase`, exact
  *   `trustedHosts`). NEVER `previousHosts`, `previousImageHosts`, `trustedDomainSuffixes`, or
- *   subdomains.
- * - **Tier B (Public transport)**: Tier A origins + `www.`/apex variants of Tier A hosts +
- *   dot-bounded HTTPS `trustedDomainSuffixes`.
- * - **`ownsHost` / `apiForHost`**: O(1) indexed over active generic configs, memoized by
- *   `activeDocument().revision` so cover grids never linearly scan or re-parse URLs.
+ *   subdomains. External `ext:*` sources NEVER receive Tier A credentials for any host owned by an
+ *   active official source.
+ * - **Tier B (Public transport)**: Tier A origins + HTTPS:443 `www.`/apex variants of Tier A hosts
+ *   + HTTPS:443 dot-bounded `trustedDomainSuffixes`.
+ * - **`ownsHost` / `apiForHost`**: O(1) indexed over active generic configs (official first),
+ *   memoized by active [SourceConfigDocument] identity so cover grids never linearly scan.
  */
 class ConfigHostTrust(
-    private val updateManager: SourceUpdateManager,
+    private val catalogProvider: ActiveSourceCatalogProvider,
 ) : SourceHostTrust {
+    constructor(updateManager: SourceUpdateManager) : this(
+        object : ActiveSourceCatalogProvider {
+            override val activeDocument: StateFlow<SourceConfigDocument> = updateManager.acceptedDocument
+
+            override fun currentDocument(): SourceConfigDocument = updateManager.activeDocument()
+
+            override fun originFor(api: String): ExternalSourceProvenance? = null
+        },
+    )
+
     @Volatile
     private var cachedIndex: HostTrustIndex? = null
 
@@ -38,36 +54,41 @@ class ConfigHostTrust(
         api: String,
         url: String,
     ): Boolean {
-        val origin = CanonicalUrlNormalizer.extractOrigin(url)
-        val entry = origin?.let { index().byApi[api] }
-        val exactHosts = entry?.tierAExactTrustedHosts.orEmpty()
-        val isHttpsExact =
-            origin?.scheme == HTTPS_SCHEME &&
-                origin.port == DEFAULT_HTTPS_PORT &&
-                origin.host in exactHosts
-        return origin != null && entry != null && (origin in entry.tierAOrigins || isHttpsExact)
+        val origin = CanonicalUrlNormalizer.extractOrigin(url) ?: return false
+        val current = index()
+        val entry = current.byApi[api]
+        val isBlockedExternal =
+            OpenSourceNamespace.isExternalApi(api) && origin.host in current.activeOfficialHosts
+        return if (entry == null || isBlockedExternal) {
+            false
+        } else {
+            val isHttpsExact =
+                origin.scheme == HTTPS_SCHEME &&
+                    origin.port == DEFAULT_HTTPS_PORT &&
+                    origin.host in entry.tierAExactTrustedHosts
+            origin in entry.tierAOrigins || isHttpsExact
+        }
     }
 
     override fun allowsPublicTransportHeaders(
         api: String,
         url: String,
     ): Boolean {
-        val origin = CanonicalUrlNormalizer.extractOrigin(url)
-        val entry = if (origin == null) null else index().byApi[api]
-        return if (origin == null || entry == null) {
+        val origin = CanonicalUrlNormalizer.extractOrigin(url) ?: return false
+        val entry = index().byApi[api]
+        return if (entry == null) {
             false
         } else {
+            val isHttpsDefaultPort = origin.scheme == HTTPS_SCHEME && origin.port == DEFAULT_HTTPS_PORT
             val isTierA =
                 origin in entry.tierAOrigins ||
-                    (
-                        origin.scheme == HTTPS_SCHEME &&
-                            origin.port == DEFAULT_HTTPS_PORT &&
-                            origin.host in entry.tierAExactTrustedHosts
-                    )
-            val isWwwOrApex = origin.host in entry.tierBWwwAndApexHosts
+                    (isHttpsDefaultPort && origin.host in entry.tierAExactTrustedHosts)
+            val isWwwOrApex = isHttpsDefaultPort && origin.host in entry.tierBWwwAndApexHosts
             val isHttpsSuffix =
-                origin.scheme == HTTPS_SCHEME &&
-                    entry.tierBHttpsSuffixes.any { suffix -> origin.host == suffix || origin.host.endsWith(".$suffix") }
+                isHttpsDefaultPort &&
+                    entry.tierBHttpsSuffixes.any { suffix ->
+                        origin.host == suffix || origin.host.endsWith(".$suffix")
+                    }
             isTierA || isWwwOrApex || isHttpsSuffix
         }
     }
@@ -80,7 +101,31 @@ class ConfigHostTrust(
             index().byApi[api]?.allOwnedHosts.orEmpty()
         }
 
-    /** Reverse lookup: the first active generic api claiming [host] (exact or dot-bounded subdomain). */
+    /**
+     * Returns ONLY Tier A exact HTTPS:443 hosts for [api] (never `previousHosts`,
+     * `previousImageHosts`, or `trustedDomainSuffixes`). External `ext:*` sources are also excluded
+     * from any host owned by an active official source.
+     */
+    fun tierATrustedHostsForApi(api: String): Set<String> {
+        val current = if (api.isBlank()) null else index()
+        val entry = current?.byApi?.get(api) ?: return emptySet()
+        val hosts =
+            buildSet {
+                entry.tierAOrigins.forEach { origin ->
+                    if (origin.scheme == HTTPS_SCHEME && origin.port == DEFAULT_HTTPS_PORT) {
+                        add(origin.host)
+                    }
+                }
+                addAll(entry.tierAExactTrustedHosts)
+            }
+        return if (OpenSourceNamespace.isExternalApi(api)) {
+            hosts - current.activeOfficialHosts
+        } else {
+            hosts
+        }
+    }
+
+    /** Reverse lookup: the first active generic api claiming [host] (active official sources always win). */
     fun apiForHost(host: String): String? {
         val target = host.trim().lowercase()
         if (target.isEmpty()) return null
@@ -92,7 +137,7 @@ class ConfigHostTrust(
     }
 
     private fun index(): HostTrustIndex {
-        val document = updateManager.activeDocument()
+        val document = catalogProvider.currentDocument()
         val existing = cachedIndex
         if (existing != null && existing.revision == document.revision && existing.document === document) {
             return existing
@@ -104,10 +149,18 @@ class ConfigHostTrust(
         val byApi = LinkedHashMap<String, ApiTrustEntry>()
         val exactHostToApi = HashMap<String, String>()
         val orderedHostEntries = mutableListOf<Pair<String, String>>()
-        for (cfg in document.sources) {
-            if (cfg.engine != ENGINE_GENERIC || cfg.lifecycle != LIFECYCLE_ACTIVE) continue
+        val activeOfficialHosts = HashSet<String>()
+
+        val activeGeneric =
+            document.sources.filter { it.engine == ENGINE_GENERIC && it.lifecycle == LIFECYCLE_ACTIVE }
+        val (externalSources, officialSources) =
+            activeGeneric.partition { OpenSourceNamespace.isExternalApi(it.api) }
+
+        for (cfg in officialSources) {
             val entry = buildApiEntry(cfg)
             byApi[cfg.api] = entry
+            activeOfficialHosts.addAll(entry.allOwnedHosts)
+            activeOfficialHosts.addAll(entry.tierBWwwAndApexHosts)
             for (declared in entry.allOwnedHosts) {
                 if (declared !in exactHostToApi) {
                     exactHostToApi[declared] = cfg.api
@@ -115,12 +168,30 @@ class ConfigHostTrust(
                 orderedHostEntries += declared to cfg.api
             }
         }
+
+        for (cfg in externalSources) {
+            val entry = buildApiEntry(cfg)
+            byApi[cfg.api] = entry
+            for (declared in entry.allOwnedHosts) {
+                if (declared in activeOfficialHosts ||
+                    SourceRequestHeaderSanitizer.isHostOwned(declared, activeOfficialHosts)
+                ) {
+                    continue
+                }
+                if (declared !in exactHostToApi) {
+                    exactHostToApi[declared] = cfg.api
+                }
+                orderedHostEntries += declared to cfg.api
+            }
+        }
+
         return HostTrustIndex(
             revision = document.revision,
             document = document,
             byApi = byApi,
             exactHostToApi = exactHostToApi,
             orderedHostEntries = orderedHostEntries,
+            activeOfficialHosts = activeOfficialHosts,
         )
     }
 
@@ -132,7 +203,18 @@ class ConfigHostTrust(
                 baseOrigin?.let(::add)
                 imageOrigin?.takeIf { it.scheme == HTTPS_SCHEME }?.let(::add)
             }
-        val exactTrusted = cfg.trustedHosts.mapNotNull(CanonicalUrlNormalizer::normalizeBareHost).toSet()
+        val retiredHosts =
+            buildSet {
+                cfg.previousHosts.mapNotNull(CanonicalUrlNormalizer::normalizeBareHost).forEach(::add)
+                cfg.previousImageHosts.mapNotNull(CanonicalUrlNormalizer::normalizeBareHost).forEach(::add)
+            }
+        // Retired hosts (previousHosts / previousImageHosts) are NEVER elevated into Tier A even
+        // if an older bundled or remote stanza also lists them under trustedHosts.
+        val exactTrusted =
+            cfg.trustedHosts
+                .mapNotNull(CanonicalUrlNormalizer::normalizeBareHost)
+                .filterNot { it in retiredHosts }
+                .toSet()
         val tierBVariants =
             buildSet {
                 tierAOrigins.forEach { addWwwAndApex(it.host) }
@@ -146,8 +228,7 @@ class ConfigHostTrust(
             buildSet {
                 baseOrigin?.host?.let(::add)
                 imageOrigin?.host?.let(::add)
-                cfg.previousHosts.mapNotNull(CanonicalUrlNormalizer::normalizeBareHost).forEach(::add)
-                cfg.previousImageHosts.mapNotNull(CanonicalUrlNormalizer::normalizeBareHost).forEach(::add)
+                addAll(retiredHosts)
                 addAll(exactTrusted)
                 addAll(suffixes)
             }
@@ -172,6 +253,7 @@ class ConfigHostTrust(
         val byApi: Map<String, ApiTrustEntry>,
         val exactHostToApi: Map<String, String>,
         val orderedHostEntries: List<Pair<String, String>>,
+        val activeOfficialHosts: Set<String>,
     )
 
     private data class ApiTrustEntry(

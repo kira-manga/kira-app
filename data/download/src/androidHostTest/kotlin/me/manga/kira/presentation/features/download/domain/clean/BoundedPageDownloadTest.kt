@@ -80,10 +80,12 @@ class BoundedPageDownloadTest {
                             ),
                             directory,
                             0,
+                            api = "source-a",
                         ),
                         fs,
                         inspector,
                         PageBytePolicy(png.size.toLong()),
+                        hostTrust = SourceHostTrust { api, host -> api == "source-a" && host == "images.example" },
                     )
                 assertEquals("image_0.png", result.name)
                 assertContentEquals(png, fs.read(result) { readByteArray() })
@@ -182,8 +184,21 @@ class BoundedPageDownloadTest {
     fun foreignHostStripsSensitiveHeadersWhileKeepingReferer() =
         runTest {
             val hostTrust =
-                SourceHostTrust { api, host ->
-                    api == "source-a" && (host == "trusted.example" || host.endsWith(".trusted.example"))
+                object : SourceHostTrust {
+                    override fun ownsHost(
+                        api: String,
+                        host: String,
+                    ): Boolean = api == "source-a" && host == "trusted.example"
+
+                    override fun allowsPublicTransportHeaders(
+                        api: String,
+                        url: String,
+                    ): Boolean =
+                        api == "source-a" &&
+                            (
+                                url.startsWith("https://trusted.example/") ||
+                                    url.startsWith("https://cdn.trusted.example/")
+                            )
                 }
             val headers =
                 mapOf(
@@ -191,33 +206,28 @@ class BoundedPageDownloadTest {
                     "Authorization" to "Bearer token",
                     "Referer" to "https://trusted.example/",
                 )
-            val foreignObserved = mutableListOf<Pair<String?, String?>>()
-            val foreignClient =
+            val observed = mutableListOf<Pair<String?, String?>>()
+            val client =
                 HttpClient(
                     MockEngine { request ->
-                        foreignObserved += request.headers[HttpHeaders.Cookie] to request.headers[HttpHeaders.Referrer]
+                        observed += request.headers[HttpHeaders.Cookie] to request.headers[HttpHeaders.Referrer]
                         respond(ByteReadChannel(png), HttpStatusCode.OK)
                     },
                 ) { followRedirects = false }
             try {
-                downloadValidatedPage(
-                    client = foreignClient,
-                    request =
-                        PageDownloadRequest(
-                            "https://evil.example/page.png",
-                            headers,
-                            directory,
-                            0,
-                            api = "source-a",
-                        ),
-                    system = fs,
-                    inspector = inspector,
-                    policy = PageBytePolicy(png.size.toLong()),
-                    hostTrust = hostTrust,
+                // Tier B CDN keeps origin-only Referer; untrusted foreign host strips both Cookie and Referer.
+                val policy = PageBytePolicy(png.size.toLong())
+                val cdnUrl = "https://cdn.trusted.example/page.png"
+                val cdnReq = PageDownloadRequest(cdnUrl, headers, directory, 0, "source-a")
+                downloadValidatedPage(client, cdnReq, fs, inspector, policy, hostTrust)
+                val evilReq = PageDownloadRequest("https://evil.example/page.png", headers, directory, 1, "source-a")
+                downloadValidatedPage(client, evilReq, fs, inspector, policy, hostTrust)
+                assertEquals(
+                    listOf<Pair<String?, String?>>(null to "https://trusted.example/", null to null),
+                    observed,
                 )
-                assertEquals(listOf<Pair<String?, String?>>(null to "https://trusted.example/"), foreignObserved)
             } finally {
-                foreignClient.close()
+                client.close()
             }
         }
 

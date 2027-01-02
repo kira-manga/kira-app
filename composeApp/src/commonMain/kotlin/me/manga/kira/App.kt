@@ -27,7 +27,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalLayoutDirection
 import me.manga.kira.platform.storage.DataStoreHelper
+import me.manga.kira.sources.config.ExternalRepoCatalogManager
+import me.manga.kira.sources.config.SourceCatalogRefreshScheduler
+import me.manga.kira.sources.config.SourceSelectionBootstrap
+import me.manga.kira.sources.contracts.HeaderStore
 import me.manga.kira.sources.contracts.SourceRegistry
+import me.manga.kira.sources.runtime.RoomSourceCatalogProjection
 import me.manga.kira.sources.runtime.SourceIconRegistry
 import me.manga.kira.ui.common.LocalSourceIconResolver
 import me.manga.kira.ui.common.SourceIconResolution
@@ -47,7 +52,6 @@ import coil3.memory.MemoryCache
 import coil3.network.NetworkHeaders
 import coil3.request.maxBitmapSize
 import coil3.size.Size
-import me.manga.kira.sources.config.SourceCatalogRefreshScheduler
 import me.manga.kira.platform.filesystem.AppFileSystem
 import me.manga.kira.platform.image.ImageDecoderRegistry
 import me.manga.kira.data.storage.OrphanStorageGc
@@ -80,10 +84,9 @@ import kotlinx.coroutines.launch
 import me.manga.kira.domain.usecase.downloads.ReconcileDownloadsUseCase
 import me.manga.kira.domain.usecase.language.ObserveSelectedLanguageUseCase
 import me.manga.kira.domain.usecase.analytics.LogAppOpenUseCase
-import me.manga.kira.domain.model.sources.SourceAccessState
 import me.manga.kira.domain.model.sources.SourceActivationResult
 import me.manga.kira.domain.usecase.sourceaccess.ActivateSourceAccessUseCase
-import me.manga.kira.domain.usecase.sourceaccess.ObserveSourceAccessUseCase
+import me.manga.kira.domain.usecase.sources.SetDefaultCatalogEnabledUseCase
 import me.manga.kira.sources.runtime.ConfigHostTrust
 import me.manga.kira.sources.runtime.sourceImageHeaders
 import me.manga.kira.sources.runtime.CoilSourceHeaderInterceptor
@@ -95,6 +98,8 @@ import me.manga.kira.navigation.push.NotificationRouter
 import me.manga.kira.navigation.push.PushDestination
 import me.manga.kira.navigation.push.isHostTrustedFor
 import me.manga.kira.navigation.push.toScreen
+import me.manga.kira.navigation.sourceaccess.ExternalLinkAction
+import me.manga.kira.navigation.sourceaccess.PendingExternalLink
 import me.manga.kira.navigation.sourceaccess.SourceActivationRequestRouter
 import me.manga.kira.navigation.routes.AboutReworkScreenRoute
 import me.manga.kira.navigation.routes.ChapterImagesByLegacyArgsReworkScreenRoute
@@ -124,6 +129,7 @@ import me.manga.kira.navigation.routes.WelcomeScreenRoute
 import me.manga.kira.navigation.routes.WhatsNewScreenRoute
 import me.manga.kira.presentation.common.componants.BottomNavigationBar
 import me.manga.kira.presentation.features.settings.ui.viewmodel.SettingsViewModel
+import org.koin.compose.getKoin
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -316,14 +322,14 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 @Suppress("FunctionNaming", "ktlint:standard:function-naming")
 private fun PostFirstFrameStartupTasks() {
-    SourceCatalogRefreshEffect()
-
     var firstFramePresented by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         withFrameNanos { }
         firstFramePresented = true
     }
     if (!firstFramePresented) return
+
+    SourceCatalogRefreshEffect()
 
     // Restart-freeze fix (2026-06-02): on every launch, reconcile downloads orphaned in
     // RUNNING / COMPRESSING by a previous (killed) process — reset them to QUEUED and re-trigger the
@@ -334,6 +340,8 @@ private fun PostFirstFrameStartupTasks() {
     // so a failure can never block launch.
     val reconcileDownloads: ReconcileDownloadsUseCase = koinInject()
     val orphanStorageGc: OrphanStorageGc = koinInject()
+    val externalRepoManager: ExternalRepoCatalogManager = koinInject()
+    val catalogProjection: RoomSourceCatalogProjection = koinInject()
     // #11: native-parity app_open analytics event. The cross-platform use case fires the event via
     // the :domain AnalyticsPort (Firebase on Android, no-op on iOS/Desktop) — the same one-shot
     // launch seam as reconcileDownloads.
@@ -348,12 +356,27 @@ private fun PostFirstFrameStartupTasks() {
         // un-freeze interrupted downloads; source synchronization has its own lifecycle-aware
         // effect below and never delays this work.
         if (!UiFixtureRuntime.isActive) {
+            launch { restoreExternalReposAndProject(externalRepoManager, catalogProjection) }
             launch { reconcileDownloads() }
             launch { orphanStorageGc.sweep() }
         }
         // #11: fire app_open once per launch (synchronous, fast, best-effort telemetry).
         logAppOpen()
     }
+}
+
+private suspend fun restoreExternalReposAndProject(
+    externalRepoManager: ExternalRepoCatalogManager,
+    catalogProjection: RoomSourceCatalogProjection,
+) {
+    externalRepoManager.restoreFromStore()
+    val activeByRepo =
+        externalRepoManager.activeExternalSources.value
+            .groupBy({ it.repoId }, { it.config })
+    catalogProjection.projectExternalRepos(
+        repos = externalRepoManager.repos.value,
+        activeConfigsByRepo = { repoId -> activeByRepo[repoId].orEmpty() },
+    )
 }
 
 /**
@@ -389,11 +412,10 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
     // Bug 5: register the AVIF decoder factory (on Android only) before the URL fetch interceptor so
     // chapter pages from Cloudflare-protected AVIF CDNs decode at full quality. iOS / Desktop
     // registries return empty lists, so this is a no-op there.
+    val koin = getKoin()
     val imageDecoderRegistry: ImageDecoderRegistry = koinInject()
-    val coilConfigHostTrust: ConfigHostTrust = koinInject()
-    val coilHeaderStore: DataStoreHelper = koinInject()
+    val languageDataStore: DataStoreHelper = koinInject()
     val pageProgressRepository: PageProgressRepository = koinInject()
-    val coilSourceRegistry: SourceRegistry = koinInject()
     // r5-mem-1: root the Coil disk cache under the app's OWN cache dir on every platform. Coil's
     // default singletonDiskCache() lives in FileSystem.SYSTEM_TEMPORARY_DIRECTORY, which on iOS is
     // the sandbox tmp/ dir and on Desktop the machine-wide $TMPDIR — neither is the dir the Settings
@@ -405,6 +427,11 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
     val imageCacheClearer: CoilImageCacheClearer = koinInject()
     val imageCacheDir = remember { appFileSystem.cacheDir / "image_cache" }
     setSingletonImageLoaderFactory { ctx ->
+        // Resolve SourceRegistry / ConfigHostTrust / HeaderStore lazily inside the factory so
+        // cold-start frame 0 never parses bundled JSON synchronously on the UI thread.
+        val coilConfigHostTrust = koin.get<ConfigHostTrust>()
+        val coilSourceRegistry = koin.get<SourceRegistry>()
+        val coilHeaderStore = koin.get<HeaderStore>()
         val networkFetcherFactory = platformNetworkFetcherFactory(coilConfigHostTrust)
         val decoderFactories = imageDecoderRegistry.registerAll()
         ImageLoader
@@ -422,7 +449,7 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
                 val apiHeaders: suspend (String) -> Map<String, String> = { api ->
                     if (coilSourceRegistry.isConfigBacked(api)) {
                         sourceImageHeaders(coilSourceRegistry.descriptor(api)) {
-                            coilHeaderStore.getHeadersForApi(api).orEmpty()
+                            coilHeaderStore.headersFor(api)
                         }
                     } else {
                         emptyMap()
@@ -499,12 +526,11 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
     // `stringResource` re-resolves without disposing [MainScreen]. Keeping MainScreen alive is
     // load-bearing: it preserves the NavController and its back stack across a live language change.
     val observeLanguage: ObserveSelectedLanguageUseCase = koinInject()
-    val iconSourceRegistry: SourceRegistry = koinInject()
     // Seed from the same synchronous ObservableSettings cell that backs the Flow. Waiting with a
     // nullable initial value previously rendered a blank, pure-black frame on a dark-mode first
     // launch. The real persisted value is available synchronously, so this keeps locale correctness
     // without delaying construction of the first visible screen.
-    val initialLanguage = remember(coilHeaderStore) { coilHeaderStore.currentLanguage() }
+    val initialLanguage = remember(languageDataStore) { languageDataStore.currentLanguage() }
     val language by remember { observeLanguage() }.collectAsState(initial = initialLanguage)
     // Android shares the host's resolved Configuration, including a live return to system locales.
     // Other targets retain the existing explicit-language policy and live-switch guard.
@@ -519,7 +545,7 @@ fun App(crashDiagnosticsEnabled: Boolean = false) {
         // config live in :composeApp (out of :ui's reach), so :ui reads this seam without a
         // :ui→:composeApp dependency.
         LocalSourceIconResolver provides { api ->
-            val descriptor = iconSourceRegistry.descriptor(api)
+            val descriptor = koin.get<SourceRegistry>().descriptor(api)
             val packaged = descriptor?.iconResourceKey?.let(SourceIconRegistry::resolve)
             val remoteUrl = descriptor?.iconRemoteUrl
             when {
@@ -575,18 +601,20 @@ private fun MainScreen(crashDiagnosticsEnabled: Boolean, complaintHost: Complain
     val onboardingPrefs: SharedPrefsHelper = koinInject()
     val sourceActivationRouter: SourceActivationRequestRouter = koinInject()
     val activateSourceAccess: ActivateSourceAccessUseCase = koinInject()
-    val configHostTrust: ConfigHostTrust = koinInject()
+    val setDefaultCatalogEnabled: SetDefaultCatalogEnabledUseCase = koinInject()
+    val koin = getKoin()
     val pendingDeepLink by notificationRouter.pending.collectAsState()
-    val pendingSourceActivation by sourceActivationRouter.pending.collectAsState()
+    val pendingExternalLink by sourceActivationRouter.pendingLink.collectAsState()
 
     UiFixtureRouteEffect(navController = navController)
 
-    LaunchedEffect(pendingSourceActivation) {
-        processSourceActivationRequest(
-            pending = pendingSourceActivation,
+    LaunchedEffect(pendingExternalLink) {
+        processExternalLinkRequest(
+            pending = pendingExternalLink,
             prefs = onboardingPrefs,
             router = sourceActivationRouter,
             activate = activateSourceAccess,
+            setDefaultCatalogEnabled = setDefaultCatalogEnabled,
             navController = navController,
         )
     }
@@ -600,28 +628,39 @@ private fun MainScreen(crashDiagnosticsEnabled: Boolean, complaintHost: Complain
         // seq-tagged (NotificationRouter), so re-tapping the same destination always restarts this
         // effect instead of being conflated away (#10).
         val onboarding = onboardingPrefs.getBoolean(StorageKeys.FIRST_LAUNCH, true)
-        // #8 (intent-redirection guard): MainActivity is an exported launcher, so a co-installed app
-        // can start it with crafted extras. Require a manga/chapter deep link's URL to belong to its
-        // own source's domain — else a forced Reader/Details nav would fetch an attacker URL through
-        // the claimed source's client, attaching that source's stored Cookie/cf_clearance headers.
-        if (!onboarding && destination.isHostTrustedFor(configHostTrust)) {
-            // #9: navigate wrapped in runCatching (crash-safe, like safeNavigate — a stray/invalid
-            // route can never crash the host) but deliberately WITHOUT safeNavigate's RESUMED
-            // debounce. A cold-start tap runs this effect while the start entry may still be
-            // STARTED-not-RESUMED; the debounce would then silently drop the nav while consume() below
-            // still clears it, losing the deep link on the primary flow. The router already delivers
-            // exactly once (seq + consume), so there is no double-nav to debounce. Tab destinations
-            // reuse the bottom bar's single-instance options so a push doesn't stack duplicate
-            // Home/Updates entries.
-            runCatching {
-                when (destination) {
-                    PushDestination.Home, PushDestination.Updates ->
-                        navController.navigate(destination.toScreen()) {
-                            popUpTo(Screen.Library) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    else -> navController.navigate(destination.toScreen())
+        if (!onboarding) {
+            // P1-4: await local catalog hydration (Room-cached remote catalog + external repos)
+            // before evaluating host trust so cold-start deep links for non-bundled sources are
+            // never dropped on frame 0.
+            if (!UiFixtureRuntime.isActive) {
+                runCatching { koin.get<SourceSelectionBootstrap>().prepareLocal() }
+                runCatching {
+                    restoreExternalReposAndProject(
+                        koin.get<ExternalRepoCatalogManager>(),
+                        koin.get<RoomSourceCatalogProjection>(),
+                    )
+                }
+            }
+            val configHostTrust = koin.get<ConfigHostTrust>()
+            // #8 (intent-redirection guard): MainActivity is an exported launcher, so a co-installed app
+            // can start it with crafted extras. Require a manga/chapter deep link's URL to belong to its
+            // own source's active HTTPS domain.
+            if (destination.isHostTrustedFor(configHostTrust)) {
+                // #9: navigate wrapped in runCatching (crash-safe, like safeNavigate — a stray/invalid
+                // route can never crash the host) but deliberately WITHOUT safeNavigate's RESUMED
+                // debounce. A cold-start tap runs this effect while the start entry may still be
+                // STARTED-not-RESUMED; the debounce would then silently drop the nav while consume() below
+                // still clears it, losing the deep link on the primary flow.
+                runCatching {
+                    when (destination) {
+                        PushDestination.Home, PushDestination.Updates ->
+                            navController.navigate(destination.toScreen()) {
+                                popUpTo(Screen.Library) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        else -> navController.navigate(destination.toScreen())
+                    }
                 }
             }
         }
@@ -708,34 +747,61 @@ private fun MainScreen(crashDiagnosticsEnabled: Boolean, complaintHost: Complain
     }
 }
 
-private suspend fun processSourceActivationRequest(
-    pending: Boolean,
+@Suppress("LongParameterList")
+private suspend fun processExternalLinkRequest(
+    pending: PendingExternalLink?,
     prefs: SharedPrefsHelper,
     router: SourceActivationRequestRouter,
     activate: ActivateSourceAccessUseCase,
+    setDefaultCatalogEnabled: SetDefaultCatalogEnabledUseCase,
     navController: NavHostController,
 ) {
-    if (!pending) return
+    if (pending == null) return
     try {
-        val wasOnboarding = prefs.getBoolean(StorageKeys.FIRST_LAUNCH, true)
-        when (activate("kiramanga")) {
-            SourceActivationResult.INVALID_LINK -> Unit // Impossible: the bridge already validated.
-            SourceActivationResult.ACTIVATED,
-            SourceActivationResult.ALREADY_ACTIVATED,
-            -> {
-                val destination = if (wasOnboarding) Screen.Sources else Screen.RepoSettings()
+        when (val action = pending.action) {
+            ExternalLinkAction.ActivateDefaultBackend -> {
+                handleDefaultBackendActivationLink(
+                    prefs = prefs,
+                    activate = activate,
+                    setDefaultCatalogEnabled = setDefaultCatalogEnabled,
+                    navController = navController,
+                )
+            }
+            is ExternalLinkAction.AddExternalRepo -> {
+                // NEVER silently install an external repository from a deep link: route to
+                // SourcesScreen with `pendingRepoUrl` so the user confirms explicitly.
                 runCatching {
-                    navController.navigate(destination) {
-                        if (wasOnboarding) {
-                            popUpTo(navController.graph.startDestinationId) { inclusive = true }
-                        }
+                    navController.navigate(
+                        Screen.RepoSettings(isFirstOpen = false, pendingRepoUrl = action.repoUrl),
+                    ) {
                         launchSingleTop = true
                     }
                 }
             }
         }
     } finally {
-        router.consume()
+        router.consume(pending.seq)
+    }
+}
+
+private suspend fun handleDefaultBackendActivationLink(
+    prefs: SharedPrefsHelper,
+    activate: ActivateSourceAccessUseCase,
+    setDefaultCatalogEnabled: SetDefaultCatalogEnabledUseCase,
+    navController: NavHostController,
+) {
+    val wasOnboarding = prefs.getBoolean(StorageKeys.FIRST_LAUNCH, true)
+    setDefaultCatalogEnabled(true)
+    val result = activate("kiramanga")
+    if (result == SourceActivationResult.INVALID_LINK) return
+    val destination = if (wasOnboarding) Screen.Sources else Screen.RepoSettings()
+    runCatching {
+        navController.navigate(destination) {
+            if (wasOnboarding) {
+                popUpTo(navController.graph.startDestinationId) { inclusive = true }
+            }
+            launchSingleTop = true
+        }
     }
 }
 
@@ -755,8 +821,6 @@ private fun AppNavHost(
 ) {
     val complaintSelection by complaintHost.selection.collectAsState()
     val prefs: SharedPrefsHelper = koinInject()
-    val observeSourceAccess: ObserveSourceAccessUseCase = koinInject()
-    val sourceAccessState by observeSourceAccess().collectAsState()
 
     // Epic H5b (Phase 9.x): the NavHost-scoped `sharedChaptersVm: SharedChaptersViewModel` val
     // (formerly resolved here via `koinViewModel()`) was retired alongside the legacy Home
@@ -799,18 +863,11 @@ private fun AppNavHost(
         }
 
         composable<Screen.Sources> { backStackEntry ->
-            if (sourceAccessState == SourceAccessState.ACTIVATED) {
-                SourcesScreenRoute(
-                    navController = navController,
-                    complaintHost = complaintHost,
-                    backStackEntry = backStackEntry,
-                )
-            } else {
-                StartReadingScreenRoute(
-                    navController = navController,
-                    onboarding = prefs.getBoolean(StorageKeys.FIRST_LAUNCH, true),
-                )
-            }
+            SourcesScreenRoute(
+                navController = navController,
+                complaintHost = complaintHost,
+                backStackEntry = backStackEntry,
+            )
         }
 
         // Epic H5a route-swap: the user-facing Home tab now renders the rework Home + Search
@@ -920,15 +977,11 @@ private fun AppNavHost(
         }
 
         composable<Screen.RepoSettings> { backStackEntry ->
-            if (sourceAccessState == SourceAccessState.ACTIVATED) {
-                RepoSettingsScreenRoute(
-                    navController = navController,
-                    complaintHost = complaintHost,
-                    backStackEntry = backStackEntry,
-                )
-            } else {
-                StartReadingScreenRoute(navController = navController, onboarding = false)
-            }
+            RepoSettingsScreenRoute(
+                navController = navController,
+                complaintHost = complaintHost,
+                backStackEntry = backStackEntry,
+            )
         }
 
         // Architecture-rework Downloads screen (Phase 7.x.downloads.foundation +

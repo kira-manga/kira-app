@@ -590,13 +590,15 @@ class DetailsViewModel(
      * A use-case-level failure surfaces via the existing [DetailsEffect.ShowError] snackbar.
      */
     private fun onDownloadAllClick() {
+        val request = requestFence.current
         val current = state.value
-        val manga = current.manga ?: return
-        val details = current.details ?: return
+        val manga = current.manga
+        val details = current.details
+        if (request == null || manga == null || details == null) return
         launchSafely {
             // #4: same offline gate as the single-chapter download path.
             if (!state.value.isOnline) {
-                emit(DetailsEffect.ShowError(AppError.Network.NoConnectivity()))
+                if (requestFence.accepts(request)) emit(DetailsEffect.ShowError(AppError.Network.NoConnectivity()))
                 return@launchSafely
             }
             enqueueAllChaptersDownload(
@@ -604,7 +606,9 @@ class DetailsViewModel(
                 details = details,
                 shouldEnqueue = { chapter -> !isDownloadedForAction(current, chapter.url) },
             ).onFailure { t ->
-                emit(DetailsEffect.ShowError(AppError.Unexpected(message = t.message ?: "action failed", cause = t)))
+                if (requestFence.accepts(request)) {
+                    emit(DetailsEffect.ShowError(AppError.Unexpected(message = t.message ?: "action failed", cause = t)))
+                }
             }
         }
     }
@@ -764,21 +768,23 @@ class DetailsViewModel(
 
     /** Single-chapter download enqueue (GAP-LIB-03). Gated on in-library. */
     private fun onDownloadChapter(chapter: Chapter) {
+        val request = requestFence.current ?: return
         val current = state.value
-        if (!current.isInLibrary || current.details == null) return
-        val manga = current.manga ?: return
+        val manga = current.manga?.takeIf { current.isInLibrary && current.details != null } ?: return
         launchSafely {
             // #4: gate the enqueue on connectivity — offline, give immediate feedback and skip the
             // enqueue (native parity: a download started offline is a no-op).
             if (!state.value.isOnline) {
-                emit(DetailsEffect.ShowError(AppError.Network.NoConnectivity()))
+                if (requestFence.accepts(request)) emit(DetailsEffect.ShowError(AppError.Network.NoConnectivity()))
                 return@launchSafely
             }
             val chapterId = resolveChapterId(manga, chapter.url) ?: return@launchSafely
             if (isDownloadedForAction(current, chapter.url)) return@launchSafely
             enqueueDownload(chapterId = chapterId, mangaTitle = manga.title, api = manga.api)
                 .onFailure { t ->
-                    emit(DetailsEffect.ShowError(AppError.Unexpected(message = t.message ?: "action failed", cause = t)))
+                    if (requestFence.accepts(request)) {
+                        emit(DetailsEffect.ShowError(AppError.Unexpected(message = t.message ?: "action failed", cause = t)))
+                    }
                 }
         }
     }
@@ -845,6 +851,7 @@ class DetailsViewModel(
      * chapter isn't active, so pruning it is correct (the worker simply skips the failed row).
      */
     private fun onCancelChapterDownload(chapter: Chapter) {
+        val request = requestFence.current ?: return
         val manga = state.value.manga ?: return
         val row = downloadRowsByUrl[chapter.url]
         launchSafely {
@@ -856,7 +863,11 @@ class DetailsViewModel(
                 } else {
                     cancelChapterDownload(manga, chapter.url)
                 }
-            result.onFailure { t -> emit(DetailsEffect.ShowError(AppError.Unexpected(message = t.message ?: "action failed", cause = t))) }
+            result.onFailure { t ->
+                if (requestFence.accepts(request)) {
+                    emit(DetailsEffect.ShowError(AppError.Unexpected(message = t.message ?: "action failed", cause = t)))
+                }
+            }
         }
     }
 
@@ -916,6 +927,7 @@ class DetailsViewModel(
      * downloaded so a range covering downloaded chapters doesn't re-fetch them.
      */
     private fun onDownloadSelected() {
+        val request = requestFence.current ?: return
         val current = state.value
         if (!current.isInLibrary) return
         val manga = current.manga ?: return
@@ -930,7 +942,7 @@ class DetailsViewModel(
         launchSafely {
             // #4: same offline gate as the single-chapter / download-all paths (native parity).
             if (!state.value.isOnline) {
-                emit(DetailsEffect.ShowError(AppError.Network.NoConnectivity()))
+                if (requestFence.accepts(request)) emit(DetailsEffect.ShowError(AppError.Network.NoConnectivity()))
                 return@launchSafely
             }
             val idsByUrl = resolveChapterId(manga, toDownload)
@@ -939,7 +951,9 @@ class DetailsViewModel(
                 if (isDownloadedForAction(current, url)) return@forEach
                 enqueueDownload(chapterId = chapterId, mangaTitle = title, api = manga.api)
                     .onFailure { t ->
-                        emit(DetailsEffect.ShowError(AppError.Unexpected(message = t.message ?: "action failed", cause = t)))
+                        if (requestFence.accepts(request)) {
+                            emit(DetailsEffect.ShowError(AppError.Unexpected(message = t.message ?: "action failed", cause = t)))
+                        }
                     }
             }
         }
@@ -972,9 +986,9 @@ class DetailsViewModel(
      * clear selection and recheck completion before each deferred delete.
      */
     private fun onDeleteSelectedDownloads() {
+        val request = requestFence.current ?: return
         val current = state.value
-        if (!current.isSelectionAllDownloaded) return
-        val manga = current.manga ?: return
+        val manga = current.manga?.takeIf { current.isSelectionAllDownloaded } ?: return
         val selected = current.selectedChapterUrls.toList()
         launchSafely {
             val idsByUrl = resolveChapterId(manga, selected)
@@ -983,7 +997,9 @@ class DetailsViewModel(
                 if (!isDownloadedForAction(current, url)) return@forEach
                 deleteDownloadedChapter(id)
                     .onFailure { t ->
-                        emit(DetailsEffect.ShowError(AppError.Unexpected(message = t.message ?: "action failed", cause = t)))
+                        if (requestFence.accepts(request)) {
+                            emit(DetailsEffect.ShowError(AppError.Unexpected(message = t.message ?: "action failed", cause = t)))
+                        }
                     }
             }
         }
@@ -1000,9 +1016,9 @@ class DetailsViewModel(
      * saved overlays alone do not remove chapters. A later source refresh/re-entry may rediscover it.
      */
     private fun onDeleteChapter(chapter: Chapter) {
+        val request = requestFence.current ?: return
         val current = state.value
-        if (!current.isInLibrary) return
-        val manga = current.manga ?: return
+        val manga = current.manga?.takeIf { current.isInLibrary } ?: return
         launchSafely {
             val id = resolveChapterId(manga, chapter.url) ?: return@launchSafely
             // 1) Clean the download (clear isDownloaded + files + chapter_downloads row); no-op if not
@@ -1010,7 +1026,9 @@ class DetailsViewModel(
             //    are never orphaned under a missing referencing row.
             deleteDownloadedChapter(id)
                 .onFailure { t ->
-                    emit(DetailsEffect.ShowError(AppError.Unexpected(message = t.message ?: "action failed", cause = t)))
+                    if (requestFence.accepts(request)) {
+                        emit(DetailsEffect.ShowError(AppError.Unexpected(message = t.message ?: "action failed", cause = t)))
+                    }
                     return@launchSafely
                 }
             // 2) Delete the saved_chapters record itself.
@@ -1053,6 +1071,7 @@ class DetailsViewModel(
      * isDownloaded + deletes files + drops the queue row), matching native. Gated on in-library.
      */
     private fun onDeleteAllDownloads() {
+        val request = requestFence.current ?: return
         val current = state.value
         if (!current.isInLibrary) return
         val manga = current.manga ?: return
@@ -1065,7 +1084,9 @@ class DetailsViewModel(
                 if (!isDownloadedForAction(current, chapter.url)) return@forEach
                 deleteDownloadedChapter(id)
                     .onFailure { t ->
-                        emit(DetailsEffect.ShowError(AppError.Unexpected(message = t.message ?: "action failed", cause = t)))
+                        if (requestFence.accepts(request)) {
+                            emit(DetailsEffect.ShowError(AppError.Unexpected(message = t.message ?: "action failed", cause = t)))
+                        }
                     }
             }
         }
@@ -1077,6 +1098,7 @@ class DetailsViewModel(
      * worker stop. Per-row cancellation above is manga-scoped; this global contract is unchanged.
      */
     private fun onCancelAllDownloads() {
+        val request = requestFence.current ?: return
         if (state.value.downloadingChapterUrls.isEmpty()) return
         launchSafely {
             // Single bulk-cancel that stops the worker + marks all in-flight rows FAILED. The
@@ -1084,7 +1106,9 @@ class DetailsViewModel(
             // details-cancel-all-does-not-stop-worker).
             cancelAllDownloads()
                 .onFailure { t ->
-                    emit(DetailsEffect.ShowError(AppError.Unexpected(message = t.message ?: "action failed", cause = t)))
+                    if (requestFence.accepts(request)) {
+                        emit(DetailsEffect.ShowError(AppError.Unexpected(message = t.message ?: "action failed", cause = t)))
+                    }
                 }
         }
     }

@@ -113,80 +113,82 @@ class ChapterArtifacts(private val dao: ChapterArtifactDao, private val recovery
     suspend fun currentClaim(chapterId: Long): ChapterArtifactClaim? = dao.get(chapterId)?.claimOrNull()
 
     /** Checks and metadata writes cannot race revoke/release through another coordinator user. */
-    suspend fun <T> publish(claim: ChapterArtifactClaim, action: suspend () -> T): T? {
-        val gate = gates.chapter(claim.owner.chapterId)
-        return gate.transition.withLock { if (dao.canPublish(claim)) action() else null }
-    }
+    suspend fun <T> publish(claim: ChapterArtifactClaim, action: suspend () -> T): T? =
+        gates.withChapter(claim.owner.chapterId) { gate ->
+            gate.transition.withLock { if (dao.canPublish(claim)) action() else null }
+        }
 
     /** Keep this permit across the whole producer, including cancellation/cleanup finally blocks. */
-    suspend fun <T> producing(claim: ChapterArtifactClaim, action: suspend () -> T): T? {
-        val gate = gates.chapter(claim.owner.chapterId)
-        val admitted = gate.transition.withLock {
-            if (!dao.canPublish(claim)) false else true.also { gate.acquire(claim.token) }
+    suspend fun <T> producing(claim: ChapterArtifactClaim, action: suspend () -> T): T? =
+        gates.withChapter(claim.owner.chapterId) { gate ->
+            val admitted = gate.transition.withLock {
+                if (!dao.canPublish(claim)) false else true.also { gate.acquire(claim.token) }
+            }
+            if (!admitted) return@withChapter null
+            try {
+                action()
+            } finally {
+                withContext(NonCancellable) { gate.transition.withLock { gate.release(claim.token) } }
+            }
         }
-        if (!admitted) return null
-        return try {
-            action()
-        } finally {
-            withContext(NonCancellable) { gate.transition.withLock { gate.release(claim.token) } }
-        }
-    }
 
     /** Serialize only live file work, never the producer's network waits. */
     suspend fun <T> files(claim: ChapterArtifactClaim, action: suspend () -> T): T? = producing(claim) {
-        val gate = gates.chapter(claim.owner.chapterId)
-        gate.files.withLock {
-            val admitted = gate.transition.withLock { dao.canPublish(claim) }
-            if (admitted) action() else null
+        gates.withChapter(claim.owner.chapterId) { gate ->
+            gate.files.withLock {
+                val admitted = gate.transition.withLock { dao.canPublish(claim) }
+                if (admitted) action() else null
+            }
         }
     }
 
     /** Pins a committed CBZ only through its existing extraction/export copy, not reader lifetime. */
     suspend fun <T> read(chapterId: Long, action: suspend (ChapterArtifactEntity?) -> T): T {
         ensureReady()
-        val gate = gates.chapter(chapterId)
-        return gate.files.withLock {
-            val record = gate.transition.withLock { dao.get(chapterId) }
-            action(record)
+        return gates.withChapter(chapterId) { gate ->
+            gate.files.withLock {
+                val record = gate.transition.withLock { dao.get(chapterId) }
+                action(record)
+            }
         }
     }
 
     /** Stops new publications immediately but keeps file custody until [settle] drains producers. */
-    suspend fun revoke(claim: ChapterArtifactClaim): Boolean {
-        val gate = gates.chapter(claim.owner.chapterId)
-        return gate.transition.withLock {
-            val record = dao.get(claim.owner.chapterId)
-            record?.isOwnedBy(claim) == true && dao.revoke(claim.owner.chapterId, claim.token) == 1
+    suspend fun revoke(claim: ChapterArtifactClaim): Boolean =
+        gates.withChapter(claim.owner.chapterId) { gate ->
+            gate.transition.withLock {
+                val record = dao.get(claim.owner.chapterId)
+                record?.isOwnedBy(claim) == true && dao.revoke(claim.owner.chapterId, claim.token) == 1
+            }
         }
-    }
 
     /**
      * Request a stop only for actual users of this retiring token, not historical cleanup custody.
      * The signal is synchronous under the existing transition fence: do not await or re-enter here.
      * In particular, Android's shared worker must not stop for an unrelated settled FAILED row.
      */
-    suspend fun requestStopIfProducing(claim: ChapterArtifactClaim, stop: () -> Unit): Boolean {
-        val gate = gates.chapter(claim.owner.chapterId)
-        return gate.transition.withLock {
-            val record = dao.get(claim.owner.chapterId) ?: return@withLock false
-            if (!record.isOwnedBy(claim) || !record.retiring || gate.drained(claim.token) == null) {
-                false
-            } else {
-                stop()
-                true
+    suspend fun requestStopIfProducing(claim: ChapterArtifactClaim, stop: () -> Unit): Boolean =
+        gates.withChapter(claim.owner.chapterId) { gate ->
+            gate.transition.withLock {
+                val record = dao.get(claim.owner.chapterId) ?: return@withLock false
+                if (!record.isOwnedBy(claim) || !record.retiring || gate.drained(claim.token) == null) {
+                    false
+                } else {
+                    stop()
+                    true
+                }
             }
         }
-    }
 
     /** Revocation and cancellation bookkeeping share the same publication fence. */
-    suspend fun <T> invalidate(claim: ChapterArtifactClaim, action: suspend () -> T): T? {
-        val gate = gates.chapter(claim.owner.chapterId)
-        return gate.transition.withLock {
-            if (dao.get(claim.owner.chapterId)?.isOwnedBy(claim) != true) return@withLock null
-            check(dao.revoke(claim.owner.chapterId, claim.token) == 1)
-            action()
+    suspend fun <T> invalidate(claim: ChapterArtifactClaim, action: suspend () -> T): T? =
+        gates.withChapter(claim.owner.chapterId) { gate ->
+            gate.transition.withLock {
+                if (dao.get(claim.owner.chapterId)?.isOwnedBy(claim) != true) return@withLock null
+                check(dao.revoke(claim.owner.chapterId, claim.token) == 1)
+                action()
+            }
         }
-    }
 
     /**
      * Called AFTER the producer/use scope has unwound. False cleanup (including unknown commit)
@@ -195,17 +197,18 @@ class ChapterArtifacts(private val dao: ChapterArtifactDao, private val recovery
      */
     suspend fun settle(claim: ChapterArtifactClaim, cleanup: suspend (ChapterArtifactEntity) -> Boolean): Boolean {
         if (!revoke(claim)) return false
-        val gate = gates.chapter(claim.owner.chapterId)
-        gate.transition.withLock { gate.drained(claim.token) }?.await()
-        return gate.files.withLock {
-            gate.transition.withLock transition@{
-                val record = dao.get(claim.owner.chapterId)?.takeIf { it.isOwnedBy(claim) && it.retiring }
-                    ?: return@transition false
-                if (!cleanup(record)) false else if (claim.operation == ChapterArtifactOperation.DELETE) {
-                    dao.finishRemoval(claim.owner.chapterId, claim.token) == 1
-                } else if (claim.operation == ChapterArtifactOperation.FAILED_CLEANUP) {
-                    dao.finishFailedCleanup(claim)
-                } else dao.release(claim.owner.chapterId, claim.token) == 1
+        return gates.withChapter(claim.owner.chapterId) { gate ->
+            gate.transition.withLock { gate.drained(claim.token) }?.await()
+            gate.files.withLock {
+                gate.transition.withLock transition@{
+                    val record = dao.get(claim.owner.chapterId)?.takeIf { it.isOwnedBy(claim) && it.retiring }
+                        ?: return@transition false
+                    if (!cleanup(record)) false else if (claim.operation == ChapterArtifactOperation.DELETE) {
+                        dao.finishRemoval(claim.owner.chapterId, claim.token) == 1
+                    } else if (claim.operation == ChapterArtifactOperation.FAILED_CLEANUP) {
+                        dao.finishFailedCleanup(claim)
+                    } else dao.release(claim.owner.chapterId, claim.token) == 1
+                }
             }
         }
     }
@@ -216,7 +219,7 @@ class ChapterArtifacts(private val dao: ChapterArtifactDao, private val recovery
      */
     suspend fun <T> parentRemoval(mangaId: Long, action: suspend () -> T): T {
         ensureReady()
-        return gates.parent(mangaId).remove { action() }
+        return gates.withParent(mangaId) { parent -> parent.remove { action() } }
     }
 
     suspend fun removeChapter(owner: ChapterArtifactOwner, stop: suspend () -> Unit = {}): Boolean =
@@ -235,21 +238,21 @@ class ChapterArtifacts(private val dao: ChapterArtifactDao, private val recovery
     }
 
     /** Caller holds [parentRemoval]; custody survives row/FK removal and any failing cleanup. */
-    suspend fun removeChapterUnderParent(owner: ChapterArtifactOwner): Boolean {
-        val gate = gates.chapter(owner.chapterId)
-        val previous = gate.transition.withLock {
-            dao.get(owner.chapterId)?.claimOrNull()?.also { dao.revoke(owner.chapterId, it.token) }
-        }
-        if (previous != null) gate.transition.withLock { gate.drained(previous.token) }?.await()
-        return gate.files.withLock {
-            gate.transition.withLock removal@{
-                val claim = dao.reserveRemoval(owner, newToken()) ?: return@removal false
-                if (!recovery.clearAndDelete(claim)) return@removal false
-                check(dao.finishRemoval(owner.chapterId, claim.token) == 1)
-                true
+    suspend fun removeChapterUnderParent(owner: ChapterArtifactOwner): Boolean =
+        gates.withChapter(owner.chapterId) { gate ->
+            val previous = gate.transition.withLock {
+                dao.get(owner.chapterId)?.claimOrNull()?.also { dao.revoke(owner.chapterId, it.token) }
+            }
+            if (previous != null) gate.transition.withLock { gate.drained(previous.token) }?.await()
+            gate.files.withLock {
+                gate.transition.withLock removal@{
+                    val claim = dao.reserveRemoval(owner, newToken()) ?: return@removal false
+                    if (!recovery.clearAndDelete(claim)) return@removal false
+                    check(dao.finishRemoval(owner.chapterId, claim.token) == 1)
+                    true
+                }
             }
         }
-    }
 
     private suspend fun admission(
         mangaId: Long,
@@ -259,10 +262,13 @@ class ChapterArtifacts(private val dao: ChapterArtifactDao, private val recovery
         action: suspend (String) -> ChapterArtifactClaim?,
     ): ChapterArtifactClaim? {
         ensureReady()
-        return gates.parent(mangaId).admit(onClosed = onParentClosed) {
-            val gate = gates.chapter(chapterId)
-            val reserve = suspend { gate.transition.withLock { reserveToken(chapterId, action) } }
-            if (pinFiles) gate.files.withLock { reserve() } else reserve()
+        return gates.withParent(mangaId) { parent ->
+            parent.admit(onClosed = onParentClosed) {
+                gates.withChapter(chapterId) { gate ->
+                    val reserve = suspend { gate.transition.withLock { reserveToken(chapterId, action) } }
+                    if (pinFiles) gate.files.withLock { reserve() } else reserve()
+                }
+            }
         }
     }
 

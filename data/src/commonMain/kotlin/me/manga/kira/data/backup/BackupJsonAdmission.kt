@@ -122,13 +122,16 @@ private val ROOT_FIELDS =
     setOf("formatVersion", "appVersion", "dbVersion", "platform", "createdAtEpochMs", "includesDownloads", "mangas", "history")
 private val MANGA_FIELDS =
     setOf(
-        "api", "language", "url", "imageUrl", "title", "description", "author", "status", "rating", "genres",
-        "savedTimestamp", "lastOpenTimestamp", "isLiked", "isWatchingNow", "chapters",
+        "api", "language", "url", "canonicalKey", "imageUrl", "title", "description", "author", "status", "rating",
+        "genres", "savedTimestamp", "lastOpenTimestamp", "isLiked", "isWatchingNow", "chapters",
     )
 private val CHAPTER_FIELDS =
-    setOf("name", "number", "url", "dateEpochDay", "isRead", "isBookmarked", "lastReadDate", "resumePage", "downloadEntry")
+    setOf(
+        "name", "number", "url", "canonicalKey", "dateEpochDay", "isRead", "isBookmarked", "lastReadDate",
+        "resumePage", "downloadEntry",
+    )
 private val HISTORY_FIELDS =
     setOf(
-        "api", "language", "mangaUrl", "mangaTitle", "mangaImageUrl", "chapterUrl", "chapterTitle",
+        "api", "language", "mangaUrl", "canonicalKey", "mangaTitle", "mangaImageUrl", "chapterUrl", "chapterTitle",
         "lastReadDateEpochMs", "lastReadPage", "totalPages",
     )

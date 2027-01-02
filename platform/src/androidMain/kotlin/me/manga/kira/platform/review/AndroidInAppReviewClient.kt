@@ -31,14 +31,20 @@ class AndroidInAppReviewClient(
     private val manager: ReviewManager = ReviewManagerFactory.create(context.applicationContext)
 
     override suspend fun requestReview(): Boolean {
-        val activity = activityProvider() ?: run {
-            log.w { "requestReview: no foreground Activity available" }
+        if (activityProvider()?.takeUnless { it.isFinishing || it.isDestroyed } == null) {
+            log.w { "requestReview: no active foreground Activity available" }
             return false
         }
         return try {
             val reviewInfo = manager.requestReviewFlow().await()
-            manager.launchReviewFlow(activity, reviewInfo).await()
-            true
+            val activity = activityProvider()?.takeUnless { it.isFinishing || it.isDestroyed }
+            if (activity == null) {
+                log.w { "requestReview: foreground Activity no longer active after requestReviewFlow" }
+                false
+            } else {
+                manager.launchReviewFlow(activity, reviewInfo).await()
+                true
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

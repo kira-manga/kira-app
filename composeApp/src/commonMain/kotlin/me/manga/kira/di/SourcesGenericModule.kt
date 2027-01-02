@@ -1,19 +1,37 @@
 package me.manga.kira.di
 
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.StateFlow
 import me.manga.kira.core.logging.KermitLoggerAdapter
 import me.manga.kira.core.network.SourceHostTrust
+import me.manga.kira.core.result.AppResult
+import me.manga.kira.data.local.dao.ExternalSourceRepoDao
 import me.manga.kira.data.local.dao.SourceCatalogDao
 import me.manga.kira.data.local.dao.SourcesDao
 import me.manga.kira.data.remote.ktor.createHttpClient
 import me.manga.kira.data.remote.ktor.createSensitiveHttpClient
+import me.manga.kira.data.sources.CustomSourceRepoRepositoryImpl
+import me.manga.kira.data.sources.ExternalRepoCatalogOperations
+import me.manga.kira.data.sources.KtorExternalRepoFetcher
+import me.manga.kira.data.sources.RoomExternalRepoStore
+import me.manga.kira.domain.repository.CustomSourceRepoRepository
+import me.manga.kira.domain.repository.SourceAccessRepository
 import me.manga.kira.platform.storage.DataStoreHelper
 import me.manga.kira.presentation.features.download.domain.clean.ChapterPageProvider
+import me.manga.kira.sources.config.CompositeSourceCatalogProvider
+import me.manga.kira.sources.config.ExternalRepoCatalogManager
 import me.manga.kira.sources.config.IncrementalSourceCatalogManager
 import me.manga.kira.sources.config.SourceCatalogRefreshScheduler
+import me.manga.kira.sources.contracts.ActiveSourceCatalogProvider
 import me.manga.kira.sources.contracts.CloudflareChallengeSignal
+import me.manga.kira.sources.contracts.ExternalRepoFetcher
+import me.manga.kira.sources.contracts.ExternalRepoRecord
+import me.manga.kira.sources.contracts.ExternalRepoStore
+import me.manga.kira.sources.contracts.ExternalSourceValidator
 import me.manga.kira.sources.contracts.HeaderStore
 import me.manga.kira.sources.contracts.HttpExecutor
+import me.manga.kira.sources.contracts.OpenSourceNamespace
 import me.manga.kira.sources.contracts.RemoteSourceCatalog
 import me.manga.kira.sources.contracts.SensitiveHttpExecutor
 import me.manga.kira.sources.contracts.SourceBaseUrlProvider
@@ -25,8 +43,10 @@ import me.manga.kira.sources.contracts.SourceRegistry
 import me.manga.kira.sources.contracts.SourceSessionCryptography
 import me.manga.kira.sources.contracts.SourceUpdateManager
 import me.manga.kira.sources.contracts.StrategyRegistry
+import me.manga.kira.sources.contracts.model.SourceConfig
 import me.manga.kira.sources.engine.DefaultSourceConfigValidator
 import me.manga.kira.sources.engine.DefaultStrategyRegistry
+import me.manga.kira.sources.engine.ExternalSourceConfigValidator
 import me.manga.kira.sources.engine.GenericSourceClient
 import me.manga.kira.sources.runtime.CONFIG_BACKED_SOURCES_JSON
 import me.manga.kira.sources.runtime.ConfigHostTrust
@@ -48,26 +68,17 @@ import org.koin.dsl.onClose
 internal val sourceCatalogHttpClientQualifier = named("source-catalog-http")
 internal val genericSourceHttpClientQualifier = named("generic-source-http")
 internal val sensitiveSourceHttpClientQualifier = named("sensitive-source-http")
+internal val externalRepoHttpClientQualifier = named("external-repo-http")
 
 /**
  * Assembles the generic-sources subsystem at the composition root and binds the
- * [SourceRegistry]/[SourceUpdateManager] facades the rest of the app consumes.
+ * [SourceRegistry]/[SourceUpdateManager]/[ActiveSourceCatalogProvider] facades the rest of the app
+ * consumes.
  *
- * **Signed remote posture — registry live with a bundled floor and authenticated updates:**
- *  - The registry is BOUND and CONSUMED by four `:data` repositories (HomeFeed / Search /
- *    MangaDetails / ChapterPages), each branching on `sourceRegistry.isConfigBacked(api)`.
- *  - Active, `WORKING`, `engine="generic"` stanzas are served by the generic engine. Maintenance
- *    metadata stays visible to the UI, but every non-working, absent, disabled, retired, removed,
- *    or non-generic source has no executable client.
- *  - The bundled config ([CONFIG_BACKED_SOURCES_JSON]) ships in the signed binary (trusted, no
- *    detached signature). The HTTPS client is wired in every build, while an empty release base URL
- *    makes it a no-op. Signed manifests and immutable source revisions are accepted only after
- *    Ed25519 verification with pinned keys.
- *  - The real [DataStoreHeaderStore] lets the generic clients reuse captured Cloudflare headers.
- *
- * [DataStoreHelper] comes from the merged graph. This module owns separate uncached [HttpClient]s
- * for catalog downloads and single-hop generic responses, closing both with Koin. Only the shared
- * source engine follows generic redirects; catalog downloads retain their ordinary redirect policy.
+ * Combines the signed official Kira catalog ([IncrementalSourceCatalogManager]) with zero or more
+ * user-installed external `kira-source-engine` JSON repositories ([ExternalRepoCatalogManager])
+ * via [CompositeSourceCatalogProvider], enforcing strict transport, validation, host-trust, and
+ * credential isolation for every `ext:*` source.
  */
 val sourcesGenericModule =
     module {
@@ -75,6 +86,7 @@ val sourcesGenericModule =
         // Engine governance + validation (pure, from :sources:engine).
         single<StrategyRegistry> { DefaultStrategyRegistry() }
         single<SourceConfigValidator> { DefaultSourceConfigValidator(get()) }
+        single<ExternalSourceValidator> { ExternalSourceConfigValidator(get()) }
 
         // Ports (composition-root implementations of :sources:contracts interfaces).
         single<HttpExecutor> { KtorHttpExecutor(get<HttpClient>(genericSourceHttpClientQualifier)) }
@@ -99,6 +111,9 @@ val sourcesGenericModule =
         single<HttpClient>(sensitiveSourceHttpClientQualifier) {
             createSensitiveHttpClient()
         } onClose { it?.close() }
+        single<HttpClient>(externalRepoHttpClientQualifier) {
+            createHttpClient(cacheResponses = false, followRedirects = false)
+        } onClose { it?.close() }
         single<SensitiveHttpExecutor> {
             KtorSensitiveHttpExecutor(get<HttpClient>(sensitiveSourceHttpClientQualifier))
         }
@@ -106,13 +121,31 @@ val sourcesGenericModule =
         single<RemoteSourceCatalog> {
             KtorRemoteSourceCatalog(get<HttpClient>(sourceCatalogHttpClientQualifier), get())
         }
+        // Isolated external JSON repository store, fetcher, and lifecycle manager.
+        single<ExternalRepoStore> { RoomExternalRepoStore(get<ExternalSourceRepoDao>()) }
+        single<ExternalRepoFetcher> {
+            KtorExternalRepoFetcher(get<HttpClient>(externalRepoHttpClientQualifier))
+        }
+        single {
+            ExternalRepoCatalogManager(
+                store = get(),
+                fetcher = get(),
+                externalValidator = get(),
+            )
+        }
+        single<ExternalRepoCatalogOperations> {
+            ExternalRepoCatalogManagerOperationsAdapter(get())
+        }
+        single<CustomSourceRepoRepository> {
+            CustomSourceRepoRepositoryImpl(
+                catalog = get(),
+                sourcesDao = get(),
+                dataStoreHelper = get(),
+            )
+        }
         // Live base URL from the active catalog projection, while preserving a user's explicitly
         // configured mirror according to the descriptor's previous-host policy.
         single<SourceBaseUrlProvider> { DbSourceBaseUrlProvider(get<SourcesDao>()) }
-        // SourceRegistry retirement Phase 3 (R7): config-declared hosts (baseUrl/imageBase/
-        // previousHosts/previousImageHosts/trustedHosts) join the push deep-link trust gate in App.kt.
-        single { ConfigHostTrust(get()) }
-        single<SourceHostTrust> { get<ConfigHostTrust>() }
         single<CloudflareChallengeSignal> {
             val logger = KermitLoggerAdapter()
             CloudflareChallengeSignal { api, _ ->
@@ -123,8 +156,7 @@ val sourcesGenericModule =
             }
         }
 
-        // Config lifecycle. The exact-12 bundle validates at construction, so activeDocument()
-        // is immediately safe; refresh may atomically replace it with a complete signed catalog.
+        // Official signed config lifecycle.
         single {
             val logger = KermitLoggerAdapter()
             IncrementalSourceCatalogManager(
@@ -144,9 +176,25 @@ val sourcesGenericModule =
         single<SourceCatalogDiagnosticsProvider> { get<IncrementalSourceCatalogManager>() }
         single { SourceCatalogRefreshScheduler(get()) }
 
-        // The registry: generic-ONLY for every WORKING engine="generic" stanza in the validated
-        // active document (the single authority — no in-binary api allow-list); no adapter for the
-        // rest. Non-working descriptors remain available for status UI.
+        // Composite catalog combining optional Default Kira official catalog + external JSON repos.
+        single<ActiveSourceCatalogProvider> {
+            val access = get<SourceAccessRepository>()
+            CompositeSourceCatalogProvider(
+                officialDocument = get<SourceUpdateManager>().acceptedDocument,
+                externalSources = get<ExternalRepoCatalogManager>().activeExternalSources,
+                defaultCatalogEnabled = access.defaultCatalogEnabled,
+                isDefaultCatalogEnabled = access::isDefaultCatalogEnabled,
+                scope = get<CoroutineScope>(),
+            )
+        }
+
+        // Host trust reads the composite catalog with strict official-vs-external host isolation.
+        single { ConfigHostTrust(catalogProvider = get()) }
+        single<SourceHostTrust> { get<ConfigHostTrust>() }
+
+        // The registry: generic-ONLY for every WORKING engine="generic" stanza in the active
+        // composite document. External `ext:*` sources NEVER receive sensitiveHttp or
+        // sessionCryptography privileges.
         single<SourceRegistry> {
             val httpExecutor = get<HttpExecutor>()
             val headerStore = get<HeaderStore>()
@@ -155,25 +203,46 @@ val sourcesGenericModule =
             val sensitiveHttp = get<SensitiveHttpExecutor>()
             val sessionCryptography = get<SourceSessionCryptography>()
             DefaultSourceRegistry(
-                updateManager = get(),
+                catalogProvider = get(),
                 genericClientFactory = { config ->
+                    val isExternal = OpenSourceNamespace.isExternalApi(config.api)
                     GenericSourceClient(
                         config = config,
                         http = httpExecutor,
                         headerStore = headerStore,
                         cloudflare = cloudflare,
                         baseUrlProvider = baseUrlProvider,
-                        sensitiveHttp = sensitiveHttp,
-                        sessionCryptography = sessionCryptography,
+                        sensitiveHttp = if (isExternal) null else sensitiveHttp,
+                        sessionCryptography = if (isExternal) null else sessionCryptography,
                     )
                 },
             )
         }
 
-        // Sources Migration Phase 3: the download engines' routing seam. Routes chapter DOWNLOADS of
-        // config-backed sources through the SourceRegistry (generic-ONLY — the registry has no
-        // fallback) instead of calling a scraper. Missing sources fail closed. Consumed by
-        // DownloadWorkerV2 (Android, via GlobalContext) and CoroutineDownloadRepositoryImpl
-        // (iOS/Desktop, ctor-injected) in :data:download.
+        // Download engines' routing seam (generic-ONLY, fails closed when absent).
         single<ChapterPageProvider> { RegistryChapterPageProvider(sourceRegistry = get()) }
     }
+
+private class ExternalRepoCatalogManagerOperationsAdapter(
+    private val manager: ExternalRepoCatalogManager,
+) : ExternalRepoCatalogOperations {
+    override val repos: StateFlow<List<ExternalRepoRecord>> = manager.repos
+
+    override suspend fun addRepo(rawUrl: String): AppResult<ExternalRepoRecord> = manager.addRepo(rawUrl)
+
+    override suspend fun refreshRepo(repoId: String): AppResult<ExternalRepoRecord> = manager.refreshRepo(repoId)
+
+    override suspend fun refreshAllRepos(): AppResult<Unit> = manager.refreshAllRepos()
+
+    override suspend fun setRepoEnabled(
+        repoId: String,
+        enabled: Boolean,
+    ): AppResult<Unit> = manager.setRepoEnabled(repoId, enabled)
+
+    override suspend fun removeRepo(repoId: String): AppResult<Unit> = manager.removeRepo(repoId)
+
+    override fun activeSourceConfigsForRepo(repoId: String): List<SourceConfig> =
+        manager.activeExternalSources.value
+            .filter { it.repoId == repoId }
+            .map { it.config }
+}

@@ -1,10 +1,15 @@
 package me.manga.kira.fixture
 
 import kotlinx.coroutines.runBlocking
+import me.manga.kira.core.result.AppResult
+import me.manga.kira.data.download.selection.DownloadCatalogAdmission
 import me.manga.kira.data.identity.SourceIdentityProvider
 import me.manga.kira.domain.model.sources.SourceAccessState
+import me.manga.kira.domain.repository.CustomSourceRepoRepository
 import me.manga.kira.domain.repository.SourceAccessRepository
 import me.manga.kira.domain.repository.WhatsNewRepository
+import me.manga.kira.platform.download.DownloadOperationExclusion
+import me.manga.kira.sources.contracts.ActiveSourceCatalogProvider
 import me.manga.kira.sources.contracts.SourceCatalogDiagnosticsProvider
 import me.manga.kira.sources.contracts.SourceRegistry
 import me.manga.kira.sources.contracts.SourceUpdateManager
@@ -21,9 +26,13 @@ internal fun uiFixtureModule(config: UiFixtureConfig): Module =
         single { FixtureAssets(get()) }
         single { FixtureSourceUpdateManager() }
         single<SourceUpdateManager> { get<FixtureSourceUpdateManager>() }
+        single<ActiveSourceCatalogProvider> { get<FixtureSourceUpdateManager>() }
         single<SourceCatalogDiagnosticsProvider> { get<FixtureSourceUpdateManager>() }
         single<SourceIdentityProvider> { FixtureSourceIdentityProvider() }
         single<SourceRegistry> { FixtureSourceRegistry(get()) }
+        single<DownloadCatalogAdmission> { FixtureDownloadCatalogAdmission(get()) }
+        single { FixtureCustomSourceRepoRepository() }
+        single<CustomSourceRepoRepository> { get<FixtureCustomSourceRepoRepository>() }
         single<WhatsNewRepository> { FixtureWhatsNewRepository(get(), get()) }
         single {
             val initialAccess =
@@ -62,6 +71,15 @@ internal fun uiFixtureModule(config: UiFixtureConfig): Module =
             )
         }
     }
+
+private class FixtureDownloadCatalogAdmission(
+    private val operations: DownloadOperationExclusion,
+) : DownloadCatalogAdmission {
+    override suspend fun prepareLocal(): AppResult<Unit> = AppResult.Success(Unit)
+
+    override suspend fun <T> withAdmittedOperation(block: suspend (DownloadOperationExclusion.Operation) -> T): T =
+        operations.withOperation(block)
+}
 
 /**
  * Installs [uiFixtureModule] into the running Koin container and synchronously seeds Room + prefs

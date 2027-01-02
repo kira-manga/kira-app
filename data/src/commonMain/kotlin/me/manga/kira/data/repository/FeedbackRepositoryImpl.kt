@@ -138,7 +138,7 @@ class FeedbackRepositoryImpl(
     ): Result<Unit> = runCatchingCancellable {
         val complaint = Complaint(
             userId = userIdProvider.getUserId(),
-            type = LegacyComplaintType.valueOf(type.name),
+            type = type.toLegacyType(),
             subject = subject,
             body = body,
             createdAt = Clock.System.now(),
@@ -148,4 +148,14 @@ class FeedbackRepositoryImpl(
         )
         sendComplaint(complaint)
     }
+
+    private fun ComplaintType.toLegacyType(): LegacyComplaintType =
+        when (this) {
+            ComplaintType.TECHNICAL -> LegacyComplaintType.TECHNICAL
+            ComplaintType.LANGUAGES -> LegacyComplaintType.LANGUAGES
+            ComplaintType.SITES_ADD -> LegacyComplaintType.SITES_ADD
+            ComplaintType.SITE_ERROR -> LegacyComplaintType.SITE_ERROR
+            ComplaintType.FEATURES -> LegacyComplaintType.FEATURES
+            ComplaintType.CUSTOM -> LegacyComplaintType.CUSTOM
+        }
 }

@@ -1,6 +1,5 @@
 package me.manga.kira.domain.usecase.library
 
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -22,6 +21,7 @@ import me.manga.kira.domain.model.library.LibraryRefreshCompleted
 import me.manga.kira.domain.model.library.LibraryRefreshRequest
 import me.manga.kira.domain.repository.LibraryMetadataRepository
 import me.manga.kira.domain.usecase.details.FetchMangaDetailsUseCase
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Refresh a captured library snapshot with bounded concurrent work and a bounded total deadline.
@@ -105,21 +105,24 @@ class RefreshAllLibraryChaptersUseCase(
     ): LibraryRefreshStop {
         val batches = library.chunked(BATCH_SIZE)
         for ((index, batch) in batches.withIndex()) {
-            val results = coroutineScope {
-                batch.map { saved ->
-                    async {
-                        accounting.startItem()
-                        val result = refreshOne(saved)
-                        // Confirm before awaitAll: an interrupted sibling cannot erase completed
-                        // work. A commit whose result never returns is not optimistically counted.
-                        accounting.finishItem(result.outcome)
-                        result
-                    }
-                }.awaitAll()
-            }
+            val results =
+                coroutineScope {
+                    batch
+                        .map { saved ->
+                            async {
+                                accounting.startItem()
+                                val result = refreshOne(saved)
+                                // Confirm before awaitAll: an interrupted sibling cannot erase completed
+                                // work. A commit whose result never returns is not optimistically counted.
+                                accounting.finishItem(result.outcome)
+                                result
+                            }
+                        }.awaitAll()
+                }
             results.firstOrNull { it.stopLaterBatches }?.let { failed ->
-                val error = (failed.outcome as? LibraryRefreshItemOutcome.Failed)?.error
-                    ?: AppError.Network.Timeout()
+                val error =
+                    (failed.outcome as? LibraryRefreshItemOutcome.Failed)?.error
+                        ?: AppError.Network.Timeout()
                 return LibraryRefreshStop(LibraryRefreshStopReason.ABORTED, error)
             }
             if (index < batches.lastIndex) delay(INTER_BATCH_DELAY_MS)
@@ -130,43 +133,60 @@ class RefreshAllLibraryChaptersUseCase(
     private suspend fun refreshOne(saved: LibraryManga): RefreshItemResult {
         var persisting = false
         return try {
-            withTimeoutOrNull(PER_MANGA_TIMEOUT_MS) {
-                when (val response = fetchDetails(saved.manga)) {
-                    is AppResult.Failure -> RefreshItemResult(LibraryRefreshItemOutcome.Failed(response.error))
-                    is AppResult.Success -> {
-                        val fetched = FetchedWorkDetails(saved.identity.locator, response.value)
+            val response =
+                withTimeoutOrNull(PER_MANGA_TIMEOUT_MS) {
+                    fetchDetails(saved.manga)
+                } ?: return RefreshItemResult(LibraryRefreshItemOutcome.TimedOut)
+
+            when (response) {
+                is AppResult.Failure -> RefreshItemResult(LibraryRefreshItemOutcome.Failed(response.error))
+                is AppResult.Success -> {
+                    val fetched = FetchedWorkDetails(saved.identity.locator, response.value)
+                    withTimeoutOrNull(COVER_RECONCILE_TIMEOUT_MS) {
                         reconcileCover(saved, fetched)
-                        // Cover is optional and was attempted best-effort above. Empty tells the
-                        // atomic writer to preserve it and skip cover fanout, even on cover failure.
-                        val request = LibraryRefreshRequest(saved.identity, fetched.copy(details = response.value.copy(coverUrl = "")))
-                        persisting = true
-                        when (val persisted = persistAndNotify(listOf(request))) {
-                            is AppResult.Success -> RefreshItemResult(LibraryRefreshItemOutcome.Completed(persisted.value))
-                            is AppResult.Failure -> RefreshItemResult(
+                    }
+                    // Cover is optional and was attempted best-effort above. Empty tells the
+                    // atomic writer to preserve it and skip cover fanout, even on cover failure.
+                    val request =
+                        LibraryRefreshRequest(
+                            saved.identity,
+                            fetched.copy(details = response.value.copy(coverUrl = "")),
+                        )
+                    persisting = true
+                    when (val persisted = persistAndNotify(listOf(request))) {
+                        is AppResult.Success ->
+                            RefreshItemResult(LibraryRefreshItemOutcome.Completed(persisted.value))
+                        is AppResult.Failure ->
+                            RefreshItemResult(
                                 LibraryRefreshItemOutcome.Failed(persisted.error),
                                 stopLaterBatches = true,
                             )
-                        }
                     }
                 }
-            } ?: RefreshItemResult(LibraryRefreshItemOutcome.TimedOut, stopLaterBatches = persisting)
+            }
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
             RefreshItemResult(
-                LibraryRefreshItemOutcome.Failed(AppError.Unexpected(message = "Library item refresh failed", cause = t)),
+                LibraryRefreshItemOutcome.Failed(
+                    AppError.Unexpected(message = "Library item refresh failed", cause = t),
+                ),
                 stopLaterBatches = persisting,
             )
         }
     }
 
-    private suspend fun reconcileCover(saved: LibraryManga, fetched: FetchedWorkDetails) {
+    private suspend fun reconcileCover(
+        saved: LibraryManga,
+        fetched: FetchedWorkDetails,
+    ) {
         try {
-            val result = libraryMetadata.updateCoverIfChanged(
-                saved.identity,
-                WorkLocator(fetched.details.api, fetched.details.url),
-                fetched.details.coverUrl,
-            )
+            val result =
+                libraryMetadata.updateCoverIfChanged(
+                    saved.identity,
+                    WorkLocator(fetched.details.api, fetched.details.url),
+                    fetched.details.coverUrl,
+                )
             if (result is AppResult.Failure) {
                 FlowLog.log("LibraryRefresh", "coverFailed", "best-effort cover reconciliation failed")
             }
@@ -186,6 +206,7 @@ class RefreshAllLibraryChaptersUseCase(
         const val BATCH_SIZE = 5
         const val LIBRARY_READ_TIMEOUT_MS = 30_000L
         const val PER_MANGA_TIMEOUT_MS = 30_000L
+        const val COVER_RECONCILE_TIMEOUT_MS = 5_000L
         const val TOTAL_TIMEOUT_MS = 15L * 60 * 1000
         const val INTER_BATCH_DELAY_MS = 1_000L
     }

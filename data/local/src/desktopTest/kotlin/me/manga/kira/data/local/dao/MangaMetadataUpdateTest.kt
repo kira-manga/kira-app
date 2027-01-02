@@ -11,6 +11,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Real Room/SQLite ownership and partial-column tests, not simulated DAO update behavior. */
 class MangaMetadataUpdateTest {
@@ -94,10 +95,13 @@ class MangaMetadataUpdateTest {
             assertEquals(owner, dao.getMangaByExactOwner(owner.id, owner.api, owner.url))
         }
         assertEquals(setOf(first.manga.id, second.manga.id), dao.getMangaByApi("source").map { it.id }.toSet())
-        assertEquals(-1L, fixture.db.backupDao().insertMangaRow(first.manga.copy(id = 0, api = "other")))
-        assertEquals(first.manga, dao.getMangaByExactUrl(first.manga.url))
+        // Same (api, canonicalKey) rejects duplicate; distinct api with fresh storageUuid coexists cleanly.
+        assertEquals(-1L, fixture.db.backupDao().insertMangaRow(first.manga.copy(id = 0)))
+        val otherSourceSameUrl = metadataManga(url = first.manga.url, api = "other")
+        assertTrue(fixture.db.backupDao().insertMangaRow(otherSourceSameUrl) > 0L)
+        assertEquals(first.manga, dao.getMangaByExactOwner(first.manga.id, first.manga.api, first.manga.url))
         assertNull(dao.getMangaByExactOwner(first.manga.id, "other", first.manga.url))
-        assertEquals(3, fixture.db.backupDao().getAllSavedManga().size)
+        assertEquals(seeds.size + 1, fixture.db.backupDao().getAllSavedManga().size)
         seeds.forEach { fixture.assertChildrenUnchanged(it) }
     }
 

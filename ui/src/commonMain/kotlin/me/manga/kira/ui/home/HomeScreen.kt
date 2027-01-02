@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -204,25 +205,30 @@ internal fun HomeScreenContent(
 
     LaunchedEffect(Unit) { onIntent(HomeIntent.OnEnter) }
 
+    val currentOnNavigateToDetails by rememberUpdatedState(onNavigateToDetails)
+    val currentOnNavigateToReader by rememberUpdatedState(onNavigateToReader)
+    val currentOnOpenWebView by rememberUpdatedState(onOpenWebView)
+    val currentOnNavigateToSources by rememberUpdatedState(onNavigateToSources)
+    val currentOnSolveCloudflareChallenge by rememberUpdatedState(onSolveCloudflareChallenge)
+    val currentOnHelp by rememberUpdatedState(onHelp)
+    val currentErrorMessages by rememberUpdatedState(errorMessages)
+
     LaunchedEffect(effects) {
         effects.collect { effect ->
             when (effect) {
-                is HomeEffect.NavigateToDetails -> onNavigateToDetails(effect)
-                is HomeEffect.NavigateToReader -> onNavigateToReader(effect)
+                is HomeEffect.NavigateToDetails -> currentOnNavigateToDetails(effect)
+                is HomeEffect.NavigateToReader -> currentOnNavigateToReader(effect)
                 is HomeEffect.NavigateToWebView -> {
-                    // Bind the smart-cast fields to locals BEFORE the log lambda: kermit's `i { }`
-                    // message lambda is not inline, so `effect` captured inside it loses its
-                    // NavigateToWebView smart-cast and `effect.url`/`effect.api` won't resolve on the
-                    // base HomeEffect type.
                     val webUrl = effect.url
                     val webApi = effect.api
                     Logger.withTag("onOpenWebView").i { "$webUrl ,$webApi" }
-                    onOpenWebView(webUrl, webApi)
+                    currentOnOpenWebView(webUrl, webApi)
                 }
-                HomeEffect.NavigateToSources -> onNavigateToSources()
-                is HomeEffect.SolveCloudflareChallenge -> onSolveCloudflareChallenge(effect.url, effect.api)
-                is HomeEffect.ShowError -> scope.launch { snackbarHostState.showSnackbar(errorMessages(effect.error)) }
-                HomeEffect.ShowHelp -> onHelp()
+                HomeEffect.NavigateToSources -> currentOnNavigateToSources()
+                is HomeEffect.SolveCloudflareChallenge -> currentOnSolveCloudflareChallenge(effect.url, effect.api)
+                is HomeEffect.ShowError ->
+                    scope.launch { snackbarHostState.showSnackbar(currentErrorMessages(effect.error)) }
+                HomeEffect.ShowHelp -> currentOnHelp()
             }
         }
     }
@@ -455,7 +461,7 @@ private fun HomeGrid(
             )
         }
         if (state.isLoadingNextPage) {
-            item { NextPageSpinner() }
+            item(span = { GridItemSpan(maxLineSpan) }) { NextPageSpinner() }
         }
     }
 }
@@ -482,18 +488,19 @@ private fun HomeList(
         state = listState,
         // Bottom inset = the floating-nav footprint so the last row clears the capsule; the feed
         // still scrolls edge-to-edge underneath it.
-        contentPadding = PaddingValues(
-            top = spacing.sm,
-            bottom = spacing.sm + LocalBottomBarPadding.current,
-        ),
+        contentPadding =
+            PaddingValues(top = spacing.sm, bottom = spacing.sm + LocalBottomBarPadding.current),
         modifier = Modifier.fillMaxSize(),
     ) {
+        // Stable top anchor keeps async featured carousel at top when feed arrives first.
+        item(key = "__top__") { Spacer(Modifier.height(0.dp)) }
         if (state.featured.isNotEmpty()) {
             item(key = "__popular_header__") { SectionHeader(stringResource(Res.string.home_popular)) }
             item(key = "__featured__") {
                 FeaturedCarousel(
                     items = state.featured,
                     onItemClick = { f -> onIntent(HomeIntent.OnMangaClick(f.toFeedItem())) },
+                    coverModel = coverModel?.let { fn -> { f -> fn(f.toFeedItem()) } },
                 )
             }
         }

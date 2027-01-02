@@ -41,7 +41,9 @@ internal suspend fun ProgressOwnerSession.resolveExportHistory(
         } else {
             allHistory.filter { item -> WorkKey(item.api, item.canonicalKey) in selectedKeys }
         }
-    return filtered.associateBy { WorkKey(it.api, it.canonicalKey) }
+    return filtered
+        .sortedBy { it.lastReadDate }
+        .associateBy { WorkKey(it.api, it.canonicalKey) }
 }
 
 internal suspend fun ProgressOwnerSession.buildExportList(
@@ -123,20 +125,22 @@ internal suspend fun ProgressOwnerSession.mergeBackupPlan(plan: BackupImportPlan
         val raw = ChapterLocator(plan.group.work, incoming.url)
         val chapterCanonical =
             resolveIncomingKey(plan.group.work.api, incoming.url, incoming.canonicalKey, identityProvider)
+        val mergedManga = checkNotNull(manga)
         val localChapter =
-            manga?.let { storage.savedCatalog.getChapterByMangaAndCanonicalKey(it.id, chapterCanonical) }
-        val row = mergeChapter(checkNotNull(manga), incoming, localChapter, chapterCanonical)
+            storage.savedCatalog.getChapterByMangaAndCanonicalKey(mergedManga.id, chapterCanonical)
+        val row = mergeChapter(mergedManga, incoming, localChapter, chapterCanonical)
         chapters[raw] = row
         if (localChapter == null) added++
-        restorePage(raw, incoming, localChapter)
+        val mergedLocator = ChapterLocator(WorkLocator(mergedManga.api, mergedManga.url), row.url)
+        restorePage(mergedLocator, incoming, localChapter)
     }
-    mergeHistory(plan, manga)
+    val historyChanged = mergeHistory(plan, manga)
     return BackupOwnedMerge(
         manga = manga,
         mangaWasNew = plan.group.manga != null && plan.local.manga == null,
         chapters = chapters,
         chaptersAdded = added,
-        historyMerged = if (plan.group.history == null) 0 else 1,
+        historyMerged = if (historyChanged) 1 else 0,
     )
 }
 
@@ -220,8 +224,8 @@ private suspend fun ProgressOwnerSession.restorePage(
 private suspend fun ProgressOwnerSession.mergeHistory(
     plan: BackupImportPlan,
     manga: SavedMangaEntity?,
-) {
-    val item = plan.group.history ?: return
+): Boolean {
+    val item = plan.group.history ?: return false
     val canonical = plan.group.workKey.canonicalKey
     val descriptor = identityProvider.descriptorFor(item.api)
     val liveMangaUrl = SourceOriginResolver.resolve(item.mangaUrl, canonical, descriptor)
@@ -240,18 +244,27 @@ private suspend fun ProgressOwnerSession.mergeHistory(
             canonicalKey = canonical,
         )
     val local = plan.local.history
-    if (local == null) {
+    return if (local == null) {
         requireBackup(storage.savedCatalog.insertHistoryRow(incoming) > 0, "backup_history_insert_conflict")
-    } else if (BackupMergePolicy.shouldReplaceHistory(local, incoming)) {
-        val count =
-            storage.savedCatalog.updateHistoryPosition(
-                local.id,
-                incoming.chapterUrl,
-                incoming.chapterTitle,
-                incoming.lastReadDate,
-                incoming.lastReadPage,
-                incoming.totalPages,
-            )
-        requireBackup(count == 1, "backup_history_update_conflict")
+        true
+    } else {
+        if (local.mangaId == 0L && manga != null) {
+            storage.savedCatalog.linkHistoryMangaId(local.id, manga.id)
+        }
+        if (BackupMergePolicy.shouldReplaceHistory(local, incoming)) {
+            val count =
+                storage.savedCatalog.updateHistoryPosition(
+                    local.id,
+                    incoming.chapterUrl,
+                    incoming.chapterTitle,
+                    incoming.lastReadDate,
+                    incoming.lastReadPage,
+                    incoming.totalPages,
+                )
+            requireBackup(count == 1, "backup_history_update_conflict")
+            true
+        } else {
+            false
+        }
     }
 }

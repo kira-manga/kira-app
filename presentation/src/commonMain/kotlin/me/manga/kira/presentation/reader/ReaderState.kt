@@ -245,8 +245,9 @@ data class ReaderState(
         get() = pageChapters.getOrNull(currentPageIndex) ?: chapter?.url
 
     /** The chapter the user is currently viewing (segment-aware), or the anchor [chapter]. */
-    val activeChapter: Chapter?
-        get() = activeChapterUrl?.let { u -> chapters.firstOrNull { it.url == u } } ?: chapter
+    val activeChapter: Chapter? by lazy {
+        activeChapterUrl?.let { u -> chapters.firstOrNull { it.url == u } } ?: chapter
+    }
 
     /**
      * Position of the ACTIVE (currently-viewed) chapter in [chapters], or `-1` if not found.
@@ -255,18 +256,24 @@ data class ReaderState(
      * segment in view. Returns `-1` when [chapters] hasn't loaded yet or the URL doesn't match
      * (defensive — degrade gracefully on inconsistent source URLs).
      */
-    val currentChapterIndex: Int
-        get() = activeChapterUrl?.let { u -> chapters.indexOfFirst { it.url == u } } ?: -1
+    val currentChapterIndex: Int by lazy {
+        activeChapterUrl?.let { u -> chapters.indexOfFirst { it.url == u } } ?: -1
+    }
 
     /** 1-based page number WITHIN the active chapter segment (for the HUD), or `currentPageIndex+1`. */
-    val activeChapterPageNumber: Int
-        get() = if (pageChapters.isEmpty()) currentPageIndex + 1
-        else pageChapters.subList(0, (currentPageIndex + 1).coerceIn(0, pageChapters.size))
-            .count { it == activeChapterUrl }
+    val activeChapterPageNumber: Int by lazy {
+        if (pageChapters.isEmpty()) {
+            currentPageIndex + 1
+        } else {
+            pageChapters.subList(0, (currentPageIndex + 1).coerceIn(0, pageChapters.size))
+                .count { it == activeChapterUrl }
+        }
+    }
 
     /** Total page count of the active chapter segment (for the HUD), or [pages] size. */
-    val activeChapterPageCount: Int
-        get() = if (pageChapters.isEmpty()) pages.size else pageChapters.count { it == activeChapterUrl }
+    val activeChapterPageCount: Int by lazy {
+        if (pageChapters.isEmpty()) pages.size else pageChapters.count { it == activeChapterUrl }
+    }
 
     /**
      * Absolute indices into [pages] that belong to the ACTIVE chapter segment, in order.
@@ -277,13 +284,14 @@ data class ReaderState(
      * page is `activeChapterPageIndices[r]`. Falls back to all page indices when [pageChapters] hasn't
      * been tagged yet (single chapter, pre-fetch). Contiguous in practice (appends only add a tail run).
      */
-    val activeChapterPageIndices: List<Int>
-        get() = if (pageChapters.isEmpty()) {
+    val activeChapterPageIndices: List<Int> by lazy {
+        if (pageChapters.isEmpty()) {
             pages.indices.toList()
         } else {
             val active = activeChapterUrl
             pageChapters.mapIndexedNotNull { i, url -> if (url == active) i else null }
         }
+    }
 
     /**
      * Whether the "Next chapter" affordance should be enabled.

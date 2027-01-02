@@ -115,6 +115,10 @@ final class ReaderImageLoaderBehaviorTests: XCTestCase {
         let configuration = ReaderImageLoader.defaultConfiguration()
         XCTAssertEqual(configuration.requestCachePolicy, .reloadIgnoringLocalCacheData)
         XCTAssertNil(configuration.urlCache)
+        XCTAssertFalse(configuration.httpShouldSetCookies)
+        XCTAssertNil(configuration.httpCookieStorage)
+        XCTAssertEqual(configuration.httpCookieAcceptPolicy, .never)
+        XCTAssertNil(configuration.urlCredentialStorage)
         XCTAssertEqual(configuration.timeoutIntervalForRequest, 30)
         XCTAssertEqual(ReaderImageDiskCache.defaultMaxBytes, 250 * 1024 * 1024)
     }
@@ -151,5 +155,162 @@ final class ReaderImageLoaderBehaviorTests: XCTestCase {
         XCTAssertEqual(trustedRequest.value(forHTTPHeaderField: "Cookie"), "cf_clearance=secret")
         XCTAssertEqual(trustedRequest.value(forHTTPHeaderField: "Authorization"), "Bearer secret")
         XCTAssertEqual(trustedRequest.value(forHTTPHeaderField: "Proxy-Authorization"), "Basic secret")
+    }
+
+    @MainActor
+    func testUppercaseSchemeAndCleartextHttpHeaderSanitization() {
+        let transport = ReaderFakePageTransport()
+        let loader = ReaderImageLoader(transport: transport)
+        let headers = [
+            "Cookie": "cf_clearance=secret",
+            "Authorization": "Bearer secret",
+            "Proxy-Authorization": "Basic secret",
+            "Referer": "https://trusted.test/",
+            "User-Agent": "KiraTest/1.0",
+        ]
+
+        loader.load(url: "HTTPS://trusted.test/page.jpg", headers: headers, trustedHosts: ["trusted.test"], targetWidthPx: 100) { _ in }
+        let upperHttpsTrusted = transport.transfer(0).request
+        XCTAssertEqual(upperHttpsTrusted.value(forHTTPHeaderField: "Cookie"), "cf_clearance=secret")
+        XCTAssertEqual(upperHttpsTrusted.value(forHTTPHeaderField: "Authorization"), "Bearer secret")
+        XCTAssertEqual(upperHttpsTrusted.value(forHTTPHeaderField: "Proxy-Authorization"), "Basic secret")
+
+        loader.load(url: "HTTPS://evil.test/page.jpg", headers: headers, trustedHosts: ["trusted.test"], targetWidthPx: 100) { _ in }
+        let upperHttpsUntrusted = transport.transfer(1).request
+        XCTAssertNil(upperHttpsUntrusted.value(forHTTPHeaderField: "Cookie"))
+        XCTAssertNil(upperHttpsUntrusted.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertNil(upperHttpsUntrusted.value(forHTTPHeaderField: "Proxy-Authorization"))
+        XCTAssertFalse(upperHttpsUntrusted.httpShouldHandleCookies)
+
+        for cleartextURL in ["http://trusted.test/page.jpg", "HTTP://trusted.test/page-2.jpg"] {
+            let idx = transport.taskCount
+            loader.load(url: cleartextURL, headers: headers, trustedHosts: ["trusted.test"], targetWidthPx: 100) { _ in }
+            let req = transport.transfer(idx).request
+            XCTAssertNil(req.value(forHTTPHeaderField: "Cookie"), cleartextURL)
+            XCTAssertNil(req.value(forHTTPHeaderField: "Authorization"), cleartextURL)
+            XCTAssertNil(req.value(forHTTPHeaderField: "Proxy-Authorization"), cleartextURL)
+            XCTAssertFalse(req.httpShouldHandleCookies, cleartextURL)
+            XCTAssertEqual(req.value(forHTTPHeaderField: "Referer"), "https://trusted.test/", cleartextURL)
+            XCTAssertEqual(req.value(forHTTPHeaderField: "User-Agent"), "KiraTest/1.0", cleartextURL)
+        }
+    }
+
+    @MainActor
+    func testLocalURLConfinesReadsToAllowedLocalRoots() throws {
+        let files = try ReaderTestFiles()
+        let allowedDir = files.root.appendingPathComponent("allowed", isDirectory: true)
+        let forbiddenDir = files.root.appendingPathComponent("forbidden", isDirectory: true)
+        try files.manager.createDirectory(at: allowedDir, withIntermediateDirectories: true)
+        try files.manager.createDirectory(at: forbiddenDir, withIntermediateDirectories: true)
+
+        let allowedFile = allowedDir.appendingPathComponent("page.png")
+        let forbiddenFile = forbiddenDir.appendingPathComponent("secret.png")
+        let symlinkEscape = allowedDir.appendingPathComponent("escape.png")
+        try ReaderTestFiles.png.write(to: allowedFile)
+        try ReaderTestFiles.png.write(to: forbiddenFile)
+        try files.manager.createSymbolicLink(at: symlinkEscape, withDestinationURL: forbiddenFile)
+
+        let transport = ReaderFakePageTransport()
+        let image = readerTestImage()
+        let loader = ReaderImageLoader(transport: transport, allowedLocalRoots: [allowedDir]) { url, _ in
+            XCTAssertEqual(url.standardizedFileURL.resolvingSymlinksInPath().path,
+                           allowedFile.standardizedFileURL.resolvingSymlinksInPath().path,
+                           "decoder must never receive a file outside allowedLocalRoots")
+            return image
+        }
+
+        XCTAssertNotNil(loader.localAspect(allowedFile.path))
+        let allowedDone = expectation(description: "allowed local image loads")
+        loader.load(url: allowedFile.absoluteString, headers: [:], targetWidthPx: 100) { result in
+            XCTAssertTrue(result === image)
+            allowedDone.fulfill()
+        }
+        wait(for: [allowedDone], timeout: 5)
+
+        let traversalPath = allowedDir.path + "/../forbidden/secret.png"
+        let rejectedPaths = [
+            forbiddenFile.path,
+            forbiddenFile.absoluteString,
+            traversalPath,
+            symlinkEscape.path,
+            symlinkEscape.absoluteString,
+        ]
+        for rejected in rejectedPaths {
+            XCTAssertNil(loader.localAspect(rejected), "localAspect must reject \(rejected)")
+            let done = expectation(description: "reject \(rejected)")
+            loader.load(url: rejected, headers: [:], targetWidthPx: 100) { result in
+                XCTAssertNil(result, "load must reject \(rejected)")
+                done.fulfill()
+            }
+            wait(for: [done], timeout: 5)
+        }
+        XCTAssertEqual(transport.taskCount, 0)
+    }
+
+    @MainActor
+    func testCbzPageUriDecodesStoreSliceDirectlyAndEnforcesRootConfinement() throws {
+        let files = try ReaderTestFiles()
+        let allowedDir = files.root.appendingPathComponent("manga", isDirectory: true)
+        let forbiddenDir = files.root.appendingPathComponent("outside", isDirectory: true)
+        try files.manager.createDirectory(at: allowedDir, withIntermediateDirectories: true)
+        try files.manager.createDirectory(at: forbiddenDir, withIntermediateDirectories: true)
+
+        let prefix = Data(repeating: 0x50, count: 64)
+        let payload = ReaderTestFiles.png
+        let suffix = Data(repeating: 0x00, count: 32)
+        var archiveData = Data()
+        archiveData.append(prefix)
+        archiveData.append(payload)
+        archiveData.append(suffix)
+
+        let allowedCbz = allowedDir.appendingPathComponent("chapter_1.cbz")
+        let forbiddenCbz = forbiddenDir.appendingPathComponent("secret.cbz")
+        let notCbz = allowedDir.appendingPathComponent("raw.bin")
+        try archiveData.write(to: allowedCbz)
+        try archiveData.write(to: forbiddenCbz)
+        try archiveData.write(to: notCbz)
+
+        let transport = ReaderFakePageTransport()
+        let loader = ReaderImageLoader(transport: transport, allowedLocalRoots: [allowedDir])
+
+        func cbzUri(_ url: URL, offset: Int = prefix.count, size: Int = payload.count) -> String {
+            var comps = URLComponents()
+            comps.scheme = "cbz"
+            comps.host = "page"
+            comps.queryItems = [
+                URLQueryItem(name: "path", value: url.path),
+                URLQueryItem(name: "entry", value: "001.png"),
+                URLQueryItem(name: "offset", value: "\(offset)"),
+                URLQueryItem(name: "size", value: "\(size)"),
+                URLQueryItem(name: "mime", value: "image/png"),
+            ]
+            return comps.string!
+        }
+
+        let validUri = cbzUri(allowedCbz)
+        XCTAssertNotNil(loader.localAspect(validUri))
+        let loaded = expectation(description: "valid cbz slice decodes")
+        loader.load(url: validUri, headers: [:], targetWidthPx: 100) { result in
+            XCTAssertNotNil(result)
+            loaded.fulfill()
+        }
+        wait(for: [loaded], timeout: 5)
+
+        let rejectedUris = [
+            cbzUri(forbiddenCbz),
+            cbzUri(notCbz),
+            cbzUri(allowedCbz, offset: archiveData.count + 10, size: 10),
+            cbzUri(allowedCbz, offset: 0, size: 0),
+        ]
+        for rejected in rejectedUris {
+            XCTAssertNil(loader.localAspect(rejected), "localAspect must reject \(rejected)")
+            let done = expectation(description: "reject \(rejected)")
+            loader.load(url: rejected, headers: [:], targetWidthPx: 100) { result in
+                XCTAssertNil(result, "load must reject \(rejected)")
+                done.fulfill()
+            }
+            wait(for: [done], timeout: 5)
+        }
+        XCTAssertEqual(transport.taskCount, 0)
     }
 }

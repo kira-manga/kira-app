@@ -5,9 +5,11 @@ import me.manga.kira.core.error.TransportErrorMessages
 import me.manga.kira.data.local.entity.SourcesEntity
 import me.manga.kira.domain.model.home.SiteState
 import me.manga.kira.domain.model.home.SourceTab
+import me.manga.kira.domain.model.sources.SourceOrigin
 import me.manga.kira.presentation.features.repo_settings.domain.SourceState
 import me.manga.kira.sources.contracts.isValidSourceBaseUrl
 import me.manga.kira.sources.contracts.model.RuntimeSourceDescriptor
+import me.manga.kira.sources.contracts.model.SourceTrustTier
 
 /**
  * Mappers for the Home + Search slice (Epic H2).
@@ -26,6 +28,13 @@ internal fun SourcesEntity.toSourceTab(descriptor: RuntimeSourceDescriptor): Sou
         // `about:about`). It must not override the validated active descriptor or reach WKWebView.
         baseUrl = baseUrl.takeIf(::isValidSourceBaseUrl) ?: descriptor.baseUrl,
         displayName = descriptor.displayName,
+        origin =
+            if (descriptor.trustTier == SourceTrustTier.EXTERNAL_UNSIGNED && !descriptor.repoId.isNullOrBlank()) {
+                SourceOrigin.CustomRepo(descriptor.repoId.orEmpty())
+            } else {
+                SourceOrigin.BuiltInKira
+            },
+        repoDisplayName = descriptor.repoName,
     )
 
 /** Accepted descriptors are validated; an unknown operational state must still fail closed. */

@@ -90,13 +90,19 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import me.manga.kira.domain.model.sources.Source
+import me.manga.kira.domain.model.sources.SourceOrigin
 import me.manga.kira.presentation.sources.SourcesEffect
 import me.manga.kira.presentation.sources.SourcesIntent
 import me.manga.kira.presentation.sources.SourcesState
 import me.manga.kira.presentation.sources.SourcesViewModel
+import me.manga.kira.ui.common.rememberAppErrorMessageResolver
 import me.manga.kira.ui.components.KiraLoadingState
 import me.manga.kira.ui.components.KiraSocialMediaRow
 import me.manga.kira.ui.generated.resources.Res
+import me.manga.kira.ui.generated.resources.repos_added_snackbar
+import me.manga.kira.ui.generated.resources.repos_external_origin_badge
+import me.manga.kira.ui.generated.resources.repos_refreshed_snackbar
+import me.manga.kira.ui.generated.resources.repos_removed_snackbar
 import me.manga.kira.ui.generated.resources.source_disabled
 import me.manga.kira.ui.generated.resources.source_enabled
 import me.manga.kira.ui.generated.resources.add_manga_site
@@ -413,12 +419,24 @@ internal fun SourcesScreenContent(
     val submittedMessage = stringResource(Res.string.request_submitted_successfully)
     val failedMessage = stringResource(Res.string.request_failed)
     val retryLabel = stringResource(Res.string.retry)
+    val errorMessages = rememberAppErrorMessageResolver()
+    val repoAddedTemplate = stringResource(Res.string.repos_added_snackbar, "%1\$s")
+    val repoRemovedTemplate = stringResource(Res.string.repos_removed_snackbar, "%1\$s")
+    val repoRefreshedTemplate = stringResource(Res.string.repos_refreshed_snackbar, "%1\$s")
+    val currentSubmittedMessage by rememberUpdatedState(submittedMessage)
+    val currentFailedMessage by rememberUpdatedState(failedMessage)
+    val currentRetryLabel by rememberUpdatedState(retryLabel)
+    val currentErrorMessages by rememberUpdatedState(errorMessages)
+    val currentRepoAddedTemplate by rememberUpdatedState(repoAddedTemplate)
+    val currentRepoRemovedTemplate by rememberUpdatedState(repoRemovedTemplate)
+    val currentRepoRefreshedTemplate by rememberUpdatedState(repoRefreshedTemplate)
     // NP Phase 2 P2 (sources complaint subject): the complaint subject is the localized
     // ComplaintType.SITES_ADD display name ("Add Manga Site" / add_manga_site), resolved here in
     // composable scope and threaded into OnSubmitComplaint. Matches native RepoSettingsScreen,
     // which submits getDisplayName(context) as the subject (vs the former VM-side "SITES_ADD"
     // enum name). The Request-Source row pins the type to SITES_ADD, so the subject is fixed.
     val complaintSubject = stringResource(Res.string.add_manga_site)
+    val currentComplaintSubject by rememberUpdatedState(complaintSubject)
     val dispatchIntent: (SourcesIntent) -> Unit = { intent ->
         val candidate = candidateRequest
         when (intent) {
@@ -440,35 +458,66 @@ internal fun SourcesScreenContent(
     // Keep collection stable across mode changes; every child and saved Retry has an owner.
     LaunchedEffect(effects) {
         effects.collect { effect ->
-            val owner = currentRequestOwner
-            if (!legacyRequestAllowed(owner)) return@collect
-            val job = launch {
-                if (!legacyRequestAllowed(owner)) return@launch
-                when (effect) {
-                    is SourcesEffect.RequestSubmitted -> snackbarHostState.showSnackbar(submittedMessage)
-                    is SourcesEffect.RequestFailed -> {
-                        // NP Phase 2 (GAP-SRC-03): failure snackbar offers a "Retry" action (Long
-                        // duration) that re-submits the preserved body, matching the legacy
-                        // RepoSettingsScreen.kt:178-209 onError posture.
-                        val result =
-                            snackbarHostState.showSnackbar(
-                                message = failedMessage,
-                                actionLabel = retryLabel,
-                                duration = SnackbarDuration.Long,
-                            )
-                        if (result == SnackbarResult.ActionPerformed && legacyRequestAllowed(owner)) {
-                            currentOnIntent(
-                                SourcesIntent.OnSubmitComplaint(
-                                    body = effect.body,
-                                    subject = complaintSubject,
-                                ),
-                            )
-                        }
+            when (effect) {
+                is SourcesEffect.RepoAdded -> {
+                    launch {
+                        snackbarHostState.showSnackbar(
+                            currentRepoAddedTemplate.replace("%1\$s", effect.name),
+                        )
                     }
                 }
+                is SourcesEffect.RepoRemoved -> {
+                    launch {
+                        snackbarHostState.showSnackbar(
+                            currentRepoRemovedTemplate.replace("%1\$s", effect.name),
+                        )
+                    }
+                }
+                is SourcesEffect.RepoRefreshed -> {
+                    launch {
+                        snackbarHostState.showSnackbar(
+                            currentRepoRefreshedTemplate.replace("%1\$s", effect.name),
+                        )
+                    }
+                }
+                is SourcesEffect.ShowRepoError -> {
+                    launch {
+                        snackbarHostState.showSnackbar(currentErrorMessages(effect.error))
+                    }
+                }
+                is SourcesEffect.RequestSubmitted,
+                is SourcesEffect.RequestFailed,
+                -> {
+                    val owner = currentRequestOwner
+                    if (!legacyRequestAllowed(owner)) return@collect
+                    val job = launch {
+                        if (!legacyRequestAllowed(owner)) return@launch
+                        when (effect) {
+                            is SourcesEffect.RequestSubmitted ->
+                                snackbarHostState.showSnackbar(currentSubmittedMessage)
+                            is SourcesEffect.RequestFailed -> {
+                                val result =
+                                    snackbarHostState.showSnackbar(
+                                        message = currentFailedMessage,
+                                        actionLabel = currentRetryLabel,
+                                        duration = SnackbarDuration.Long,
+                                    )
+                                if (result == SnackbarResult.ActionPerformed && legacyRequestAllowed(owner)) {
+                                    currentOnIntent(
+                                        SourcesIntent.OnSubmitComplaint(
+                                            body = effect.body,
+                                            subject = currentComplaintSubject,
+                                        ),
+                                    )
+                                }
+                            }
+                            else -> Unit
+                        }
+                    }
+                    snackbarJobs += job
+                    job.invokeOnCompletion { snackbarJobs -= job }
+                }
             }
-            snackbarJobs += job
-            job.invokeOnCompletion { snackbarJobs -= job }
         }
     }
 
@@ -529,7 +578,9 @@ internal fun SourcesScreenContent(
                 // reachable. SourcesList adds Import from storage only for that empty snapshot.
                 else ->
                     SourcesList(
+                        state = state,
                         groups = state.groupedByLanguage,
+                        errorMessages = errorMessages,
                         onIntent = dispatchIntent,
                         onImportFromStorage = onImportFromStorage,
                         contentPadding = innerPadding,
@@ -553,6 +604,36 @@ internal fun SourcesScreenContent(
             onOpenUrl = { url ->
                 if (legacyRequestAllowed(requestOwner)) currentOnOpenUrl(url)
             },
+        )
+    }
+
+    if (state.addRepoDialogOpen) {
+        AddRepoDialog(
+            urlInput = state.addRepoUrlInput,
+            validationError = state.addRepoValidationError,
+            submitError = state.addRepoError,
+            isSubmitting = state.isAddingRepo,
+            errorMessages = errorMessages,
+            onUrlChange = { dispatchIntent(SourcesIntent.OnAddRepoUrlChange(it)) },
+            onConfirm = { dispatchIntent(SourcesIntent.OnSubmitAddRepo) },
+            onDismiss = { dispatchIntent(SourcesIntent.OnDismissAddRepoDialog) },
+        )
+    }
+
+    state.pendingRemoveRepo?.let { repo ->
+        RemoveRepoConfirmationDialog(
+            repo = repo,
+            onConfirm = { dispatchIntent(SourcesIntent.OnConfirmRemoveRepo) },
+            onDismiss = { dispatchIntent(SourcesIntent.OnDismissRemoveRepo) },
+        )
+    }
+
+    state.pendingDeepLinkRepoUrl?.let { deepLinkUrl ->
+        DeepLinkAddRepoConfirmationDialog(
+            url = deepLinkUrl,
+            isSubmitting = state.isAddingRepo,
+            onConfirm = { dispatchIntent(SourcesIntent.OnConfirmDeepLinkRepo) },
+            onDismiss = { dispatchIntent(SourcesIntent.OnDismissDeepLinkRepo) },
         )
     }
 }
@@ -611,8 +692,11 @@ private fun AnimatedSourcesBackground(modifier: Modifier = Modifier) {
 }
 
 @Composable
+@Suppress("FunctionNaming", "ktlint:standard:function-naming", "LongMethod", "LongParameterList")
 private fun SourcesList(
+    state: SourcesState,
     groups: Map<String, List<Source>>,
+    errorMessages: (me.manga.kira.core.error.AppError) -> String,
     onIntent: (SourcesIntent) -> Unit,
     onImportFromStorage: () -> Unit,
     contentPadding: PaddingValues,
@@ -642,6 +726,17 @@ private fun SourcesList(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = spacingLg, vertical = spacingLg),
+                )
+            }
+        }
+        if (!showOnboardingHeadline) {
+            item(key = "repositories-section") {
+                RepositoriesCard(
+                    state = state,
+                    errorMessages = errorMessages,
+                    onIntent = onIntent,
+                    paddingHorizontal = spacingLg,
+                    paddingVertical = spacingMd,
                 )
             }
         }
@@ -1039,12 +1134,33 @@ private fun SourceRow(
         // "manga · <lang>" sublabel (mockup `.st .b`, 12.5px muted) underneath. The lowercase
         // language code reuses the same parens-strip transform as the header.
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = source.displayName,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = source.displayName,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                if (source.origin is SourceOrigin.CustomRepo) {
+                    val badgeLabel =
+                        source.repoDisplayName ?: stringResource(Res.string.repos_external_origin_badge)
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                    ) {
+                        Text(
+                            text = badgeLabel,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
             Text(
                 // Localized enabled/disabled status. The language is already shown in the group
                 // header above, so the per-row sublabel conveys the toggle state instead — and stays

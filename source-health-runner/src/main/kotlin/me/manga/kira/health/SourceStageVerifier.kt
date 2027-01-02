@@ -147,7 +147,7 @@ class SourceStageVerifier(
             }
         }
 
-        val featuredItems = fetchFeaturedIfConfigured(config, client, startPage, findings, metrics)
+        val featuredItems = fetchFeaturedIfConfigured(config, client, findings, metrics)
         val imageTraces = verifySampledCovers(config, homeItems, featuredItems, findings, metrics)
         val allTraces = transport.snapshotTraces() + imageTraces
         val report =
@@ -165,13 +165,12 @@ class SourceStageVerifier(
     private suspend fun fetchFeaturedIfConfigured(
         config: SourceConfig,
         client: GenericSourceClient,
-        startPage: Int,
         findings: MutableList<HealthFinding>,
         metrics: MutableMap<String, String>,
     ): List<FeaturedManga> {
         val spec = config.endpoints["featured"] ?: return emptyList()
         val beforeCount = transport.snapshotTraces().size
-        val result = client.featured(spec.pageStart.coerceAtLeast(startPage))
+        val result = client.featured(spec.pageStart.coerceAtLeast(0))
         val newTraces = transport.snapshotTraces().drop(beforeCount)
         findings += FailureClassifier.detectDomainDrift(STAGE_1, newTraces)
         return when (result) {
@@ -229,6 +228,7 @@ class SourceStageVerifier(
                         effectiveHeaders = effectiveHeaders,
                         config = config,
                         isCover = true,
+                        hostTrust = hostTrust,
                     ),
                 )
             imageTraces += res.traces
@@ -610,15 +610,16 @@ class SourceStageVerifier(
         val imageTraces = mutableListOf<ProbeTrace>()
         var pagesOk = 0
         for (page in pagesToFetch) {
-            // Strict production parity: fetch using ONLY page.headers (exact post-SourceHeaderPolicy output!)
+            val effectiveHeaders = imageVerifier.filterPageHeaders(config, page.url, page.headers, hostTrust)
             val res =
                 imageVerifier.verifyImage(
                     ImageVerifyRequest(
                         stage = STAGE_5,
                         url = page.url,
-                        effectiveHeaders = page.headers,
+                        effectiveHeaders = effectiveHeaders,
                         config = config,
                         isCover = false,
+                        hostTrust = hostTrust,
                     ),
                 )
             imageTraces += res.traces
@@ -756,6 +757,7 @@ class SourceStageVerifier(
             api = config.api,
             language = config.language,
             baseUrl = config.baseUrl,
+            imageBase = config.imageBase.ifBlank { config.baseUrl },
             previousHosts = config.previousHosts,
             identityHosts = config.identityHosts,
             title = details.title.ifBlank { target.title },

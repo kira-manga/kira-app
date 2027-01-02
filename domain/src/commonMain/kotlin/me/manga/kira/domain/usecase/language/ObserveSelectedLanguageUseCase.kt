@@ -73,5 +73,7 @@ import me.manga.kira.domain.repository.LanguageRepository
 class ObserveSelectedLanguageUseCase(
     private val repository: LanguageRepository,
 ) {
+    fun current(): String = repository.currentLanguageCode()
+
     operator fun invoke(): Flow<String> = repository.observeSelectedLanguageCode()
 }

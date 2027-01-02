@@ -10,6 +10,7 @@ import me.manga.kira.data.local.dao.ChapterDownloadDao
 import me.manga.kira.data.local.dao.ChapterArtifactDao
 import me.manga.kira.data.local.dao.ChapterArtifactCommitDao
 import me.manga.kira.data.local.dao.ChapterArtifactRepairDao
+import me.manga.kira.data.local.dao.ExternalSourceRepoDao
 import me.manga.kira.data.local.dao.HistoryDao
 import me.manga.kira.data.local.dao.LibraryDeo
 import me.manga.kira.data.local.dao.MangaDao
@@ -49,6 +50,7 @@ fun databaseModule(): Module = module {
     single<ChapterArtifactCommitDao> { get<MangaDatabase>().chapterArtifactCommitDao() }
     single<ChapterArtifactRepairDao> { get<MangaDatabase>().chapterArtifactRepairDao() }
     single<SourcesDao> { get<MangaDatabase>().sourcesDao() }
+    single<ExternalSourceRepoDao> { get<MangaDatabase>().externalSourceRepoDao() }
     single<SourceCatalogDao> { get<MangaDatabase>().sourceCatalogDao() }
     single<BackupDao> { get<MangaDatabase>().backupDao() }
     single<ReaderProgressDao> { get<MangaDatabase>().readerProgressDao() }

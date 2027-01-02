@@ -11,6 +11,7 @@ final class ReaderPageTransport: NSObject, ReaderPageDownloading, URLSessionDown
         let completion: (Result<ReaderPageFile, Error>) -> Void
         var failure: Error?
         var file: ReaderPageFile?
+        var taintedRedirectChain = false
 
         init(task: URLSessionDownloadTask, trustedHosts: Set<String>, progress: @escaping (Double) -> Void,
              completion: @escaping (Result<ReaderPageFile, Error>) -> Void) {
@@ -80,15 +81,33 @@ final class ReaderPageTransport: NSObject, ReaderPageDownloading, URLSessionDown
                     willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest,
                     completionHandler: @escaping (URLRequest?) -> Void) {
+        let scheme = request.url?.scheme?.lowercased()
+        guard scheme == "https" || scheme == "http" else {
+            completionHandler(nil)
+            return
+        }
         lock.lock()
-        let trustedHosts = transfers[task.taskIdentifier]?.trustedHosts ?? []
+        let transfer = transfers[task.taskIdentifier]
+        let trustedHosts = transfer?.trustedHosts ?? []
+        let alreadyTainted = transfer?.taintedRedirectChain ?? false
+        let hopTainted = readerRedirectHopIsTainted(
+            request,
+            from: response.url,
+            originalURL: task.originalRequest?.url,
+            trustedHosts: trustedHosts
+        )
+        let tainted = alreadyTainted || hopTainted
+        if tainted {
+            transfer?.taintedRedirectChain = true
+        }
         lock.unlock()
         completionHandler(
             readerSanitizedRedirectRequest(
                 request,
                 from: response.url,
                 originalURL: task.originalRequest?.url,
-                trustedHosts: trustedHosts
+                trustedHosts: trustedHosts,
+                tainted: tainted
             )
         )
     }

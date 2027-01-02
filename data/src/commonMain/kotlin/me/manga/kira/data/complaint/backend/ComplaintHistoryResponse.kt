@@ -175,9 +175,7 @@ internal object ComplaintHistoryResponse {
             version,
             tag,
             diagnostic(row, "appVersion", MAX_APP_VERSION_POINTS, MAX_APP_VERSION_BYTES),
-            ComplaintHistoryPlatform.entries.singleOrNull {
-                it.name == row.historyString("platform")
-            } ?: invalidHistory(),
+            parseWirePlatform(row.historyString("platform")),
             diagnostic(row, "osVersion", MAX_DEVICE_DETAIL_POINTS, MAX_DEVICE_DETAIL_BYTES),
             diagnostic(row, "manufacturer", MAX_DEVICE_DETAIL_POINTS, MAX_DEVICE_DETAIL_BYTES),
             diagnostic(row, "deviceModel", MAX_DEVICE_DETAIL_POINTS, MAX_DEVICE_DETAIL_BYTES),
@@ -247,8 +245,9 @@ internal object ComplaintHistoryResponse {
 
 /** Opaque envelope only; the backend, not the app, authenticates the payload/MAC. */
 internal fun validHistoryCursor(value: String): Boolean =
-    value.length <= MAX_HISTORY_CURSOR_LENGTH && Regex("v1\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+").matches(value)
+    value.length <= MAX_HISTORY_CURSOR_LENGTH && HISTORY_CURSOR_REGEX.matches(value)
 
+private val HISTORY_CURSOR_REGEX = Regex("v1\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")
 private const val MAX_HISTORY_CURSOR_LENGTH = 2_048
 
 internal fun malformedHistory(): AppResult.Failure = AppResult.Failure(AppError.Network.Serialization())
@@ -276,3 +275,10 @@ internal fun boundedText(
     }
     if (points !in minimum..maximum) invalidHistory()
 }
+
+private fun parseWirePlatform(token: String): ComplaintHistoryPlatform =
+    when (token) {
+        "ANDROID" -> ComplaintHistoryPlatform.ANDROID
+        "IOS" -> ComplaintHistoryPlatform.IOS
+        else -> invalidHistory()
+    }

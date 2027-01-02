@@ -17,9 +17,13 @@ interface LibraryDeo : ChapterDiscoveryQueries {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertManga(manga: SavedMangaEntity): Long
 
+    @Query("SELECT id FROM saved_manga WHERE api = :api AND canonicalKey = :canonicalKey LIMIT 1")
+    suspend fun getMangaIdByCanonicalKey(api: String, canonicalKey: String): Long?
+
     @Query("SELECT id FROM saved_manga WHERE url = :url LIMIT 1")
     suspend fun getMangaIdByUrl(url: String): Long?
-    @Query("SELECT api, title FROM saved_manga")
+
+    @Query("SELECT api, title FROM saved_manga WHERE isInLibrary = 1")
     fun getSavedMangaApiTitleFlow(): Flow<List<ApiTitle>>
 
 
@@ -31,21 +35,23 @@ interface LibraryDeo : ChapterDiscoveryQueries {
         // 1) upsert your manga (as you already have)
         val inserted = insertManga(manga)
         val mangaId = if (inserted != -1L) inserted
-        else getMangaIdByUrl(manga.url)
+        else getMangaIdByCanonicalKey(manga.api, manga.canonicalKey)
+            ?: getMangaIdByUrl(manga.url)
             ?: return
 
-        // 2) fetch existing chapter URLs
-        val existingUrls = getSavedChapterUrls(mangaId).toSet()
+        // 2) fetch existing chapter canonical keys
+        val existingKeys = getSavedChapterCanonicalKeys(mangaId).toSet()
 
         // 3) filter our new batch
-
         val newChapters = chapters
+            .distinctBy { it.canonicalKey.ifBlank { it.url } }
+            .filterNot { it.canonicalKey in existingKeys }
             .map { it.copy(mangaId = mangaId) }
-            .filter { it.url !in existingUrls }
-
 
         // 4) only insert the truly new ones
-        insertChapters(newChapters)
+        if (newChapters.isNotEmpty()) {
+            insertChapters(newChapters)
+        }
     }
 
     @Query("SELECT id FROM saved_manga WHERE title = :title LIMIT 1")
@@ -112,12 +118,28 @@ interface LibraryDeo : ChapterDiscoveryQueries {
     suspend fun updateLibraryNotificationCover(id: Long, coverUrl: String): Int
 
     /** Delete only preflighted row IDs, never a URL-wide cross-source group. */
+    @Transaction
+    suspend fun deleteLibraryHistory(ids: List<Long>): Int {
+        if (ids.isEmpty()) return 0
+        var total = 0
+        ids.chunked(DELETE_BATCH_SIZE).forEach { batch -> total += deleteLibraryHistoryBatch(batch) }
+        return total
+    }
+
     @Query("DELETE FROM history_items WHERE id IN (:ids)")
-    suspend fun deleteLibraryHistory(ids: List<Long>): Int
+    suspend fun deleteLibraryHistoryBatch(ids: List<Long>): Int
 
     /** Delete only preflighted row IDs, never another owner's matching URL. */
+    @Transaction
+    suspend fun deleteLibraryNotifications(ids: List<Long>): Int {
+        if (ids.isEmpty()) return 0
+        var total = 0
+        ids.chunked(DELETE_BATCH_SIZE).forEach { batch -> total += deleteLibraryNotificationsBatch(batch) }
+        return total
+    }
+
     @Query("DELETE FROM notifications WHERE id IN (:ids)")
-    suspend fun deleteLibraryNotifications(ids: List<Long>): Int
+    suspend fun deleteLibraryNotificationsBatch(ids: List<Long>): Int
 
     @Query("SELECT COUNT(*) FROM chapter_downloads WHERE mangaId = :mangaId")
     suspend fun countLibraryDownloads(mangaId: Long): Int
@@ -150,6 +172,8 @@ interface LibraryDeo : ChapterDiscoveryQueries {
     @Query("UPDATE notifications SET isRead = NOT isRead WHERE chapterId = :chapterId")
     suspend fun markNotificationReadInternal(chapterId: Long)
 }
+
+private const val DELETE_BATCH_SIZE = 500
 
 /*
  * §253 audit-trail postscript — cluster280 §253 sweep (2026-05-29)

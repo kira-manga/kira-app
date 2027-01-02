@@ -8,6 +8,8 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.value
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import platform.CoreFoundation.CFDictionaryRef
 import platform.CoreFoundation.CFRelease
 import platform.CoreFoundation.CFTypeRefVar
@@ -29,7 +31,7 @@ import platform.Security.SecItemUpdate
 import platform.Security.errSecItemNotFound
 import platform.Security.errSecSuccess
 import platform.Security.kSecAttrAccessible
-import platform.Security.kSecAttrAccessibleAfterFirstUnlock
+import platform.Security.kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
 import platform.Security.kSecAttrAccount
 import platform.Security.kSecAttrService
 import platform.Security.kSecClass
@@ -67,8 +69,8 @@ class IosSecureStorage(
 
     private val log = Logger.withTag(TAG)
 
-    override suspend fun put(key: String, value: String) {
-        val data = encodeUtf8(value) ?: return
+    override suspend fun put(key: String, value: String): Unit = withContext(Dispatchers.Default) {
+        val data = encodeUtf8(value) ?: return@withContext
 
         val updateStatus = withCfQuery(kSecValueData to data) { attrs ->
             withCfQuery(
@@ -84,7 +86,7 @@ class IosSecureStorage(
                 kSecAttrService to service,
                 kSecAttrAccount to key,
                 kSecValueData to data,
-                kSecAttrAccessible to kSecAttrAccessibleAfterFirstUnlock,
+                kSecAttrAccessible to kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
             ) { addQuery -> SecItemAdd(addQuery, null) }
             if (addStatus != errSecSuccess) {
                 log.w { "Keychain add failed for '$key' (OSStatus=$addStatus)" }
@@ -94,26 +96,28 @@ class IosSecureStorage(
         }
     }
 
-    override suspend fun get(key: String): String? = memScoped {
-        val resultVar = alloc<CFTypeRefVar>()
-        val status: OSStatus = withCfQuery(
-            kSecClass to kSecClassGenericPassword,
-            kSecAttrService to service,
-            kSecAttrAccount to key,
-            kSecReturnData to NSNumber.numberWithBool(true),
-            kSecMatchLimit to kSecMatchLimitOne,
-        ) { query -> SecItemCopyMatching(query, resultVar.ptr) }
+    override suspend fun get(key: String): String? = withContext(Dispatchers.Default) {
+        memScoped {
+            val resultVar = alloc<CFTypeRefVar>()
+            val status: OSStatus = withCfQuery(
+                kSecClass to kSecClassGenericPassword,
+                kSecAttrService to service,
+                kSecAttrAccount to key,
+                kSecReturnData to NSNumber.numberWithBool(true),
+                kSecMatchLimit to kSecMatchLimitOne,
+            ) { query -> SecItemCopyMatching(query, resultVar.ptr) }
 
-        if (status != errSecSuccess) return@memScoped null
+            if (status != errSecSuccess) return@memScoped null
 
-        val raw = resultVar.value ?: return@memScoped null
-        // SecItemCopyMatching returns a +1 retained CFData; CFBridgingRelease transfers it back to
-        // ARC (balancing the retain) and yields the toll-free-bridged Obj-C object.
-        val nsData = CFBridgingRelease(raw) as? NSData ?: return@memScoped null
-        decodeUtf8(nsData)
+            val raw = resultVar.value ?: return@memScoped null
+            // SecItemCopyMatching returns a +1 retained CFData; CFBridgingRelease transfers it back to
+            // ARC (balancing the retain) and yields the toll-free-bridged Obj-C object.
+            val nsData = CFBridgingRelease(raw) as? NSData ?: return@memScoped null
+            decodeUtf8(nsData)
+        }
     }
 
-    override suspend fun remove(key: String) {
+    override suspend fun remove(key: String): Unit = withContext(Dispatchers.Default) {
         withCfQuery(
             kSecClass to kSecClassGenericPassword,
             kSecAttrService to service,

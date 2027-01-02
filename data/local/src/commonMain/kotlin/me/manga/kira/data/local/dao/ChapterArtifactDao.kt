@@ -27,6 +27,9 @@ interface ChapterArtifactDao {
     @Query("SELECT * FROM chapter_artifacts WHERE token IS NOT NULL")
     suspend fun getUnsettled(): List<ChapterArtifactEntity>
 
+    @Query("SELECT * FROM chapter_artifacts")
+    suspend fun getAll(): List<ChapterArtifactEntity>
+
     @Query("SELECT * FROM chapter_artifacts WHERE mangaId = :mangaId")
     suspend fun getForManga(mangaId: Long): List<ChapterArtifactEntity>
 

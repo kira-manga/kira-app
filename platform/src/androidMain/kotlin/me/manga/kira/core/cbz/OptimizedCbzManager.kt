@@ -17,10 +17,10 @@ import me.manga.kira.platform.device.DeviceTierProbe
 import me.manga.kira.platform.media.PageImageFormat
 import me.manga.kira.platform.media.PageImageMetadata
 import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
-import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
@@ -138,22 +138,19 @@ class OptimizedCbzManager(
             streamPage(file, metadata, admission.plan.bandHeight) { bitmap ->
                 currentCoroutineContext().ensureActive()
                 val name = cbzEntryName(entries.size)
-                zip.putNextEntry(ZipEntry(name))
-                val sink = BoundedCbzEntryOutput(zip, admission.plan.maxEncodedBandBytes)
+                val buffer = ByteArrayOutputStream()
+                val sink = BoundedCbzEntryOutput(buffer, admission.plan.maxEncodedBandBytes)
                 if (!encode(bitmap, webpFormat, settings.webpQuality, sink)) {
                     throw IOException("CBZ bitmap compression failed")
                 }
                 currentCoroutineContext().ensureActive()
-                zip.closeEntry()
+                writeStoredZipEntry(zip, name, buffer.toByteArray())
                 entries += name
             }
         } else {
             val name = "${cbzEntryName(entries.size).substringBeforeLast('.')}.${metadata.format.extension}"
             currentCoroutineContext().ensureActive()
-            zip.putNextEntry(ZipEntry(name))
-            copyCbzPage(file, zip, pagePolicy.bytePolicy)
-            currentCoroutineContext().ensureActive()
-            zip.closeEntry()
+            writeStoredZipEntryFromFile(zip, name, file, pagePolicy.bytePolicy)
             entries += name
         }
     }
@@ -193,7 +190,7 @@ class OptimizedCbzManager(
         val height = bounds.outHeight
         validateCbzSourceBounds(file, width, height)
         if (width != metadata.width || height != metadata.height) throw IOException("CBZ source metadata changed")
-        val estimatedBytes = width * height * ESTIMATED_BYTES_PER_PIXEL
+        val estimatedBytes = width.toLong() * height.toLong() * ESTIMATED_BYTES_PER_PIXEL
         if (height > bandHeight) {
             streamRegions(file, width, height, bandHeight, consume)
         } else {

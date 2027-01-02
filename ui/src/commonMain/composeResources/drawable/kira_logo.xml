@@ -2,8 +2,8 @@
 <!-- Canonical Kira mark converted from design/brand/kira-logo.svg for cross-platform Android/iOS/Desktop support. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="467dp"
-    android:height="319dp"
+    android:width="146dp"
+    android:height="100dp"
     android:viewportWidth="467.19"
     android:viewportHeight="319.48">
     <path android:pathData="M164.66,154.27 L284.47,319.48 L154.27,275.17 L114.34,198.58 L94.64,218.83 L83.15,275.71 L17.83,310.1 L25.91,228.53 L7.56,315.5 L7.55,315.5 L0,319.48 L51.97,86.98 L0,61.26 L145.52,26.8 L119.26,119.81 L200.23,31.73 L203.3,30.97 L172.03,73.16 L217.17,27.55 L328.78,0 L280.19,45.68 L238.09,85.24 L164.66,154.27 Z">

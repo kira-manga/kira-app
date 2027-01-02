@@ -3,11 +3,15 @@ package me.manga.kira.sources.runtime
 import me.manga.kira.data.local.dao.SourcesDao
 import me.manga.kira.data.local.entity.SourcesEntity
 import me.manga.kira.presentation.features.repo_settings.domain.SourceState
+import me.manga.kira.sources.contracts.ExternalRepoRecord
+import me.manga.kira.sources.contracts.OpenSourceNamespace
 import me.manga.kira.sources.contracts.SourceCatalogManifest
 import me.manga.kira.sources.contracts.model.SourceConfig
 
 /**
- * Projects verified source catalog metadata into the `sources` table.
+ * Projects verified official source catalog metadata into the `sources` table scoped strictly to
+ * `origin = "OFFICIAL"` (never touching external `ext:*` rows), and projects restored external
+ * repository sources scoped per `repoId`.
  *
  * Uses the explicit `SourcesEntity.userEditedBaseUrl` flag instead of host-list heuristics, and
  * performs zero multi-table URL rewrites (host-independent canonical DB identity makes domain
@@ -20,15 +24,20 @@ class RoomSourceCatalogProjection(
         configs: List<SourceConfig>,
         disabledApis: Set<String> = emptySet(),
     ) {
-        val existing = sources.getAllSourcesOnce().associateBy { it.name }
-        val activeConfigs = configs.filter { it.lifecycle == LIFECYCLE_ACTIVE }
+        val existingOfficial =
+            sources
+                .getAllSourcesOnce()
+                .filter { it.origin == SourcesEntity.ORIGIN_OFFICIAL }
+                .associateBy { it.name }
+        val officialConfigs = configs.filter { OpenSourceNamespace.isOfficialApiAllowed(it.api) }
+        val activeConfigs = officialConfigs.filter { it.lifecycle == LIFECYCLE_ACTIVE }
         val allDisabledApis =
             buildSet {
-                addAll(disabledApis)
-                configs.filter { it.lifecycle == LIFECYCLE_DISABLED }.forEach { add(it.api) }
+                disabledApis.filter(OpenSourceNamespace::isOfficialApiAllowed).forEach(::add)
+                officialConfigs.filter { it.lifecycle == LIFECYCLE_DISABLED }.forEach { add(it.api) }
             }
         activeConfigs.forEachIndexed { order, config ->
-            val row = existing[config.api]
+            val row = existingOfficial[config.api]
             if (row == null) {
                 sources.insert(config.toSourceEntity(order))
             } else {
@@ -42,15 +51,64 @@ class RoomSourceCatalogProjection(
             )
         }
         allDisabledApis.forEach { api ->
-            if (existing.containsKey(api)) {
+            if (existingOfficial.containsKey(api)) {
                 sources.setEnabledByName(api, false)
             }
         }
         val retainedApis = (activeConfigs.map { it.api } + allDisabledApis).distinct()
         if (retainedApis.isEmpty()) {
-            existing.keys.forEach { sources.deleteSourceByName(it) }
+            existingOfficial.keys.forEach { sources.deleteSourceByName(it) }
         } else {
             sources.deleteOutsideCatalog(retainedApis)
+        }
+    }
+
+    /** Ensures restored external repositories' sources are present in Room without altering official rows. */
+    internal suspend fun projectExternalRepos(
+        repos: List<ExternalRepoRecord>,
+        activeConfigsByRepo: (repoId: String) -> List<SourceConfig>,
+    ) {
+        for (repo in repos) {
+            if (!repo.isEnabled) {
+                sources.setEnabledByRepoId(repo.repoId, false)
+                continue
+            }
+            val configs = activeConfigsByRepo(repo.repoId)
+            val expectedPrefix = "${OpenSourceNamespace.EXTERNAL_PREFIX}${repo.repoId}:"
+            val activeApis = mutableListOf<String>()
+            configs.forEachIndexed { index, config ->
+                if (!config.api.startsWith(expectedPrefix)) return@forEachIndexed
+                activeApis += config.api
+                val siteState = parseSourceStateSafely(config.siteState)
+                val inserted =
+                    sources.insert(
+                        SourcesEntity(
+                            name = config.api,
+                            isEnabled = config.enabled,
+                            priority = EXTERNAL_PRIORITY_BASE + index,
+                            language = config.language,
+                            siteState = siteState,
+                            baseUrl = config.baseUrl,
+                            baseVersion = 0,
+                            imageBaseUrl = config.imageBase,
+                            imageUrlVersion = 0,
+                            userEditedBaseUrl = false,
+                            origin = SourcesEntity.ORIGIN_EXTERNAL,
+                            repoId = repo.repoId,
+                        ),
+                    )
+                if (inserted == -1L) {
+                    sources.updateCatalogMetadata(
+                        api = config.api,
+                        priority = EXTERNAL_PRIORITY_BASE + index,
+                        language = config.language,
+                        siteState = siteState,
+                    )
+                }
+            }
+            if (activeApis.isNotEmpty()) {
+                sources.deleteExternalOutsideCatalog(repo.repoId, activeApis)
+            }
         }
     }
 
@@ -71,6 +129,7 @@ class RoomSourceCatalogProjection(
     private companion object {
         const val LIFECYCLE_ACTIVE = "active"
         const val LIFECYCLE_DISABLED = "disabled"
+        const val EXTERNAL_PRIORITY_BASE = 10_000
     }
 }
 
@@ -96,4 +155,6 @@ private fun SourceConfig.toSourceEntity(order: Int): SourcesEntity =
         imageBaseUrl = imageBase,
         imageUrlVersion = 0,
         userEditedBaseUrl = false,
+        origin = SourcesEntity.ORIGIN_OFFICIAL,
+        repoId = null,
     )

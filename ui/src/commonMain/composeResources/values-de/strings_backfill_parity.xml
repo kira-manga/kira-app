@@ -49,7 +49,7 @@
     <string name="details_downloaded_header">%1$s • %2$d heruntergeladen</string>
     <string name="details_error_help">Hilfe</string>
     <string name="details_menu_share">Teilen</string>
-    <string name="download">Herunterladen </string>
+    <string name="download">Herunterladen</string>
     <string name="download_failed_reason">Fehlgeschlagen: %1$s</string>
     <string name="enable_disable_all_sources">Alle %1$s Quellen aktivieren/deaktivieren</string>
     <string name="error_network_bad_gateway">Ungültiges Gateway</string>
@@ -175,7 +175,7 @@
     <string name="theme_light_desc">Heller Modus</string>
     <string name="title_notifications">Benachrichtigungen</string>
     <string name="unknown">Unbekannt</string>
-    <string name="use_kira_compressor_desc">Verwenden Sie den Jami-Kompressor, um die Kapitelgröße um mehr als fünfzig Prozent zu reduzieren und Speicherplatz zu sparen.</string>
+    <string name="use_kira_compressor_desc">Verwenden Sie den Kira-Kompressor, um die Kapitelgröße um mehr als fünfzig Prozent zu reduzieren und Speicherplatz zu sparen.</string>
     <string name="video_preview">Video-Vorschau</string>
     <string name="whats_new_feature_image">Feature-Bild</string>
     <string name="whats_new_thumbnail">Miniaturansicht %1$d</string>

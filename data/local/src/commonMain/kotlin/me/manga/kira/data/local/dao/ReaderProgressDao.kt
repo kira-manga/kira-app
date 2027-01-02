@@ -23,15 +23,19 @@ abstract class ReaderProgressDao {
         canonicalKey: String,
     ): ReaderWorkStateEntity?
 
-    /** Read-only lookup; checks canonicalKey first, falling back to exact workUrl. */
-    @Query(
-        "SELECT * FROM reader_work_state " +
-            "WHERE api = :api AND (canonicalKey = :workUrl OR workUrl = :workUrl) LIMIT 1",
-    )
-    abstract suspend fun findWork(
+    /** Read-only fallback lookup by raw workUrl (ordered deterministically). */
+    @Query("SELECT * FROM reader_work_state WHERE api = :api AND workUrl = :workUrl ORDER BY workId ASC LIMIT 1")
+    abstract suspend fun findWorkByRawUrl(
         api: String,
         workUrl: String,
     ): ReaderWorkStateEntity?
+
+    /** Read-only lookup; uses indexed canonicalKey first, falling back to exact workUrl. */
+    @Transaction
+    open suspend fun findWork(
+        api: String,
+        workUrl: String,
+    ): ReaderWorkStateEntity? = findWorkByCanonicalKey(api, workUrl) ?: findWorkByRawUrl(api, workUrl)
 
     /** Complete source candidates for diagnostics and tests. */
     @Query("SELECT * FROM reader_work_state WHERE api = :api ORDER BY workId")
@@ -44,15 +48,24 @@ abstract class ReaderProgressDao {
         canonicalKey: String,
     ): ReaderChapterStateEntity?
 
-    /** Looks up one chapter under a durable work anchor by canonicalKey or raw chapterUrl. */
+    /** Fallback lookup by raw chapterUrl under a durable work anchor. */
     @Query(
-        "SELECT * FROM reader_chapter_state " +
-            "WHERE workId = :workId AND (canonicalKey = :chapterUrl OR chapterUrl = :chapterUrl) LIMIT 1",
+        "SELECT * FROM reader_chapter_state WHERE workId = :workId AND chapterUrl = :chapterUrl " +
+            "ORDER BY chapterId ASC LIMIT 1",
     )
-    abstract suspend fun findChapter(
+    abstract suspend fun findChapterByRawUrl(
         workId: Long,
         chapterUrl: String,
     ): ReaderChapterStateEntity?
+
+    /** Looks up one chapter under a durable work anchor by canonicalKey first, then raw chapterUrl. */
+    @Transaction
+    open suspend fun findChapter(
+        workId: Long,
+        chapterUrl: String,
+    ): ReaderChapterStateEntity? {
+        return findChapterByCanonicalKey(workId, chapterUrl) ?: findChapterByRawUrl(workId, chapterUrl)
+    }
 
     /** Complete scoped chapter anchors for a work. */
     @Query("SELECT * FROM reader_chapter_state WHERE workId = :workId ORDER BY chapterId")
@@ -73,21 +86,25 @@ abstract class ReaderProgressDao {
         chapterCanonicalKey: String,
     ): ReaderProgressSnapshot?
 
-    /** Read-only export/read primitive matching canonicalKey or raw URL. */
-    @Query(
-        """
-        SELECT w.workId, c.chapterId, w.workGeneration, c.chapterGeneration, c.pageIndex
-        FROM reader_work_state AS w JOIN reader_chapter_state AS c ON c.workId = w.workId
-        WHERE w.api = :api AND (w.canonicalKey = :workUrl OR w.workUrl = :workUrl)
-          AND (c.canonicalKey = :chapterUrl OR c.chapterUrl = :chapterUrl)
-        LIMIT 1
-        """,
-    )
-    abstract suspend fun findSnapshot(
+    /** Read-only export/read primitive using indexed canonicalKey first, then raw URL fallback. */
+    @Transaction
+    open suspend fun findSnapshot(
         api: String,
         workUrl: String,
         chapterUrl: String,
-    ): ReaderProgressSnapshot?
+    ): ReaderProgressSnapshot? =
+        findSnapshotByCanonicalKey(api, workUrl, chapterUrl)
+            ?: findWork(api, workUrl)?.let { work ->
+                findChapter(work.workId, chapterUrl)?.let { chapter ->
+                    ReaderProgressSnapshot(
+                        workId = work.workId,
+                        chapterId = chapter.chapterId,
+                        workGeneration = work.workGeneration,
+                        chapterGeneration = chapter.chapterGeneration,
+                        pageIndex = chapter.pageIndex,
+                    )
+                }
+            }
 
     /** Creates only a missing anchor keyed by `(api, canonicalKey)`. */
     @Transaction

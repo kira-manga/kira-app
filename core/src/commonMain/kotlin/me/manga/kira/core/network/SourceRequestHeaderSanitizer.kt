@@ -40,21 +40,30 @@ fun interface SourceHostTrust {
  * Enforces the Two-Tier Header Split whenever a request targets a source or CDN host.
  *
  * - **Tier A (Sensitive):** `Cookie`, `Authorization`, `Proxy-Authorization`, `X-Api-Key`,
- *   `Api-Key`, `X-Auth-Token`, and any header name containing `token`, `secret`, or `password`
- *   (case-insensitive). Forwarded ONLY to Tier A exact origins.
+ *   `Api-Key`, `X-Auth-Token`, and any header name containing `token`, `secret`, `password`,
+ *   `apikey`, `api-key`, `auth`, `session`, `cookie`, or `credential` (case-insensitive).
+ *   Forwarded ONLY to Tier A exact origins.
  * - **Tier B (Public Transport):** `User-Agent`, origin-only `Referer` (`scheme://host[:port]/`),
  *   `Accept`, `Accept-Language`. Forwarded to Tier A origins and Tier B hosts (dot-bounded HTTPS
  *   `trustedDomainSuffixes` + `www.`/apex).
+ * - **Untrusted:** strict allowlist `<= Tier B` (`User-Agent`, `Accept`, `Accept-Language` only;
+ *   no `Referer` or custom headers).
  */
 object SourceRequestHeaderSanitizer {
     private val SENSITIVE_HEADER_NAMES =
         setOf(
             "cookie",
+            "cookie2",
+            "set-cookie",
             "authorization",
             "proxy-authorization",
             "x-api-key",
             "api-key",
+            "apikey",
             "x-auth-token",
+            "x-session-id",
+            "x-csrf-token",
+            "x-xsrf-token",
         )
 
     private val SENSITIVE_SUBSTRINGS =
@@ -62,6 +71,12 @@ object SourceRequestHeaderSanitizer {
             "token",
             "secret",
             "password",
+            "apikey",
+            "api-key",
+            "auth",
+            "session",
+            "cookie",
+            "credential",
         )
 
     private val PUBLIC_TRANSPORT_HEADER_NAMES =
@@ -72,14 +87,22 @@ object SourceRequestHeaderSanitizer {
             "accept-language",
         )
 
+    private val UNTRUSTED_HEADER_NAMES =
+        setOf(
+            "user-agent",
+            "accept",
+            "accept-language",
+        )
+
     fun isSensitiveHeader(name: String): Boolean {
         val normalized = name.trim().lowercase()
         return normalized in SENSITIVE_HEADER_NAMES ||
             SENSITIVE_SUBSTRINGS.any { needle -> needle in normalized }
     }
 
-    fun isPublicTransportHeader(name: String): Boolean =
-        name.trim().lowercase() in PUBLIC_TRANSPORT_HEADER_NAMES
+    fun isPublicTransportHeader(name: String): Boolean = name.trim().lowercase() in PUBLIC_TRANSPORT_HEADER_NAMES
+
+    fun isUntrustedAllowedHeader(name: String): Boolean = name.trim().lowercase() in UNTRUSTED_HEADER_NAMES
 
     fun hasSensitiveHeader(headers: Map<String, String>): Boolean = headers.keys.any(::isSensitiveHeader)
 
@@ -116,29 +139,32 @@ object SourceRequestHeaderSanitizer {
     fun extractHost(url: String): String? = CanonicalUrlNormalizer.extractOrigin(url)?.host
 
     /**
-     * Returns [headers] unchanged if no sensitive headers are present or [isTrustedHost] approves
-     * the target [url]'s host; otherwise returns a copy without sensitive headers.
+     * Legacy host-predicate sanitizer. When [isTrustedHost] approves the target [url]'s host,
+     * preserves headers (normalizing `Referer` to origin-only); otherwise enforces Tier B public
+     * transport allowlist with origin-only `Referer` (stripping all sensitive and custom headers).
      */
     fun sanitize(
         url: String,
         headers: Map<String, String>,
         isTrustedHost: (String) -> Boolean,
-    ): Map<String, String> =
-        if (!hasSensitiveHeader(headers)) {
-            headers
+    ): Map<String, String> {
+        val host = extractHost(url)
+        return if (host != null && isTrustedHost(host)) {
+            sanitizeTierA(headers)
         } else {
-            val host = extractHost(url)
-            if (host != null && isTrustedHost(host)) headers else stripSensitiveHeaders(headers)
+            sanitizeTierBOnly(headers)
         }
+    }
 
     /**
      * Enforces the Two-Tier Header Split via [hostTrust] for [api] against [url], failing closed
      * whenever [api] is null/blank or [hostTrust] does not approve the target origin.
      *
-     * - Tier A (`allowsSensitiveHeaders`): preserves all headers.
+     * - Tier A (`allowsSensitiveHeaders`): preserves all headers (normalizing `Referer` to origin).
      * - Tier B (`allowsPublicTransportHeaders`): strips all Tier A sensitive headers and keeps
      *   only Tier B public transport headers with origin-only `Referer`.
-     * - Untrusted: strips all Tier A sensitive headers and normalizes any `Referer` to origin-only.
+     * - Untrusted: enforces a strict allowlist `<= Tier B` (`User-Agent`, `Accept`,
+     *   `Accept-Language` only; drops `Referer`, sensitive, and custom headers).
      */
     fun sanitizeForApi(
         api: String?,
@@ -152,15 +178,20 @@ object SourceRequestHeaderSanitizer {
             hostTrust.allowsPublicTransportHeaders(api, url) -> sanitizeTierBOnly(headers)
             else -> sanitizeUntrusted(headers)
         }
-
-    private fun sanitizeTierBOnly(headers: Map<String, String>): Map<String, String> =
-        buildMap {
-            for ((name, value) in headers) {
-                if (isSensitiveHeader(name) || !isPublicTransportHeader(name)) continue
-                putSanitizedHeader(name, value)
-            }
-        }
 }
+
+private fun sanitizeTierBOnly(headers: Map<String, String>): Map<String, String> =
+    buildMap {
+        for ((name, value) in headers) {
+            if (
+                SourceRequestHeaderSanitizer.isSensitiveHeader(name) ||
+                !SourceRequestHeaderSanitizer.isPublicTransportHeader(name)
+            ) {
+                continue
+            }
+            putSanitizedHeader(name, value)
+        }
+    }
 
 private fun sanitizeTierA(headers: Map<String, String>): Map<String, String> =
     buildMap {
@@ -172,8 +203,13 @@ private fun sanitizeTierA(headers: Map<String, String>): Map<String, String> =
 private fun sanitizeUntrusted(headers: Map<String, String>): Map<String, String> =
     buildMap {
         for ((name, value) in headers) {
-            if (SourceRequestHeaderSanitizer.isSensitiveHeader(name)) continue
-            putSanitizedHeader(name, value)
+            if (
+                SourceRequestHeaderSanitizer.isSensitiveHeader(name) ||
+                !SourceRequestHeaderSanitizer.isUntrustedAllowedHeader(name)
+            ) {
+                continue
+            }
+            put(name, value)
         }
     }
 

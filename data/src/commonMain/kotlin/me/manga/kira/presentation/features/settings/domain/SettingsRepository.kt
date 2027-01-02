@@ -1,13 +1,11 @@
 package me.manga.kira.presentation.features.settings.domain
 
 import kotlinx.coroutines.flow.Flow
-import me.manga.kira.platform.filesystem.AppFileSystem
-import me.manga.kira.platform.filesystem.clearCacheLargerThan
-import me.manga.kira.platform.filesystem.folderSize
-import me.manga.kira.platform.storage.DataStoreHelper
 import me.manga.kira.core.storage.SharedPrefsHelper
 import me.manga.kira.core.storage.StorageKeys
-import me.manga.kira.presentation.features.settings.data.ONE_MB
+import me.manga.kira.platform.filesystem.AppFileSystem
+import me.manga.kira.platform.filesystem.folderSize
+import me.manga.kira.platform.storage.DataStoreHelper
 
 /**
  * Migration notes (Phase 8.13 batch B):
@@ -48,6 +46,8 @@ class SettingsRepository(
     val readingModeFlow = ds.readingModeFlow
     val languageFlow: Flow<String> = ds.languageFlow
 
+    fun currentLanguage(): String = ds.currentLanguage()
+
     suspend fun setLanguage(code: String) = ds.setLanguage(code)
     suspend fun setDownloadedOnly(v: Boolean) = ds.setDownloadedOnly(v)
     suspend fun setIncognito(v: Boolean) = ds.setIncognito(v)
@@ -81,30 +81,18 @@ class SettingsRepository(
     // Provide Flow<Boolean> for dark mode
     val darkModeFlow: Flow<Boolean> = prefsHelper.booleanPrefFlow(
         key = StorageKeys.KEY_THEME_MODE,
-        default = isDarkMode(),
+        default = false,
     )
 
     val followSystemFlow: Flow<Boolean> = prefsHelper.booleanPrefFlow(
         key = StorageKeys.KEY_THEME_SYSTEM,
-        default = true, // or true, whatever makes sense for first-run
+        default = true,
     )
 
     val pureBlackFlow: Flow<Boolean> = prefsHelper.booleanPrefFlow(
         key = StorageKeys.KEY_PURE_BLACK,
-        default = isPureBlack(),
+        default = true,
     )
-
-    /**
-     * Source: `fun clearFilesLargerThan1MB(dir: File)` taking an arbitrary directory.
-     *
-     * Port: [AppFileSystem.clearCacheLargerThan] sweeps the platform [AppFileSystem.cacheDir] and,
-     * on Android, [AppFileSystem.externalCacheDir] — restoring native parity (the source cleared
-     * both `context.cacheDir` and `context.externalCacheDir`). No-op on the external sweep where
-     * the platform has no external cache (iOS/Desktop).
-     */
-    fun clearFilesLargerThan1MB() {
-        fs.clearCacheLargerThan(ONE_MB)
-    }
 
     /**
      * Source: `fun getFolderSize(dir: File): Long` walking an arbitrary directory.

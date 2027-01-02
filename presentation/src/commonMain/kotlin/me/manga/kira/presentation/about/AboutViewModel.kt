@@ -107,23 +107,32 @@ import me.manga.kira.presentation.mvi.MviViewModel
 class AboutViewModel(
     private val getAppMetadata: GetAppMetadataUseCase,
 ) : MviViewModel<AboutState, AboutIntent, AboutEffect>(
-        initialState = AboutState(),
+        initialState =
+            getAppMetadata.current().let { metadata ->
+                AboutState(
+                    isLoading = false,
+                    versionName = metadata.versionName,
+                    packageName = metadata.packageName,
+                )
+            },
     ) {
     init {
-        launchSafely {
-            try {
-                val metadata = getAppMetadata()
-                updateState {
-                    it.copy(
-                        versionName = metadata.versionName,
-                        packageName = metadata.packageName,
-                    )
+        if (state.value.versionName.isEmpty() || state.value.packageName.isEmpty()) {
+            launchSafely {
+                try {
+                    val metadata = getAppMetadata()
+                    updateState {
+                        it.copy(
+                            versionName = metadata.versionName,
+                            packageName = metadata.packageName,
+                        )
+                    }
+                } finally {
+                    // Clear the loading flag even if the (documented infallible) metadata read throws,
+                    // so the screen never hangs on a spinner; launchSafely routes the throw to
+                    // onUnhandledError.
+                    updateState { it.copy(isLoading = false) }
                 }
-            } finally {
-                // Clear the loading flag even if the (documented infallible) metadata read throws,
-                // so the screen never hangs on a spinner; launchSafely routes the throw to
-                // onUnhandledError.
-                updateState { it.copy(isLoading = false) }
             }
         }
     }

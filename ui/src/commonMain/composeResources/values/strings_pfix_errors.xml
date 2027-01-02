@@ -16,7 +16,7 @@
     <!-- HTTP 403 — native `State.kt:37`. Cloudflare / bot challenge; native steers the user to the
          in-screen Help action (which opens the WebView 403-recovery flow). Trailing space is
          native-verbatim. -->
-    <string name="error_network_forbidden">Forbidden Click On Help To Solve The Problem </string>
+    <string name="error_network_forbidden">Forbidden. Tap Help to resolve the issue.</string>
 
     <!-- HTTP 404 — native `State.kt:38`. -->
     <string name="error_network_not_found">Not Found</string>

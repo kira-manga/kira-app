@@ -11,7 +11,7 @@ enum class ComplaintEditReceiptRejection {
 
 /** Original edit receipt only: never current content, ownership, or a fresh action tag. */
 sealed interface ComplaintEditApplication {
-    class Applied(
+    data class Applied(
         val id: String,
         val version: Long,
     ) : ComplaintEditApplication {

@@ -49,7 +49,8 @@ sealed class Screen(val route: String) {
 
     @Serializable
     data class RepoSettings(
-        val isFirstOpen: Boolean = false
+        val isFirstOpen: Boolean = false,
+        val pendingRepoUrl: String? = null,
     ) : Screen("me.manga.kira.navigation.Screen.RepoSettings")
 
     @Serializable

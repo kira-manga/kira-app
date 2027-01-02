@@ -73,6 +73,9 @@ class LibraryRefreshWorker(
         applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     }
 
+    @Volatile
+    private var terminalNotificationPosted = false
+
     private fun createRefreshChannelIfNeeded(resources: Context) {
         // minSdk = 26 so NotificationChannel is always available.
         val channel =
@@ -106,6 +109,7 @@ class LibraryRefreshWorker(
 
     override suspend fun doWork(): Result =
         supervisorScope {
+            terminalNotificationPosted = false
             try {
                 // Foreground promotion and its notification service/channel are optional to
                 // Updates persistence, including API 31+ service restrictions and SecurityException.
@@ -129,7 +133,9 @@ class LibraryRefreshWorker(
                 }
                 Result.failure()
             } finally {
-                cleanupNotification()
+                if (!terminalNotificationPosted) {
+                    cleanupNotification()
+                }
             }
         }
 
@@ -210,6 +216,9 @@ class LibraryRefreshWorker(
     ) {
         try {
             notificationManager.notify(NOTIF_ID, buildNotification(text, progress, isComplete, isError))
+            if (isComplete) {
+                terminalNotificationPosted = true
+            }
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Exception) {

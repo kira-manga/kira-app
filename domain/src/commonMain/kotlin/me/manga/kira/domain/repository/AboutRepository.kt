@@ -84,6 +84,11 @@ import me.manga.kira.domain.model.about.AppMetadata
  *  convention.
  */
 interface AboutRepository {
+    /**
+     * Synchronous snapshot of the running app's metadata for initial ViewModel state, avoiding a
+     * first-frame flash before [getMetadata] completes.
+     */
+    fun current(): AppMetadata = AppMetadata(versionName = "", packageName = "")
 
     /**
      * Returns the running app's metadata snapshot. Suspend for forward-compatibility with a

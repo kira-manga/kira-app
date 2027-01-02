@@ -20,16 +20,18 @@ class AndroidLocaleResources(
     /** Reuses resources only while both the complete raw configuration and effective locales match. */
     val resources: Resources
         @Synchronized get() {
-            val base = Configuration(rawBase.resources.configuration)
-            val configuration = locales.configuration(base)
+            val rawConfig = rawBase.resources.configuration
+            val effectiveLocales = locales.effectiveLocales()
             val previous = cachedContext
-            if (previous == null || cachedBase != base || cachedLocales != configuration.locales) {
-                val context = rawBase.createConfigurationContext(configuration)
-                cachedBase = base
-                cachedLocales = configuration.locales
-                cachedContext = context
-                return context.resources
+            if (previous != null && cachedBase == rawConfig && cachedLocales == effectiveLocales) {
+                return previous.resources
             }
-            return previous.resources
+            val base = Configuration(rawConfig)
+            val configuration = Configuration(base).apply { setLocales(effectiveLocales) }
+            val context = rawBase.createConfigurationContext(configuration)
+            cachedBase = base
+            cachedLocales = configuration.locales
+            cachedContext = context
+            return context.resources
         }
 }

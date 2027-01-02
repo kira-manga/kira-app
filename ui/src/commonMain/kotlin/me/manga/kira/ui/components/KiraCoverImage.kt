@@ -110,18 +110,14 @@ fun KiraCoverImage(
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(
-                        // Matches the native MangaCard bottom info overlay value-for-value: a
-                        // full-height verticalGradient(Transparent -> Black @ 0.8). Both current
-                        // callers (Library card, Featured carousel) rely on this built-in scrim as
-                        // the title / action-icon backdrop, so the end alpha is the native 0.8
-                        // (was a weaker 0.45 with a 0.55 start stop).
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.8f),
-                        ),
-                    ),
+                    .background(KiraCoverScrimBrush),
             )
         }
     }
 }
+
+private val KiraCoverScrimBrush: Brush =
+    Brush.verticalGradient(
+        0f to Color.Transparent,
+        1f to Color.Black.copy(alpha = 0.8f),
+    )

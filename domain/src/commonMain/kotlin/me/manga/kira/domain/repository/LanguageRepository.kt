@@ -82,6 +82,11 @@ import me.manga.kira.domain.model.language.Language
  *    §§292 + 350.
  */
 interface LanguageRepository {
+    /**
+     * Synchronous snapshot of the persisted language code for initial ViewModel state, avoiding a
+     * first-frame flash before [observeSelectedLanguageCode] emits.
+     */
+    fun currentLanguageCode(): String = ""
 
     /**
      * Reactive selected language code. Emits the latest IETF tag persisted in

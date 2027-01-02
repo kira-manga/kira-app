@@ -36,15 +36,28 @@ class ThemeViewModelTest {
 
     @AfterTest fun tearDown() = Dispatchers.resetMain()
 
-    private class RecordingThemeRepository : ThemeRepository {
+    private class RecordingThemeRepository(
+        var initialTheme: AppTheme = AppTheme.System,
+        var initialPureBlack: Boolean = true,
+        var themeFlowOverride: Flow<AppTheme>? = null,
+        var pureBlackFlowOverride: Flow<Boolean>? = null,
+    ) : ThemeRepository {
         val themeUpstream = MutableSharedFlow<AppTheme>(replay = 1)
         val pureBlackUpstream = MutableSharedFlow<Boolean>(replay = 1)
         val writes = mutableListOf<String>()
-        override fun observeAppTheme(): Flow<AppTheme> = themeUpstream
+
+        override fun currentTheme(): AppTheme = initialTheme
+
+        override fun currentPureBlack(): Boolean = initialPureBlack
+
+        override fun observeAppTheme(): Flow<AppTheme> = themeFlowOverride ?: themeUpstream
+
         override suspend fun setAppTheme(theme: AppTheme) {
             writes += "theme:$theme"
         }
-        override fun observePureBlack(): Flow<Boolean> = pureBlackUpstream
+
+        override fun observePureBlack(): Flow<Boolean> = pureBlackFlowOverride ?: pureBlackUpstream
+
         override suspend fun setPureBlack(enabled: Boolean) {
             writes += "pureBlack:$enabled"
         }
@@ -58,19 +71,37 @@ class ThemeViewModelTest {
     )
 
     @Test
-    fun eitherUpstreamEmission_clearsLoading_andProjectsOnlyItsOwnField() = runTest {
-        val repo = RecordingThemeRepository()
+    fun initialState_isSeededSynchronously_andEachUpstreamProjectsOnlyItsOwnField() = runTest {
+        val repo = RecordingThemeRepository(initialTheme = AppTheme.System, initialPureBlack = true)
         val vm = viewModel(repo)
-        assertTrue(vm.state.value.isLoading)
+        assertFalse(vm.state.value.isLoading, "sync current() seed eliminates first-frame loading flash")
+        assertEquals(AppTheme.System, vm.state.value.theme)
+        assertTrue(vm.state.value.pureBlack)
 
         repo.pureBlackUpstream.tryEmit(false)
-        assertFalse(vm.state.value.isLoading, "first emission from EITHER upstream clears the spinner")
+        assertFalse(vm.state.value.isLoading)
         assertFalse(vm.state.value.pureBlack)
         assertEquals(AppTheme.System, vm.state.value.theme, "the theme field keeps its default — no cross-trigger")
 
         repo.themeUpstream.tryEmit(AppTheme.Dark)
         assertEquals(AppTheme.Dark, vm.state.value.theme)
         assertFalse(vm.state.value.pureBlack, "the pureBlack field is untouched by the theme emission")
+    }
+
+    @Test
+    fun upstreamFlowErrors_areCaughtSafelyWithoutCrashing() = runTest {
+        val repo =
+            RecordingThemeRepository(
+                initialTheme = AppTheme.Dark,
+                initialPureBlack = false,
+                themeFlowOverride = kotlinx.coroutines.flow.flow { error("corrupt theme store") },
+                pureBlackFlowOverride = kotlinx.coroutines.flow.flow { error("corrupt pureBlack store") },
+            )
+        val vm = viewModel(repo)
+
+        assertFalse(vm.state.value.isLoading)
+        assertEquals(AppTheme.Dark, vm.state.value.theme)
+        assertFalse(vm.state.value.pureBlack)
     }
 
     @Test

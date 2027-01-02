@@ -229,4 +229,14 @@ class ComplaintFirestoreRestDataSourceTest {
             assertFailsWith<IllegalStateException> { source.sendComplaint(complaint(id = "")) }
             assertTrue(requests.isEmpty())
         }
+
+    @Test
+    fun readFailures_propagateInsteadOfReturningEmptyList() =
+        runTest {
+            val requests = mutableListOf<HttpRequestData>()
+            val source = dataSource(requests) { "server failure" to HttpStatusCode.InternalServerError }
+
+            assertFailsWith<IllegalStateException> { source.getComplaintsByUser("device-user") }
+            assertFailsWith<IllegalStateException> { source.getAllComplaints() }
+        }
 }

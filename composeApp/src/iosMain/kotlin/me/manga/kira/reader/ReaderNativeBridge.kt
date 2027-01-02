@@ -1,8 +1,11 @@
 package me.manga.kira.reader
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import me.manga.kira.core.error.AppError
+import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.domain.model.Chapter
 import me.manga.kira.domain.model.Manga
 import me.manga.kira.domain.model.reader.ReadingMode
@@ -13,6 +16,7 @@ import me.manga.kira.presentation.reader.ReaderState
 import me.manga.kira.presentation.reader.ReaderViewModel
 import me.manga.kira.presentation.reader.buildReaderFeed
 import platform.UIKit.UIViewController
+import kotlin.concurrent.Volatile
 
 /**
  * Swift-facing bridge for the native iOS reader (`IOS_NATIVE_READER.md`).
@@ -28,8 +32,13 @@ import platform.UIKit.UIViewController
  * `ReaderViewModel`.
  */
 object ReaderNativeBridge {
+    @Volatile
     private var factory: ((ReaderNativeSession) -> UIViewController)? = null
+
+    @Volatile
     private var themeApplier: ((UIViewController, Boolean) -> Unit)? = null
+
+    @Volatile
     private var cacheClearer: (() -> Unit)? = null
 
     /**
@@ -61,6 +70,7 @@ object ReaderNativeBridge {
     internal fun create(session: ReaderNativeSession): UIViewController? = factory?.invoke(session)
 
     /** Active Kira dark-theme state read by the native reader VC on launch and live updates. */
+    @Volatile
     var isDarkTheme: Boolean = false
         private set
 
@@ -82,6 +92,7 @@ object ReaderNativeBridge {
      * reader is first shown — Swift falls back to English. Reusing the shared resources keeps the native
      * reader's wording identical to the Compose reader across all locales.
      */
+    @Volatile
     var strings: IosReaderStrings? = null
         private set
 
@@ -205,11 +216,17 @@ class ReaderNativeSession internal constructor(
     // property and recursively submitted OpenChapterInWebView forever on the main thread.
     private val onOpenInWebViewEffect: (url: String, api: String) -> Unit,
     private val onSolveCloudflare: (url: String, api: String) -> Unit,
-    private val trustedHostsForApi: (String) -> Set<String> = { emptySet() },
+    private val hostTrust: SourceHostTrust = SourceHostTrust { _, _ -> false },
+    private val tierATrustedHostsForApi: (String) -> Set<String> = { emptySet() },
     private val formatError: (AppError) -> String = {
         ReaderNativeBridge.strings?.couldntLoadChapter ?: "Couldn't load this chapter"
     },
 ) {
+    private data class RefreshedHeaderOverlay(
+        val refreshKey: Int = 0,
+        val extraHeaders: Map<String, String> = emptyMap(),
+    )
+
     private val lifecycle =
         ReaderNativeLifecycle(
             scope = scope,
@@ -218,6 +235,14 @@ class ReaderNativeSession internal constructor(
         )
 
     private val feedProjection = ReaderNativeFeedProjection()
+    private val headerOverlay = MutableStateFlow(RefreshedHeaderOverlay())
+
+    internal fun applyRefreshedHeaders(
+        refreshKey: Int,
+        headers: Map<String, String>,
+    ) {
+        headerOverlay.value = RefreshedHeaderOverlay(refreshKey = refreshKey, extraHeaders = headers)
+    }
 
     /**
      * Swift registers its UI callbacks and starts observation. [onSnapshot] fires with the current
@@ -232,7 +257,9 @@ class ReaderNativeSession internal constructor(
     ): ReaderNativeAttachment {
         val attachment = lifecycle.attach()
         attachment.scope.launch {
-            viewModel.state.collect { onSnapshot(it.toSnapshot()) }
+            combine(viewModel.state, headerOverlay) { state, overlay ->
+                state.toSnapshot(overlay)
+            }.collect { onSnapshot(it) }
         }
         attachment.scope.launch {
             viewModel.effects.collect { handleEffect(it, onShowNotInLibrary, onShowError) }
@@ -281,10 +308,17 @@ class ReaderNativeSession internal constructor(
         lifecycle.close()
     }
 
-    private fun ReaderState.toSnapshot(): IosReaderSnapshot {
+    private fun ReaderState.toSnapshot(overlay: RefreshedHeaderOverlay): IosReaderSnapshot {
         val api = manga?.api.orEmpty()
-        val trustedHosts = trustedHostsForApi(api)
-        val feed = feedProjection.project(this, trustedHosts)
+        val tierATrustedHosts = tierATrustedHostsForApi(api)
+        val feed =
+            feedProjection.project(
+                state = this,
+                api = api,
+                hostTrust = hostTrust,
+                extraHeaders = overlay.extraHeaders,
+                headerRefreshKey = overlay.refreshKey,
+            )
         return IosReaderSnapshot(
             isLoading = isLoading,
             isInitialLoading = isInitialLoading,
@@ -307,7 +341,7 @@ class ReaderNativeSession internal constructor(
             activeChapterPageCount = activeChapterPageCount,
             activeChapterStartIndex = activeChapterPageIndices.firstOrNull() ?: 0,
             feedSignature = feed.revision,
-            trustedHosts = trustedHosts,
+            trustedHosts = tierATrustedHosts,
         )
     }
 }

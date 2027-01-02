@@ -13,21 +13,64 @@ internal class ChapterArtifactGates {
     private val chapters = mutableMapOf<Long, ChapterGate>()
     private val parents = mutableMapOf<Long, ParentArtifactGate>()
 
-    suspend fun chapter(chapterId: Long): ChapterGate =
-        registry.withLock { chapters.getOrPut(chapterId) { ChapterGate() } }
+    suspend fun <T> withChapter(
+        chapterId: Long,
+        action: suspend (ChapterGate) -> T,
+    ): T {
+        val gate =
+            registry.withLock {
+                chapters.getOrPut(chapterId) { ChapterGate() }.also { it.refs++ }
+            }
+        return try {
+            action(gate)
+        } finally {
+            withContext(NonCancellable) {
+                registry.withLock {
+                    if (--gate.refs == 0 && !gate.hasActiveUses && chapters[chapterId] === gate) {
+                        chapters.remove(chapterId)
+                    }
+                }
+            }
+        }
+    }
 
-    suspend fun parent(mangaId: Long): ParentArtifactGate =
-        registry.withLock { parents.getOrPut(mangaId) { ParentArtifactGate() } }
+    suspend fun <T> withParent(
+        mangaId: Long,
+        action: suspend (ParentArtifactGate) -> T,
+    ): T {
+        val gate =
+            registry.withLock {
+                parents.getOrPut(mangaId) { ParentArtifactGate() }.also { it.refs++ }
+            }
+        return try {
+            action(gate)
+        } finally {
+            withContext(NonCancellable) {
+                registry.withLock {
+                    if (--gate.refs == 0 && !gate.isBusy && parents[mangaId] === gate) {
+                        parents.remove(mangaId)
+                    }
+                }
+            }
+        }
+    }
+
+    internal suspend fun chapterGateCountForTest(): Int = registry.withLock { chapters.size }
+
+    internal suspend fun parentGateCountForTest(): Int = registry.withLock { parents.size }
 }
 
 /** Admission refuses a closing parent instead of parking a producer that removal must drain. */
 internal class ParentArtifactGate {
+    internal var refs: Int = 0
     private val state = Mutex()
     private val removal = Mutex()
     private var closing = false
     private var admissions = 0
     private var drained = CompletableDeferred<Unit>().also { it.complete(Unit) }
     private var reopened = CompletableDeferred<Unit>().also { it.complete(Unit) }
+
+    val isBusy: Boolean get() = closing || admissions > 0
 
     suspend fun <T> admit(onClosed: (Deferred<Unit>) -> Unit = {}, action: suspend () -> T): T? {
         if (!state.withLock {
@@ -59,9 +102,12 @@ internal class ParentArtifactGate {
 }
 
 internal class ChapterGate {
+    internal var refs: Int = 0
     val transition = Mutex()
     val files = Mutex()
     private val uses = mutableMapOf<String, FileUsers>()
+
+    val hasActiveUses: Boolean get() = uses.isNotEmpty()
 
     // These three methods run under transition, including before completing the deferred.
     fun acquire(token: String) {

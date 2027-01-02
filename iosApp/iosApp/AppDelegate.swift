@@ -45,9 +45,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     /// (main-thread only) — i.e. "one is in flight". Submitted, not just running, because the engine can
     /// fire many `workBecamePending` signals in a burst (e.g. queueing several chapters, or instant
     /// retries of 403'd chapters); coalescing on submit keeps exactly ONE Live Activity instead of a
-    /// flurry where some flash "failed". Cleared on completion/expiry, and defensively on didBecomeActive
-    /// so a submit that never started (raced suspension) can't deadlock future submits.
+    /// flurry where some flash "failed". Cleared on completion/expiry, and defensively on
+    /// `willEnterForeground` after backgrounding when no task is actively running so a submit that
+    /// never started (raced suspension) can't deadlock future submits without breaking coalescing
+    /// during transient foreground interruptions (Control Center, Notification Center, alerts).
     private var continuedTaskActive = false
+    /// True strictly while `handleContinuedTask` is actively executing (main-thread only).
+    private var continuedTaskRunning = false
+    /// Tracks whether the app actually entered background since the last foreground transition.
+    private var didEnterBackgroundSinceLastForeground = false
 
     /// True between `didBecomeActive` and `didEnterBackground` — i.e. the user is actually in the app.
     /// A `BGContinuedProcessingTask` only reliably *starts* from a FOREGROUND submit; submitting one
@@ -149,14 +155,24 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.handleEnteredBackground() }
         NotificationCenter.default.addObserver(
+            forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            bgLog("lifecycle.willEnterForeground")
+            if self.didEnterBackgroundSinceLastForeground {
+                self.didEnterBackgroundSinceLastForeground = false
+                // Clear a stuck submission latch after returning from background, but never while a
+                // continued task is actively executing.
+                if !self.continuedTaskRunning {
+                    self.continuedTaskActive = false
+                }
+            }
+        }
+        NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
             bgLog("lifecycle.didBecomeActive")
             self?.appIsForeground = true
-            // Reset the coalesce latch on reopen: any continued task is gone (its Live Activity dismissed),
-            // and a submit that raced suspension may have left the latch stuck. A fresh foreground submit
-            // (workPending) can then arm a new Live Activity.
-            self?.continuedTaskActive = false
             self?.refreshDeviceStress()
             self?.clearDeliveredNotificationsAndBadge()
         }
@@ -217,6 +233,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     private func handleEnteredBackground() {
         appIsForeground = false
+        didEnterBackgroundSinceLastForeground = true
         let pending = IosBackgroundBridgeKt.hasPendingDownloadWork()
         bgLog("lifecycle.didEnterBackground hasPendingWork=\(pending)")
         guard pending else { return }
@@ -272,19 +289,27 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     /// Backlog M2: BGAppRefreshTask handler — re-arm, run the shared refresh via the Kotlin
-    /// bridge, and settle the task exactly once (the bridge guarantees a single completion call).
+    /// bridge, and settle the task at most once on the main thread (including on OS expiration).
     private func handleLibraryRefreshTask(_ task: BGTask) {
         scheduleLibraryRefresh() // re-arm the next window before doing any work
         bgLog("libraryRefresh.begin")
+        var taskDone = false
+        let finish: (Bool) -> Void = { ok in
+            DispatchQueue.main.async {
+                guard !taskDone else { return }
+                taskDone = true
+                bgLog("libraryRefresh.end success=\(ok)")
+                task.setTaskCompleted(success: ok)
+            }
+        }
         let cancel = IosLibraryRefreshBridge.shared.run { success in
             // Kotlin (Boolean) -> Unit closures surface the arg as a boxed KotlinBoolean.
-            let ok = success.boolValue
-            bgLog("libraryRefresh.end success=\(ok)")
-            task.setTaskCompleted(success: ok)
+            finish(success.boolValue)
         }
         task.expirationHandler = {
             bgLog("libraryRefresh.expired -> cancelling")
             cancel()
+            finish(false)
         }
     }
 
@@ -385,7 +410,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             return
         }
         bgLog("bgtask.continued.started")
-        DispatchQueue.main.async { [weak self] in self?.continuedTaskActive = true } // defensive; set at submit
+        DispatchQueue.main.async { [weak self] in
+            self?.continuedTaskActive = true
+            self?.continuedTaskRunning = true
+        }
         continued.progress.totalUnitCount = 100
 
         // Complete the task exactly once, on the main thread, ALWAYS as success. The expiration handler
@@ -399,6 +427,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             DispatchQueue.main.async {
                 guard !taskDone else { return }
                 taskDone = true
+                self?.continuedTaskRunning = false
                 self?.continuedTaskActive = false
                 continued.progress.completedUnitCount = continued.progress.totalUnitCount
                 continued.setTaskCompleted(success: true)

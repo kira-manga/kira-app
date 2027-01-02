@@ -3,13 +3,12 @@ package me.manga.kira.platform.push
 import co.touchlab.kermit.Logger
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Android actual for [PushTokenProvider] — bridges Firebase Messaging's callback-style token APIs
@@ -51,13 +50,16 @@ class AndroidPushTokenProvider : PushTokenProvider {
 
     @Suppress("DEPRECATION") // see getToken() — Firebase #8087, no replacement API published yet
     override fun observeTokens(): Flow<String?> = callbackFlow {
-        // Subscribe to rotations BEFORE the initial fetch so a token that rotates during the fetch
-        // window isn't dropped: `tokens` is a replay-0 SharedFlow, so a publish() with no active
-        // subscriber is lost. Starting the collector first shrinks that gap to nil in practice; the
-        // latest token wins downstream regardless of emission order.
-        val scope = CoroutineScope(Dispatchers.Default)
-        val collectJob = scope.launch {
-            PushTokenBroadcaster.tokens.collect { token -> trySend(token) }
+        // Subscribe to rotations BEFORE the initial fetch on the ProducerScope itself so
+        // structured concurrency cancels collection on any exit (including cancellation while
+        // token.await() is suspended). Track whether a live rotation already arrived so a stale
+        // initial token cannot overwrite a newer rotated token.
+        val rotationReceived = AtomicBoolean(false)
+        val collectJob = launch {
+            PushTokenBroadcaster.tokens.collect { token ->
+                rotationReceived.set(true)
+                trySend(token)
+            }
         }
         val initial = try {
             FirebaseMessaging.getInstance().token.await()
@@ -67,7 +69,9 @@ class AndroidPushTokenProvider : PushTokenProvider {
             log.w(e) { "observeTokens initial fetch failed" }
             null
         }
-        trySend(initial)
+        if (!rotationReceived.get()) {
+            trySend(initial)
+        }
         awaitClose { collectJob.cancel() }
     }
 

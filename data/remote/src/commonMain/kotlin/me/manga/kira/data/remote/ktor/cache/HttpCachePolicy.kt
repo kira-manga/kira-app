@@ -36,6 +36,7 @@ internal data class HttpCachePolicy(
             !data.statusCode.isSuccess() ||
                 data.body.size > maxBodyBytes ||
                 data.expires.timestamp <= nowMillis -> false
+            data.headers.contains(HttpHeaders.SetCookie) -> false
             data.varyKeys.keys.any { it == "*" } -> false
             data.headers
                 .getAll(HttpHeaders.Vary)

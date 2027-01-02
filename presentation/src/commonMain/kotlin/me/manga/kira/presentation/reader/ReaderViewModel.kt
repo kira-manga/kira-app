@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.catch
 import me.manga.kira.core.error.AppError
 import me.manga.kira.core.logging.FlowLog
 import me.manga.kira.core.result.AppResult
@@ -316,9 +317,11 @@ class ReaderViewModel(
         // soon as possible so the first frame of the reader picks up the right mode. The
         // collector cancels with `viewModelScope` when the host is destroyed.
         launchSafely {
-            observeReadingMode().collect { mode ->
-                updateState { it.copy(readingMode = mode) }
-            }
+            observeReadingMode()
+                .catch { /* keep current readingMode — pref errors must not corrupt page-fetch error state */ }
+                .collect { mode ->
+                    updateState { it.copy(readingMode = mode) }
+                }
         }
     }
 

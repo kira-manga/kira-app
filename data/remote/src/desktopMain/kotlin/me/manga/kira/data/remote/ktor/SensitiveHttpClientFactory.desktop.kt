@@ -10,6 +10,9 @@ private const val SENSITIVE_SOCKET_TIMEOUT_MS = 60_000L
 actual fun createSensitiveHttpClient(): HttpClient =
     HttpClient(CIO) {
         followRedirects = false
+        engine {
+            requestTimeout = 0
+        }
         install(HttpTimeout) {
             connectTimeoutMillis = SENSITIVE_CONNECT_TIMEOUT_MS
             socketTimeoutMillis = SENSITIVE_SOCKET_TIMEOUT_MS

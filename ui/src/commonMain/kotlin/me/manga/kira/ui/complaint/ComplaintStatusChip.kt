@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.manga.kira.domain.model.complaint.ComplaintStatus
+import me.manga.kira.ui.theme.pureBlackBorderStroke
 
 /**
  * Per-status colored chip for the complaint surfaces.
@@ -121,9 +122,11 @@ internal fun ComplaintStatusChip(
     modifier: Modifier = Modifier,
 ) {
     val (container, content) = chipColors(status)
+    val needsPureBlackBorder = status == ComplaintStatus.PINNED || status == ComplaintStatus.UNKNOWN
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = container,
+        border = if (needsPureBlackBorder) pureBlackBorderStroke() else null,
         modifier = modifier,
     ) {
         Text(

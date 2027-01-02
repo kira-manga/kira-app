@@ -501,7 +501,7 @@ private fun ReplyContent(
                         strokeWidth = 2.dp,
                     )
                 } else {
-                    Text(stringResource(Res.string.complaint_send), color = MaterialTheme.colorScheme.onPrimary)
+                    Text(stringResource(Res.string.complaint_send))
                 }
             }
         }
@@ -658,7 +658,7 @@ private fun EditContent(
                         strokeWidth = 2.dp,
                     )
                 } else {
-                    Text(stringResource(Res.string.complaint_save), color = MaterialTheme.colorScheme.onPrimary)
+                    Text(stringResource(Res.string.complaint_save))
                 }
             }
         }
@@ -753,6 +753,7 @@ private fun DeleteConfirmationContent(
                 enabled = !isSubmitting,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
                 ),
             ) {
                 if (isSubmitting) {
@@ -764,7 +765,6 @@ private fun DeleteConfirmationContent(
                 } else {
                     Text(
                         text = stringResource(Res.string.delete_forever),
-                        color = MaterialTheme.colorScheme.onError,
                     )
                 }
             }

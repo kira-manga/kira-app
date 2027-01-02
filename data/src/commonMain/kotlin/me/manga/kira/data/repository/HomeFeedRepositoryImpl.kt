@@ -62,35 +62,35 @@ class HomeFeedRepositoryImpl(
 
     override suspend fun selectTab(index: Int) {
         val api = observeSourceTabs().first().getOrNull(index)?.api ?: return
-        sourcesRepository.updateActiveByApi(api)
-        clearAccumulator()
+        accumulatorMutex.withLock {
+            sourcesRepository.updateActiveByApi(api)
+            accumulated = emptyList()
+            accumulatorGeneration++
+        }
     }
 
     override suspend fun selectSource(api: String) {
         if (sourceRegistry.get(api) == null) return
-        sourcesRepository.updateActiveByApi(api)
-        clearAccumulator()
-    }
-
-    private suspend fun clearAccumulator() =
         accumulatorMutex.withLock {
+            sourcesRepository.updateActiveByApi(api)
             accumulated = emptyList()
             accumulatorGeneration++
         }
+    }
 
     override suspend fun fetchHome(reset: Boolean): AppResult<List<HomeFeedItem>> =
         withContext(dispatchers.io) {
-            val generation =
+            val (generation, clientResult) =
                 accumulatorMutex.withLock {
                     if (reset) {
                         accumulated = emptyList()
                         accumulatorGeneration++
                     }
-                    accumulatorGeneration
+                    accumulatorGeneration to activeClientResult()
                 }
-            val client = when (val result = activeClientResult()) {
-                is AppResult.Success -> result.value
-                is AppResult.Failure -> return@withContext result
+            val client = when (clientResult) {
+                is AppResult.Success -> clientResult.value
+                is AppResult.Failure -> return@withContext clientResult
             }
             client.home(1).also { result ->
                 if (result is AppResult.Success) {
@@ -103,25 +103,23 @@ class HomeFeedRepositoryImpl(
 
     override suspend fun fetchMore(page: Int): AppResult<List<HomeFeedItem>> =
         withContext(dispatchers.io) {
-            val (generation, base) =
-                accumulatorMutex.withLock { accumulatorGeneration to accumulated }
-            val client = when (val result = activeClientResult()) {
-                is AppResult.Success -> result.value
-                is AppResult.Failure -> return@withContext result
+            val (generation, clientResult) =
+                accumulatorMutex.withLock { accumulatorGeneration to activeClientResult() }
+            val client = when (clientResult) {
+                is AppResult.Success -> clientResult.value
+                is AppResult.Failure -> return@withContext clientResult
             }
             when (val result = client.home(page)) {
                 is AppResult.Success -> {
-                    val merged =
-                        accumulatorMutex.withLock {
-                            if (generation == accumulatorGeneration) {
-                                (accumulated + result.value)
-                                    .distinctBy { it.url }
-                                    .also { accumulated = it }
-                            } else {
-                                (base + result.value).distinctBy { it.url }
-                            }
+                    accumulatorMutex.withLock {
+                        if (generation == accumulatorGeneration) {
+                            val merged = (accumulated + result.value).distinctBy { it.url }
+                            accumulated = merged
+                            AppResult.Success(merged)
+                        } else {
+                            AppResult.Failure(AppError.Cancelled())
                         }
-                    AppResult.Success(merged)
+                    }
                 }
                 is AppResult.Failure -> result
             }

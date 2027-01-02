@@ -42,8 +42,6 @@ object SourceCatalogEngineCapabilities {
             "field:defaultHeadersPolicy",
             "field:identityHosts",
             "endpoint:headers",
-            "endpoint:challengeMarkers",
-            "endpoint:pageStart",
         )
 }
 

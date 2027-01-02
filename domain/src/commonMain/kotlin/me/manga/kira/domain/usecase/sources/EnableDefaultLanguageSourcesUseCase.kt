@@ -124,8 +124,17 @@ class EnableDefaultLanguageSourcesUseCase(
     private val sourceAccessRepository: SourceAccessRepository,
 ) {
     suspend operator fun invoke(languageTag: String): Boolean {
-        if (sourceAccessRepository.state.value != SourceAccessState.ACTIVATED) return false
-        val tag = languageTag.ifBlank { "en" }.uppercase()
+        val allowed =
+            sourceAccessRepository.state.value == SourceAccessState.ACTIVATED ||
+                sourceAccessRepository.isDefaultCatalogEnabled()
+        if (!allowed) return false
+        val tag =
+            languageTag
+                .trim()
+                .substringBefore('-')
+                .substringBefore('_')
+                .ifBlank { "en" }
+                .uppercase()
         repository.setLanguageEnabledWithFallback(
             primary = "($tag)",
             fallback = "(EN)",

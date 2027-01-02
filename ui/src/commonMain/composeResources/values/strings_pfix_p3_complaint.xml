@@ -38,7 +38,7 @@
     <string name="np_admin_active_filter_status">Status: %1$s</string>
     <string name="np_admin_active_filter_type">Type: %1$s</string>
     <string name="np_admin_active_filter_version">Version: v%1$s</string>
-    <string name="np_admin_active_filter_search">Search: "%1$s"</string>
+    <string name="np_admin_active_filter_search">Search: “%1$s”</string>
 
     <!-- Admin delete-confirmation details "Status:" label (native status_label). -->
     <string name="np_admin_status_label">Status:</string>

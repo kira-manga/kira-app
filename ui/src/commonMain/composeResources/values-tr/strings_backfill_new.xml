@@ -58,7 +58,7 @@
     <string name="details_unbookmark_chapter">Bölüm işaretini kaldır</string>
     <string name="error_auth">Kimlik doğrulama hatası</string>
     <string name="error_network">Ağ hatası</string>
-    <string name="error_network_forbidden">Yasaklandı. Sorunu çözmek için Yardım'a dokunun </string>
+    <string name="error_network_forbidden">Yasaklandı. Sorunu çözmek için Yardım’a dokunun.</string>
     <string name="error_platform">Bu cihazda desteklenmiyor</string>
     <string name="error_storage">Depolama hatası</string>
     <string name="error_validation">Geçersiz giriş</string>
@@ -117,7 +117,7 @@
     <string name="no_failed_downloads">Başarısız indirme yok</string>
     <string name="no_reading_history">Henüz okuma geçmişi yok</string>
     <string name="no_updates">Henüz güncelleme yok</string>
-    <string name="np_admin_active_filter_search">Ara: "%1$s"</string>
+    <string name="np_admin_active_filter_search">Ara: “%1$s”</string>
     <string name="np_admin_active_filter_status">Durum: %1$s</string>
     <string name="np_admin_active_filter_type">Tür: %1$s</string>
     <string name="np_admin_active_filter_version">Sürüm: v%1$s</string>

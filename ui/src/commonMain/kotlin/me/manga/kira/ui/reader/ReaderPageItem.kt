@@ -35,6 +35,7 @@ import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import coil3.request.ImageRequest
 import coil3.request.maxBitmapSize
+import me.manga.kira.core.error.AppError
 import me.manga.kira.core.identity.CanonicalUrlNormalizer
 import me.manga.kira.domain.model.reader.Page
 import me.manga.kira.domain.model.reader.PageDownloadProgress
@@ -63,12 +64,12 @@ internal fun ReaderPageItem(
     sourceApi: String? = null,
     chapterCanonicalKey: String? = null,
     pageIndex: Int? = null,
+    errorMessages: (AppError) -> String = rememberAppErrorMessageResolver(),
 ) {
     // Coil's Compose model equality ignores request Extras. An ownership-only change, manual Retry
     // tap, or return from WebView CF solver must still cancel the old painter and execute a fresh
     // request through CoilSourceHeaderInterceptor so newly captured cookies replace stale headers.
     val headerRefreshKey = LocalReaderHeaderRefreshKey.current
-    val resolveErrorMessage = rememberAppErrorMessageResolver()
     var retryNonce by remember(page.url, sourceApi) { mutableIntStateOf(0) }
     key(progressHandle, sourceApi, headerRefreshKey, retryNonce) {
         val request = rememberReaderPageRequest(page, progressHandle, sourceApi, chapterCanonicalKey, pageIndex)
@@ -80,7 +81,7 @@ internal fun ReaderPageItem(
             loading = { ReaderPageLoading(screenHeightDb, progress) },
             error = { errorState ->
                 val detailMessage =
-                    classifyPageLoadThrowable(errorState.result.throwable)?.let(resolveErrorMessage)
+                    classifyPageLoadThrowable(errorState.result.throwable)?.let(errorMessages)
                 ReaderPageError(
                     screenHeightDb = screenHeightDb,
                     message = detailMessage ?: stringResource(Res.string.failed_to_load_image),

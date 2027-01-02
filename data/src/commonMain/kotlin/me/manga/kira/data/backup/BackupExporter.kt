@@ -21,6 +21,8 @@ import okio.Path.Companion.toPath
 import okio.buffer
 import okio.use
 import kotlin.time.Clock
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 /** Informational export provenance; neither value is an import admission requirement. */
 interface BackupExportProvenance {
@@ -109,6 +111,7 @@ class BackupExporter(
         chapter.toBackup(snapshot.pageIndex, packed?.entryName, resolvedUrl = snapshot.resolvedUrl)
     }
 
+    @OptIn(ExperimentalUuidApi::class)
     private suspend fun writeArchive(
         document: BackupFile,
         name: String,
@@ -117,7 +120,7 @@ class BackupExporter(
     ): BackupExportResult {
         val dir = files.cacheDir / EXPORT_DIR
         files.fileSystem().createDirectories(dir)
-        val archive = dir / name
+        val archive = dir / "${Uuid.random()}-$name"
         writeEntries(archive, document, content.packed, run)
         return BackupExportResult(
             archivePath = archive.toString(),

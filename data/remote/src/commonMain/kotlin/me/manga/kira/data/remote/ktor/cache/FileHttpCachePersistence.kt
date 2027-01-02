@@ -30,8 +30,10 @@ internal class FileHttpCachePersistence(
 ) : HttpCachePersistence {
     private val codec = HttpCacheMetadataCodec(policy.maxMetadataBytes)
     private val staging = root / STAGING_NAME
+    private var layoutReady = false
 
     override fun load(consume: (CacheNamespace, CachedResponseData, ByteArray) -> Unit) {
+        layoutReady = false
         ensureLayout()
         removeLegacyAndStaging()
         CacheNamespace.entries.forEach { namespace ->
@@ -66,6 +68,7 @@ internal class FileHttpCachePersistence(
             }
             fileSystem.atomicMove(staging, entryPath(namespace, data.url, data.varyKeys))
         } catch (failure: IOException) {
+            layoutReady = false
             try {
                 fileSystem.delete(staging)
             } catch (cleanup: IOException) {
@@ -85,6 +88,7 @@ internal class FileHttpCachePersistence(
     }
 
     override fun clear() {
+        layoutReady = false
         ensureLayout()
         removeLegacyAndStaging()
         CacheNamespace.entries.forEach { namespace ->
@@ -138,8 +142,10 @@ internal class FileHttpCachePersistence(
     }
 
     private fun ensureLayout() {
+        if (layoutReady) return
         fileSystem.ensureDirectory(root)
         CacheNamespace.entries.forEach { fileSystem.ensureDirectory(directory(it)) }
+        layoutReady = true
     }
 
     private fun directory(namespace: CacheNamespace): Path = root / namespace.directory

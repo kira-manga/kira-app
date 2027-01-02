@@ -4,6 +4,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import me.manga.kira.data.identity.SourceCanonicalIdentity
+import me.manga.kira.data.identity.SourceIdentityProvider
 import me.manga.kira.data.local.dao.ChapterDownloadDao
 import me.manga.kira.data.local.dao.MangaDao
 import me.manga.kira.data.mapper.toDomain
@@ -118,6 +120,7 @@ class DownloadsRepositoryImpl(
     private val legacy: DownloadRepository,
     private val chapterDownloadDao: ChapterDownloadDao,
     private val mangaDao: MangaDao? = null,
+    private val identityProvider: SourceIdentityProvider = SourceIdentityProvider { null },
 ) : DownloadsRepository {
     override fun observeAll(): Flow<List<DownloadedChapter>> {
         val downloadsFlow = legacy.observeAllDownloads().distinctUntilChanged()
@@ -134,9 +137,16 @@ class DownloadsRepositoryImpl(
         }.distinctUntilChanged()
     }
 
-    override fun observeForManga(manga: Manga): Flow<List<DownloadedChapter>> =
-        chapterDownloadDao
-            .observeDownloadsForMangaUrl(manga.url)
+    override fun observeForManga(manga: Manga): Flow<List<DownloadedChapter>> {
+        val upstream =
+            if (manga.api.isNotBlank()) {
+                val canonicalKey = SourceCanonicalIdentity.canonicalKey(manga.api, manga.url, identityProvider)
+                chapterDownloadDao.observeDownloadsForCanonicalKey(manga.api, canonicalKey, manga.url)
+            } else {
+                chapterDownloadDao.observeDownloadsForMangaUrl(manga.url)
+            }
+        return upstream
             .distinctUntilChanged()
             .map { list -> list.map { it.toDomain(coverUrl = manga.coverUrl) } }
+    }
 }

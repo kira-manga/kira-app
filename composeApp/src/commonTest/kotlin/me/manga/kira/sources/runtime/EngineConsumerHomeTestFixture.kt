@@ -161,6 +161,25 @@ private class ConsumerSourcesDao : SourcesDao {
 
     override suspend fun deleteOutsideCatalog(activeApis: List<String>): Int = unusedMutation()
 
+    override suspend fun deleteByRepoId(repoId: String): Int = unusedMutation()
+
+    override suspend fun setEnabledByRepoId(
+        repoId: String,
+        enabled: Boolean,
+    ): Int = unusedMutation()
+
+    override suspend fun getExternalByRepoId(repoId: String): List<SourcesEntity> = unusedMutation()
+
+    override suspend fun disableExternalOutsideCatalog(
+        repoId: String,
+        activeApis: List<String>,
+    ): Int = unusedMutation()
+
+    override suspend fun deleteExternalOutsideCatalog(
+        repoId: String,
+        activeApis: List<String>,
+    ): Int = unusedMutation()
+
     override suspend fun updateCatalogMetadata(
         api: String,
         priority: Int,

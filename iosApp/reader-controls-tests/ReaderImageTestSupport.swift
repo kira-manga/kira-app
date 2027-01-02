@@ -54,18 +54,29 @@ final class ReaderFakePageTransport: ReaderPageDownloading {
         }
     }
 
-    private let lock = NSLock()
+    private let lock = NSCondition()
     private var transfers: [Transfer] = []
     private var invalidations = 0
     var taskCount: Int { lock.lock(); defer { lock.unlock() }; return transfers.count }
     var invalidateCount: Int { lock.lock(); defer { lock.unlock() }; return invalidations }
     func transfer(_ index: Int) -> Transfer { lock.lock(); defer { lock.unlock() }; return transfers[index] }
 
+    func waitForTaskCount(_ expected: Int, timeout: TimeInterval = 5) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        let deadline = Date(timeIntervalSinceNow: timeout)
+        while transfers.count < expected {
+            if !lock.wait(until: deadline) { return false }
+        }
+        return true
+    }
+
     func task(for request: URLRequest, trustedHosts: Set<String>, progress: @escaping (Double) -> Void,
               completion: @escaping (Result<ReaderPageFile, Error>) -> Void) -> ReaderPageTask? {
         let transfer = Transfer(request, trustedHosts: trustedHosts, progress: progress, completion: completion)
         lock.lock()
         transfers.append(transfer)
+        lock.broadcast()
         lock.unlock()
         return transfer.task
     }

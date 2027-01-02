@@ -7,11 +7,18 @@ import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.request.get
-import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.contentLength
 import io.ktor.http.isSuccess
+import io.ktor.utils.io.cancel
+import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.io.Buffer
 import kotlinx.io.IOException
+import kotlinx.io.readByteArray
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import me.manga.kira.core.dispatchers.platformIoDispatcher
@@ -67,14 +74,40 @@ class WhatsNewRemoteDataSource(
             }
         }
 
+    @Suppress("ReturnCount")
     private suspend fun fetchResponse(): AppResult<WhatsNewResponse> {
         val response = httpClient.get(WHATS_NEW_URL)
         if (!response.status.isSuccess()) {
             log.e { "Failed to fetch features: HTTP ${response.status.value}" }
             return AppResult.Failure(AppError.Network.Http(response.status.value))
         }
-
-        val responseBody = response.bodyAsText()
+        val declaredLength = response.contentLength()
+        if (declaredLength != null && declaredLength > MAX_RESPONSE_BYTES) {
+            log.e { "What's New payload exceeds byte budget" }
+            return AppResult.Failure(AppError.Network.Serialization())
+        }
+        val channel = response.bodyAsChannel()
+        val buffer = Buffer()
+        val chunk = ByteArray(STREAM_CHUNK_BYTES)
+        var total = 0
+        try {
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val toRead = minOf(chunk.size, MAX_RESPONSE_BYTES - total + 1)
+                val count = channel.readAvailable(chunk, 0, toRead)
+                if (count == -1) break
+                total += count
+                if (total > MAX_RESPONSE_BYTES) {
+                    log.e { "What's New payload exceeded streaming byte budget" }
+                    return AppResult.Failure(AppError.Network.Serialization())
+                }
+                buffer.write(chunk, 0, count)
+            }
+            channel.closedCause?.let { throw it }
+        } finally {
+            channel.cancel()
+        }
+        val responseBody = buffer.readByteArray().decodeToString()
         return if (responseBody.isBlank()) {
             log.e { "Empty response body" }
             AppResult.Failure(AppError.Network.Serialization())
@@ -127,7 +160,8 @@ class WhatsNewRemoteDataSource(
     }
 
     private fun normalizeLanguageCode(languageCode: String): String {
-        val normalized = languageCode.lowercase().split("-", "_").first()
+        val raw = languageCode.lowercase().split("-", "_").first()
+        val normalized = if (raw == "id") "in" else raw
 
         return if (normalized in SUPPORTED_LANGUAGES) {
             normalized
@@ -139,6 +173,8 @@ class WhatsNewRemoteDataSource(
     companion object {
         private const val TAG = "WhatsNewRemoteDataSource"
         private const val WHATS_NEW_URL = "https://kiramanga.me/whatsnew/35/whatsnew.json"
+        private const val MAX_RESPONSE_BYTES = 512 * 1024
+        private const val STREAM_CHUNK_BYTES = 8_192
 
         private const val FALLBACK_LANGUAGE = "en"
 

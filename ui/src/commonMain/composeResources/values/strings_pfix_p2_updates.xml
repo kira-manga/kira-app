@@ -4,8 +4,7 @@
       P2 parity-fix strings for the Updates / Notifications feed (audit p2/updates-refresh
       + p2/notifications-center).
 
-      Source of truth: native-app notifications feature
-      (me/manga/yami/presentation/features/notifications). Native key names + native text
+      Source of truth: Kira notifications/updates feature. Native key names + native text
       are reused verbatim so the rework screen aligns with the legacy res/values/strings.xml.
     -->
 

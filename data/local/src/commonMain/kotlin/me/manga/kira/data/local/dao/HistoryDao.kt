@@ -61,18 +61,28 @@ interface HistoryDao {
     @Query("SELECT * FROM history_items WHERE api = :api AND canonicalKey = :canonicalKey LIMIT 1")
     suspend fun getHistoryItemByCanonicalKey(api: String, canonicalKey: String): HistoryItemD?
 
-    @Query("SELECT * FROM history_items WHERE mangaUrl = :mangaUrl LIMIT 1")
-    suspend fun getHistoryItemByMangaUrl(mangaUrl: String): HistoryItemD?
+    @Query("SELECT * FROM history_items WHERE api = :api AND mangaUrl = :mangaUrl LIMIT 1")
+    suspend fun getHistoryItemByMangaUrl(api: String, mangaUrl: String): HistoryItemD?
 
     @Transaction
     suspend fun insertOrUpdateHistory(historyItemD: HistoryItemD) {
         val existingItem =
             getHistoryItemByCanonicalKey(historyItemD.api, historyItemD.canonicalKey)
-                ?: getHistoryItemByMangaUrl(historyItemD.mangaUrl)
+                ?: getHistoryItemByMangaUrl(historyItemD.api, historyItemD.mangaUrl)
 
         if (existingItem != null) {
+            val safeCanonicalKey =
+                if (existingItem.canonicalKey == historyItemD.canonicalKey ||
+                    getHistoryItemByCanonicalKey(existingItem.api, historyItemD.canonicalKey) == null
+                ) {
+                    historyItemD.canonicalKey
+                } else {
+                    existingItem.canonicalKey
+                }
+            val resolvedMangaId = historyItemD.mangaId.takeIf { it > 0L } ?: existingItem.mangaId
             // Update existing entry with new chapter info, live URLs, and date.
             val updatedItem = existingItem.copy(
+                mangaId = resolvedMangaId,
                 mangaUrl = historyItemD.mangaUrl,
                 mangaTitle = historyItemD.mangaTitle.ifBlank { existingItem.mangaTitle },
                 mangaImageUrl = historyItemD.mangaImageUrl.ifBlank { existingItem.mangaImageUrl },
@@ -81,7 +91,7 @@ interface HistoryDao {
                 lastReadDate = historyItemD.lastReadDate,
                 lastReadPage = historyItemD.lastReadPage,
                 totalPages = historyItemD.totalPages,
-                canonicalKey = historyItemD.canonicalKey,
+                canonicalKey = safeCanonicalKey,
             )
             updateHistory(updatedItem)
         } else {

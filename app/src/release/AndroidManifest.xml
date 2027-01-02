@@ -12,6 +12,8 @@
                     android:host="kiramanga.me"
                     android:pathPrefix="/activate" />
                 <data android:pathPrefix="/ar/activate" />
+                <data android:path="/add-repo" />
+                <data android:path="/ar/add-repo" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

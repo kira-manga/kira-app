@@ -51,13 +51,29 @@ class SearchViewModel(
     private var singleSearchJob: Job? = null
     private var multiSearchJob: Job? = null
     private var filterLoadGeneration = 0L
+    private var singleSearchGeneration = 0L
     private val challengeRecovery = CloudflareRecovery<Unit>()
     private val challengeBudget = CloudflareRecoveryBudget<Unit>()
+    private var pendingChallengeTarget: Pair<String, String>? = null
 
     fun cloudflareRecoveryRequestId(
         url: String,
         api: String,
-    ): String? = challengeRecovery.requestId.takeIf { url.isNotBlank() && api.isNotBlank() }
+    ): String? {
+        val requestId = if (url.isBlank() || api.isBlank()) null else challengeRecovery.requestId
+        return if (requestId == null) {
+            null
+        } else {
+            val target = api to url
+            val bound = pendingChallengeTarget
+            if (bound == null) {
+                pendingChallengeTarget = target
+                requestId
+            } else {
+                requestId.takeIf { bound == target }
+            }
+        }
+    }
 
     /**
      * Snapshot of the last-executed single-source search parameters, so the error pane's Retry can
@@ -100,6 +116,11 @@ class SearchViewModel(
 
     private suspend fun onLoadFilters() {
         val generation = ++filterLoadGeneration
+        // Withhold stale descriptors during reload while clearing any prior source's Cloudflare
+        // recovery state so stale drafts from the previous source can never be applied.
+        challengeRecovery.clear()
+        challengeBudget.clear()
+        pendingChallengeTarget = null
         updateState { it.copy(filters = emptyList()) }
         loadFilters()
             .onSuccess { filters ->
@@ -123,16 +144,19 @@ class SearchViewModel(
      */
     private suspend fun onClose() {
         filterLoadGeneration++
+        singleSearchGeneration++
         singleSearchJob?.cancel()
         multiSearchJob?.cancel()
         lastSingleSearch = null
         challengeRecovery.clear()
         challengeBudget.clear()
+        pendingChallengeTarget = null
         updateState {
             it.copy(
                 query = "",
                 single = UiState.Success(emptyList()),
                 multi = emptyMap(),
+                isMultiLoading = false,
                 filters = emptyList(),
                 selections = emptyMap(),
                 hasSearched = false,
@@ -230,11 +254,19 @@ class SearchViewModel(
         mode: SearchModeTab,
         plainSingle: Boolean = false,
     ) {
+        singleSearchGeneration++
         singleSearchJob?.cancel()
         multiSearchJob?.cancel()
         if (query.isBlank()) {
             // A blank submit/clear is not a search — reset to the pristine idle surface.
-            updateState { it.copy(single = UiState.Success(emptyList()), multi = emptyMap(), hasSearched = false) }
+            updateState {
+                it.copy(
+                    single = UiState.Success(emptyList()),
+                    multi = emptyMap(),
+                    isMultiLoading = false,
+                    hasSearched = false,
+                )
+            }
             return
         }
         when (mode) {
@@ -253,13 +285,10 @@ class SearchViewModel(
         query: String,
         selectionsOverride: FilterSelections? = null,
     ) {
-        // Single-flight: cancel only the prior single-source search (cancel-and-replace), mirroring
-        // native `startSearch`, which launches a fresh `mangaSearchItems` collection and never
-        // touches the multi-repo fan-out. Leaving `multiSearchJob` alone means an immediate filter
-        // change from the sheet won't wipe results the user is viewing on the MULTI tab (the
-        // `runSearch` path still cancels both on a query change / mode switch).
+        val generation = ++singleSearchGeneration
         singleSearchJob?.cancel()
         challengeRecovery.invalidate(Unit)
+        pendingChallengeTarget = null
         updateState { it.copy(single = UiState.Loading, hasSearched = true) }
         val selections =
             selectionsOverride
@@ -271,14 +300,17 @@ class SearchViewModel(
             launchSafely {
                 searchSource(query = query, selections = selections)
                     .onSuccess { items ->
+                        if (generation != singleSearchGeneration) return@onSuccess
                         challengeBudget.recovered(Unit)
                         updateState { it.copy(single = UiState.Success(items.distinctBy(HomeFeedItem::feedKey))) }
                     }.onFailure { error ->
+                        if (generation != singleSearchGeneration) return@onFailure
                         updateState { it.copy(single = UiState.Error(error)) }
                         if (
                             error.isCloudflareChallenge() &&
                             challengeRecovery.request(Unit) { challengeBudget.acquire(Unit) }
                         ) {
+                            pendingChallengeTarget = null
                             emit(SearchEffect.SolveCloudflareChallenge())
                         } else {
                             emit(SearchEffect.ShowError(error))
@@ -289,11 +321,12 @@ class SearchViewModel(
 
     private fun onCloudflareSolverReturned(requestId: String) {
         if (challengeRecovery.consume(requestId) == null) return
+        pendingChallengeTarget = null
         onRetrySingle()
     }
 
     private fun runMultiSearch(query: String) {
-        updateState { it.copy(multi = emptyMap(), hasSearched = true) }
+        updateState { it.copy(multi = emptyMap(), isMultiLoading = true, hasSearched = true) }
         multiSearchJob =
             searchAllRepos(query)
                 .onEach { perRepo ->
@@ -309,7 +342,7 @@ class SearchViewModel(
                                     UiState.Error(result.error)
                             }
                         }
-                    updateState { it.copy(multi = projected) }
+                    updateState { it.copy(multi = projected, isMultiLoading = false) }
                 }.catch { t ->
                     val error = AppError.Unexpected(message = t.message ?: "search failed", cause = t)
                     // A flow-level throw bypasses the per-repo mapping above, so any tile still projected
@@ -317,6 +350,7 @@ class SearchViewModel(
                     // error slot (repos that already succeeded/failed keep their resolved state).
                     updateState { s ->
                         s.copy(
+                            isMultiLoading = false,
                             multi =
                                 s.multi.mapValues { (_, value) ->
                                     if (value is UiState.Loading) UiState.Error(error) else value
@@ -335,6 +369,7 @@ class SearchViewModel(
         val error = AppError.Unexpected(message = throwable.message ?: "search failed", cause = throwable)
         updateState { s ->
             s.copy(
+                isMultiLoading = false,
                 single = if (s.single is UiState.Loading) UiState.Error(error) else s.single,
                 multi =
                     s.multi.mapValues { (_, value) ->

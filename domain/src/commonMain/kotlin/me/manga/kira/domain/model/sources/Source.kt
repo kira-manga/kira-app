@@ -98,4 +98,8 @@ data class Source(
      * (pre-config data) so the label is always non-blank. The UI renders THIS, never [api].
      */
     val displayName: String = api,
+    /** Origin of this source (built-in Kira catalog vs a user-added external JSON repository). */
+    val origin: SourceOrigin = SourceOrigin.BuiltInKira,
+    /** Optional human-readable name of the external repository that provides this source. */
+    val repoDisplayName: String? = null,
 )

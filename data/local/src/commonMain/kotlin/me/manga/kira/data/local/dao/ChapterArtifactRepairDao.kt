@@ -35,16 +35,25 @@ interface ChapterArtifactRepairDao {
     @Query("SELECT * FROM chapter_artifacts WHERE chapterId = :chapterId")
     suspend fun artifact(chapterId: Long): ChapterArtifactEntity?
 
-    @Query("SELECT id, api, url FROM saved_manga WHERE id = :mangaId")
+    @Query("SELECT id, api, url, canonicalKey FROM saved_manga WHERE id = :mangaId")
     suspend fun parent(mangaId: Long): ArtifactRepairParent?
 
     @Query(
         "SELECT * FROM notifications WHERE chapterId = :chapterId AND mangaId = :mangaId AND api = :api",
     )
-    suspend fun notifications(chapterId: Long, mangaId: Long, api: String): List<ChapterNotification>
+    suspend fun notifications(
+        chapterId: Long,
+        mangaId: Long,
+        api: String,
+    ): List<ChapterNotification>
 
-    @Query("SELECT * FROM history_items WHERE api = :api AND mangaUrl = :mangaUrl AND chapterUrl = :chapterUrl")
-    suspend fun history(api: String, mangaUrl: String, chapterUrl: String): List<HistoryItemD>
+    @Query(HISTORY_FOR_WORK_QUERY)
+    suspend fun historyForWork(
+        api: String,
+        mangaCanonicalKey: String,
+        mangaUrl: String,
+        mangaId: Long,
+    ): List<HistoryItemD>
 
     @Update(entity = SavedChapterEntity::class)
     suspend fun writeSaved(update: ArtifactReadableUpdate): Int
@@ -59,7 +68,10 @@ interface ChapterArtifactRepairDao {
         "UPDATE chapter_downloads SET state = 'FAILED', progress = 0, sizeBytes = 0, errorMsg = NULL " +
             "WHERE id = :downloadId AND chapterId = :chapterId AND state = 'SUCCESS'",
     )
-    suspend fun clearSuccess(downloadId: Long, chapterId: Long): Int
+    suspend fun clearSuccess(
+        downloadId: Long,
+        chapterId: Long,
+    ): Int
 
     @Query("UPDATE chapter_artifacts SET committedToken = NULL, committedRelativePath = NULL WHERE chapterId = :chapterId")
     suspend fun clearCommittedReference(chapterId: Long): Int
@@ -70,14 +82,18 @@ interface ChapterArtifactRepairDao {
         val chapter = saved(chapterId) ?: return null
         val owner = parent(chapter.mangaId) ?: return null
         val row = download(chapterId)
-        if (row != null && (!row.matches(chapter) || row.api != owner.api ||
-                (row.state != DownloadingState.SUCCESS && row.state != DownloadingState.FAILED))
-        ) return null
+        if (row != null && !row.isRepairableFor(chapter, owner.api)) {
+            return null
+        }
         val record = artifact(chapterId)
         if (record != null && (record.mangaId != chapter.mangaId || !record.isSettledForRepair())) return null
-        if (!chapter.isDownloaded && chapter.localImagePaths.isEmpty() &&
-            row?.state != DownloadingState.SUCCESS && record?.committedRelativePath == null
-        ) return null
+        if (!chapter.isDownloaded &&
+            chapter.localImagePaths.isEmpty() &&
+            row?.state != DownloadingState.SUCCESS &&
+            record?.committedRelativePath == null
+        ) {
+            return null
+        }
         return ArtifactRepairSnapshot(chapter, row, record, owner)
     }
 
@@ -85,9 +101,13 @@ interface ChapterArtifactRepairDao {
     @Transaction
     suspend fun clearMissing(expected: ArtifactRepairSnapshot): Boolean {
         val current = snapshot(expected.chapter.id) ?: return false
-        if (!sameDownloadSnapshot(current.chapter, expected.chapter) || current.download != expected.download ||
-            current.artifact != expected.artifact || current.parent != expected.parent
-        ) return false
+        if (!sameDownloadSnapshot(current.chapter, expected.chapter) ||
+            current.download != expected.download ||
+            current.artifact != expected.artifact ||
+            current.parent != expected.parent
+        ) {
+            return false
+        }
         val chapter = current.chapter
         check(writeSaved(ArtifactReadableUpdate(chapter.id, false, emptyList())) == 1)
         clearMirrors(current)
@@ -106,14 +126,25 @@ private suspend fun ChapterArtifactRepairDao.clearMirrors(snapshot: ArtifactRepa
     for (mirror in notifications(chapter.id, chapter.mangaId, snapshot.parent.api)) {
         check(writeNotification(ArtifactReadableUpdate(mirror.id, false, emptyList())) == 1)
     }
-    // Rework history legitimately has mangaId=0; source + both URLs, not that ID, own it.
-    for (mirror in history(snapshot.parent.api, snapshot.parent.url, chapter.url)) {
-        check(writeHistory(ArtifactReadableUpdate(mirror.id, false, emptyList())) == 1)
+    val parent = snapshot.parent
+    for (mirror in historyForWork(parent.api, parent.canonicalKey, parent.url, parent.id)) {
+        if (mirror.matchesRepairedManga(snapshot.parent) && mirror.matchesRepairedChapter(chapter)) {
+            check(writeHistory(ArtifactReadableUpdate(mirror.id, false, emptyList())) == 1)
+        }
     }
 }
 
+internal fun HistoryItemD.matchesRepairedChapter(chapter: SavedChapterEntity): Boolean =
+    chapterUrl == chapter.url ||
+        (chapter.canonicalKey.startsWith("/") && extractPathSuffix(chapterUrl) == chapter.canonicalKey.trimEnd('/'))
+
 /** Parent identity only; mutable library preferences must neither block nor be overwritten. */
-data class ArtifactRepairParent(val id: Long, val api: String, val url: String)
+data class ArtifactRepairParent(
+    val id: Long,
+    val api: String,
+    val url: String,
+    val canonicalKey: String = "",
+)
 
 /** Retained before probing; the writer rechecks every authority-bearing field in one transaction. */
 data class ArtifactRepairSnapshot(
@@ -123,7 +154,45 @@ data class ArtifactRepairSnapshot(
     val parent: ArtifactRepairParent,
 )
 
+private fun ChapterDownloadEntity.isRepairableFor(
+    chapter: SavedChapterEntity,
+    ownerApi: String,
+): Boolean =
+    matches(chapter) &&
+        api == ownerApi &&
+        (state == DownloadingState.SUCCESS || state == DownloadingState.FAILED)
+
 private fun ChapterArtifactEntity.isSettledForRepair(): Boolean =
-    token == null && operation == null && !retiring && downloadId == null &&
-        pendingRelativePath == null && pendingSizeBytes == null && !ownsPendingPath && retiredRelativePath == null &&
+    token == null &&
+        operation == null &&
+        !retiring &&
+        downloadId == null &&
+        pendingRelativePath == null &&
+        pendingSizeBytes == null &&
+        !ownsPendingPath &&
+        retiredRelativePath == null &&
         conversionSourceRoster == null
+
+private const val HISTORY_FOR_WORK_QUERY =
+    "SELECT * FROM history_items WHERE api = :api AND " +
+        "((canonicalKey != '' AND canonicalKey = :mangaCanonicalKey) OR " +
+        "mangaUrl = :mangaUrl OR (mangaId = :mangaId AND mangaId > 0))"
+
+internal fun HistoryItemD.matchesRepairedManga(parent: ArtifactRepairParent): Boolean =
+    api == parent.api &&
+        (
+            mangaUrl == parent.url ||
+                (
+                    parent.canonicalKey.startsWith("/") &&
+                        extractPathSuffix(mangaUrl) == parent.canonicalKey.trimEnd('/')
+                )
+        )
+
+private fun extractPathSuffix(rawUrl: String): String? =
+    rawUrl
+        .substringAfter("://", missingDelimiterValue = "")
+        .takeIf { it.isNotEmpty() }
+        ?.let { rest ->
+            val slash = rest.indexOf('/')
+            if (slash >= 0) rest.substring(slash).trimEnd('/').takeIf { it.isNotEmpty() } else null
+        }

@@ -19,14 +19,19 @@ import me.manga.kira.domain.model.filters.FilterSelections
 import me.manga.kira.domain.model.home.FeaturedManga
 import me.manga.kira.domain.model.home.HomeFeedItem
 import me.manga.kira.domain.model.reader.Page
+import me.manga.kira.domain.model.sources.CustomSourceRepo
 import me.manga.kira.domain.model.sources.SourceAccessState
 import me.manga.kira.domain.model.whatsnew.MediaType
 import me.manga.kira.domain.model.whatsnew.WhatsNewFeature
+import me.manga.kira.domain.repository.CustomSourceRepoRepository
 import me.manga.kira.domain.repository.SourceAccessRepository
 import me.manga.kira.domain.repository.WhatsNewRepository
 import me.manga.kira.platform.storage.DataStoreHelper
+import me.manga.kira.sources.contracts.ActiveSourceCatalogProvider
 import me.manga.kira.sources.contracts.ActiveSourceDiagnostics
+import me.manga.kira.sources.contracts.ExternalSourceProvenance
 import me.manga.kira.sources.contracts.MangaSourceClient
+import me.manga.kira.sources.contracts.OpenSourceNamespace
 import me.manga.kira.sources.contracts.SourceCatalogDiagnostics
 import me.manga.kira.sources.contracts.SourceCatalogDiagnosticsProvider
 import me.manga.kira.sources.contracts.SourceRegistry
@@ -35,9 +40,12 @@ import me.manga.kira.sources.contracts.UpdateState
 import me.manga.kira.sources.contracts.model.RuntimeSourceDescriptor
 import me.manga.kira.sources.contracts.model.SourceCatalogSnapshot
 import me.manga.kira.sources.contracts.model.SourceConfigDocument
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 internal class FixtureSourceUpdateManager :
     SourceUpdateManager,
+    ActiveSourceCatalogProvider,
     SourceCatalogDiagnosticsProvider {
     private val document: SourceConfigDocument = FixtureCatalogData.configDocument()
 
@@ -52,11 +60,16 @@ internal class FixtureSourceUpdateManager :
 
     private val mutableDocument = MutableStateFlow(document)
     override val acceptedDocument: StateFlow<SourceConfigDocument> = mutableDocument.asStateFlow()
+    override val activeDocument: StateFlow<SourceConfigDocument> = mutableDocument.asStateFlow()
 
     override val diagnostics: StateFlow<SourceCatalogDiagnostics> =
         MutableStateFlow(buildDiagnostics(document)).asStateFlow()
 
     override fun activeDocument(): SourceConfigDocument = document
+
+    override fun currentDocument(): SourceConfigDocument = document
+
+    override fun originFor(api: String): ExternalSourceProvenance? = null
 
     override suspend fun refresh(): AppResult<SourceConfigDocument> = AppResult.Success(document)
 
@@ -324,4 +337,67 @@ internal class FixtureSourceIdentityProvider : SourceIdentityProvider {
         )
 
     override fun descriptorFor(api: String): SourceIdentityDescriptor? = descriptors[api]
+}
+
+@OptIn(ExperimentalTime::class)
+internal class FixtureCustomSourceRepoRepository : CustomSourceRepoRepository {
+    private val repos =
+        MutableStateFlow(
+            listOf(
+                CustomSourceRepo(
+                    repoId = "fixture000000001",
+                    url = "https://community-sources.kira.invalid/repo.json",
+                    name = "Community Open Sources",
+                    description = "Deterministic offline external JSON repository fixture",
+                    homepageUrl = "https://community-sources.kira.invalid",
+                    authorName = "Kira Community",
+                    sourceCount = 3,
+                    isEnabled = true,
+                    lastSyncedAt = Instant.fromEpochMilliseconds(1_760_000_000_000L),
+                    addedAt = Instant.fromEpochMilliseconds(1_759_000_000_000L),
+                ),
+            ),
+        )
+
+    override fun observeRepos(): Flow<List<CustomSourceRepo>> = repos.asStateFlow()
+
+    override fun currentRepos(): List<CustomSourceRepo> = repos.value
+
+    override suspend fun addRepo(url: String): AppResult<CustomSourceRepo> {
+        val normalized =
+            OpenSourceNamespace.normalizeRepoUrl(url)
+                ?: return AppResult.Failure(AppError.SourcePolicy.InvalidRepoUrl(url))
+        val repo =
+            CustomSourceRepo(
+                repoId = OpenSourceNamespace.repoIdForUrl(normalized),
+                url = normalized,
+                name = "Custom JSON Repo",
+                sourceCount = 1,
+                isEnabled = true,
+            )
+        repos.value = repos.value.filterNot { it.repoId == repo.repoId } + repo
+        return AppResult.Success(repo)
+    }
+
+    override suspend fun refreshRepo(repoId: String): AppResult<CustomSourceRepo> {
+        val existing =
+            repos.value.firstOrNull { it.repoId == repoId }
+                ?: return AppResult.Failure(AppError.Storage.NotFound(repoId))
+        return AppResult.Success(existing)
+    }
+
+    override suspend fun refreshAllRepos(): AppResult<Unit> = AppResult.Success(Unit)
+
+    override suspend fun setRepoEnabled(
+        repoId: String,
+        enabled: Boolean,
+    ): AppResult<Unit> {
+        repos.value = repos.value.map { if (it.repoId == repoId) it.copy(isEnabled = enabled) else it }
+        return AppResult.Success(Unit)
+    }
+
+    override suspend fun removeRepo(repoId: String): AppResult<Unit> {
+        repos.value = repos.value.filterNot { it.repoId == repoId }
+        return AppResult.Success(Unit)
+    }
 }

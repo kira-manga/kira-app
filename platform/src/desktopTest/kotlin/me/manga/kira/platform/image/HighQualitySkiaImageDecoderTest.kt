@@ -36,6 +36,12 @@ private const val REQUESTED_PNG_WIDTH = 4
 private const val SAMPLED_PNG_HEIGHT = 8
 private const val SVG_WIDTH = 32
 private const val SVG_HEIGHT = 24
+private const val OVERSIZED_PAYLOAD_BYTES = 128
+private const val SMALL_MAX_ENCODED_BYTES = 64
+private const val SAMPLE_COLOR_RED = 10
+private const val SAMPLE_COLOR_GREEN = 120
+private const val SAMPLE_COLOR_BLUE = 200
+private const val PNG_ENCODE_QUALITY = 100
 
 /**
  * Raster decoding stays on the high-quality path; SVG must reach Coil's automatically discovered
@@ -136,6 +142,27 @@ class HighQualitySkiaImageDecoderTest {
             }
         }
 
+    @Test
+    fun oversizedEncodedPayloadFailsBoundedAndClosesSource() =
+        runTest {
+            var closed = false
+            val payload = ByteArray(OVERSIZED_PAYLOAD_BYTES) { it.toByte() }
+            val backing = Buffer().write(payload)
+            val trackingSource =
+                object : Source by backing {
+                    override fun close() {
+                        closed = true
+                        backing.close()
+                    }
+                }
+            val imageSource = ImageSource(trackingSource.buffer(), options.fileSystem)
+            val decoder = HighQualitySkiaImageDecoder(imageSource, options, maxEncodedBytes = SMALL_MAX_ENCODED_BYTES)
+            assertFailsWith<IllegalStateException> {
+                decoder.decode()
+            }
+            assertTrue(closed, "HighQualitySkiaImageDecoder must close ImageSource on exit")
+        }
+
     private suspend fun assertSvgDecoded(
         bytes: ByteArray,
         mimeType: String?,
@@ -183,28 +210,34 @@ class HighQualitySkiaImageDecoderTest {
             dataSource = DataSource.MEMORY,
         )
     }
+}
 
-    /** A valid PNG of a solid colour, built with Skia so the test has no binary fixtures. */
-    private fun solidPng(width: Int, height: Int): ByteArray {
-        val bitmap = Bitmap().apply { allocN32Pixels(width, height) }
+/** A valid PNG of a solid colour, built with Skia so the test has no binary fixtures. */
+private fun solidPng(
+    width: Int,
+    height: Int,
+): ByteArray {
+    val bitmap = Bitmap().apply { allocN32Pixels(width, height) }
+    try {
+        Canvas(bitmap).skiaUse {
+            it.clear(Color.makeRGB(SAMPLE_COLOR_RED, SAMPLE_COLOR_GREEN, SAMPLE_COLOR_BLUE))
+        }
+        bitmap.setImmutable()
+        val image = Image.makeFromBitmap(bitmap)
         try {
-            Canvas(bitmap).skiaUse { it.clear(Color.makeRGB(10, 120, 200)) }
-            bitmap.setImmutable()
-            val image = Image.makeFromBitmap(bitmap)
-            try {
-                val data = image.encodeToData(EncodedImageFormat.PNG, 100)
+            val data =
+                image.encodeToData(EncodedImageFormat.PNG, PNG_ENCODE_QUALITY)
                     ?: error("PNG encode failed in test setup")
-                try {
-                    return data.bytes
-                } finally {
-                    data.close()
-                }
+            try {
+                return data.bytes
             } finally {
-                image.close()
+                data.close()
             }
         } finally {
-            bitmap.close()
+            image.close()
         }
+    } finally {
+        bitmap.close()
     }
 }
 

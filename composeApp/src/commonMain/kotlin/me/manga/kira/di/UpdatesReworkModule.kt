@@ -52,7 +52,13 @@ import org.koin.dsl.module
  *    `LibraryViewModel`.
  */
 val updatesReworkModule: Module = module {
-    single<UpdatesRepository> { UpdatesRepositoryImpl(notificationDao = get(), libraryDeo = get()) }
+    single<UpdatesRepository> {
+        UpdatesRepositoryImpl(
+            notificationDao = get(),
+            libraryDeo = get(),
+            identityProvider = get(),
+        )
+    }
     factory { ObserveUpdatesUseCase(get()) }
     factory { MarkUpdateAsReadUseCase(get()) }
     factory { MarkAllUpdatesAsReadUseCase(get()) }

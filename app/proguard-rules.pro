@@ -21,43 +21,14 @@
 #-renamesourcefileattribute SourceFile
 
 
-#
-# Gson uses generic type information stored in a class file when working with
-# fields. Proguard removes such information by default, keep it.
 -keepattributes Signature
-
-# This is also needed for R8 in compat mode since multiple
-# optimizations will remove the generic signature such as class
-# merging and argument removal. See:
-# https://r8.googlesource.com/r8/+/refs/heads/main/compatibility-faq.md#troubleshooting-gson-gson
--keep class com.google.gson.reflect.TypeToken { *; }
--keep class * extends com.google.gson.reflect.TypeToken
-
-# Optional. For using GSON @Expose annotation
--keepattributes AnnotationDefault,RuntimeVisibleAnnotations
--keep class com.google.gson.reflect.TypeToken { <fields>; }
--keepclassmembers class **$TypeAdapterFactory { <fields>; }
-
-
 -keepattributes *Annotation*
 -keepattributes SourceFile,LineNumberTable
 # prevent Crashlytics obfuscation
 -keep class com.crashlytics.** { *; }
 -dontwarn com.crashlytics.**
 
-# AdMob mediation adapters — suppress missing optional annotations / cross-network refs.
-# These SDKs (facebook-ads, ironsource, vungle, inmobi, unity, applovin, mintegral)
-# reference each other's classes for optional interop; R8 cannot resolve them all.
--dontwarn com.facebook.**
--dontwarn com.ironsource.**
--dontwarn com.vungle.**
--dontwarn com.inmobi.**
--dontwarn com.unity3d.**
--dontwarn com.applovin.**
--dontwarn com.mbridge.**
--dontwarn com.fyber.**
--dontwarn com.chartboost.**
--dontwarn com.tapjoy.**
+# Optional compile-only annotations / TLS provider refs in transitive dependencies.
 -dontwarn org.codehaus.mojo.animal_sniffer.**
 -dontwarn javax.annotation.**
 -dontwarn javax.inject.**
@@ -65,9 +36,16 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.openjsse.**
 
-# Keep AdMob mediation entrypoints — discovered via reflection by Google Mobile Ads SDK
--keep class com.google.ads.mediation.** { *; }
--keep class com.google.android.gms.ads.mediation.** { *; }
+# Vendored libavif JNI bridge — libavif_android.so resolves AvifDecoder$Info and its fields
+# via JNI FindClass / GetFieldID, which R8 full mode would otherwise rename or strip.
+-keep class org.aomedia.avif.android.AvifDecoder { *; }
+-keep class org.aomedia.avif.android.AvifDecoder$Info {
+    public <init>();
+    public int width;
+    public int height;
+    public int depth;
+    public boolean alphaPresent;
+}
 
 # ---------------------------------------------------------------------------
 # Phase 12.x — KMP migration additions
@@ -126,9 +104,5 @@
     <init>(...);
 }
 
-# Manifest receivers — the upstream manifest declared a couple of receivers (Firebase Messaging,
-# WorkManager's internal receivers). AGP usually emits implicit -keep rules for these, but Firebase
-# Messaging in particular has had R8 strip its FirebaseInstanceIdReceiver in past releases. Re-add
-# defensively:
--keep class com.google.firebase.iid.** { *; }
+# Manifest receivers — keep Firebase Messaging components defensively.
 -keep class com.google.firebase.messaging.** { *; }

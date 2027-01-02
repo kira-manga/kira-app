@@ -17,6 +17,7 @@ import me.manga.kira.core.cbz.cbzWebpFormat
 import me.manga.kira.core.cbz.deleteCbzOwnedFileQuietly
 import me.manga.kira.core.cbz.deleteCbzSourcesAfterCommit
 import me.manga.kira.core.cbz.useForCbz
+import me.manga.kira.core.cbz.writeStoredZipEntry
 import me.manga.kira.platform.filesystem.AppFileSystem
 import me.manga.kira.platform.filesystem.chapterDir
 import me.manga.kira.platform.media.AndroidPageMediaInspector
@@ -28,10 +29,10 @@ import me.manga.kira.platform.media.requireValid
 import okio.Path
 import okio.Path.Companion.toPath
 import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
-import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
@@ -172,20 +173,18 @@ class AndroidCbzWriter(
         if (admission !is CbzTranscodeAdmission.Admitted || unsupported) {
             val name = "${cbzEntryName(entries.size).substringBeforeLast('.')}.${metadata.format.extension}"
             currentCoroutineContext().ensureActive()
-            zip.putNextEntry(ZipEntry(name))
-            zip.write(source)
-            zip.closeEntry()
+            writeStoredZipEntry(zip, name, source)
             entries += name
             return
         }
         streamPage(source, admission.plan) { bitmap ->
             currentCoroutineContext().ensureActive()
             val name = cbzEntryName(entries.size)
-            zip.putNextEntry(ZipEntry(name))
-            val output = BoundedCbzEntryOutput(zip, admission.plan.maxEncodedBandBytes)
+            val buffer = ByteArrayOutputStream()
+            val output = BoundedCbzEntryOutput(buffer, admission.plan.maxEncodedBandBytes)
             if (!encode(bitmap, webpFormat, encoding.quality, output)) throw IOException("CBZ page encode failed")
             currentCoroutineContext().ensureActive()
-            zip.closeEntry()
+            writeStoredZipEntry(zip, name, buffer.toByteArray())
             entries += name
         }
     }

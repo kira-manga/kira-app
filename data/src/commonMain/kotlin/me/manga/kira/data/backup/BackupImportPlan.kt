@@ -1,5 +1,6 @@
 package me.manga.kira.data.backup
 
+import me.manga.kira.core.identity.CanonicalUrlNormalizer
 import me.manga.kira.data.backup.model.BackupFile
 import me.manga.kira.data.backup.model.BackupHistoryItem
 import me.manga.kira.data.backup.model.BackupManga
@@ -56,13 +57,12 @@ internal fun resolveIncomingKey(
     provider: SourceIdentityProvider,
 ): String {
     val trimmedExplicit = explicitCanonicalKey?.trim().orEmpty()
-    val hasValidExplicit =
-        trimmedExplicit.isNotEmpty() &&
-            (trimmedExplicit.startsWith("/") || trimmedExplicit.startsWith("abs:"))
-    return if (hasValidExplicit) {
-        trimmedExplicit
-    } else {
-        SourceCanonicalIdentity.canonicalKey(api, rawUrl, provider)
+    val validRelative = trimmedExplicit.startsWith("/") && '\u0000' !in trimmedExplicit
+    return when {
+        validRelative -> CanonicalUrlNormalizer.canonicalizeUrl(trimmedExplicit, baseUrl = "")
+        trimmedExplicit.startsWith("abs:") && '\u0000' !in trimmedExplicit ->
+            SourceCanonicalIdentity.canonicalKey(api, trimmedExplicit.removePrefix("abs:"), provider)
+        else -> SourceCanonicalIdentity.canonicalKey(api, rawUrl, provider)
     }
 }
 
@@ -130,9 +130,7 @@ internal suspend fun ProgressOwnerSession.planGroup(group: BackupImportGroup): B
     val work = resolveWork(group.work)
     val localChapters = manga?.let { storage.savedCatalog.getChaptersForManga(it.id) }.orEmpty()
     val localHistory =
-        storage.savedCatalog
-            .getAllHistoryOnce()
-            .firstOrNull { it.api == group.workKey.sourceApi && it.canonicalKey == group.workKey.canonicalKey }
+        storage.savedCatalog.getHistoryByCanonicalKey(group.workKey.sourceApi, group.workKey.canonicalKey)
     val local = BackupLocalGroup(manga = manga, chapters = localChapters, history = localHistory)
     val chapterLocators = linkedSetOf<ChapterLocator>()
     group.manga?.chapters?.forEach { chapterLocators += ChapterLocator(group.work, it.url) }

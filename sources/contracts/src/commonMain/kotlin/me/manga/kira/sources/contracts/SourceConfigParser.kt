@@ -36,10 +36,11 @@ object SourceConfigParser {
         AppResult.Failure(AppError.Network.Serialization(t))
     }
 
-    /** Parses manifest schema v1 strictly; extensions require a schema-version bump. */
-    fun parseManifest(raw: String): AppResult<SourceCatalogManifest> = try {
-        AppResult.Success(manifestJson.decodeFromString(SourceCatalogManifest.serializer(), raw))
-    } catch (t: Throwable) {
-        AppResult.Failure(AppError.Network.Serialization(t))
-    }
+    /** Parses signed catalog manifests (schema v1 and v2) with strict JSON syntax and forward-compatible keys. */
+    fun parseManifest(raw: String): AppResult<SourceCatalogManifest> =
+        try {
+            AppResult.Success(manifestJson.decodeFromString(SourceCatalogManifest.serializer(), raw))
+        } catch (t: Throwable) {
+            AppResult.Failure(AppError.Network.Serialization(t))
+        }
 }

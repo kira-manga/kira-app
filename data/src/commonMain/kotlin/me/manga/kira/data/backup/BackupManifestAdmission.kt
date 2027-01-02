@@ -59,7 +59,6 @@ private fun validateMangas(
     checkpoint: () -> Unit,
 ): Set<String> {
     BackupByteBudget(policy.records.maxMangas.toLong()).consume(document.mangas.size.toLong())
-    val urls = mutableSetOf<String>()
     val identities = mutableSetOf<Pair<String, String>>()
     val references = linkedSetOf<String>()
     for (manga in document.mangas) {
@@ -67,8 +66,8 @@ private fun validateMangas(
         requireIdentity(manga.api)
         requireIdentity(manga.title)
         requireIdentity(manga.url)
-        // Titles are display metadata; different same-title works remain distinct portable owners.
-        requireBackup(urls.add(manga.url) && identities.add(manga.api to manga.url))
+        // Deduplicate by (api, url) so multi-source/external-repo backups sharing a URL succeed.
+        requireBackup(identities.add(manga.api to manga.url))
         records.consume(manga.chapters.size.toLong())
         validateChapters(manga, references, checkpoint)
     }
@@ -111,11 +110,12 @@ private fun validateHistory(
     checkpoint: () -> Unit,
 ): List<HistoryItemD> {
     records.consume(document.history.size.toLong())
-    val urls = mutableSetOf<String>()
+    val identities = mutableSetOf<Pair<String, String>>()
     return document.history.map { item ->
         checkpoint()
+        requireIdentity(item.api)
         requireIdentity(item.mangaUrl)
-        requireBackup(urls.add(item.mangaUrl) && item.lastReadPage >= 0 && item.totalPages >= 0)
+        requireBackup(identities.add(item.api to item.mangaUrl) && item.lastReadPage >= 0 && item.totalPages >= 0)
         try {
             // Keep this converted timestamp in the plan: a later timezone change cannot invalidate
             // a previously admitted Instant/LocalDateTime after the first manga has been merged.

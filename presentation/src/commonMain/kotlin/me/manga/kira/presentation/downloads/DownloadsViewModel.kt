@@ -212,7 +212,7 @@ class DownloadsViewModel(
     override suspend fun handle(intent: DownloadsIntent) {
         when (intent) {
             is DownloadsIntent.OnTabSelect -> {
-                val index = intent.index
+                val index = intent.index.coerceIn(0, 2)
                 updateState { it.copy(selectedTab = index) }
             }
             is DownloadsIntent.OnRetry -> {

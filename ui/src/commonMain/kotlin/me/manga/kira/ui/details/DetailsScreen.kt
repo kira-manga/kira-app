@@ -1,5 +1,6 @@
 package me.manga.kira.ui.details
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -159,7 +161,9 @@ import me.manga.kira.presentation.details.DetailsEffect
 import me.manga.kira.presentation.details.DetailsIntent
 import me.manga.kira.presentation.details.DetailsState
 import me.manga.kira.presentation.details.DetailsViewModel
+import me.manga.kira.ui.theme.LocalIsPureBlack
 import me.manga.kira.ui.theme.LocalSpacing
+import me.manga.kira.ui.theme.pureBlackBorderStroke
 import me.manga.kira.ui.util.formatByteSize
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -516,30 +520,33 @@ internal fun DetailsScreenContent(
     // below (it's a non-composable suspend lambda), so the AppError→message mapping is resolved
     // here in composable scope and captured by the LaunchedEffect.
     val errorMessages = rememberAppErrorMessageResolver()
+    val currentOnNavigateBack by rememberUpdatedState(onNavigateBack)
+    val currentOnNavigateToReader by rememberUpdatedState(onNavigateToReader)
+    val currentOnNavigateToDownloads by rememberUpdatedState(onNavigateToDownloads)
+    val currentOnNavigateToBackupExport by rememberUpdatedState(onNavigateToBackupExport)
+    val currentOnOpenInWebView by rememberUpdatedState(onOpenInWebView)
+    val currentOnSolveCloudflareChallenge by rememberUpdatedState(onSolveCloudflareChallenge)
     val currentOnShare by rememberUpdatedState(onShare)
+    val currentErrorMessages by rememberUpdatedState(errorMessages)
     val currentHasDetails by rememberUpdatedState(state.hasDetails)
     LaunchedEffect(effects) {
         effects.collect { effect ->
             when (effect) {
-                DetailsEffect.NavigateBack -> onNavigateBack()
-                is DetailsEffect.NavigateToReader -> onNavigateToReader(effect.manga, effect.chapter)
+                DetailsEffect.NavigateBack -> currentOnNavigateBack()
+                is DetailsEffect.NavigateToReader -> currentOnNavigateToReader(effect.manga, effect.chapter)
                 is DetailsEffect.ShowError -> {
                     // Avoid emitting a duplicate error snackbar when DetailsErrorPane is already
                     // displaying the full-screen error state.
                     if (currentHasDetails) {
-                        snackbarScope.launch { snackbarHostState.showSnackbar(errorMessages(effect.error)) }
+                        snackbarScope.launch { snackbarHostState.showSnackbar(currentErrorMessages(effect.error)) }
                     }
                 }
-                DetailsEffect.NavigateToDownloads -> onNavigateToDownloads()
+                DetailsEffect.NavigateToDownloads -> currentOnNavigateToDownloads()
                 is DetailsEffect.NavigateToBackupExport ->
-                    onNavigateToBackupExport(effect.key)
-                is DetailsEffect.NavigateToWebView -> onOpenInWebView(effect.url, effect.api)
+                    currentOnNavigateToBackupExport(effect.key)
+                is DetailsEffect.NavigateToWebView -> currentOnOpenInWebView(effect.url, effect.api)
                 is DetailsEffect.ShareManga -> currentOnShare(effect.title, effect.url)
-                // 403 Cloudflare interstitial → route to the WebView challenge-solver (legacy
-                // Handle403Error parity, bug #2). The `:composeApp` adapter navigates to the
-                // WebView and auto-retries the fetch when control returns to Details, so the
-                // re-fetch runs with the freshly-minted session cookies.
-                is DetailsEffect.SolveCloudflareChallenge -> onSolveCloudflareChallenge(effect.url, effect.api)
+                is DetailsEffect.SolveCloudflareChallenge -> currentOnSolveCloudflareChallenge(effect.url, effect.api)
             }
         }
     }
@@ -549,16 +556,18 @@ internal fun DetailsScreenContent(
         state.firstUnreadChapter?.takeIf {
             state.isInLibrary && state.hasDetails && !state.isAdultGateActive && !state.isInChapterSelectionMode
         }
-    val showTopBarTitle by remember {
+    val topBarTitleOffsetPx = with(density) { DETAILS_TOP_BAR_TITLE_OFFSET_DP.roundToPx() }
+    val headerResumeOffsetPx = with(density) { DETAILS_HEADER_RESUME_OFFSET_DP.roundToPx() }
+    val showTopBarTitle by remember(topBarTitleOffsetPx) {
         derivedStateOf {
             listState.firstVisibleItemIndex > 0 ||
-                listState.firstVisibleItemScrollOffset >= DETAILS_TOP_BAR_TITLE_OFFSET_PX
+                listState.firstVisibleItemScrollOffset >= topBarTitleOffsetPx
         }
     }
-    val isHeaderResumeScrolledOff by remember {
+    val isHeaderResumeScrolledOff by remember(headerResumeOffsetPx) {
         derivedStateOf {
             listState.firstVisibleItemIndex > 0 ||
-                listState.firstVisibleItemScrollOffset > DETAILS_HEADER_RESUME_OFFSET_PX
+                listState.firstVisibleItemScrollOffset > headerResumeOffsetPx
         }
     }
     val showResumeFab = resumeChapter != null && isHeaderResumeScrolledOff
@@ -577,6 +586,7 @@ internal fun DetailsScreenContent(
                     } else {
                         ""
                     },
+                showBackdrop = showTopBarTitle,
                 onBack = { onIntent(DetailsIntent.OnBackClick) },
                 onRefresh = { onIntent(DetailsIntent.OnRetry) },
                 showFilter = state.hasDetails && !state.isAdultGateActive,
@@ -834,6 +844,7 @@ internal fun DetailsScreenContent(
 @Composable
 private fun DetailsTopBar(
     title: String,
+    showBackdrop: Boolean,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     showFilter: Boolean,
@@ -848,10 +859,17 @@ private fun DetailsTopBar(
     shareEnabled: Boolean,
 ) {
     var overflowExpanded by remember { mutableStateOf(false) }
+    val topBarContainerColor by animateColorAsState(
+        targetValue =
+            if (showBackdrop) {
+                MaterialTheme.colorScheme.background.copy(alpha = 0.94f)
+            } else {
+                Color.Transparent
+            },
+        label = "details-top-bar-container",
+    )
     TopAppBar(
-        // Native parity (DetailsContent.kt:102-111 / MangaTopAppBar.kt): a transparent container so
-        // the blurred parallax backdrop shows through, with a 20sp Normal-weight title.
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = topBarContainerColor),
         title = {
             if (title.isNotEmpty()) {
                 Text(
@@ -1790,7 +1808,7 @@ private fun ExpandableDescription(description: String) {
                 textAlign = TextAlign.Center,
                 maxLines = if (expanded) Int.MAX_VALUE else COLLAPSED_DESCRIPTION_LINES,
                 overflow = TextOverflow.Ellipsis,
-                onTextLayout = { layout -> hasOverflow = layout.hasVisualOverflow || hasOverflow },
+                onTextLayout = { layout -> if (!expanded) hasOverflow = layout.hasVisualOverflow },
                 modifier = Modifier.fillMaxWidth(),
             )
             // Bottom gradient fade over the last text band while collapsed — softens the
@@ -1879,6 +1897,7 @@ private fun ChapterRow(
         // Redesign 2026-06: chapter-row corners 8 -> 12.dp, on-language for the dense list rows.
         shape = RoundedCornerShape(12.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        border = pureBlackBorderStroke(),
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected) {
                 MaterialTheme.colorScheme.primaryContainer
@@ -2296,9 +2315,16 @@ private fun ChapterFilterSortSheet(
         var tabIndex by remember { mutableStateOf(0) }
         Column(
             modifier = Modifier
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
         ) {
+            if (LocalIsPureBlack.current) {
+                androidx.compose.material3.HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
             val tabs = listOf(
                 stringResource(Res.string.library_bottom_sheet_tab_filter),
                 stringResource(Res.string.library_bottom_sheet_tab_sort),
@@ -2490,8 +2516,8 @@ private fun chapterSortLabel(sort: ChapterSortType): String = when (sort) {
  * legacy `GenresAndDescriptionSection` collapsed cap (4 genres + overflow chip).
  */
 private const val COLLAPSED_GENRE_CHIPS = 4
-private const val DETAILS_TOP_BAR_TITLE_OFFSET_PX = 120
-private const val DETAILS_HEADER_RESUME_OFFSET_PX = 260
+private val DETAILS_TOP_BAR_TITLE_OFFSET_DP = 120.dp
+private val DETAILS_HEADER_RESUME_OFFSET_DP = 260.dp
 private const val DETAILS_ACTION_LABEL_SP = 10
 private const val DETAILS_ACTION_LINE_HEIGHT_SP = 13
 private const val FILTER_CHIP_UNSELECTED_BORDER_ALPHA = 0.12f

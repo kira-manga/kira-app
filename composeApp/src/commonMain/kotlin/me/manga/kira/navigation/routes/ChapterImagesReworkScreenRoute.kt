@@ -23,7 +23,9 @@ import me.manga.kira.presentation.reader.ReaderIntent
 import me.manga.kira.presentation.reader.ReaderViewModel
 import me.manga.kira.reader.ReaderHostSwitch
 import me.manga.kira.reader.rememberReaderSharing
+import me.manga.kira.sources.runtime.SourceHeaderPersistence
 import me.manga.kira.ui.reader.LocalReaderHeaderRefreshKey
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
@@ -79,6 +81,7 @@ fun ChapterImagesReworkScreenRoute(
     HideNavigationBarSideEffect()
 
     val viewModel: ReaderViewModel = koinViewModel()
+    val headerPersistence: SourceHeaderPersistence = koinInject()
 
     // Per-page download/decode progress reporter (Phase 7.x.reader.modelayout.pageprogress).
     // Bridges Coil's per-request listener (attached in `:ui/.../ReaderPageItem`) to the
@@ -110,6 +113,7 @@ fun ChapterImagesReworkScreenRoute(
                 viewModel.submit(ReaderIntent.OnCloudflareSolverReturned(it))
             },
             recoveryRequestId = viewModel::cloudflareRecoveryRequestId,
+            awaitPendingHeaders = headerPersistence::awaitPending,
         )
 
     val args = backStackEntry.toRoute<Screen.ChapterImagesRework>()
@@ -158,10 +162,10 @@ fun ChapterImagesReworkScreenRoute(
     }
 }
 
-private const val PENDING_WEBVIEW_HEADER_REFRESH = "reader.pending_webview_header_refresh"
+internal const val PENDING_WEBVIEW_HEADER_REFRESH = "reader.pending_webview_header_refresh"
 
 @Composable
-private fun rememberWebViewHeaderRefreshKey(
+internal fun rememberWebViewHeaderRefreshKey(
     navController: NavController,
     backStackEntry: NavBackStackEntry,
 ): MutableIntState {

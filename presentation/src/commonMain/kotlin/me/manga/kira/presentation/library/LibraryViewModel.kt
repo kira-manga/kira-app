@@ -22,6 +22,7 @@ import me.manga.kira.domain.model.library.LibrarySort
 import me.manga.kira.domain.model.library.SortDirection
 import me.manga.kira.domain.model.downloads.DownloadState
 import me.manga.kira.domain.model.identity.SavedWorkIdentity
+import me.manga.kira.domain.repository.LibraryPrefsRepository
 import me.manga.kira.domain.usecase.downloads.ObserveDownloadsUseCase
 import me.manga.kira.domain.usecase.library.BulkRemoveFromLibraryUseCase
 import me.manga.kira.domain.usecase.library.ObserveLibraryCategoryUseCase
@@ -91,6 +92,7 @@ import me.manga.kira.presentation.mvi.MviViewModel
  *    pipeline shape, even though the cited file has been retired.
  */
 @OptIn(ExperimentalTime::class)
+@Suppress("LongParameterList")
 class LibraryViewModel(
     private val observeLibrary: ObserveLibraryUseCase,
     private val bulkRemoveFromLibrary: BulkRemoveFromLibraryUseCase,
@@ -146,8 +148,9 @@ class LibraryViewModel(
     // keeps the same order across re-emissions and restarts instead of reshuffling every frame.
     private val observeLibraryRandomSeed: ObserveLibraryRandomSeedUseCase,
     private val setLibraryRandomSeed: SetLibraryRandomSeedUseCase,
+    libraryPrefsRepository: LibraryPrefsRepository? = null,
 ) : MviViewModel<LibraryState, LibraryIntent, LibraryEffect>(
-    initialState = LibraryState(),
+    initialState = initialLibraryState(libraryPrefsRepository),
 ) {
 
     private var observeJob: Job? = null
@@ -376,10 +379,23 @@ class LibraryViewModel(
         observeJob = observeLibrary()
             .onEach { items ->
                 allItems = items
+                val remainingIds = items.mapTo(HashSet(items.size)) { it.identity }
                 updateState {
+                    val prunedSelection =
+                        if (it.selection.isEmpty()) {
+                            it.selection
+                        } else {
+                            it.selection.filterTo(LinkedHashSet()) { id -> id in remainingIds }
+                        }
+                    val prunedPendingSingleDelete =
+                        it.pendingSingleDelete?.takeIf { id -> id in remainingIds }
                     it.copy(
                         isLoading = false,
                         hasLibraryItems = items.isNotEmpty(),
+                        selection = prunedSelection,
+                        isInSelectionMode = prunedSelection.isNotEmpty(),
+                        isDeleteDialogVisible = it.isDeleteDialogVisible && prunedSelection.isNotEmpty(),
+                        pendingSingleDelete = prunedPendingSingleDelete,
                         items = applyView(items, it.searchQuery, it.sort, it.sortDirection, it.randomSeed, it.filter, it.category, it.downloadedOnly),
                     )
                 }
@@ -786,5 +802,22 @@ class LibraryViewModel(
             sorted.asReversed()
         }
     }
+}
+
+private const val MAX_ITEMS_PER_ROW = 8
+
+private fun initialLibraryState(prefs: LibraryPrefsRepository?): LibraryState {
+    val snapshot = prefs?.currentSnapshot() ?: return LibraryState()
+    return LibraryState(
+        sort = snapshot.sort,
+        randomSeed = snapshot.randomSeed,
+        sortDirection = snapshot.sortDirection,
+        filter = snapshot.filter,
+        gridDensity = snapshot.gridDensity,
+        itemsPerRow = snapshot.itemsPerRow.coerceIn(0, MAX_ITEMS_PER_ROW),
+        category = snapshot.category,
+        lastUpdated = snapshot.lastUpdated,
+        display = snapshot.display,
+    )
 }
 

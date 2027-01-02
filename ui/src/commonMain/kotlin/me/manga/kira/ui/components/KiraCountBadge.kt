@@ -63,55 +63,57 @@ fun KiraCountBadge(
     iconSize: Dp = 14.dp,
     textStyle: TextStyle = MaterialTheme.typography.labelSmall,
 ) {
-    BoxWithConstraints(modifier = modifier) {
-        if (adaptive) {
-            val availableWidth = maxWidth
-            // Mirror IconWithCount.kt: icon 0.4·w (1..24dp), padding 0.1·w (0.2..4dp), font 0.3·w
-            // (1..12sp). The font fraction is computed in px→sp via LocalDensity, like native.
-            val iconDp = (availableWidth * 0.4f).coerceIn(1.dp, 24.dp)
-            val paddingDp = (availableWidth * 0.1f).coerceIn(0.2.dp, 4.dp)
-            val rawFontSp = with(LocalDensity.current) { (availableWidth * 0.3f).toSp() }
-            val fontSp = rawFontSp.value.coerceIn(1f, 12f).sp
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = contentDescription,
-                    modifier = Modifier.size(iconDp),
-                    tint = tint,
-                )
-                if (count != null) {
-                    BasicText(
-                        text = count.toString(),
-                        style = TextStyle(color = tint, fontSize = fontSp, textAlign = TextAlign.Center),
-                        maxLines = 1,
-                        autoSize = TextAutoSize.StepBased(
-                            minFontSize = 1.sp,
-                            maxFontSize = fontSp,
-                            stepSize = 0.1.sp,
-                        ),
-                        modifier = Modifier.padding(start = paddingDp),
-                    )
-                }
+    if (!adaptive) {
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(iconSize),
+                tint = tint,
+            )
+            if (count != null) {
+                Text(text = count.toString(), style = textStyle, color = tint)
             }
-        } else {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = contentDescription,
-                    modifier = Modifier.size(iconSize),
-                    tint = tint,
+        }
+        return
+    }
+
+    BoxWithConstraints(modifier = modifier) {
+        val availableWidth = maxWidth
+        // Mirror IconWithCount.kt: icon 0.4·w (1..24dp), padding 0.1·w (0.2..4dp), font 0.3·w
+        // (1..12sp). The font fraction is computed in px→sp via LocalDensity, like native.
+        val iconDp = (availableWidth * 0.4f).coerceIn(1.dp, 24.dp)
+        val paddingDp = (availableWidth * 0.1f).coerceIn(0.2.dp, 4.dp)
+        val rawFontSp = with(LocalDensity.current) { (availableWidth * 0.3f).toSp() }
+        val fontSp = rawFontSp.value.coerceIn(1f, 12f).sp
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(iconDp),
+                tint = tint,
+            )
+            if (count != null) {
+                BasicText(
+                    text = count.toString(),
+                    style = TextStyle(color = tint, fontSize = fontSp, textAlign = TextAlign.Center),
+                    maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(
+                        minFontSize = 1.sp,
+                        maxFontSize = fontSp,
+                        stepSize = 0.1.sp,
+                    ),
+                    modifier = Modifier.padding(start = paddingDp),
                 )
-                if (count != null) {
-                    Text(text = count.toString(), style = textStyle, color = tint)
-                }
             }
         }
     }

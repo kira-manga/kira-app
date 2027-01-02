@@ -5,6 +5,12 @@ import me.manga.kira.domain.model.filters.FilterControlType
 import me.manga.kira.domain.model.filters.FilterOption
 import me.manga.kira.domain.model.filters.SourceFilter
 
+/** Trust provenance of a runtime source descriptor. */
+enum class SourceTrustTier {
+    OFFICIAL_SIGNED,
+    EXTERNAL_UNSIGNED,
+}
+
 /**
  * The catalog-metadata projection of one validated [SourceConfig] stanza — everything the app
  * needs to DISPLAY, ENABLE, and ROUTE a source, and nothing of the executable spec
@@ -61,6 +67,12 @@ data class RuntimeSourceDescriptor(
     val identityHosts: List<String> = emptyList(),
     /** Previously used bare hosts for canonical URL normalization. */
     val previousHosts: List<String> = emptyList(),
+    /** Trust provenance of this descriptor (`OFFICIAL_SIGNED` vs `EXTERNAL_UNSIGNED`). */
+    val trustTier: SourceTrustTier = SourceTrustTier.OFFICIAL_SIGNED,
+    /** Deterministic external repository identifier when [trustTier] is [SourceTrustTier.EXTERNAL_UNSIGNED]. */
+    val repoId: String? = null,
+    /** Human-readable external repository display name, or null for built-in Kira sources. */
+    val repoName: String? = null,
 ) {
     val isGeneric: Boolean get() = engine == ENGINE_GENERIC
 
@@ -70,7 +82,11 @@ data class RuntimeSourceDescriptor(
 }
 
 /** The single derivation point from the validated config stanza. */
-fun SourceConfig.toRuntimeDescriptor(): RuntimeSourceDescriptor =
+fun SourceConfig.toRuntimeDescriptor(
+    trustTier: SourceTrustTier = SourceTrustTier.OFFICIAL_SIGNED,
+    repoId: String? = null,
+    repoName: String? = null,
+): RuntimeSourceDescriptor =
     RuntimeSourceDescriptor(
         api = api,
         displayName = displayName.ifBlank { api },
@@ -91,6 +107,9 @@ fun SourceConfig.toRuntimeDescriptor(): RuntimeSourceDescriptor =
         trustedDomainSuffixes = trustedDomainSuffixes,
         identityHosts = identityHosts,
         previousHosts = previousHosts,
+        trustTier = trustTier,
+        repoId = repoId,
+        repoName = repoName,
     )
 
 /**

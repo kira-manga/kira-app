@@ -1,7 +1,6 @@
 package me.manga.kira.data.repository
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -22,7 +21,6 @@ import me.manga.kira.domain.model.settings.SettingsSnapshot
 import me.manga.kira.domain.model.settings.SettingsToggle
 import me.manga.kira.domain.repository.SettingsRepository
 import me.manga.kira.platform.storage.DataStoreHelper
-import me.manga.kira.presentation.features.download.data.DownloadingState
 import kotlin.coroutines.cancellation.CancellationException
 import me.manga.kira.presentation.features.settings.domain.SettingsRepository as LegacySettingsRepository
 
@@ -150,7 +148,8 @@ class SettingsRepositoryImpl(
     // The manual converter must skip active transfers/finalizers before touching their chapter files.
     private val chapterDownloadDao: ChapterDownloadDao = conversion.downloads
 
-    private val cacheRefresh = MutableSharedFlow<Unit>(replay = 1)
+    private val cacheRefresh = MutableStateFlow(0)
+    private val conversionGate = MutableStateFlow(false)
 
     // GAP-SET-16 — hot progress state for the CBZ bulk-convert run, native-parity port of the
     // native `CbzConversionViewModel._conversionProgress` MutableStateFlow. A `single`-lifecycle
@@ -192,9 +191,9 @@ class SettingsRepositoryImpl(
         // "1.23 GB"-style rendering happens in :ui (formatByteSize + the size_* patterns).
         val cacheSizeBytes: Flow<Long> =
             cacheRefresh
-                .onStart { emit(Unit) }
                 .map { legacy.getCacheFolderSize() }
                 .flowOn(dispatchers.io)
+                .onStart { emit(0L) }
         return combine(booleans, cbz, cacheSizeBytes) { b, c, size ->
             SettingsSnapshot(
                 downloadedOnly = b.downloaded,
@@ -238,7 +237,7 @@ class SettingsRepositoryImpl(
                 imageCache.clear()
                 httpCache.clear()
             }
-            cacheRefresh.tryEmit(Unit)
+            cacheRefresh.update { it + 1 }
         }
 
     // Phase 7.x.settings.cbz — the bulk convert-existing-downloads engine, strangler-figged into a
@@ -271,115 +270,108 @@ class SettingsRepositoryImpl(
     // structured count fields (`convertedChapters` / `totalChapters` / `wasStopped`) via
     // `stringResource`. Native builds the message in the VM with `context.getString(...)`; the KMP
     // split moves the string lookup to `:ui` where resources live, preserving the same counts.
-    override suspend fun compressExistingDownloads(): Result<Unit> =
-        runCatchingCancellable {
-            shouldStop.value = false
-            conversionProgress.value = CbzConversionProgress(isConverting = true)
-            try {
-                conversion.withConversionOperation {
-                    withContext(dispatchers.io) {
-                        // Recovery can repair/settle an earlier commit. Select only AFTER that readback;
-                        // a previously captured loose roster must not enter the writer or count twice.
-                        conversion.recover()
-                        // B4: a chapter the background download engine is still transferring/finalizing shares this
-                        // chapter's dir (.cbz.part + loose pages); compressing it concurrently corrupts one of the two
-                        // writers. Skip any chapter with an active download row — the engine finalizes it on its own.
-                        val activeStates =
-                            setOf(
-                                DownloadingState.QUEUED,
-                                DownloadingState.RUNNING,
-                                DownloadingState.DOWNLOADED,
-                                DownloadingState.COMPRESSING,
-                            )
-                        val chapters =
-                            chapterDao.getAllDownloadedChapters().filter { chapter ->
-                                chapter.localImagePaths.isNotEmpty() &&
-                                    !(
-                                        chapter.localImagePaths.size == 1 &&
-                                            chapter.localImagePaths.first().endsWith(".cbz")
-                                    ) &&
-                                    chapterDownloadDao.getDownloadByChapter(chapter.id)?.state !in activeStates
-                            }
-                        val total = chapters.size
-                        conversionProgress.update { it.copy(totalChapters = total) }
+    override suspend fun compressExistingDownloads(): Result<Unit> {
+        if (!conversionGate.compareAndSet(expect = false, update = true)) {
+            return Result.success(Unit)
+        }
+        return try {
+            runCatchingCancellable {
+                shouldStop.value = false
+                conversionProgress.value = CbzConversionProgress(isConverting = true)
+                try {
+                    conversion.withConversionOperation {
+                        withContext(dispatchers.io) {
+                            // Recovery can repair/settle an earlier commit. Select only AFTER that readback;
+                            // a previously captured loose roster must not enter the writer or count twice.
+                            conversion.recover()
+                            val activeChapterIds =
+                                chapterDownloadDao
+                                    .getAllActiveDownloadPairs()
+                                    .mapTo(hashSetOf()) { it.chapterId }
+                            val chapters =
+                                chapterDao.getAllDownloadedChapters().filter { chapter ->
+                                    chapter.localImagePaths.isNotEmpty() &&
+                                        !(
+                                            chapter.localImagePaths.size == 1 &&
+                                                chapter.localImagePaths.first().endsWith(".cbz")
+                                        ) &&
+                                        chapter.id !in activeChapterIds
+                                }
+                            val total = chapters.size
+                            conversionProgress.update { it.copy(totalChapters = total) }
 
-                        if (total == 0) {
-                            // Nothing to convert — terminal Completed with zero counts (native's
-                            // "no_chapters_to_convert" success path collapses into the same Completed state;
-                            // the `:ui` renders the localized summary from the 0/0 counts).
-                            conversionProgress.value =
-                                CbzConversionProgress(
-                                    isConverting = false,
-                                    successMessage = TERMINAL_MARKER,
-                                )
-                            return@withContext
-                        }
-
-                        var converted = 0
-                        var failed = 0
-                        chapters.forEach { chapter ->
-                            if (shouldStop.value) {
-                                emitStopped(total = total, converted = converted, failed = failed)
+                            if (total == 0) {
+                                conversionProgress.value =
+                                    CbzConversionProgress(
+                                        isConverting = false,
+                                        successMessage = TERMINAL_MARKER,
+                                    )
                                 return@withContext
                             }
-                            val mangaTitle =
-                                runCatchingCancellable { mangaDao.getMangaById(chapter.mangaId)?.title }
-                                    .getOrNull()
-                                    .orEmpty()
-                            conversionProgress.update {
-                                it.copy(
-                                    convertedChapters = converted,
-                                    failedChapters = failed,
-                                    currentMangaTitle = mangaTitle,
-                                    currentChapterNumber = chapter.number,
-                                )
-                            }
-                            runCatchingCancellable {
-                                check(conversion.convert(chapter)) { "Chapter conversion lost artifact custody" }
-                            }.onSuccess { converted++ }
-                                .onFailure { failed++ }
-                            conversionProgress.update {
-                                it.copy(convertedChapters = converted, failedChapters = failed)
-                            }
-                        }
 
-                        // Re-check after the last chapter so a Stop pressed during the final convert still
-                        // surfaces the Stopped terminal state (native re-checks `shouldStopConversion` too).
-                        if (shouldStop.value) {
-                            emitStopped(total = total, converted = converted, failed = failed)
-                        } else {
-                            conversionProgress.value =
-                                CbzConversionProgress(
-                                    isConverting = false,
-                                    totalChapters = total,
-                                    convertedChapters = converted,
-                                    failedChapters = failed,
-                                    successMessage = TERMINAL_MARKER,
-                                )
+                            val titleCache = HashMap<Long, String>()
+                            var converted = 0
+                            var failed = 0
+                            chapters.forEach { chapter ->
+                                if (shouldStop.value) {
+                                    emitStopped(total = total, converted = converted, failed = failed)
+                                    return@withContext
+                                }
+                                val mangaTitle =
+                                    titleCache.getOrPut(chapter.mangaId) {
+                                        runCatchingCancellable { mangaDao.getMangaById(chapter.mangaId)?.title }
+                                            .getOrNull()
+                                            .orEmpty()
+                                    }
+                                conversionProgress.update {
+                                    it.copy(
+                                        convertedChapters = converted,
+                                        failedChapters = failed,
+                                        currentMangaTitle = mangaTitle,
+                                        currentChapterNumber = chapter.number,
+                                    )
+                                }
+                                runCatchingCancellable {
+                                    check(conversion.convert(chapter)) { "Chapter conversion lost artifact custody" }
+                                }.onSuccess { converted++ }
+                                    .onFailure { failed++ }
+                                conversionProgress.update {
+                                    it.copy(convertedChapters = converted, failedChapters = failed)
+                                }
+                            }
+
+                            if (shouldStop.value) {
+                                emitStopped(total = total, converted = converted, failed = failed)
+                            } else {
+                                conversionProgress.value =
+                                    CbzConversionProgress(
+                                        isConverting = false,
+                                        totalChapters = total,
+                                        convertedChapters = converted,
+                                        failedChapters = failed,
+                                        successMessage = TERMINAL_MARKER,
+                                    )
+                            }
                         }
                     }
+                } catch (ce: CancellationException) {
+                    conversionProgress.value = CbzConversionProgress()
+                    throw ce
                 }
-            } catch (ce: CancellationException) {
-                // Navigating away from Settings mid-run cancels viewModelScope -> this coroutine.
-                // runCatchingCancellable rethrows CancellationException so .onFailure never resets the
-                // app-lifetime single's flow; without this, isConverting stays true forever and the
-                // :ui CbzConversionDialog becomes a permanently undismissable modal. Reset to idle and
-                // rethrow so structured concurrency is preserved.
-                conversionProgress.value = CbzConversionProgress()
-                throw ce
+                Unit
+            }.onFailure {
+                if (!shouldStop.value) {
+                    conversionProgress.value =
+                        CbzConversionProgress(
+                            isConverting = false,
+                            error = TERMINAL_MARKER,
+                        )
+                }
             }
-            Unit
-        }.onFailure {
-            // The DAO walk itself threw (the per-chapter convert is isolated above). Emit the terminal
-            // Error snapshot unless the user already stopped (native suppresses the error on a stop).
-            if (!shouldStop.value) {
-                conversionProgress.value =
-                    CbzConversionProgress(
-                        isConverting = false,
-                        error = TERMINAL_MARKER,
-                    )
-            }
+        } finally {
+            conversionGate.value = false
         }
+    }
 
     override fun observeCbzConversion(): Flow<CbzConversionProgress> = conversionProgress.asStateFlow()
 

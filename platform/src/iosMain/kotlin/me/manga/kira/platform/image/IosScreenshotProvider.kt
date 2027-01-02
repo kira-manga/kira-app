@@ -44,9 +44,9 @@ class IosScreenshotProvider : ScreenshotProvider {
         // UIActivityViewController presentation is main-thread-only; hop there explicitly.
         withContext(Dispatchers.Main) {
             try {
-                val rootVC = resolveRootViewController()
-                if (rootVC == null) {
-                    log.w { "shareBitmapBytes: no root view controller (no foreground window scene)" }
+                val presenter = resolveTopViewController()
+                if (presenter == null) {
+                    log.w { "shareBitmapBytes: no presenting view controller (no foreground window scene)" }
                     return@withContext
                 }
                 val activityVC = UIActivityViewController(
@@ -54,22 +54,32 @@ class IosScreenshotProvider : ScreenshotProvider {
                     applicationActivities = null,
                 )
                 // On iPad UIActivityViewController is presented as a popover; UIKit raises an
-                // (uncatchable) NSException if no anchor is set. Anchor it to the centre of the root
-                // view. popoverPresentationController is nil on iPhone, so this is a no-op there.
+                // (uncatchable) NSException if no anchor is set. Anchor it to the centre of the
+                // presenter view. popoverPresentationController is nil on iPhone (no-op there).
                 val popover = activityVC.popoverPresentationController
                 if (popover != null) {
-                    val rootView = rootVC.view
-                    popover.sourceView = rootView
-                    popover.sourceRect = rootView.bounds.useContents {
+                    val presenterView = presenter.view
+                    popover.sourceView = presenterView
+                    popover.sourceRect = presenterView.bounds.useContents {
                         CGRectMake(size.width / 2.0, size.height / 2.0, 0.0, 0.0)
                     }
                     popover.permittedArrowDirections = 0uL
                 }
-                rootVC.presentViewController(activityVC, animated = true, completion = null)
+                presenter.presentViewController(activityVC, animated = true, completion = null)
             } catch (e: Exception) {
                 log.e(e) { "shareBitmapBytes failed for $title" }
             }
         }
+    }
+
+    /** Walk the presentedViewController chain so modals/sheets never swallow share presentation. */
+    private fun resolveTopViewController(): UIViewController? {
+        var presenter = resolveRootViewController() ?: return null
+        while (true) {
+            val next = presenter.presentedViewController ?: break
+            presenter = next
+        }
+        return presenter
     }
 
     /**

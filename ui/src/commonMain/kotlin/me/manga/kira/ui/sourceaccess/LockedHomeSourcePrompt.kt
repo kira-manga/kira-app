@@ -32,6 +32,7 @@ import me.manga.kira.ui.generated.resources.source_import_from_storage
 import me.manga.kira.ui.generated.resources.start_reading_title
 import me.manga.kira.ui.theme.LocalBottomBarPadding
 import me.manga.kira.ui.theme.LocalSpacing
+import me.manga.kira.ui.theme.pureBlackBorderStroke
 import org.jetbrains.compose.resources.stringResource
 
 /** Home replacement shown only for the typed no-enabled-source error while access is locked. */
@@ -98,8 +99,9 @@ private fun HomeSourcePrompt(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceContainer,
+            border = pureBlackBorderStroke(),
         ) {
             Column(
                 modifier = Modifier.padding(spacing.xl),

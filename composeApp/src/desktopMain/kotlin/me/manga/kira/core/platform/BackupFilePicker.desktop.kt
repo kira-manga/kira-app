@@ -2,6 +2,10 @@ package me.manga.kira.core.platform
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import me.manga.kira.core.result.AppResult
 import me.manga.kira.core.result.appFailure
 import me.manga.kira.core.result.appSuccess
@@ -18,26 +22,36 @@ actual fun rememberBackupFilePicker(): BackupFilePicker = remember { DesktopBack
 actual fun backupPlatformName(): String = "desktop"
 
 private class DesktopBackupFilePicker : BackupFilePicker {
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun launchExport(
         sourcePath: String,
         suggestedName: String,
         onResult: (Boolean) -> Unit,
     ) {
         val dialog = FileDialog(null as Frame?, "Save backup", FileDialog.SAVE)
-        dialog.file = suggestedName
-        dialog.isVisible = true
-        val dir = dialog.directory
-        val name = dialog.file
-        if (dir == null || name == null) {
+        val selection =
+            try {
+                dialog.file = suggestedName
+                dialog.isVisible = true
+                val dir = dialog.directory
+                val name = dialog.file
+                if (dir != null && name != null) File(dir, name) else null
+            } finally {
+                dialog.dispose()
+            }
+        if (selection == null) {
             onResult(false)
             return
         }
-        val delivered =
-            runCatching {
-                File(sourcePath).copyTo(File(dir, name), overwrite = true)
-                true
-            }.getOrDefault(false)
-        onResult(delivered)
+        ioScope.launch {
+            val delivered =
+                runCatching {
+                    File(sourcePath).copyTo(selection, overwrite = true)
+                    true
+                }.getOrDefault(false)
+            onResult(delivered)
+        }
     }
 
     override fun launchImport(onResult: (AppResult<String?>) -> Unit) {

@@ -149,6 +149,14 @@ import me.manga.kira.presentation.features.settings.domain.SettingsRepository as
 class ThemeRepositoryImpl(
     private val legacy: LegacySettingsRepository,
 ) : ThemeRepository {
+    override fun currentTheme(): AppTheme =
+        when {
+            legacy.isFollowSystem() -> AppTheme.System
+            legacy.isDarkMode() -> AppTheme.Dark
+            else -> AppTheme.Light
+        }
+
+    override fun currentPureBlack(): Boolean = legacy.isPureBlack()
 
     override fun observeAppTheme(): Flow<AppTheme> =
         combine(legacy.darkModeFlow, legacy.followSystemFlow) { dark, system ->

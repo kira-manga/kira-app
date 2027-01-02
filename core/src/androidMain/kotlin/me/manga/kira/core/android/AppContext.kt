@@ -1,6 +1,7 @@
 package me.manga.kira.core.android
 
 import android.content.Context
+import kotlin.concurrent.Volatile
 
 /**
  * Process-wide holder for the Android application [Context], captured once at startup.
@@ -14,6 +15,7 @@ import android.content.Context
  * This avoids threading a Context through commonMain Koin bindings, which would force Koin's
  * Android-only `androidContext()` into common code where it doesn't belong.
  */
+@Volatile
 private var appContext: Context? = null
 
 /**

@@ -70,6 +70,7 @@ private class FakeArtifactRecords(
     override suspend fun get(chapterId: Long) = records[chapterId]
     override suspend fun artifact(chapterId: Long) = get(chapterId)
     override suspend fun getUnsettled() = records.values.filter { it.token != null }
+    override suspend fun getAll() = records.values.toList()
     override suspend fun getForManga(mangaId: Long) = records.values.filter { it.mangaId == mangaId }
     override suspend fun savedForManga(mangaId: Long) = chapters.getChaptersByMangaIdR(mangaId)
     override suspend fun saved(chapterId: Long) = savedWrites[chapterId] ?: chapters.getChapterByIdSuspend(chapterId)
@@ -110,8 +111,11 @@ private class FakeArtifactRecords(
     override suspend fun writeNotification(update: ArtifactReadableUpdate): Int = error("No notifications in fake fixture")
 
     override suspend fun repairParent(mangaId: Long): ArtifactRepairParent? = error("Restored-download repair requires real Room")
-    override suspend fun repairHistory(api: String, mangaUrl: String, chapterUrl: String): List<HistoryItemD> =
-        error("Restored-download repair requires real Room")
+    override suspend fun repairHistoryForWork(
+        api: String,
+        mangaCanonicalKey: String,
+        mangaId: Long,
+    ): List<HistoryItemD> = error("Restored-download repair requires real Room")
     override suspend fun writeHistory(update: ArtifactReadableUpdate): Int = error("Restored-download repair requires real Room")
 
     override suspend fun removeDownload(chapterId: Long, downloadId: Long): Int {

@@ -8,7 +8,7 @@
 -->
 <resources>
     <string name="welcome_title">مرحبًا بك في كيرا مانجا</string>
-    <string name="welcome_suptitle">استكشف واقرأ واجمع المانغا بسهولة.</string>
+    <string name="welcome_suptitle">استكشف واقرأ واجمع المانجا بسهولة.</string>
     <string name="get_started">ابدأ</string>
 
     <!-- Shared / common (reused verbatim from the legacy values-ar catalog). -->
@@ -38,7 +38,7 @@
 
     <!-- Statistics (reused verbatim from the legacy values-ar catalog). -->
     <string name="statistics">الإحصائيات</string>
-    <string name="section_entries">المانغا</string>
+    <string name="section_entries">المانجا</string>
     <string name="section_chapters">الفصول</string>
     <string name="label_in_library">في المكتبة</string>
     <string name="label_started">بدأت</string>
@@ -100,7 +100,7 @@
     <string name="action_open_in_browser">افتح في المتصفح</string>
     <string name="add_languages">إضافة لغات</string>
     <string name="add_library_title">أضف إلى المكتبة</string>
-    <string name="add_manga_site">إضافة موقع مانغا</string>
+    <string name="add_manga_site">إضافة موقع مانجا</string>
     <string name="ask_to_add_features">اطلب إضافة ميزات</string>
     <string name="chapters_count_format">%1$d فصول</string>
     <string name="clear">مسح</string>
@@ -117,7 +117,7 @@
     <string name="edit">تعديل</string>
     <string name="edit_complaint">تعديل الشكوى</string>
     <string name="edit_placeholder">عدل تفاصيل شكواك هنا...</string>
-    <string name="error_in_manga_site">خطأ في موقع المانغا</string>
+    <string name="error_in_manga_site">خطأ في موقع المانجا</string>
     <string name="error_in_the_app">خطأ في التطبيق</string>
     <string name="error_occurred">حدث خطأ ما</string>
     <string name="failed_to_load_image">فشل في تحميل الصورة.</string>

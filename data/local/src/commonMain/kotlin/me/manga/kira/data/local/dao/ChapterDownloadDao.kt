@@ -141,6 +141,20 @@ interface ChapterDownloadDao {
         queuedState: DownloadingState = DownloadingState.QUEUED,
     ): List<Long>
 
+    @Query(
+        """
+      SELECT mangaId, chapterId
+        FROM chapter_downloads
+       WHERE state IN (:runningState, :compressingState, :queuedState, :downloadedState)
+    """,
+    )
+    suspend fun getAllActiveDownloadPairs(
+        runningState: DownloadingState = DownloadingState.RUNNING,
+        compressingState: DownloadingState = DownloadingState.COMPRESSING,
+        queuedState: DownloadingState = DownloadingState.QUEUED,
+        downloadedState: DownloadingState = DownloadingState.DOWNLOADED,
+    ): List<ActiveDownloadPair>
+
     @Query("DELETE FROM chapter_downloads WHERE chapterId = :chapterId")
     suspend fun deleteByChapterId(chapterId: Long)
 
@@ -186,21 +200,18 @@ interface ChapterDownloadDao {
                 ?.takeIf { it.isSameDownload(expected) && it.isInFlight() }
                 ?: return false
         val saved = checkNotNull(getSavedChapterForDownload(expected.chapterId))
-        check(saved.mangaId == expected.mangaId && saved.url == expected.url)
+        check(saved.mangaId == expected.mangaId)
         val artifact = getCompletionArtifact(expected.chapterId)
-        if (artifact != null && (artifact.token == null || artifact.retiring ||
-                artifact.operation != ChapterArtifactOperation.DOWNLOAD || artifact.downloadId != expected.id ||
-                artifact.mangaId != expected.mangaId || artifact.chapterUrl != expected.url)
-        ) return false
+        if (artifact != null && !artifact.matchesActiveDownloadCompletion(expected)) return false
         check(expectedPaths.isNotEmpty())
         if (artifact?.committedRelativePath != null) {
             check(writeCompletionPaths(ArtifactReadableUpdate(saved.id, true, expectedPaths)) == 1)
-            for (mirror in getCompletionNotifications(saved.id, saved.mangaId, saved.url, expected.api)) {
+            for (mirror in getCompletionNotifications(saved.id, saved.mangaId, expected.api)) {
                 check(writeCompletionNotification(ArtifactReadableUpdate(mirror.id, true, expectedPaths)) == 1)
             }
         } else check(saved.localImagePaths == expectedPaths)
         check(writeCompletedDownload(current.id, current.chapterId, sizeBytes) == 1)
-        check(markMatchingChapterDownloaded(saved.id, saved.mangaId, saved.url) == 1)
+        check(markMatchingChapterDownloaded(saved.id, saved.mangaId) == 1)
         if (artifact != null) {
             check(writeCompletionArtifact(artifact.copy(
                 committedToken = artifact.token, committedRelativePath = null,
@@ -219,8 +230,8 @@ interface ChapterDownloadDao {
     @androidx.room.Update(entity = SavedChapterEntity::class)
     suspend fun writeCompletionPaths(update: ArtifactReadableUpdate): Int
 
-    @Query("SELECT * FROM notifications WHERE chapterId = :chapterId AND mangaId = :mangaId AND chapterUrl = :url AND api = :api")
-    suspend fun getCompletionNotifications(chapterId: Long, mangaId: Long, url: String, api: String): List<me.manga.kira.data.local.entity.ChapterNotification>
+    @Query("SELECT * FROM notifications WHERE chapterId = :chapterId AND mangaId = :mangaId AND api = :api")
+    suspend fun getCompletionNotifications(chapterId: Long, mangaId: Long, api: String): List<me.manga.kira.data.local.entity.ChapterNotification>
 
     @androidx.room.Update(entity = me.manga.kira.data.local.entity.ChapterNotification::class)
     suspend fun writeCompletionNotification(update: ArtifactReadableUpdate): Int
@@ -245,11 +256,10 @@ interface ChapterDownloadDao {
     ): Int
 
     /** Checked saved-flag primitive; a ledger's manga foreign key does not prove this row exists. */
-    @Query("UPDATE saved_chapters SET isDownloaded = 1 WHERE id = :chapterId AND mangaId = :mangaId AND url = :url")
+    @Query("UPDATE saved_chapters SET isDownloaded = 1 WHERE id = :chapterId AND mangaId = :mangaId")
     suspend fun markMatchingChapterDownloaded(
         chapterId: Long,
         mangaId: Long,
-        url: String,
     ): Int
 
     /** Only surviving, matching SUCCESS rows can be candidates for restart flag repair. */
@@ -257,7 +267,7 @@ interface ChapterDownloadDao {
         """
         SELECT downloads.* FROM chapter_downloads AS downloads
         INNER JOIN saved_chapters AS saved
-            ON saved.id = downloads.chapterId AND saved.mangaId = downloads.mangaId AND saved.url = downloads.url
+            ON saved.id = downloads.chapterId AND saved.mangaId = downloads.mangaId
         WHERE downloads.state = :successState AND saved.isDownloaded = 0
         """,
     )
@@ -284,7 +294,7 @@ interface ChapterDownloadDao {
         }
         val saved = getSavedChapterForDownload(expected.chapterId)
         return if (saved != null && saved.canRepairDownload(expected, expectedPaths)) {
-            check(markMatchingChapterDownloaded(saved.id, saved.mangaId, saved.url) == 1)
+            check(markMatchingChapterDownloaded(saved.id, saved.mangaId) == 1)
             true
         } else {
             false
@@ -302,7 +312,7 @@ interface ChapterDownloadDao {
         val row = getDownloadByChapter(expected.chapterId) ?: return false
         if (!row.isSameDownload(expected) || row.state != SUCCESS || row.sizeBytes != 0L) return false
         val saved = getSavedChapterForDownload(expected.chapterId) ?: return false
-        if (saved.mangaId != expected.mangaId || saved.url != expected.url || saved.localImagePaths != expectedPaths) return false
+        if (saved.mangaId != expected.mangaId || saved.localImagePaths != expectedPaths) return false
         updateSize(expected.chapterId, sizeBytes)
         return true
     }
@@ -425,6 +435,24 @@ interface ChapterDownloadDao {
     )
     fun observeDownloadsForMangaUrl(mangaUrl: String): Flow<List<ChapterDownloadEntity>>
 
+    @Query("SELECT * FROM chapter_downloads WHERE mangaId = :mangaId ORDER BY id DESC")
+    fun observeDownloadsForMangaId(mangaId: Long): Flow<List<ChapterDownloadEntity>>
+
+    @Query(
+        """
+        SELECT download.* FROM chapter_downloads AS download
+        INNER JOIN saved_manga AS manga ON manga.id = download.mangaId
+        WHERE manga.api = :api
+          AND ((manga.canonicalKey != '' AND manga.canonicalKey = :canonicalKey) OR manga.url = :mangaUrl)
+        ORDER BY download.id DESC
+        """,
+    )
+    fun observeDownloadsForCanonicalKey(
+        api: String,
+        canonicalKey: String,
+        mangaUrl: String,
+    ): Flow<List<ChapterDownloadEntity>>
+
     // Cheap slot accounting for the iOS engine's fillWindowLocked: an indexed COUNT instead of
     // materializing the whole (history-inclusive) table on every enqueue. Bulk "Download all" was
     // O(N) full-table scans under the engine mutex; this makes each post-first enqueue an O(1)-ish count.
@@ -504,8 +532,14 @@ interface ChapterDownloadDao {
     )
 }
 
+/** Lightweight `(mangaId, chapterId)` projection for bulk active-download checks. */
+data class ActiveDownloadPair(
+    val mangaId: Long,
+    val chapterId: Long,
+)
+
 private fun ChapterDownloadEntity.isSameDownload(expected: ChapterDownloadEntity): Boolean =
-    id == expected.id && chapterId == expected.chapterId && mangaId == expected.mangaId && url == expected.url
+    id == expected.id && chapterId == expected.chapterId && mangaId == expected.mangaId
 
 private fun ChapterDownloadEntity.isInFlight(): Boolean =
     state == DownloadingState.RUNNING ||
@@ -516,9 +550,32 @@ private fun SavedChapterEntity.canRepairDownload(
     expectedPaths: List<String>,
 ): Boolean =
     mangaId == expected.mangaId &&
-        url == expected.url &&
+        matchesChapterUrlOrPath(url, expected.url) &&
         !isDownloaded &&
         localImagePaths == expectedPaths
+
+private fun ChapterArtifactEntity.matchesActiveDownloadCompletion(expected: ChapterDownloadEntity): Boolean =
+    token != null &&
+        !retiring &&
+        operation == ChapterArtifactOperation.DOWNLOAD &&
+        downloadId == expected.id &&
+        mangaId == expected.mangaId
+
+private fun matchesChapterUrlOrPath(
+    savedUrl: String,
+    expectedUrl: String,
+): Boolean =
+    savedUrl == expectedUrl ||
+        extractHttpPath(savedUrl)?.let { it == extractHttpPath(expectedUrl) } == true
+
+private fun extractHttpPath(raw: String): String? =
+    raw
+        .substringAfter("://", missingDelimiterValue = "")
+        .takeIf { it.isNotEmpty() }
+        ?.let { rest ->
+            val slash = rest.indexOf('/')
+            if (slash >= 0) rest.substring(slash).trimEnd('/').takeIf { it.isNotEmpty() } else null
+        }
 
 /**
  * **Audit-trail postscript** (Phase 9.x.cluster184.staleKdocSweep.cascade,

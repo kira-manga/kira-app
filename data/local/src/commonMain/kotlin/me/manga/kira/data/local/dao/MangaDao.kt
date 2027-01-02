@@ -80,6 +80,22 @@ interface MangaDao : MangaIdentityQueries {
     """
     )
     fun getAllChapterMetricsFlow(): Flow<List<MangaChapterMetrics>>
+
+    @Query(
+        """
+        SELECT
+          mangaId,
+          COUNT(*) AS totalChapters,
+          SUM(CASE WHEN isRead = 1 THEN 1 ELSE 0 END) AS readCount,
+          SUM(CASE WHEN isDownloaded = 1 THEN 1 ELSE 0 END) AS downloadedCount,
+          SUM(CASE WHEN isBookmarked = 1 THEN 1 ELSE 0 END) AS bookmarkedCount,
+          MAX(lastReadDate) AS lastReadTs
+        FROM saved_chapters
+        WHERE mangaId = :mangaId
+        GROUP BY mangaId
+        """,
+    )
+    suspend fun getChapterMetricsForManga(mangaId: Long): MangaChapterMetrics?
     @Update(onConflict = OnConflictStrategy.REPLACE)
     suspend fun updateManga(manga: SavedMangaEntity): Int
 
@@ -91,7 +107,7 @@ interface MangaDao : MangaIdentityQueries {
     @Update
     suspend fun update(manga: SavedMangaEntity)
 
-    @Query("SELECT * FROM saved_manga ORDER BY title ASC")
+    @Query("SELECT * FROM saved_manga WHERE isInLibrary = 1 ORDER BY title ASC")
     fun getAllSavedMangaFlow(): Flow<List<SavedMangaEntity>>
 
     @Query("SELECT api FROM saved_manga WHERE id = :mangaId LIMIT 1")

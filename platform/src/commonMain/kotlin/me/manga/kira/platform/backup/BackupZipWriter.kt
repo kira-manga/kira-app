@@ -119,13 +119,17 @@ class BackupZipWriter(
         writeData: (nameBytes: ByteArray, offset: Long) -> CentralEntry,
     ) {
         check(!finished) { "writeEntry called after finish()" }
-        if (entries.size >= MAX_ZIP32_ENTRIES) {
-            throw ZipLimitExceededException("ZIP32 entry overflow: more than $MAX_ZIP32_ENTRIES entries")
-        }
-        if (size > MAX_ZIP32_OFFSET || bytesWritten + size > MAX_ZIP32_OFFSET) {
-            throw ZipLimitExceededException("ZIP32 offset overflow: archive would exceed 4 GiB")
+        requireZipLimit(entries.size < MAX_ZIP32_ENTRIES) {
+            "ZIP32 entry overflow: more than $MAX_ZIP32_ENTRIES entries"
         }
         val nameBytes = name.encodeToByteArray()
+        requireZipLimit(nameBytes.size <= MAX_ZIP32_NAME_BYTES) {
+            "ZIP32 entry name overflow: ${nameBytes.size} bytes"
+        }
+        val localHeaderBytes = LOCAL_FILE_HEADER_FIXED_BYTES + nameBytes.size.toLong()
+        requireZipLimit(fitsWithinZip32Limit(bytesWritten, size, localHeaderBytes)) {
+            "ZIP32 offset overflow: archive would exceed ZIP32 4 GiB ceiling"
+        }
         val offset = bytesWritten
 
         // ---- Local file header (signature 0x04034b50) ----
@@ -148,9 +152,19 @@ class BackupZipWriter(
     /** Emit the central directory + end-of-central-directory record. Call exactly once. */
     fun finish() {
         check(!finished) { "finish() called more than once" }
+        val centralDirOffset = bytesWritten
+        requireZipLimit(centralDirOffset <= MAX_ZIP32_OFFSET) {
+            "ZIP32 central directory offset overflow: $centralDirOffset"
+        }
+        var expectedCentralDirSize = 0L
+        for (entry in entries) {
+            expectedCentralDirSize += CENTRAL_DIR_HEADER_FIXED_BYTES + entry.nameBytes.size.toLong()
+            requireZipLimit(expectedCentralDirSize <= MAX_ZIP32_OFFSET) {
+                "ZIP32 central directory size overflow: $expectedCentralDirSize"
+            }
+        }
         finished = true
 
-        val centralDirOffset = bytesWritten
         for (entry in entries) {
             // ---- Central directory file header (signature 0x02014b50) ----
             writeIntLe(CENTRAL_DIR_HEADER_SIG)
@@ -173,6 +187,9 @@ class BackupZipWriter(
             writeBytes(entry.nameBytes)
         }
         val centralDirSize = bytesWritten - centralDirOffset
+        requireZipLimit(centralDirSize <= MAX_ZIP32_OFFSET) {
+            "ZIP32 central directory size overflow: $centralDirSize"
+        }
 
         // ---- End of central directory record (signature 0x06054b50) ----
         writeIntLe(END_OF_CENTRAL_DIR_SIG)
@@ -205,8 +222,13 @@ class BackupZipWriter(
     }
 
     companion object {
-        const val MAX_ZIP32_OFFSET: Long = 0xFFFFFFFFL
-        const val MAX_ZIP32_ENTRIES: Int = 0xFFFF
+        // Strictly below ZIP64 sentinel values (0xFFFFFFFF / 0xFFFF) so BoundedBackupZip admits
+        // every archive produced by BackupZipWriter.
+        const val MAX_ZIP32_OFFSET: Long = 0xFFFFFFFEL
+        const val MAX_ZIP32_ENTRIES: Int = 0xFFFE
+        private const val MAX_ZIP32_NAME_BYTES: Int = 0xFFFF
+        private const val LOCAL_FILE_HEADER_FIXED_BYTES: Long = 30L
+        private const val CENTRAL_DIR_HEADER_FIXED_BYTES: Long = 46L
 
         private const val LOCAL_FILE_HEADER_SIG: Int = 0x04034b50
         private const val CENTRAL_DIR_HEADER_SIG: Int = 0x02014b50
@@ -216,4 +238,22 @@ class BackupZipWriter(
         private const val METHOD_STORE: Int = 0
         private const val CHUNK_SIZE: Int = 64 * 1024
     }
+}
+
+private inline fun requireZipLimit(
+    condition: Boolean,
+    message: () -> String,
+) {
+    if (!condition) throw ZipLimitExceededException(message())
+}
+
+private fun fitsWithinZip32Limit(
+    bytesWritten: Long,
+    size: Long,
+    localHeaderBytes: Long,
+): Boolean {
+    if (size < 0L || size > BackupZipWriter.MAX_ZIP32_OFFSET) return false
+    val remainingAfterSize = BackupZipWriter.MAX_ZIP32_OFFSET - size
+    return localHeaderBytes <= remainingAfterSize &&
+        bytesWritten <= remainingAfterSize - localHeaderBytes
 }

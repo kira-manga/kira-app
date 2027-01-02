@@ -1,5 +1,6 @@
 package me.manga.kira.presentation.sources
 
+import me.manga.kira.domain.model.sources.CustomSourceRepo
 import me.manga.kira.domain.model.sources.Source
 import me.manga.kira.presentation.mvi.MviIntent
 
@@ -202,4 +203,33 @@ sealed interface SourcesIntent : MviIntent {
      * tag format) is a use-case-only change — the intent payload stays shape-stable.
      */
     data class OnSeedDefaultLanguage(val languageTag: String) : SourcesIntent
+
+    // Part 2: Default catalog & external JSON repository management intents.
+    data class OnToggleDefaultCatalog(val enabled: Boolean) : SourcesIntent
+
+    data class OnOpenAddRepoDialog(val prefillUrl: String? = null) : SourcesIntent
+
+    data object OnDismissAddRepoDialog : SourcesIntent
+
+    data class OnAddRepoUrlChange(val url: String) : SourcesIntent
+
+    data object OnSubmitAddRepo : SourcesIntent
+
+    data class OnRefreshRepo(val repoId: String) : SourcesIntent
+
+    data object OnRefreshAllRepos : SourcesIntent
+
+    data class OnToggleCustomRepo(val repoId: String, val enabled: Boolean) : SourcesIntent
+
+    data class OnRequestRemoveRepo(val repo: CustomSourceRepo) : SourcesIntent
+
+    data object OnConfirmRemoveRepo : SourcesIntent
+
+    data object OnDismissRemoveRepo : SourcesIntent
+
+    data class OnReceiveDeepLinkRepo(val url: String) : SourcesIntent
+
+    data object OnConfirmDeepLinkRepo : SourcesIntent
+
+    data object OnDismissDeepLinkRepo : SourcesIntent
 }

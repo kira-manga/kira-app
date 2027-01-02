@@ -80,6 +80,8 @@ class HomeViewModel(
     private var featuredFetchJob: Job? = null
     private var libraryKeysJob: Job? = null
     private var hasResolvedSourceSelection = false
+    private var hasLoadedLibrary = false
+    private var sourceGeneration = 0L
     private val challengeRecovery = CloudflareRecovery<String>()
     private val challengeBudget = CloudflareRecoveryBudget<String>()
 
@@ -152,7 +154,16 @@ class HomeViewModel(
         // treating a maintenance source as WORKING while two independent collectors catch up.
         combine(observeSourceTabs(), observeActiveTabIndex()) { tabs, index -> tabs to index }
             .onEach { (tabs, index) -> syncActiveSource(tabs, index) }
-            .catch { updateState { it.copy(isFeedLoading = false, isRefreshing = false, isLoadingNextPage = false) } }
+            .catch {
+                updateState {
+                    it.copy(
+                        hasResolvedTabs = true,
+                        isFeedLoading = false,
+                        isRefreshing = false,
+                        isLoadingNextPage = false,
+                    )
+                }
+            }
             .launchIn(viewModelScope)
 
         // U2 (new-sources badge): lifetime collector — the "NEW" chip on the tab strip's edit
@@ -169,6 +180,7 @@ class HomeViewModel(
         libraryKeysJob =
             observeLibrary()
                 .onEach { library ->
+                    hasLoadedLibrary = true
                     val keys = library.map { it.manga.key() }.toSet()
                     updateState { it.copy(libraryKeys = keys) }
                 }.catch { /* secondary affordance — empty libraryKeys renders empty hearts. */ }
@@ -197,6 +209,7 @@ class HomeViewModel(
             it.copy(
                 sourceTabs = tabs,
                 activeTabIndex = activeIndex,
+                hasResolvedTabs = true,
                 siteState = active?.siteState ?: SiteState.WORKING,
             )
         }
@@ -209,16 +222,18 @@ class HomeViewModel(
     }
 
     private fun activateSource(source: SourceTab?) {
+        sourceGeneration++
         homeFetchJob?.cancel()
         featuredFetchJob?.cancel()
         challengeRecovery.clear()
         challengeBudget.clear()
+        val willFetch = source == null || source.siteState == SiteState.WORKING
         updateState {
             it.copy(
                 feed = emptyList(),
                 featured = emptyList(),
                 feedError = null,
-                isFeedLoading = false,
+                isFeedLoading = willFetch,
                 isRefreshing = false,
                 isLoadingNextPage = false,
                 page = 1,
@@ -259,29 +274,15 @@ class HomeViewModel(
             return
         }
         val nextPage = s.page + 1
+        val generation = sourceGeneration
         updateState { it.copy(isLoadingNextPage = true) }
         homeFetchJob?.cancel()
         homeFetchJob =
             launchSafely {
                 fetchMoreHomeFeed(nextPage)
                     .onSuccess { more ->
+                        if (generation != sourceGeneration) return@onSuccess
                         updateState {
-                            // De-dup across the page boundary: sources ordered by "last chapter added"
-                            // re-surface the same manga on consecutive pages, which would otherwise
-                            // produce a duplicate LazyGrid/LazyColumn key (Compose crash). distinctBy the
-                            // shared feedKey() so the appended page only contributes genuinely-new rows;
-                            // hasMorePages is gated on whether anything new was actually added, so an
-                            // all-duplicate page ends pagination instead of looping forever.
-                            //
-                            // P2-PAGINATION parity note: native `MangaViewModel.getMoreManga` REPLACED
-                            // state wholesale because the legacy per-source `fetchMoreManga(page,
-                            // currentItems)` returns the FULL accumulated list (prior + new). VERIFIED
-                            // 2026-07-02 (review P10): `HomeFeedRepositoryImpl.fetchMore` DOES write the
-                            // returned list back into its `accumulated` snapshot (generation-guarded), and
-                            // the generic path dedups by url — the `more` payload is the full running list
-                            // (native contract), not a delta. `feed + more` + distinctBy stays as the merge
-                            // anyway: it is contract-safe under both full-list and delta payloads (a full
-                            // list collapses back to itself), costing one linear pass per page.
                             val merged = (it.feed + more).distinctBy(HomeFeedItem::feedKey)
                             it.copy(
                                 feed = merged,
@@ -291,6 +292,7 @@ class HomeViewModel(
                             )
                         }
                     }.onFailure { error ->
+                        if (generation != sourceGeneration) return@onFailure
                         updateState { it.copy(isLoadingNextPage = false) }
                         if (error !is AppError.Validation.SourceUnavailable) {
                             emit(HomeEffect.ShowError(error))
@@ -322,10 +324,12 @@ class HomeViewModel(
             updateState { it.copy(isFeedLoading = true, feedError = null, isLoadingNextPage = false) }
         }
         homeFetchJob?.cancel()
+        val generation = sourceGeneration
         homeFetchJob =
             launchSafely {
                 fetchHomeFeed(reset = reset)
                     .onSuccess { items ->
+                        if (generation != sourceGeneration) return@onSuccess
                         // De-dup the first page too — a source can return the same manga twice within a
                         // single response; distinctBy the shared feedKey() keeps the LazyGrid/LazyColumn
                         // keys unique (Compose crashes on a duplicate key).
@@ -344,6 +348,7 @@ class HomeViewModel(
                             )
                         }
                     }.onFailure { error ->
+                        if (generation != sourceGeneration) return@onFailure
                         val sourceUnavailable = error is AppError.Validation.SourceUnavailable
                         updateState {
                             it.copy(
@@ -390,14 +395,19 @@ class HomeViewModel(
     private fun fetchFeaturedFeed() {
         if (state.value.activeTab == null || state.value.siteState != SiteState.WORKING) return
         featuredFetchJob?.cancel()
+        val generation = sourceGeneration
         featuredFetchJob =
             launchSafely {
                 fetchFeatured()
                     // De-dup the carousel by the same key its LazyRow uses (FeaturedManga.feedKey) — a
                     // source's "popular" list can repeat a manga or carry a null title, which would crash
                     // the carousel with a duplicate Compose key.
-                    .onSuccess { featured -> updateState { it.copy(featured = featured.distinctBy(FeaturedManga::feedKey)) } }
+                    .onSuccess { featured ->
+                        if (generation != sourceGeneration) return@onSuccess
+                        updateState { it.copy(featured = featured.distinctBy(FeaturedManga::feedKey)) }
+                    }
                     .onFailure { error ->
+                        if (generation != sourceGeneration) return@onFailure
                         if (
                             error !is AppError.Validation.NoEnabledSources &&
                             error !is AppError.Validation.SourceUnavailable
@@ -423,6 +433,7 @@ class HomeViewModel(
     }
 
     private suspend fun onSaveToggle(item: HomeFeedItem) {
+        if (!hasLoadedLibrary) return
         // GAP-HOME-24 / #2: only ADD shows the inline spinner (it does a real network round-trip);
         // REMOVE is an instant DB delete (no prefetch), so the heart just flips.
         val key = item.key()

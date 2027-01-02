@@ -336,9 +336,15 @@ internal fun planNotificationsMigration(
     val rows = readNotifications(connection, mangaRemap, chapterRemap)
     return rows.groupBy { it.chapterId }.values.map { group ->
         val winner = group.maxBy { it.notificationDate }
+        val isDownloaded = group.any { it.isDownloaded != 0L }
+        val downloadedPaths =
+            group
+                .firstOrNull { it.isDownloaded != 0L && it.localImagePaths != "[]" && it.localImagePaths.isNotBlank() }
+                ?.localImagePaths
         winner.copy(
             isRead = if (group.any { it.isRead != 0L }) 1L else 0L,
-            isDownloaded = if (group.any { it.isDownloaded != 0L }) 1L else 0L,
+            isDownloaded = if (isDownloaded) 1L else 0L,
+            localImagePaths = if (isDownloaded && downloadedPaths != null) downloadedPaths else winner.localImagePaths,
         )
     }
 }

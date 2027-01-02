@@ -58,7 +58,7 @@
     <string name="details_unbookmark_chapter">Убрать закладку главы</string>
     <string name="error_auth">Ошибка аутентификации</string>
     <string name="error_network">Ошибка сети</string>
-    <string name="error_network_forbidden">Доступ запрещён. Нажмите «Помощь», чтобы решить проблему </string>
+    <string name="error_network_forbidden">Доступ запрещён. Нажмите «Помощь», чтобы решить проблему.</string>
     <string name="error_platform">Не поддерживается на этом устройстве</string>
     <string name="error_storage">Ошибка хранилища</string>
     <string name="error_validation">Неверный ввод</string>
@@ -117,7 +117,7 @@
     <string name="no_failed_downloads">Нет неудачных загрузок</string>
     <string name="no_reading_history">История чтения пуста</string>
     <string name="no_updates">Обновлений пока нет</string>
-    <string name="np_admin_active_filter_search">Поиск: "%1$s"</string>
+    <string name="np_admin_active_filter_search">Поиск: «%1$s»</string>
     <string name="np_admin_active_filter_status">Статус: %1$s</string>
     <string name="np_admin_active_filter_type">Тип: %1$s</string>
     <string name="np_admin_active_filter_version">Версия: v%1$s</string>
