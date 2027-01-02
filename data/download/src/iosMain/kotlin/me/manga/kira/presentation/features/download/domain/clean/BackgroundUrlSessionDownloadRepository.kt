@@ -1831,7 +1831,7 @@ class BackgroundUrlSessionDownloadRepository(
      */
     private suspend fun failResolveLocked(
         chapterId: Long,
-        message: String,
+        message: String?,
     ) {
         val current = dao.getDownloadByChapter(chapterId)
         if (current == null || current.state != DownloadingState.RUNNING) {
@@ -1842,7 +1842,7 @@ class BackgroundUrlSessionDownloadRepository(
         fillWindowLocked()
     }
 
-    private suspend fun failChapterLocked(entity: ChapterDownloadEntity, message: String) {
+    private suspend fun failChapterLocked(entity: ChapterDownloadEntity, message: String?) {
         val claim = attempts[entity.chapterId] ?: return
         if (currentAttempt(claim)?.id != entity.id) return
         if (!artifacts.fail(claim, message)) return

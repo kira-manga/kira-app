@@ -45,7 +45,7 @@ class KtorExternalRepoFetcherTest {
             assertEquals("""{"kind":"kira-source-repo"}""", modified.payload)
             assertEquals("\"v1\"", modified.etag)
             assertEquals("https://repos.example.org/index.json", modified.finalUrl)
-            assertEquals(listOf(null), capturedHeaders)
+            assertEquals(listOf<String?>(null), capturedHeaders)
         }
 
     @Test

@@ -13,6 +13,7 @@ import me.manga.kira.domain.model.identity.SavedWorkIdentity
 import me.manga.kira.domain.model.identity.WorkLocator
 import me.manga.kira.domain.model.library.LibraryRefreshRequest
 import me.manga.kira.domain.repository.LibraryMetadataRepository
+import me.manga.kira.domain.repository.LibraryRepository
 import me.manga.kira.domain.repository.MangaDetailsRepository
 import me.manga.kira.domain.testing.FakeLibraryRepository
 import me.manga.kira.domain.testing.sampleLibraryManga
@@ -58,8 +59,10 @@ class RefreshAllLibraryChaptersUseCaseTest {
                     sampleLibraryManga(manga = manga, id = idx.toLong())
                 }
             var persistDelayCalls = 0
+            val delegate = FakeLibraryRepository()
+            delegate.emitLibrary(rows)
             val libraryRepo =
-                object : FakeLibraryRepository() {
+                object : LibraryRepository by delegate {
                     override suspend fun refresh(
                         requests: List<LibraryRefreshRequest>,
                         notify: Boolean,
@@ -67,10 +70,9 @@ class RefreshAllLibraryChaptersUseCaseTest {
                         persistDelayCalls++
                         // Local Room write takes 500ms after a 29.9s network fetch -> total 30.4s > 30s
                         delay(500L)
-                        return super.refresh(requests, notify)
+                        return delegate.refresh(requests, notify)
                     }
                 }
-            libraryRepo.emitLibrary(rows)
 
             val detailsRepo =
                 object : MangaDetailsRepository {

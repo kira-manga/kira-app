@@ -2789,7 +2789,7 @@
     <ID>ReturnCount:BackgroundUrlSessionDownloadRepository.kt$BackgroundUrlSessionDownloadRepository$private suspend fun claimLocked(entity: ChapterDownloadEntity, admitted: ChapterArtifactClaim? = null): ChapterArtifactClaim?</ID>
     <ID>ReturnCount:BackgroundUrlSessionDownloadRepository.kt$BackgroundUrlSessionDownloadRepository$private suspend fun completeReadableTransitionLocked( chapterId: Long, entity: ChapterDownloadEntity, loosePaths: List&lt;String&gt;, cbzPending: Boolean, )</ID>
     <ID>ReturnCount:BackgroundUrlSessionDownloadRepository.kt$BackgroundUrlSessionDownloadRepository$private suspend fun currentAttempt(claim: ChapterArtifactClaim): ChapterDownloadEntity?</ID>
-    <ID>ReturnCount:BackgroundUrlSessionDownloadRepository.kt$BackgroundUrlSessionDownloadRepository$private suspend fun failChapterLocked(entity: ChapterDownloadEntity, message: String)</ID>
+    <ID>ReturnCount:BackgroundUrlSessionDownloadRepository.kt$BackgroundUrlSessionDownloadRepository$private suspend fun failChapterLocked(entity: ChapterDownloadEntity, message: String?)</ID>
     <ID>ReturnCount:BackgroundUrlSessionDownloadRepository.kt$BackgroundUrlSessionDownloadRepository$private suspend fun handlePageFailedLocked( mangaId: Long, chapterId: Long, pageIndex: Int, message: String?, )</ID>
     <ID>ReturnCount:BackgroundUrlSessionDownloadRepository.kt$BackgroundUrlSessionDownloadRepository$private suspend fun launchFinalize(chapterId: Long)</ID>
     <ID>ReturnCount:BackgroundUrlSessionDownloadRepository.kt$BackgroundUrlSessionDownloadRepository$private suspend fun markDownloadedAndMaybeFinalizeLocked(chapterId: Long)</ID>

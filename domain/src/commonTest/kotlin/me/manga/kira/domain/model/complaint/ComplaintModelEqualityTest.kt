@@ -45,8 +45,10 @@ class ComplaintModelEqualityTest {
         assertEquals(fieldsA.hashCode(), fieldsB.hashCode())
         assertFalse("secret body text" in fieldsA.toString())
 
-        val reportA = ComplaintOwnerRow.Report(fieldsA, ComplaintHistoryType.Known(ComplaintType.BUG), "Secret Subject")
-        val reportB = ComplaintOwnerRow.Report(fieldsB, ComplaintHistoryType.Known(ComplaintType.BUG), "Secret Subject")
+        val reportA =
+            ComplaintOwnerRow.Report(fieldsA, ComplaintHistoryType.Known(ComplaintType.TECHNICAL), "Secret Subject")
+        val reportB =
+            ComplaintOwnerRow.Report(fieldsB, ComplaintHistoryType.Known(ComplaintType.TECHNICAL), "Secret Subject")
         assertEquals(reportA, reportB)
         assertFalse("Secret Subject" in reportA.toString())
 

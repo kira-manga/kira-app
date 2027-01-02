@@ -45,7 +45,8 @@ internal class SourceCatalogVerifier(
             document.sources.isNotEmpty() &&
                 document.sources.all { it.engine == "generic" && it.lifecycle == "active" },
         )
-        require(validator.validate(document).isValid)
+        val validation = validator.validate(document)
+        require(validation.isValid) { "bundled source catalog failed validation: ${validation.errors.joinToString()}" }
         return VerifiedCatalog(document = document, stored = null, manifest = null)
     }
 

@@ -2936,7 +2936,7 @@
         <error line="1806" column="61" source="standard:multiline-expression-wrapping" />
         <error line="1845" column="43" source="standard:function-signature" />
         <error line="1845" column="74" source="standard:function-signature" />
-        <error line="1845" column="89" source="standard:function-signature" />
+        <error line="1845" column="90" source="standard:function-signature" />
         <error line="1935" column="24" source="standard:multiline-expression-wrapping" />
         <error line="1935" column="37" source="standard:chain-method-continuation" />
         <error line="1968" column="42" source="standard:function-signature" />

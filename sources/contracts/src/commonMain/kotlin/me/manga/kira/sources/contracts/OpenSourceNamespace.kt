@@ -58,9 +58,10 @@ object OpenSourceNamespace {
     /** Returns true when [api] is legal in the official signed Kira catalog (no `:` or `ext:` prefix). */
     fun isOfficialApiAllowed(api: String): Boolean =
         api.isNotBlank() &&
+            api == api.trim() &&
             !isExternalApi(api) &&
             ':' !in api &&
-            api.none { it.isWhitespace() || it.code < ASCII_PRINTABLE_MIN || it.code == ASCII_DEL }
+            api.none { (it != ' ' && it.isWhitespace()) || it.code < ASCII_PRINTABLE_MIN || it.code == ASCII_DEL }
 
     /**
      * Normalizes an external repository URL for deduplication and deterministic `repoId` hashing.
