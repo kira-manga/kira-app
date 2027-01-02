@@ -16,7 +16,7 @@ object OfflinePathResolver {
         files: AppFileSystem,
         raw: String,
     ): Path? {
-        if (raw.isBlank() || '\u0000' in raw || '\\' in raw) return null
+        if (isUnsafeRawPath(raw)) return null
         val path = raw.toPath()
         if (path.name.isBlank() || path.segments.any { it == ".." || it == "." }) return null
         if (path.isAbsolute) return path
@@ -29,8 +29,14 @@ object OfflinePathResolver {
     }
 
     fun isRelative(raw: String): Boolean {
-        if (raw.isBlank() || '\u0000' in raw || '\\' in raw) return false
+        if (isUnsafeRawPath(raw)) return false
         val path = raw.toPath()
         return !path.isAbsolute && path.name.isNotBlank() && path.segments.none { it == ".." || it == "." }
     }
+
+    private fun isUnsafeRawPath(raw: String): Boolean = hasUnsafeChars(raw) || hasTraversalSegment(raw)
+
+    private fun hasUnsafeChars(raw: String): Boolean = raw.isBlank() || '\u0000' in raw || '\\' in raw
+
+    private fun hasTraversalSegment(raw: String): Boolean = raw.split('/').any { it == ".." || it == "." }
 }
