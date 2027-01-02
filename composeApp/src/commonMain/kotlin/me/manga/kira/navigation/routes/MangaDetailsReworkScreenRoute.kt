@@ -95,7 +95,7 @@ fun MangaDetailsReworkScreenRoute(
         ownerEntry = backStackEntry,
         onRetry = { viewModel.submit(DetailsIntent.OnCloudflareSolverReturned(it)) },
         recoveryRequestId = viewModel::cloudflareRecoveryRequestId,
-        awaitPendingHeaders = { headerPersistence?.awaitPending() },
+        awaitPendingHeaders = { headerPersistence?.awaitPending(it) },
     )
 
     val manga = Manga(
@@ -222,7 +222,7 @@ fun MangaDetailsByUrlReworkScreenRoute(
         ownerEntry = backStackEntry,
         onRetry = { viewModel.submit(DetailsIntent.OnCloudflareSolverReturned(it)) },
         recoveryRequestId = viewModel::cloudflareRecoveryRequestId,
-        awaitPendingHeaders = { headerPersistence?.awaitPending() },
+        awaitPendingHeaders = { headerPersistence?.awaitPending(it) },
     )
 
     DetailsScreenByUrl(
