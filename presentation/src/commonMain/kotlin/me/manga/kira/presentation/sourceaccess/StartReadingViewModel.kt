@@ -4,7 +4,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import me.manga.kira.core.error.AppError
 import me.manga.kira.core.result.AppResult
-import me.manga.kira.domain.model.sources.SourceActivationLinkValidator
 import me.manga.kira.domain.model.sources.SourceActivationResult
 import me.manga.kira.domain.usecase.sourceaccess.ActivateSourceAccessUseCase
 import me.manga.kira.domain.usecase.sources.AddCustomRepoUseCase
@@ -111,8 +110,9 @@ class StartReadingViewModel(
         if (state.value.isSubmitting || submitJob?.isActive == true) return
         val rawUrl = state.value.customRepoUrl.trim()
 
-        // Gracefully handle legacy kiramanga.me/activate links pasted into the URL field.
-        if (SourceActivationLinkValidator.isValid(rawUrl)) {
+        // Gracefully handle explicit legacy activation links pasted into the URL field
+        // without hijacking arbitrary custom repo URLs that happen to contain "kiramanga".
+        if (isExplicitActivationLink(rawUrl)) {
             continueWithDefault()
             return
         }
@@ -227,7 +227,21 @@ class StartReadingViewModel(
         }
     }
 
+    private fun isExplicitActivationLink(raw: String): Boolean {
+        val normalized = raw.trim().trimEnd('/').lowercase()
+        return normalized in EXPLICIT_ACTIVATION_LINKS
+    }
+
     private companion object {
         const val DEFAULT_ACTIVATION_LINK = "https://kiramanga.me/activate"
+        val EXPLICIT_ACTIVATION_LINKS =
+            setOf(
+                "kiramanga",
+                "kiramanga://activate",
+                "https://kiramanga.me/activate",
+                "https://www.kiramanga.me/activate",
+                "https://kiramanga.me/ar/activate",
+                "https://www.kiramanga.me/ar/activate",
+            )
     }
 }

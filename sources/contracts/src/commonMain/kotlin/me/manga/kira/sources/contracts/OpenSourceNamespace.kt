@@ -77,7 +77,13 @@ object OpenSourceNamespace {
         val authority = rest.substring(0, authorityEnd)
         val (rawHost, port) = parsePublicHttpsAuthority(authority) ?: return null
         val portSuffix = if (port == DEFAULT_HTTPS_PORT) "" else ":$port"
-        val pathAndQuery = rest.substring(authorityEnd).ifEmpty { "/" }
+        val rawPathAndQuery = rest.substring(authorityEnd)
+        val pathAndQuery =
+            when {
+                rawPathAndQuery.isEmpty() -> "/"
+                rawPathAndQuery.startsWith('?') -> "/$rawPathAndQuery"
+                else -> rawPathAndQuery
+            }
         return "https://$rawHost$portSuffix$pathAndQuery"
     }
 

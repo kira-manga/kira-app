@@ -173,6 +173,26 @@ class StartReadingViewModelTest {
         }
 
     @Test
+    fun customRepoUrl_containingKiramanga_isAddedAsCustomRepoNotHijackedToDefault() =
+        runTest {
+            val access = FakeSourceAccessRepository()
+            val repos = FakeCustomSourceRepoRepository()
+            val vm =
+                StartReadingViewModel(
+                    activateSourceAccess = ActivateSourceAccessUseCase(access),
+                    addCustomRepo = AddCustomRepoUseCase(repos),
+                    setDefaultCatalogEnabled = SetDefaultCatalogEnabledUseCase(access),
+                )
+            val customUrl = "https://raw.githubusercontent.com/user/kiramanga-sources/main/repo.json"
+            vm.submit(StartReadingIntent.OnCustomRepoUrlChange(customUrl))
+            vm.submit(StartReadingIntent.OnKeepDefaultCatalogChange(false))
+            vm.submit(StartReadingIntent.OnPrimaryAction)
+
+            assertEquals(listOf(customUrl), repos.addedUrls)
+            assertEquals(false, access.lastDefaultEnabled)
+        }
+
+    @Test
     fun customRepoUrl_failure_surfacesTypedSubmitErrorWithoutActivating() =
         runTest {
             val access = FakeSourceAccessRepository()

@@ -281,93 +281,12 @@ class ExternalSourceConfigValidator(
         private val TEMPLATE_VAR_REGEX = Regex("\\{[A-Za-z0-9_:-]+\\}")
         private val FORBIDDEN_CSS_REGEX_PATTERN =
             Regex("(?i):matches(?:own|wholetext|wholeowntext)?\\s*\\(|\\[[^\\]]*~=")
-        private val UNSAFE_REGEX_FEATURE =
-            Regex("""\(\?[=!<]|(?<!\\)\(\?>|(?<!\\)\\[1-9]|(?<!\\)\\k<|[+*?\}]\+""")
 
         /**
          * Static portable ReDoS-safety check: rejects lookarounds, atomic groups, backreferences,
-         * possessive quantifiers, and nested quantifiers (e.g. `(a+)+`, `(a|b*)+`).
+         * possessive quantifiers, nested quantifiers, ambiguous quantified alternations, excessive
+         * repetition bounds, and non-portable escapes.
          */
-        @Suppress("ReturnCount", "TooGenericExceptionCaught")
-        fun isSafePortableRegex(pattern: String): Boolean {
-            if (pattern.length > MAX_REGEX_LENGTH) return false
-            if (UNSAFE_REGEX_FEATURE.containsMatchIn(pattern)) return false
-            if (hasNestedQuantifier(pattern)) return false
-            return try {
-                Regex(pattern)
-                true
-            } catch (_: Exception) {
-                false
-            }
-        }
-
-        @Suppress("CyclomaticComplexMethod", "NestedBlockDepth")
-        private fun hasNestedQuantifier(pattern: String): Boolean {
-            val groupHasQuantifier = ArrayDeque<Boolean>()
-            var escaped = false
-            var inCharClass = false
-            var found = false
-            var i = 0
-            while (i < pattern.length && !found) {
-                val ch = pattern[i]
-                when {
-                    escaped -> escaped = false
-                    ch == '\\' -> escaped = true
-                    inCharClass -> if (ch == ']') inCharClass = false
-                    ch == '[' -> inCharClass = true
-                    ch == '(' -> groupHasQuantifier.addLast(false)
-                    ch == ')' -> {
-                        val innerQuantified =
-                            if (groupHasQuantifier.isNotEmpty()) groupHasQuantifier.removeLast() else false
-                        val nextIdx = i + 1
-                        val followedByQuantifier = nextIdx < pattern.length && isQuantifierStart(pattern, nextIdx)
-                        if (innerQuantified && followedByQuantifier) {
-                            found = true
-                        } else if ((innerQuantified || followedByQuantifier) && groupHasQuantifier.isNotEmpty()) {
-                            groupHasQuantifier.removeLast()
-                            groupHasQuantifier.addLast(true)
-                        }
-                    }
-                    ch == '*' || ch == '+' || ch == '{' -> {
-                        val isQuant = ch != '{' || isBraceQuantifier(pattern, i)
-                        if (isQuant) {
-                            val nextIdx = if (ch == '{') pattern.indexOf('}', i) + 1 else i + 1
-                            if (nextIdx in 1 until pattern.length && pattern[nextIdx] in "*+{") {
-                                found = true
-                            } else if (groupHasQuantifier.isNotEmpty()) {
-                                groupHasQuantifier.removeLast()
-                                groupHasQuantifier.addLast(true)
-                            }
-                        }
-                    }
-                }
-                i++
-            }
-            return found
-        }
-
-        private fun isQuantifierStart(
-            pattern: String,
-            index: Int,
-        ): Boolean =
-            when (pattern[index]) {
-                '*', '+' -> true
-                '{' -> isBraceQuantifier(pattern, index)
-                else -> false
-            }
-
-        private fun isBraceQuantifier(
-            pattern: String,
-            start: Int,
-        ): Boolean {
-            val close = pattern.indexOf('}', start + 1)
-            if (close <= start + 1) return false
-            val inside = pattern.substring(start + 1, close)
-            val parts = inside.split(',')
-            return parts.size in 1..2 &&
-                parts[0].isNotEmpty() &&
-                parts[0].all { it in '0'..'9' } &&
-                (parts.size == 1 || parts[1].isEmpty() || parts[1].all { it in '0'..'9' })
-        }
+        fun isSafePortableRegex(pattern: String): Boolean = ExternalRegexSafety.isSafePortableRegex(pattern)
     }
 }

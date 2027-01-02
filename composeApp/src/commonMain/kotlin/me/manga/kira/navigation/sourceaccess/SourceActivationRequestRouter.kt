@@ -70,35 +70,38 @@ class SourceActivationRequestRouter {
         }
     }
 
+    @Suppress("ReturnCount")
     private fun parseAction(rawLink: String): ExternalLinkAction? {
         val trimmed = rawLink.trim()
-        return when {
-            trimmed.isEmpty() -> null
-            SourceActivationLinkValidator.isValid(trimmed) -> ExternalLinkAction.ActivateDefaultBackend
-            else -> parseAddRepoUrl(trimmed)?.let(ExternalLinkAction::AddExternalRepo)
+        if (trimmed.isEmpty()) return null
+        val parsed = runCatching { Url(trimmed) }.getOrNull()
+        if (parsed != null && isAddRepoRoute(parsed)) {
+            val rawRepoUrl = parsed.parameters[REPO_URL_PARAM]?.trim().orEmpty()
+            return rawRepoUrl
+                .takeIf { it.isNotEmpty() }
+                ?.let(OpenSourceNamespace::normalizeRepoUrl)
+                ?.let(ExternalLinkAction::AddExternalRepo)
+        }
+        return if (SourceActivationLinkValidator.isValid(trimmed)) {
+            ExternalLinkAction.ActivateDefaultBackend
+        } else {
+            null
         }
     }
 
-    @Suppress("ReturnCount")
-    private fun parseAddRepoUrl(trimmed: String): String? {
-        val parsed = runCatching { Url(trimmed) }.getOrNull() ?: return null
+    private fun isAddRepoRoute(parsed: Url): Boolean {
         val scheme = parsed.protocol.name.lowercase()
         val host = parsed.host.lowercase()
         val normalizedPath = parsed.encodedPath.trimEnd('/').lowercase()
-        val isAddRepoRoute =
-            when (scheme) {
-                CUSTOM_SCHEME ->
-                    host == ADD_REPO_SEGMENT ||
-                        (host.isEmpty() && normalizedPath == "/$ADD_REPO_SEGMENT")
-                HTTPS_SCHEME ->
-                    (host == OFFICIAL_HOST || host == "www.$OFFICIAL_HOST") &&
-                        (normalizedPath == "/$ADD_REPO_SEGMENT" || normalizedPath == "/ar/$ADD_REPO_SEGMENT")
-                else -> false
-            }
-        if (!isAddRepoRoute) return null
-        val rawRepoUrl = parsed.parameters[REPO_URL_PARAM]?.trim().orEmpty()
-        if (rawRepoUrl.isEmpty()) return null
-        return OpenSourceNamespace.normalizeRepoUrl(rawRepoUrl)
+        return when (scheme) {
+            CUSTOM_SCHEME ->
+                host == ADD_REPO_SEGMENT ||
+                    (host.isEmpty() && normalizedPath == "/$ADD_REPO_SEGMENT")
+            HTTPS_SCHEME ->
+                (host == OFFICIAL_HOST || host == "www.$OFFICIAL_HOST") &&
+                    (normalizedPath == "/$ADD_REPO_SEGMENT" || normalizedPath == "/ar/$ADD_REPO_SEGMENT")
+            else -> false
+        }
     }
 
     private companion object {

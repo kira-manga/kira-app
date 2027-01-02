@@ -4,8 +4,10 @@ import io.ktor.client.HttpClient
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
-import io.ktor.client.request.get
+import io.ktor.client.plugins.cache.HttpCache
+import io.ktor.client.plugins.pluginOrNull
 import io.ktor.client.request.header
+import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
@@ -45,6 +47,12 @@ class KtorExternalRepoFetcher(
     private val httpClient: HttpClient,
     private val timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
 ) : ExternalRepoFetcher {
+    init {
+        require(httpClient.pluginOrNull(HttpCache) == null) {
+            "external repo fetcher requires an uncached HTTP client"
+        }
+    }
+
     @Suppress("ReturnCount", "TooGenericExceptionCaught")
     override suspend fun fetch(
         url: String,
@@ -69,6 +77,16 @@ class KtorExternalRepoFetcher(
         }
     }
 
+    private sealed interface HopOutcome {
+        data class Redirect(
+            val nextUrl: String,
+        ) : HopOutcome
+
+        data class Done(
+            val result: ExternalRepoFetchResult,
+        ) : HopOutcome
+    }
+
     @Suppress("ReturnCount")
     private suspend fun fetchWithRedirects(
         initialUrl: String,
@@ -77,39 +95,64 @@ class KtorExternalRepoFetcher(
     ): ExternalRepoFetchResult {
         var currentUrl = initialUrl
         for (hop in 0..MAX_REDIRECT_HOPS) {
-            val response =
-                httpClient.get(currentUrl) {
-                    header(HttpHeaders.Accept, ACCEPT_JSON)
-                    header(HttpHeaders.CacheControl, "no-store")
-                    if (hop == 0 && !etag.isNullOrBlank()) {
-                        header(HttpHeaders.IfNoneMatch, etag)
-                    }
-                }
-            if (response.status == HttpStatusCode.NotModified) {
-                return ExternalRepoFetchResult.NotModified
-            }
-            if (isRedirectStatus(response.status.value)) {
-                if (hop == MAX_REDIRECT_HOPS) {
-                    return ExternalRepoFetchResult.Failed(
-                        AppError.SourcePolicy.InvalidRepoUrl("Too many redirects for $initialUrl"),
-                    )
-                }
-                val location =
-                    response.headers[HttpHeaders.Location]?.trim().orEmpty()
-                val nextUrl =
-                    resolveAndValidateRedirect(currentUrl, location)
-                        ?: return ExternalRepoFetchResult.Failed(
-                            AppError.SourcePolicy.InvalidRepoUrl(location.ifEmpty { currentUrl }),
+            val outcome =
+                httpClient
+                    .prepareGet(currentUrl) {
+                        header(HttpHeaders.Accept, ACCEPT_JSON)
+                        header(HttpHeaders.CacheControl, "no-store")
+                        if (hop == 0 && !etag.isNullOrBlank()) {
+                            header(HttpHeaders.IfNoneMatch, etag)
+                        }
+                    }.execute { response ->
+                        handleHopResponse(
+                            response = response,
+                            initialUrl = initialUrl,
+                            currentUrl = currentUrl,
+                            hop = hop,
+                            maxBytes = maxBytes,
                         )
-                currentUrl = nextUrl
-                continue
+                    }
+            when (outcome) {
+                is HopOutcome.Redirect -> currentUrl = outcome.nextUrl
+                is HopOutcome.Done -> return outcome.result
             }
-            if (!response.status.isSuccess()) {
-                return ExternalRepoFetchResult.Failed(AppError.Network.Http(response.status.value))
-            }
-            return readBoundedBody(response, currentUrl, maxBytes)
         }
         return ExternalRepoFetchResult.Failed(AppError.SourcePolicy.InvalidRepoUrl(initialUrl))
+    }
+
+    @Suppress("ReturnCount")
+    private suspend fun handleHopResponse(
+        response: HttpResponse,
+        initialUrl: String,
+        currentUrl: String,
+        hop: Int,
+        maxBytes: Int,
+    ): HopOutcome {
+        if (response.status == HttpStatusCode.NotModified) {
+            return HopOutcome.Done(ExternalRepoFetchResult.NotModified)
+        }
+        if (isRedirectStatus(response.status.value)) {
+            if (hop == MAX_REDIRECT_HOPS) {
+                return HopOutcome.Done(
+                    ExternalRepoFetchResult.Failed(
+                        AppError.SourcePolicy.InvalidRepoUrl("Too many redirects for $initialUrl"),
+                    ),
+                )
+            }
+            val location = response.headers[HttpHeaders.Location]?.trim().orEmpty()
+            val nextUrl =
+                resolveAndValidateRedirect(currentUrl, location)
+                    ?: return HopOutcome.Done(
+                        ExternalRepoFetchResult.Failed(
+                            AppError.SourcePolicy.InvalidRepoUrl(location.ifEmpty { currentUrl }),
+                        ),
+                    )
+            return HopOutcome.Redirect(nextUrl)
+        }
+        if (!response.status.isSuccess()) {
+            return HopOutcome.Done(ExternalRepoFetchResult.Failed(AppError.Network.Http(response.status.value)))
+        }
+        return HopOutcome.Done(readBoundedBody(response, currentUrl, maxBytes))
     }
 
     @Suppress("ReturnCount")

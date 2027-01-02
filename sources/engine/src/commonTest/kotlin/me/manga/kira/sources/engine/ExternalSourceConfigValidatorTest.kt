@@ -72,7 +72,10 @@ class ExternalSourceConfigValidatorTest {
 
     @Test
     fun rejectsInsecurePrivatePrivilegedAndHostileExternalSources() {
-        val badConfigs = insecureAndPrivilegedExternalConfigs() + hostileRulesExternalConfigs()
+        val badConfigs =
+            insecureAndPrivilegedExternalConfigs() +
+                hostileRulesExternalConfigs() +
+                hostileRegexExternalConfigs()
         for ((index, bad) in badConfigs.withIndex()) {
             val res = externalValidator.validateAndNamespace(repoId, bad)
             assertIs<ExternalSourceValidationResult.Invalid>(res, "Expected case #$index to be rejected")
@@ -156,6 +159,61 @@ class ExternalSourceConfigValidatorTest {
                 fields =
                     validExternalSource().fields +
                         ("item.title" to FieldSpec(selector = "div.".repeat(80))),
+            ),
+        )
+
+    private fun hostileRegexExternalConfigs(): List<SourceConfig> =
+        listOf(
+            validExternalSource().copy(
+                fields =
+                    validExternalSource().fields +
+                        (
+                            "item.title" to
+                                FieldSpec(
+                                    path = "title",
+                                    transform =
+                                        listOf(
+                                            TransformSpec(
+                                                "regex-replace",
+                                                mapOf("pattern" to "(a|a)+$", "replacement" to ""),
+                                            ),
+                                        ),
+                                )
+                        ),
+            ),
+            validExternalSource().copy(
+                fields =
+                    validExternalSource().fields +
+                        (
+                            "item.title" to
+                                FieldSpec(
+                                    path = "title",
+                                    transform =
+                                        listOf(
+                                            TransformSpec(
+                                                "regex-replace",
+                                                mapOf("pattern" to "a{999999}", "replacement" to ""),
+                                            ),
+                                        ),
+                                )
+                        ),
+            ),
+            validExternalSource().copy(
+                fields =
+                    validExternalSource().fields +
+                        (
+                            "item.title" to
+                                FieldSpec(
+                                    path = "title",
+                                    transform =
+                                        listOf(
+                                            TransformSpec(
+                                                "regex-replace",
+                                                mapOf("pattern" to "\\p{L}+", "replacement" to ""),
+                                            ),
+                                        ),
+                                )
+                        ),
             ),
         )
 
