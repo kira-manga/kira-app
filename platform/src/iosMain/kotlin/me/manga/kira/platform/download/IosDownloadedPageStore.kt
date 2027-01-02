@@ -1,6 +1,8 @@
 package me.manga.kira.platform.download
 
+import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.autoreleasepool
 import me.manga.kira.platform.filesystem.AppFileSystem
 import me.manga.kira.platform.filesystem.excludeIosDirectoryFromBackup
 import me.manga.kira.platform.media.PageBytePolicy
@@ -15,7 +17,7 @@ import platform.Foundation.NSURL
 import platform.Foundation.NSUUID
 
 /** Adopts the callback-local OS file and owns only that retained snapshot until publication. */
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(BetaInteropApi::class, ExperimentalForeignApi::class)
 internal class IosDownloadedPageStore(
     private val appFileSystem: AppFileSystem,
     private val mediaInspector: PageMediaInspector,
@@ -75,14 +77,15 @@ internal class IosDownloadedPageStore(
             location: NSURL,
             d: IosTransferIdentity,
             declaredLength: Long?,
-        ): StagedDownloadPage {
-            pageBytePolicy.checkDeclaredLength(declaredLength)
-            val temporary = retainDownloadedPage(location, d, system)
-            ownedTemporary = temporary
-            requireRegularPage(system, temporary, "Retained page is not a regular file")
-            val metadata = mediaInspector.inspect(temporary).requireValid()
-            return StagedDownloadPage(system, temporary, metadata)
-        }
+        ): StagedDownloadPage =
+            autoreleasepool {
+                pageBytePolicy.checkDeclaredLength(declaredLength)
+                val temporary = retainDownloadedPage(location, d, system)
+                ownedTemporary = temporary
+                requireRegularPage(system, temporary, "Retained page is not a regular file")
+                val metadata = mediaInspector.inspect(temporary).requireValid()
+                StagedDownloadPage(system, temporary, metadata)
+            }
 
         fun handOff() {
             ownedTemporary = null
@@ -138,9 +141,10 @@ internal class IosDownloadedPageStore(
     }
 
     private companion object {
-        val STAGING_NAME = Regex(
-            "\\.image_(0|[1-9][0-9]{0,9})-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-" +
-                "[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\.partial",
-        )
+        val STAGING_NAME =
+            Regex(
+                "\\.image_(0|[1-9][0-9]{0,9})-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-" +
+                    "[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\.partial",
+            )
     }
 }

@@ -18,8 +18,10 @@ import kotlin.concurrent.Volatile
  * host isolation:
  * - **Tier A (Sensitive credentials)**: exact-origin only (`baseUrl`, HTTPS `imageBase`, exact
  *   `trustedHosts`). NEVER `previousHosts`, `previousImageHosts`, `trustedDomainSuffixes`, or
- *   subdomains. External `ext:*` sources NEVER receive Tier A credentials for any host owned by an
- *   active official source.
+ *   subdomains. External `ext:*` sources may send ONLY their own isolated per-`api` header bucket
+ *   to their own declared exact HTTPS Tier-A origins (even when coexisting with an official source
+ *   on the same host), and NEVER receive Tier A on HTTP, subdomains, suffixes, or official
+ *   `previousHosts`.
  * - **Tier B (Public transport)**: Tier A origins + HTTPS:443 `www.`/apex variants of Tier A hosts
  *   + HTTPS:443 dot-bounded `trustedDomainSuffixes`.
  * - **`ownsHost` / `apiForHost`**: O(1) indexed over active generic configs (official first),
@@ -55,11 +57,10 @@ class ConfigHostTrust(
         url: String,
     ): Boolean {
         val origin = CanonicalUrlNormalizer.extractOrigin(url) ?: return false
-        val current = index()
-        val entry = current.byApi[api]
-        val isBlockedExternal =
-            OpenSourceNamespace.isExternalApi(api) && origin.host in current.activeOfficialHosts
-        return if (entry == null || isBlockedExternal) {
+        val entry = index().byApi[api]
+        val isExternalNonHttps =
+            OpenSourceNamespace.isExternalApi(api) && origin.scheme != HTTPS_SCHEME
+        return if (entry == null || isExternalNonHttps) {
             false
         } else {
             val isHttpsExact =
@@ -103,25 +104,20 @@ class ConfigHostTrust(
 
     /**
      * Returns ONLY Tier A exact HTTPS:443 hosts for [api] (never `previousHosts`,
-     * `previousImageHosts`, or `trustedDomainSuffixes`). External `ext:*` sources are also excluded
-     * from any host owned by an active official source.
+     * `previousImageHosts`, or `trustedDomainSuffixes`). External `ext:*` sources receive only
+     * their own declared exact HTTPS:443 Tier-A hosts (backed by their isolated per-`api` header
+     * bucket) and never inherit official `previousHosts` or suffixes.
      */
     fun tierATrustedHostsForApi(api: String): Set<String> {
         val current = if (api.isBlank()) null else index()
         val entry = current?.byApi?.get(api) ?: return emptySet()
-        val hosts =
-            buildSet {
-                entry.tierAOrigins.forEach { origin ->
-                    if (origin.scheme == HTTPS_SCHEME && origin.port == DEFAULT_HTTPS_PORT) {
-                        add(origin.host)
-                    }
+        return buildSet {
+            entry.tierAOrigins.forEach { origin ->
+                if (origin.scheme == HTTPS_SCHEME && origin.port == DEFAULT_HTTPS_PORT) {
+                    add(origin.host)
                 }
-                addAll(entry.tierAExactTrustedHosts)
             }
-        return if (OpenSourceNamespace.isExternalApi(api)) {
-            hosts - current.activeOfficialHosts
-        } else {
-            hosts
+            addAll(entry.tierAExactTrustedHosts)
         }
     }
 

@@ -124,6 +124,9 @@ class DownloadOperationExclusion {
         }
     }
 
+    /** Non-suspending best-effort operation admission for synchronous platform hooks (e.g. UIKit). */
+    internal fun tryAcquireOperation(): Operation? = addOperation()
+
     private suspend fun acquireOperation(): Operation {
         while (true) {
             currentCoroutineContext().ensureActive()

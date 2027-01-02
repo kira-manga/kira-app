@@ -64,7 +64,7 @@ internal class IosBackgroundSessionDelegate(
     }
 
     override fun URLSessionDidFinishEventsForBackgroundURLSession(session: NSURLSession) {
-        transport.handleFinishedEvents()
+        transport.handleFinishedEvents(lifetime)
     }
 
     @ObjCSignatureOverride

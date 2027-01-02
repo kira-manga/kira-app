@@ -1,11 +1,13 @@
 package me.manga.kira.platform.cbz
 
+import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
+import kotlinx.cinterop.autoreleasepool
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.plus
 import kotlinx.cinterop.ptr
@@ -48,7 +50,7 @@ import kotlin.time.TimeSource
  * its staged ZIP before the next band starts. All errors/cancellation propagate and native handles
  * are released in finally. The premultiplied-RGBA opaque-page color behavior is unchanged.
  */
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(BetaInteropApi::class, ExperimentalForeignApi::class)
 internal object IosLibWebpEncoder {
     suspend fun encodeValidatedPage(
         page: ValidatedCbzPage,
@@ -73,7 +75,9 @@ internal object IosLibWebpEncoder {
         encoding: BandEncoding,
     ): CbzPageEncoding.Encoded {
         val trace = PageEncodingTrace(TimeSource.Monotonic.markNow(), source.size)
-        val colorSpace = CGColorSpaceCreateDeviceRGB() ?: throw IOException("CBZ RGB color space creation failed")
+        val colorSpace =
+            autoreleasepool { CGColorSpaceCreateDeviceRGB() }
+                ?: throw IOException("CBZ RGB color space creation failed")
         try {
             val drawn = decodeAndDraw(source, plan, encoding, colorSpace)
             try {
@@ -97,11 +101,13 @@ internal object IosLibWebpEncoder {
     ): DrawnRgbaContext {
         // Owned CFData avoids an autoreleased NSData copy surviving past decode.
         val data =
-            source.usePinned { CFDataCreate(null, it.addressOf(0).reinterpret(), source.size.toLong()) }
-                ?: throw IOException("CBZ source buffer allocation failed")
+            autoreleasepool {
+                source.usePinned { CFDataCreate(null, it.addressOf(0).reinterpret(), source.size.toLong()) }
+            } ?: throw IOException("CBZ source buffer allocation failed")
         try {
             val cgSource =
-                CGImageSourceCreateWithData(data, null) ?: throw IOException("CBZ image source creation failed")
+                autoreleasepool { CGImageSourceCreateWithData(data, null) }
+                    ?: throw IOException("CBZ image source creation failed")
             try {
                 return decodeImageIntoContext(cgSource, plan, encoding, colorSpace)
             } finally {
@@ -119,12 +125,14 @@ internal object IosLibWebpEncoder {
         colorSpace: CGColorSpaceRef,
     ): DrawnRgbaContext {
         currentCoroutineContext().ensureActive()
-        val image = encoding.native.decode(source) ?: throw IOException("CBZ full source decode failed")
+        val image =
+            autoreleasepool { encoding.native.decode(source) }
+                ?: throw IOException("CBZ full source decode failed")
         try {
             requireAdmittedImage(image, plan)
             currentCoroutineContext().ensureActive()
             val context =
-                encoding.native.createContext(plan, colorSpace)
+                autoreleasepool { encoding.native.createContext(plan, colorSpace) }
                     ?: throw IOException("CBZ RGBA context allocation failed")
             var handedOff = false
             try {
@@ -186,7 +194,9 @@ internal object IosLibWebpEncoder {
             throw IOException("CBZ native context differs from its admitted dimensions or stride")
         }
         currentCoroutineContext().ensureActive()
-        CGContextDrawImage(context, CGRectMake(0.0, 0.0, plan.width.toDouble(), plan.height.toDouble()), image)
+        autoreleasepool {
+            CGContextDrawImage(context, CGRectMake(0.0, 0.0, plan.width.toDouble(), plan.height.toDouble()), image)
+        }
         return CGBitmapContextGetData(context)?.reinterpret() ?: throw IOException("CBZ native context has no pixels")
     }
 
@@ -229,23 +239,25 @@ internal object IosLibWebpEncoder {
         height: Int,
         encoding: BandEncoding,
     ): ByteArray =
-        memScoped {
-            val output = alloc<CPointerVar<UByteVar>> { value = null }
-            try {
-                val size =
-                    encoding.native.encodeBand(
-                        IosRgbaBand(rgba, plan.width, height, plan.rgbaRowBytes),
-                        encoding.quality,
-                        output.ptr,
-                    )
-                val pointer = output.value ?: throw IOException("CBZ WebP encode returned no output")
-                // size_t is unsigned: check it BEFORE narrowing to Long/Int or making a Kotlin copy.
-                if (size == 0uL || size > plan.maxEncodedBandBytes.toULong() || size > Int.MAX_VALUE.toULong()) {
-                    throw IOException("CBZ WebP output exceeds its admitted allowance or encoding failed")
+        autoreleasepool {
+            memScoped {
+                val output = alloc<CPointerVar<UByteVar>> { value = null }
+                try {
+                    val size =
+                        encoding.native.encodeBand(
+                            IosRgbaBand(rgba, plan.width, height, plan.rgbaRowBytes),
+                            encoding.quality,
+                            output.ptr,
+                        )
+                    val pointer = output.value ?: throw IOException("CBZ WebP encode returned no output")
+                    // size_t is unsigned: check it BEFORE narrowing to Long/Int or making a Kotlin copy.
+                    if (size == 0uL || size > plan.maxEncodedBandBytes.toULong() || size > Int.MAX_VALUE.toULong()) {
+                        throw IOException("CBZ WebP output exceeds its admitted allowance or encoding failed")
+                    }
+                    encoding.native.copyEncoded(pointer, size.toInt())
+                } finally {
+                    output.value?.let { encoding.native.freeEncoded(it) }
                 }
-                encoding.native.copyEncoded(pointer, size.toInt())
-            } finally {
-                output.value?.let { encoding.native.freeEncoded(it) }
             }
         }
 

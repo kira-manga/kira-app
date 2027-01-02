@@ -3,6 +3,7 @@ package me.manga.kira.platform.download
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.concurrent.Volatile
 
 /**
  * A lightweight snapshot of background-download progress the host's BG-task layer can read
@@ -12,10 +13,23 @@ import kotlinx.coroutines.flow.asStateFlow
  * memory model); nothing depends on them for correctness.
  */
 class BackgroundWorkSignal {
-    var hasPendingWork: Boolean = false
+    data class Snapshot(
+        val hasPendingWork: Boolean = false,
+        val progressPercent: Int = 0,
+        val chapterProgress: Map<Long, Int> = emptyMap(),
+        val leadChapterId: Long? = null,
+        val hasTransferWork: Boolean = false,
+    )
+
+    @Volatile
+    var snapshot: Snapshot = Snapshot()
         private set
-    var progressPercent: Int = 0
-        private set
+
+    val hasPendingWork: Boolean
+        get() = snapshot.hasPendingWork
+
+    val progressPercent: Int
+        get() = snapshot.progressPercent
 
     /**
      * Per-chapter transfer progress (chapterId → 0..100) for every active chapter, plus the [leadChapterId]
@@ -24,10 +38,11 @@ class BackgroundWorkSignal {
      * completes when it reaches 100% (DOWNLOADED), so the Dynamic Island reaches 100% and dismisses as done
      * per chapter instead of perpetually representing the whole multi-hundred-page queue.
      */
-    var chapterProgress: Map<Long, Int> = emptyMap()
-        private set
-    var leadChapterId: Long? = null
-        private set
+    val chapterProgress: Map<Long, Int>
+        get() = snapshot.chapterProgress
+
+    val leadChapterId: Long?
+        get() = snapshot.leadChapterId
 
     /**
      * True when there is real **transfer** work — a QUEUED chapter (will transfer) or a RUNNING chapter
@@ -35,8 +50,8 @@ class BackgroundWorkSignal {
      * remain. The host gates *re-arming* the next chapter's Live Activity on this, so a finalize-only tail
      * (every chapter already at 100% transfer) can't busy-loop continued-task submissions.
      */
-    var hasTransferWork: Boolean = false
-        private set
+    val hasTransferWork: Boolean
+        get() = snapshot.hasTransferWork
 
     /**
      * True only while an OS-granted background CPU window (a `BGContinuedProcessingTask` on iOS 26+,
@@ -44,6 +59,7 @@ class BackgroundWorkSignal {
      * (CBZ encode + bookkeeping) **in the background** during that window — not only in the foreground
      * — since the app genuinely has CPU then. Set by the host bridge around its work loop.
      */
+    @Volatile
     var backgroundProcessingActive: Boolean = false
         private set
 
@@ -75,11 +91,14 @@ class BackgroundWorkSignal {
         leadChapterId: Long? = null,
         hasTransferWork: Boolean = false,
     ) {
-        this.hasPendingWork = hasPendingWork
-        this.progressPercent = progressPercent.coerceIn(0, 100)
-        this.chapterProgress = chapterProgress
-        this.leadChapterId = leadChapterId
-        this.hasTransferWork = hasTransferWork
+        snapshot =
+            Snapshot(
+                hasPendingWork = hasPendingWork,
+                progressPercent = progressPercent.coerceIn(0, MAX_PROGRESS_PERCENT),
+                chapterProgress = chapterProgress.toMap(),
+                leadChapterId = leadChapterId,
+                hasTransferWork = hasTransferWork,
+            )
     }
 
     fun setBackgroundProcessingActive(active: Boolean) {
@@ -92,5 +111,9 @@ class BackgroundWorkSignal {
 
     fun setLowPowerMode(enabled: Boolean) {
         _lowPowerMode.value = enabled
+    }
+
+    private companion object {
+        const val MAX_PROGRESS_PERCENT = 100
     }
 }

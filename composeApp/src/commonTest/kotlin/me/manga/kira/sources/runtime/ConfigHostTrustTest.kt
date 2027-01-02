@@ -265,22 +265,58 @@ class ConfigHostTrustTest {
             )
         val combinedTrust = ConfigHostTrust(MutableUpdateManager(combined))
 
+        // (a) Official sources ALWAYS win reverse host resolution over external sources.
         assertEquals("Azora", combinedTrust.apiForHost("azoramoon.com"))
         assertEquals(communityApi, combinedTrust.apiForHost("community-manga.example"))
-        assertFalse(combinedTrust.allowsSensitiveHeaders(extApi, "https://azoramoon.com/series/1"))
-        assertFalse(combinedTrust.allowsSensitiveHeaders(extApi, "https://img.azora.net/cover.jpg"))
-        assertTrue(combinedTrust.tierATrustedHostsForApi(extApi).isEmpty())
+
+        // (b) External source gets Tier A ONLY on its own exact HTTPS origins (isolated per-api
+        // header bucket), NEVER on official previousHosts, suffixes, subdomains, non-default ports,
+        // or HTTP downgrades.
+        assertTrue(combinedTrust.allowsSensitiveHeaders(extApi, "https://azoramoon.com/series/1"))
+        assertTrue(combinedTrust.allowsSensitiveHeaders(extApi, "https://img.azora.net/cover.jpg"))
+        assertEquals(setOf("azoramoon.com", "img.azora.net"), combinedTrust.tierATrustedHostsForApi(extApi))
+        assertFalse(combinedTrust.allowsSensitiveHeaders(extApi, "http://azoramoon.com/series/1"))
+        assertFalse(combinedTrust.allowsSensitiveHeaders(extApi, "https://azoramoon.com:8443/series/1"))
+        assertFalse(combinedTrust.allowsSensitiveHeaders(extApi, "https://www.azoramoon.com/series/1"))
+        assertFalse(combinedTrust.allowsSensitiveHeaders(extApi, "https://sub.azoramoon.com/series/1"))
+        assertFalse(combinedTrust.allowsSensitiveHeaders(extApi, "https://azoramoon.co/series/1"))
+        assertFalse(combinedTrust.allowsSensitiveHeaders(extApi, "https://oldimg.azora.net/cover.jpg"))
+        assertFalse(combinedTrust.allowsSensitiveHeaders(extApi, "https://cdn.azora-images.net/p1.webp"))
+        assertFalse(combinedTrust.allowsSensitiveHeaders(extApi, "https://edge.azora-cdn.org/page.jpg"))
         assertTrue(combinedTrust.allowsSensitiveHeaders(communityApi, "https://community-manga.example/ch/1"))
 
-        // When Default Kira is disabled (no active official source on azoramoon.com), community mirror works.
+        // (c) Official "Azora" retains full Tier A and Tier B unaffected by external coexistence.
+        assertEquals(
+            setOf("azoramoon.com", "img.azora.net", "cdn.azora-images.net"),
+            combinedTrust.tierATrustedHostsForApi("Azora"),
+        )
+        assertTrue(combinedTrust.allowsSensitiveHeaders("Azora", "https://azoramoon.com/manga/1"))
+        assertTrue(combinedTrust.allowsSensitiveHeaders("Azora", "https://cdn.azora-images.net/p1.webp"))
+        assertTrue(combinedTrust.allowsPublicTransportHeaders("Azora", "https://edge.azora-cdn.org/page.jpg"))
+        assertTrue(combinedTrust.allowsPublicTransportHeaders("Azora", "https://www.azoramoon.com/page.jpg"))
+    }
+
+    @Test
+    fun external_source_resolves_host_when_default_catalog_disabled() {
+        val extApi = "ext:0123456789abcdef:azora-clone"
         val externalOnly =
             SourceConfigDocument(
                 schemaVersion = 1,
                 revision = 6L,
-                sources = listOf(combined.sources[1]),
+                sources =
+                    listOf(
+                        SourceConfig(
+                            api = extApi,
+                            language = "(AR)",
+                            baseUrl = "https://azoramoon.com",
+                            imageBase = "https://img.azora.net",
+                            engine = "generic",
+                        ),
+                    ),
             )
         val externalOnlyTrust = ConfigHostTrust(MutableUpdateManager(externalOnly))
         assertEquals(extApi, externalOnlyTrust.apiForHost("azoramoon.com"))
         assertTrue(externalOnlyTrust.allowsSensitiveHeaders(extApi, "https://azoramoon.com/series/1"))
+        assertFalse(externalOnlyTrust.allowsSensitiveHeaders(extApi, "http://azoramoon.com/series/1"))
     }
 }

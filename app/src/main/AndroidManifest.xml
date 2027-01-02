@@ -75,7 +75,7 @@
 
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
-            tools:node="replace"
+            tools:node="merge"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 

@@ -58,46 +58,51 @@ internal class TransportHarness(
     val inspector = RecordingNativeInspector(IosPageMediaInspector(inspectionPolicy, fileSystem))
     val transport =
         IosBackgroundTransport(files, inspector, recovery, bytePolicy).apply {
-            if (registerListener) setListener(
-                object : TransferListener {
-                    override fun onPageComplete(
-                        mangaId: Long,
-                        chapterId: Long,
-                        pageIndex: Int,
-                        attemptToken: String,
-                        page: StagedDownloadPage,
-                        operation: DownloadOperationExclusion.Operation,
-                        acknowledge: () -> Unit,
-                    ) {
-                        assertEquals(1L, mangaId)
-                        assertEquals(2L, chapterId)
-                        assertEquals(TEST_ATTEMPT_TOKEN, attemptToken)
-                        // Test consumer accepts the validated handoff. Production accepts it only
-                        // inside the data-layer original-token file gate, covered by custody tests.
-                        page.publish(files.chapterDir(mangaId, chapterId), pageIndex)
-                        events += TestEvent(pageIndex, complete = true)
-                        acknowledge()
-                    }
+            if (registerListener) {
+                setListener(
+                    object : TransferListener {
+                        override fun onPageComplete(
+                            mangaId: Long,
+                            chapterId: Long,
+                            pageIndex: Int,
+                            attemptToken: String,
+                            page: StagedDownloadPage,
+                            operation: DownloadOperationExclusion.Operation,
+                            acknowledge: () -> Unit,
+                        ) {
+                            assertEquals(1L, mangaId)
+                            assertEquals(2L, chapterId)
+                            assertEquals(TEST_ATTEMPT_TOKEN, attemptToken)
+                            // Test consumer accepts the validated handoff. Production accepts it only
+                            // inside the data-layer original-token file gate, covered by custody tests.
+                            page.publish(files.chapterDir(mangaId, chapterId), pageIndex)
+                            events += TestEvent(pageIndex, complete = true)
+                            acknowledge()
+                        }
 
-                    override fun onPageFailed(
-                        mangaId: Long,
-                        chapterId: Long,
-                        pageIndex: Int,
-                        attemptToken: String,
-                        message: String?,
-                        operation: DownloadOperationExclusion.Operation,
-                        acknowledge: () -> Unit,
-                    ) {
-                        assertEquals(1L, mangaId)
-                        assertEquals(2L, chapterId)
-                        events += TestEvent(pageIndex, complete = false, failure = message)
-                        acknowledge()
-                    }
-                },
-            )
+                        override fun onPageFailed(
+                            mangaId: Long,
+                            chapterId: Long,
+                            pageIndex: Int,
+                            attemptToken: String,
+                            message: String?,
+                            operation: DownloadOperationExclusion.Operation,
+                            acknowledge: () -> Unit,
+                        ) {
+                            assertEquals(1L, mangaId)
+                            assertEquals(2L, chapterId)
+                            events += TestEvent(pageIndex, complete = false, failure = message)
+                            acknowledge()
+                        }
+                    },
+                )
+            }
         }
 
-    fun task(index: Int, taskSession: NSURLSession = session): NSURLSessionDownloadTask =
+    fun task(
+        index: Int,
+        taskSession: NSURLSession = session,
+    ): NSURLSessionDownloadTask =
         taskSession.downloadTaskWithRequest(NSMutableURLRequest.requestWithURL(requestUrl)).apply {
             taskDescription = IosTransferIdentity(1, 2, index, TEST_ATTEMPT_TOKEN).encode()
             assertEquals(NSURLSessionTaskStateSuspended, state)
@@ -107,6 +112,7 @@ internal class TransportHarness(
     fun response(
         status: Int = 200,
         declared: Long? = null,
+        extraHeaders: Map<String, String> = emptyMap(),
     ): NSHTTPURLResponse =
         NSHTTPURLResponse(
             uRL = requestUrl,
@@ -116,6 +122,7 @@ internal class TransportHarness(
                 buildMap<Any?, Any?> {
                     put("Content-Type", "image/jpeg") // Deliberately wrong: actual native format wins.
                     if (declared != null) put("Content-Length", declared.toString())
+                    putAll(extraHeaders)
                 },
         )
 
@@ -174,15 +181,25 @@ internal class HeldTransferListener : TransferListener {
     val failures = mutableListOf<HeldFailure>()
 
     override fun onPageComplete(
-        mangaId: Long, chapterId: Long, pageIndex: Int, attemptToken: String,
-        page: StagedDownloadPage, operation: DownloadOperationExclusion.Operation, acknowledge: () -> Unit,
+        mangaId: Long,
+        chapterId: Long,
+        pageIndex: Int,
+        attemptToken: String,
+        page: StagedDownloadPage,
+        operation: DownloadOperationExclusion.Operation,
+        acknowledge: () -> Unit,
     ) {
         pages[pageIndex] = HeldPage(page, operation, acknowledge)
     }
 
     override fun onPageFailed(
-        mangaId: Long, chapterId: Long, pageIndex: Int, attemptToken: String,
-        message: String?, operation: DownloadOperationExclusion.Operation, acknowledge: () -> Unit,
+        mangaId: Long,
+        chapterId: Long,
+        pageIndex: Int,
+        attemptToken: String,
+        message: String?,
+        operation: DownloadOperationExclusion.Operation,
+        acknowledge: () -> Unit,
     ) {
         failures += HeldFailure(pageIndex, message, operation, acknowledge)
     }

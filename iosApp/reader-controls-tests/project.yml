@@ -38,6 +38,7 @@ targets:
     type: bundle.unit-test
     platform: iOS
     sources:
+      - path: ../iosApp/AppDelegate.swift
       - path: ../iosApp/NativeReader/ReaderChromeView.swift
       - path: ../iosApp/NativeReader/ReaderChildController.swift
       - path: ../iosApp/NativeReader/WebtoonReaderViewController.swift
@@ -66,6 +67,7 @@ targets:
       - path: ReaderPageCellOwnershipTests.swift
       - path: ReaderPageTransportTests.swift
       - path: WebtoonPrefetchOwnershipTests.swift
+      - path: IosBackgroundLifecycleTests.swift
     dependencies:
       - target: ReaderChromeControlsHost
       - framework: ComposeApp.framework

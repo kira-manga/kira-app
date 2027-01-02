@@ -26,6 +26,21 @@ on:
         required: true
         default: okhttp-5.3.2
         options: [okhttp-5.3.2, okhttp-4.12.0]
+      external_repo_url:
+        description: Optional HTTPS URL to an external kira-source-repo JSON for Scenario A/B verification
+        type: string
+        required: false
+        default: ""
+      single_source_url:
+        description: Optional HTTPS URL to a standalone kira-source JSON for Scenario A verification
+        type: string
+        required: false
+        default: ""
+      coexistence:
+        description: Run Scenario B dual coexistence suite (Default Catalog + External JSON Repo)
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -73,6 +88,9 @@ jobs:
           SOURCE_HEALTH_JSON_OUT: source-health-runner/build/reports/source-health-report.v1.json
           SOURCE_HEALTH_MD_OUT: source-health-runner/build/reports/source-health-summary.md
           SOURCE_HEALTH_FAIL_ON: hard
+          SOURCE_HEALTH_EXTERNAL_REPO_URL: ${{ inputs.external_repo_url || '' }}
+          SOURCE_HEALTH_SINGLE_SOURCE_URL: ${{ inputs.single_source_url || '' }}
+          SOURCE_HEALTH_COEXISTENCE: ${{ inputs.coexistence && 'true' || 'false' }}
         run: |
           set +e
           ./gradlew --dependency-verification=strict --no-configuration-cache --no-build-cache --no-daemon -PkiraUseMavenLocal=false -Porg.gradle.java.installations.auto-download=false -Pandroid.builder.sdkDownload=false :source-health-runner:run --stacktrace
@@ -116,13 +134,24 @@ jobs:
           with open("source-health-runner/build/reports/source-health-report.v1.json") as fh:
               report = json.load(fh)
           stage6 = report["migrationDryRun"]["status"]
+          scenario_a = (report.get("externalRepoScenario") or {}).get("status", "SKIPPED")
+          scenario_b = (report.get("coexistenceScenario") or {}).get("status", "SKIPPED")
           hard = report["hardFailedCount"]
           challenge = report["challengeBlockedCount"]
           passed = report["passedCount"]
           total = report["sourcesEvaluated"]
-          print(f"Summary: total={total} pass={passed} hard_fail={hard} challenge_blocked={challenge} stage6={stage6}")
+          print(
+              f"Summary: total={total} pass={passed} hard_fail={hard} challenge_blocked={challenge} "
+              f"stage6={stage6} scenarioA={scenario_a} scenarioB={scenario_b}"
+          )
           if stage6 != "PASS":
               print("::error::Stage 6 real SQLite MIGRATION_17_18 + catalog upgrade dry-run FAILED!")
+              sys.exit(1)
+          if scenario_a == "FAIL_HARD":
+              print("::error::Scenario A (External JSON Repo live flow) FAILED!")
+              sys.exit(1)
+          if scenario_b == "FAIL_HARD":
+              print("::error::Scenario B (Dual Coexistence suite) FAILED!")
               sys.exit(1)
           if hard > 0:
               print(f"::warning::{hard} live source(s) reported SCHEMA_OR_PARSE_BROKEN findings (see summary & artifact).")

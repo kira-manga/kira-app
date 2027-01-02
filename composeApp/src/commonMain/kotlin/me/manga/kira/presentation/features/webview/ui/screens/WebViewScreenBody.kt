@@ -24,6 +24,7 @@ internal fun WebViewScreenBody(
     capture: WebViewScreenCapture,
     modifier: Modifier,
     trustedHostPredicate: ((String) -> Boolean)? = null,
+    isolatedCookies: Boolean = false,
 ) {
     val sandbox =
         remember(initialUrl, trustedHostPredicate) {
@@ -40,6 +41,7 @@ internal fun WebViewScreenBody(
             onUserAgentResolved = capture.onUserAgentResolved,
             controller = controller,
             allowNavigation = allowNavigation,
+            isolatedCookies = isolatedCookies,
             modifier = Modifier.fillMaxSize(),
         )
     }

@@ -26,9 +26,41 @@ class IosBackgroundCompletionTest {
         withHarness { h ->
             val failure = NSError("kira-test-terminal", 7, null)
             h.transport.handleCompleted(h.task(0), failure)
-            assertEquals(listOf(TestEvent(0, false, failure.localizedDescription)), h.events)
+            assertEquals(
+                listOf(TestEvent(0, false, "NSURLError:${failure.code}: ${failure.localizedDescription}")),
+                h.events,
+            )
             assertTrue(h.inspector.paths.isEmpty())
             h.assertNoPartial()
+        }
+    }
+
+    @Test
+    fun http429And503PropagateIntegerRetryAfterSeconds() {
+        withHarness { h ->
+            val tooMany =
+                h.response(status = 429, extraHeaders = mapOf("Retry-After" to "45"))
+            val unavailable =
+                h.response(status = 503, extraHeaders = mapOf("retry-after" to " 12 "))
+            val invalidRetryAfter =
+                h.response(status = 429, extraHeaders = mapOf("Retry-After" to "Wed, 21 Oct 2026 07:28:00 GMT"))
+            val negativeRetryAfter =
+                h.response(status = 503, extraHeaders = mapOf("Retry-After" to "-5"))
+            val responses = listOf(tooMany, unavailable, invalidRetryAfter, negativeRetryAfter)
+            responses.forEachIndexed { index, response ->
+                val task = h.task(index)
+                h.transport.handleFinishedDownload(task, h.sourceFile(PageMediaTestImages.png()).url(), response)
+                h.transport.handleCompleted(task, error = null)
+            }
+            assertEquals(
+                listOf(
+                    TestEvent(0, false, "HTTP 429 [retry-after=45]"),
+                    TestEvent(1, false, "HTTP 503 [retry-after=12]"),
+                    TestEvent(2, false, "HTTP 429"),
+                    TestEvent(3, false, "HTTP 503"),
+                ),
+                h.events,
+            )
         }
     }
 
@@ -87,12 +119,14 @@ class IosBackgroundCompletionTest {
         withHarness { h ->
             val trace = CompletionTrace()
             h.transport.setSystemCompletionHandler { trace.record("disposed") }
-            h.transport.setListener(FailureListener(afterAcknowledged = {
-                h.transport.handleFinishedEvents()
-                flushMainQueue() // Deliberately pump main while native finally still owns the file.
-                trace.assertNames()
-                assertTrue(h.system.exists(h.inspector.paths.single()))
-            }) {})
+            h.transport.setListener(
+                FailureListener(afterAcknowledged = {
+                    h.transport.handleFinishedEvents()
+                    flushMainQueue() // Deliberately pump main while native finally still owns the file.
+                    trace.assertNames()
+                    assertTrue(h.system.exists(h.inspector.paths.single()))
+                }) {},
+            )
             h.transport.handleFinishedDownload(h.task(0), h.sourceFile(PageMediaTestImages.html()).url(), h.response())
             flushMainQueue()
             assertFalse(h.system.exists(h.inspector.paths.single()))
@@ -172,7 +206,10 @@ class IosBackgroundCompletionTest {
         }
     }
 
-    private inline fun withHarness(registerListener: Boolean = true, test: (TransportHarness) -> Unit) {
+    private inline fun withHarness(
+        registerListener: Boolean = true,
+        test: (TransportHarness) -> Unit,
+    ) {
         val policy = PageBytePolicy()
         val harness = TransportHarness(policy, FileSystem.SYSTEM, PageInspectionPolicy(bytePolicy = policy), registerListener)
         try {

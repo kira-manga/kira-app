@@ -3,7 +3,16 @@ package me.manga.kira.health
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import me.manga.kira.sources.contracts.ConfigSignatureMetadata
+import me.manga.kira.sources.contracts.ExternalRepoFetchResult
+import me.manga.kira.sources.contracts.ExternalRepoFetcher
+import me.manga.kira.sources.contracts.OpenRepositoryMeta
+import me.manga.kira.sources.contracts.OpenSourceEntry
+import me.manga.kira.sources.contracts.OpenSourceNamespace
+import me.manga.kira.sources.contracts.OpenSourcePackage
+import me.manga.kira.sources.contracts.OpenSourceRepoParser
+import me.manga.kira.sources.contracts.OpenSourceRepositoryManifest
 import me.manga.kira.sources.contracts.RemoteSourceCatalog
 import me.manga.kira.sources.contracts.SignedSourceCatalogManifest
 import me.manga.kira.sources.contracts.SourceCatalogEntry
@@ -15,6 +24,8 @@ import me.manga.kira.sources.contracts.model.FieldSpec
 import me.manga.kira.sources.contracts.model.PaginationSpec
 import me.manga.kira.sources.contracts.model.SourceConfig
 import me.manga.kira.sources.contracts.model.SourceConfigDocument
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Interceptor
 import java.net.InetSocketAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,7 +36,7 @@ import kotlin.test.assertTrue
  * failure class using real `GenericSourceClient`, real `OkHttpSourceTransport`, real
  * `OkHttpImageVerifier`, real `Room` v18 + `MIGRATION_17_18`, and local `HttpServer`.
  */
-@Suppress("LongMethod", "TooManyFunctions")
+@Suppress("LongMethod", "TooManyFunctions", "LargeClass")
 class SourceHealthRunnerTest {
     @Test
     fun detects_missing_trusted_host_when_shard_requires_stripped_config_header() =
@@ -545,6 +556,270 @@ class SourceHealthRunnerTest {
                 assertEquals(StageStatus.PASS, output.result.overallStatus, "Findings: ${output.result.findings}")
             } finally {
                 server.stop(0)
+            }
+        }
+
+    @Test
+    fun scenarioA_external_repo_and_single_source_run_full_stages_through_real_validator_and_room_v19() =
+        runTest {
+            val cover = validJpegBytes(seed = 71, size = 3072)
+            val page = validJpegBytes(seed = 72, size = 3072)
+            val sourceHost = "community-manga.example"
+            val sourceBaseUrl = "https://$sourceHost"
+            val repoUrl = "https://community-repo.example/repo.json"
+            val singleUrl = "https://community-repo.example/single.json"
+
+            val repoConfig = baseJsonSourceConfig(api = "community-multi", baseUrl = sourceBaseUrl)
+            val singleConfig = baseJsonSourceConfig(api = "community-single", baseUrl = sourceBaseUrl)
+            val manifestJson =
+                Json.encodeToString(
+                    OpenSourceRepositoryManifest.serializer(),
+                    OpenSourceRepositoryManifest(
+                        formatVersion = OpenSourceRepoParser.SUPPORTED_FORMAT_VERSION,
+                        kind = OpenSourceRepoParser.KIND_REPO,
+                        repo = OpenRepositoryMeta(name = "Community Pack"),
+                        sources = listOf(OpenSourceEntry(id = "community-multi", config = repoConfig)),
+                    ),
+                )
+            val singleJson =
+                Json.encodeToString(
+                    OpenSourcePackage.serializer(),
+                    OpenSourcePackage(
+                        formatVersion = OpenSourceRepoParser.SUPPORTED_FORMAT_VERSION,
+                        kind = OpenSourceRepoParser.KIND_SOURCE,
+                        source = OpenSourceEntry(id = "community-single", config = singleConfig),
+                    ),
+                )
+
+            val server =
+                startServer { exchange ->
+                    when (exchange.requestURI.path) {
+                        "/repo.json" -> sendText(exchange, HTTP_OK, "application/json", manifestJson)
+                        "/single.json" -> sendText(exchange, HTTP_OK, "application/json", singleJson)
+                        "/home", "/search" -> {
+                            val homeJson =
+                                """{"items":[{"id":"1","title":"External Work",""" +
+                                    """"cover":"$sourceBaseUrl/cover.jpg"}]}"""
+                            sendText(exchange, HTTP_OK, "application/json", homeJson)
+                        }
+                        "/series/1" ->
+                            sendText(
+                                exchange,
+                                HTTP_OK,
+                                "application/json",
+                                """{"title":"External Work","cover":"$sourceBaseUrl/cover.jpg",""" +
+                                    """"chapters":[{"number":"1","name":"Ch 1","url":"$sourceBaseUrl/ch/1"}]}""",
+                            )
+                        "/ch/1" ->
+                            sendText(
+                                exchange,
+                                HTTP_OK,
+                                "application/json",
+                                """{"pages":[{"url":"$sourceBaseUrl/p1.jpg"}]}""",
+                            )
+                        "/cover.jpg" -> sendBytes(exchange, HTTP_OK, "image/jpeg", cover)
+                        "/p1.jpg" -> sendBytes(exchange, HTTP_OK, "image/jpeg", page)
+                        else -> sendText(exchange, HTTP_NOT_FOUND, "text/plain", "not found")
+                    }
+                }
+            try {
+                val localPort = server.address.port
+                val routedClient = buildLocalRoutedOkHttpClient(sourceHost, localPort)
+                val transport = OkHttpSourceTransport(client = routedClient)
+                val report =
+                    ExternalRepoCoexistenceVerifier.runScenarioA(
+                        ExternalRepoScenarioInputs(
+                            externalRepoUrl = repoUrl,
+                            singleSourceUrl = singleUrl,
+                            fetcherOverride = localHttpExternalRepoFetcher(localPort),
+                            transport = transport,
+                            imageVerifier = OkHttpImageVerifier(client = routedClient),
+                        ),
+                    )
+                assertEquals(StageStatus.PASS, report.status, "Scenario A failed: ${report.errorMessage}")
+                assertEquals(2, report.installedRepoIds.size)
+                assertEquals(2, report.sources.size)
+                assertTrue(report.allSourcesOriginExternal)
+                assertTrue(report.allApisNamespaced)
+                assertEquals(0, report.foreignKeyViolations)
+                assertTrue(report.sources.all { it.overallStatus == StageStatus.PASS })
+            } finally {
+                server.stop(0)
+            }
+        }
+
+    @Test
+    fun scenarioB_dual_coexistence_proves_registry_trust_dual_saved_rows_toggle_refresh_and_remove() =
+        runTest {
+            val cover = validJpegBytes(seed = 81, size = 3072)
+            val page = validJpegBytes(seed = 82, size = 3072)
+            val sharedHost = "overlap-manga.example"
+            val sharedBaseUrl = "https://$sharedHost"
+            val repoUrl = "https://community-repo.example/coexistence.json"
+
+            val officialConfig =
+                baseJsonSourceConfig(api = "Team X", baseUrl = sharedBaseUrl)
+                    .copy(previousHosts = listOf("olympustaff.example"))
+            val externalRawConfig = baseJsonSourceConfig(api = "team-x", baseUrl = sharedBaseUrl)
+            val manifestJson =
+                Json.encodeToString(
+                    OpenSourceRepositoryManifest.serializer(),
+                    OpenSourceRepositoryManifest(
+                        formatVersion = OpenSourceRepoParser.SUPPORTED_FORMAT_VERSION,
+                        kind = OpenSourceRepoParser.KIND_REPO,
+                        repo = OpenRepositoryMeta(name = "Overlap Pack"),
+                        sources = listOf(OpenSourceEntry(id = "team-x", config = externalRawConfig)),
+                    ),
+                )
+
+            val server =
+                startServer { exchange ->
+                    when (exchange.requestURI.path) {
+                        "/coexistence.json" -> sendText(exchange, HTTP_OK, "application/json", manifestJson)
+                        "/home", "/search" -> {
+                            val homeJson =
+                                """{"items":[{"id":"7","title":"Overlap Series",""" +
+                                    """"cover":"$sharedBaseUrl/cover.jpg"}]}"""
+                            sendText(exchange, HTTP_OK, "application/json", homeJson)
+                        }
+                        "/series/7" ->
+                            sendText(
+                                exchange,
+                                HTTP_OK,
+                                "application/json",
+                                """{"title":"Overlap Series","cover":"$sharedBaseUrl/cover.jpg",""" +
+                                    """"chapters":[{"number":"1","name":"Ch 1","url":"$sharedBaseUrl/ch/1"}]}""",
+                            )
+                        "/ch/1" ->
+                            sendText(
+                                exchange,
+                                HTTP_OK,
+                                "application/json",
+                                """{"pages":[{"url":"$sharedBaseUrl/p1.jpg"}]}""",
+                            )
+                        "/cover.jpg" -> sendBytes(exchange, HTTP_OK, "image/jpeg", cover)
+                        "/p1.jpg" -> sendBytes(exchange, HTTP_OK, "image/jpeg", page)
+                        else -> sendText(exchange, HTTP_NOT_FOUND, "text/plain", "not found")
+                    }
+                }
+            try {
+                val localPort = server.address.port
+                val routedClient = buildLocalRoutedOkHttpClient(sharedHost, localPort)
+                val transport = OkHttpSourceTransport(client = routedClient)
+                val officialDoc =
+                    SourceConfigDocument(
+                        schemaVersion = 1,
+                        revision = 10L,
+                        sources = listOf(officialConfig),
+                    )
+                val report =
+                    ExternalRepoCoexistenceVerifier.runScenarioB(
+                        CoexistenceScenarioInputs(
+                            officialDocument = officialDoc,
+                            externalRepoUrl = repoUrl,
+                            fetcherOverride = localHttpExternalRepoFetcher(localPort),
+                            transport = transport,
+                            imageVerifier = OkHttpImageVerifier(client = routedClient),
+                        ),
+                    )
+                assertEquals(StageStatus.PASS, report.status, "Scenario B failed: ${report.errorMessage}")
+                assertTrue(report.registryResolvedBoth)
+                assertTrue(report.hostTrustOfficialFirst)
+                assertTrue(report.hostTrustExternalOwnExactOrigin)
+                assertTrue(report.headerBucketsIsolated)
+                assertEquals(2, report.distinctSavedMangaRows)
+                assertTrue(report.distinctWorkKeys)
+                assertEquals(0, report.foreignKeyViolations)
+                assertTrue(report.toggleAndRefreshSucceeded)
+                assertTrue(report.removeRepoLeftOfficialIntact)
+                assertEquals(1, report.officialSourcesVerified.size)
+                assertEquals(1, report.externalSourcesVerified.size)
+                assertEquals(StageStatus.PASS, report.officialSourcesVerified.single().overallStatus)
+                assertEquals(StageStatus.PASS, report.externalSourcesVerified.single().overallStatus)
+            } finally {
+                server.stop(0)
+            }
+        }
+
+    @Test
+    fun parseCliArgsParsesExternalRepoSingleSourceAndCoexistenceFlags() {
+        val parsed =
+            parseCliArgs(
+                args =
+                    arrayOf(
+                        "--external-repo-url=https://community.example/repo.json",
+                        "--single-source-url=https://community.example/single.json",
+                        "--coexistence=true",
+                    ),
+                env = emptyMap(),
+            )
+        assertEquals("https://community.example/repo.json", parsed.externalRepoUrl)
+        assertEquals("https://community.example/single.json", parsed.singleSourceUrl)
+        assertTrue(parsed.coexistence)
+    }
+
+    private fun buildLocalRoutedOkHttpClient(
+        routedHost: String,
+        localPort: Int,
+    ): okhttp3.OkHttpClient =
+        OkHttpSourceTransport
+            .buildProductionOkHttpClient()
+            .newBuilder()
+            .addInterceptor(
+                Interceptor { chain ->
+                    val req = chain.request()
+                    val rewritten =
+                        if (req.url.host.equals(routedHost, ignoreCase = true)) {
+                            req
+                                .newBuilder()
+                                .url(
+                                    req.url
+                                        .newBuilder()
+                                        .scheme("http")
+                                        .host("127.0.0.1")
+                                        .port(localPort)
+                                        .build(),
+                                ).build()
+                        } else {
+                            req
+                        }
+                    chain.proceed(rewritten)
+                },
+            ).build()
+
+    private fun localHttpExternalRepoFetcher(localPort: Int): ExternalRepoFetcher =
+        object : ExternalRepoFetcher {
+            private val client = OkHttpSourceTransport.buildProductionOkHttpClient()
+
+            override suspend fun fetch(
+                url: String,
+                etag: String?,
+                maxBytes: Int,
+            ): ExternalRepoFetchResult {
+                val normalized =
+                    OpenSourceNamespace.normalizeRepoUrl(url)
+                        ?: return ExternalRepoFetchResult.Failed(
+                            me.manga.kira.core.error.AppError.SourcePolicy
+                                .InvalidRepoUrl(url),
+                        )
+                val parsed = normalized.toHttpUrl()
+                val localUrl =
+                    parsed
+                        .newBuilder()
+                        .scheme("http")
+                        .host("127.0.0.1")
+                        .port(localPort)
+                        .build()
+                val req =
+                    okhttp3.Request
+                        .Builder()
+                        .url(localUrl)
+                        .get()
+                        .build()
+                client.newCall(req).execute().use { resp ->
+                    val body = resp.body?.string().orEmpty()
+                    return ExternalRepoFetchResult.Modified(payload = body, finalUrl = normalized)
+                }
             }
         }
 

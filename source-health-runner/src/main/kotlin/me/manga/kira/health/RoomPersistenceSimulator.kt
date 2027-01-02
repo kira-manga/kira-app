@@ -618,7 +618,7 @@ object RoomPersistenceSimulator {
             ?: error("Could not locate Room schema 17.json in ${candidates.map { it.absolutePath }}")
     }
 
-    private fun countForeignKeyViolations(dbFile: File): Int =
+    internal fun countForeignKeyViolations(dbFile: File): Int =
         BundledSQLiteDriver().open(dbFile.absolutePath).use { conn ->
             conn.execSQL("PRAGMA foreign_keys = ON")
             conn.prepare("PRAGMA foreign_key_check").use { stmt ->
@@ -660,7 +660,7 @@ object RoomPersistenceSimulator {
             ),
         )
 
-    private fun buildLibraryRepository(
+    internal fun buildLibraryRepository(
         db: MangaDatabase,
         tempDir: File,
         identityProvider: SourceIdentityProvider,

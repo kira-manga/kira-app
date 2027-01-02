@@ -15,7 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import me.manga.kira.fixture.UiFixtureRuntime
 
-@Suppress("FunctionNaming", "ktlint:standard:function-naming") // Compose UI naming convention.
+@Suppress("FunctionNaming", "LongParameterList", "ktlint:standard:function-naming") // Compose UI naming convention.
 @Composable
 actual fun WebViewHost(
     url: String,
@@ -25,14 +25,27 @@ actual fun WebViewHost(
     onUserAgentResolved: (userAgent: String) -> Unit,
     controller: WebViewController?,
     allowNavigation: ((url: String, isMainFrame: Boolean) -> Boolean)?,
+    isolatedCookies: Boolean,
     modifier: Modifier,
 ) {
+    val isolatedSession = remember(isolatedCookies) { if (isolatedCookies) AndroidIsolatedCookieSession() else null }
+    DisposableEffect(isolatedSession) {
+        onDispose { isolatedSession?.clearOnDispose() }
+    }
     // Clients outlive their first composition: retain the latest URL, callbacks and policy.
     val callbacks =
         rememberUpdatedState(
-            AndroidWebViewCallbacks(url, onPageFinished, onCookiesAvailable, onUserAgentResolved, allowNavigation),
+            AndroidWebViewCallbacks(
+                url = url,
+                onPageFinished = onPageFinished,
+                onCookiesAvailable = onCookiesAvailable,
+                onUserAgentResolved = onUserAgentResolved,
+                allowNavigation = allowNavigation,
+                isolatedCookies = isolatedCookies,
+                isolatedCookieBaseline = { targetUrl -> isolatedSession?.baselineFor(targetUrl).orEmpty() },
+            ),
         )
-    AndroidWebViewContent(userAgent, controller as? AndroidWebViewController, callbacks, modifier)
+    AndroidWebViewContent(userAgent, controller as? AndroidWebViewController, callbacks, isolatedSession, modifier)
 }
 
 @Suppress("FunctionNaming", "ktlint:standard:function-naming") // Compose UI naming convention.
@@ -41,6 +54,7 @@ private fun AndroidWebViewContent(
     userAgent: String?,
     controller: AndroidWebViewController?,
     callbacks: State<AndroidWebViewCallbacks>,
+    isolatedSession: AndroidIsolatedCookieSession?,
     modifier: Modifier,
 ) {
     val context = LocalContext.current
@@ -58,7 +72,7 @@ private fun AndroidWebViewContent(
         if (attempt.initialization == WebViewInitialization.Unavailable) {
             AndroidWebViewUnavailable(callbacks, modifier) { retry++ }
         } else {
-            ReadyAndroidWebView(attempt, callbacks.value.url, userAgent, modifier)
+            ReadyAndroidWebView(attempt, callbacks.value.url, userAgent, isolatedSession, modifier)
         }
     }
 }
@@ -69,13 +83,14 @@ private fun ReadyAndroidWebView(
     attempt: AndroidWebViewAttempt,
     url: String,
     userAgent: String?,
+    isolatedSession: AndroidIsolatedCookieSession?,
     modifier: Modifier,
 ) {
     val owned = attempt.owned ?: return
     LaunchedEffect(owned, userAgent) {
         if (attempt.accepts(owned.view)) userAgent?.let { owned.view.settings.userAgentString = it }
     }
-    LaunchedEffect(owned, url) {
+    LaunchedEffect(owned, url, isolatedSession) {
         if (!attempt.accepts(owned.view)) return@LaunchedEffect
         if (UiFixtureRuntime.isActive && url == UiFixtureRuntime.FIXTURE_WEBVIEW_URL) {
             owned.view.loadDataWithBaseURL(
@@ -86,6 +101,7 @@ private fun ReadyAndroidWebView(
                 null,
             )
         } else {
+            isolatedSession?.prepareForLoad(url)
             owned.view.loadUrl(url)
         }
     }

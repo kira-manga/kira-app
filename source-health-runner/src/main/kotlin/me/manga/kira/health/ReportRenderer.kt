@@ -79,6 +79,47 @@ object ReportRenderer {
             if (!m.errorMessage.isNullOrBlank()) {
                 appendLine("- **Error:** `${m.errorMessage}`")
             }
+            report.externalRepoScenario?.let { scenarioA ->
+                appendLine()
+                appendLine("## Scenario A: External JSON Repository Live Flow")
+                appendLine()
+                appendLine("- **Status:** **${scenarioA.status.name}** (${scenarioA.elapsedMs}ms)")
+                appendLine("- **External Repo URL:** `${scenarioA.externalRepoUrl}`")
+                scenarioA.singleSourceUrl?.let { appendLine("- **Single Source URL:** `$it`") }
+                appendLine("- **Installed Repo IDs:** `${scenarioA.installedRepoIds.joinToString(", ")}`")
+                appendLine(
+                    "- **Invariants:** `originExternal=${scenarioA.allSourcesOriginExternal}`, " +
+                        "`namespaced=${scenarioA.allApisNamespaced}`, `fkViolations=${scenarioA.foreignKeyViolations}`",
+                )
+                appendLine("- **External Sources Verified:** `${scenarioA.sources.size}`")
+                if (!scenarioA.errorMessage.isNullOrBlank()) {
+                    appendLine("- **Error:** `${scenarioA.errorMessage}`")
+                }
+            }
+            report.coexistenceScenario?.let { scenarioB ->
+                appendLine()
+                appendLine("## Scenario B: Dual Coexistence (Official Catalog + External JSON Repo)")
+                appendLine()
+                appendLine("- **Status:** **${scenarioB.status.name}** (${scenarioB.elapsedMs}ms)")
+                appendLine("- **External Repo:** `${scenarioB.externalRepoUrl}` (`${scenarioB.externalRepoId}`)")
+                appendLine("- **Overlapping Pairs:** `${scenarioB.overlappingSourcePairs.joinToString("; ")}`")
+                appendLine(
+                    "- **Security & Isolation:** `registryBoth=${scenarioB.registryResolvedBoth}`, " +
+                        "`officialFirst=${scenarioB.hostTrustOfficialFirst}`, " +
+                        "`externalOwnExactOrigin=${scenarioB.hostTrustExternalOwnExactOrigin}`, " +
+                        "`headerBucketsIsolated=${scenarioB.headerBucketsIsolated}`",
+                )
+                appendLine(
+                    "- **Room v19 & Lifecycle:** `distinctSavedRows=${scenarioB.distinctSavedMangaRows}`, " +
+                        "`distinctWorkKeys=${scenarioB.distinctWorkKeys}`, " +
+                        "`fkViolations=${scenarioB.foreignKeyViolations}`, " +
+                        "`toggleAndRefresh=${scenarioB.toggleAndRefreshSucceeded}`, " +
+                        "`removeRepoOfficialIntact=${scenarioB.removeRepoLeftOfficialIntact}`",
+                )
+                if (!scenarioB.errorMessage.isNullOrBlank()) {
+                    appendLine("- **Error:** `${scenarioB.errorMessage}`")
+                }
+            }
             val findingsWithDetails = report.sources.filter { it.findings.isNotEmpty() }
             if (findingsWithDetails.isNotEmpty()) {
                 appendLine()

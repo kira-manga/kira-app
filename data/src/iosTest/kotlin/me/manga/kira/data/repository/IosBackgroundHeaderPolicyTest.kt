@@ -29,30 +29,32 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class IosBackgroundHeaderPolicyTest {
     @Test
-    fun retainedRetryAndPageRetryHonorOptOutWithoutResolvingOrWideningFrozenHeaders() = runTest {
-        withHeaderScenario(
-            headerFreePage = true,
-            initialPolicy = DownloadHeaderPolicy(staticHeaders = CURRENT_STATIC),
-            initialCaptures = mapOf("Cookie" to "fresh-but-forbidden", "X-Captured" to "forbidden"),
-        ) {
-            val initial = retryRetainedOptOut()
-            retryPageOptOut(initial)
+    fun retainedRetryAndPageRetryHonorOptOutWithoutResolvingOrWideningFrozenHeaders() =
+        runTest {
+            withHeaderScenario(
+                headerFreePage = true,
+                initialPolicy = DownloadHeaderPolicy(staticHeaders = CURRENT_STATIC),
+                initialCaptures = mapOf("Cookie" to "fresh-but-forbidden", "X-Captured" to "forbidden"),
+            ) {
+                val initial = retryRetainedOptOut()
+                retryPageOptOut(initial)
+            }
         }
-    }
 
     @Test
-    fun policyIsRecheckedAfterOwnershipAdmissionForBothHandoffsAndOptInStillRefreshes() = runTest {
-        withHeaderScenario(
-            headerFreePage = false,
-            initialPolicy = DownloadHeaderPolicy(usesCapturedHeaders = true, staticHeaders = CURRENT_STATIC),
-            initialCaptures = mapOf("Cookie" to "first-fresh-cookie"),
-            gated = true,
-        ) {
-            val initial = optOutDuringInitialAdmission()
-            val refreshed = optedInPageRetry(initial)
-            optOutDuringRetryAdmission(initial, refreshed)
+    fun policyIsRecheckedAfterOwnershipAdmissionForBothHandoffsAndOptInStillRefreshes() =
+        runTest {
+            withHeaderScenario(
+                headerFreePage = false,
+                initialPolicy = DownloadHeaderPolicy(usesCapturedHeaders = true, staticHeaders = CURRENT_STATIC),
+                initialCaptures = mapOf("Cookie" to "first-fresh-cookie"),
+                gated = true,
+            ) {
+                val initial = optOutDuringInitialAdmission()
+                val refreshed = optedInPageRetry(initial)
+                optOutDuringRetryAdmission(initial, refreshed)
+            }
         }
-    }
 }
 
 private suspend fun TestScope.withHeaderScenario(
@@ -78,7 +80,10 @@ private suspend fun TestScope.withHeaderScenario(
     }
 }
 
-private suspend fun closeHeaderScenario(fixture: IosCbzFinalizationFixture, host: Job) = withContext(NonCancellable) {
+private suspend fun closeHeaderScenario(
+    fixture: IosCbzFinalizationFixture,
+    host: Job,
+) = withContext(NonCancellable) {
     try {
         host.cancelAndJoin()
         fixture.operations.withExclusive { }
@@ -105,12 +110,18 @@ private class HeaderPolicyScenario(
     private val scope = CoroutineScope(clock.coroutineContext + host)
     private val initialHold = HeaderAdmissionHold()
     private val retryHold = HeaderAdmissionHold()
+
     // Setup is settled and Room was reopened; only the chosen runtime owns live work.
     private val gated = if (admissionHolds) HeaderAdmissionDao(fixture.db.chapterArtifactDao()) else null
-    private val runtime = gated?.let {
-        ArtifactTestRuntime(it, fixture.db.chapterArtifactCommitDao(), fixture.appFileSystem,
-            IosPageMediaInspector(system = fixture.system))
-    }
+    private val runtime =
+        gated?.let {
+            ArtifactTestRuntime(
+                it,
+                fixture.db.chapterArtifactCommitDao(),
+                fixture.appFileSystem,
+                IosPageMediaInspector(system = fixture.system),
+            )
+        }
     private val settings = HeaderReadSettings()
     private val dataStore = DataStoreHelper(settings)
     private val recorded = ArtifactTestTransport(fixture.operations, ready = true)
@@ -121,11 +132,21 @@ private class HeaderPolicyScenario(
     private lateinit var provider: RetainedHeaderProvider
     private lateinit var engine: BackgroundUrlSessionDownloadRepository
 
-    suspend fun start(initialPolicy: DownloadHeaderPolicy, captures: Map<String, String>) {
+    suspend fun start(
+        initialPolicy: DownloadHeaderPolicy,
+        captures: Map<String, String>,
+    ) {
         provider = RetainedHeaderProvider(initialPolicy)
         dataStore.saveHeadersForApi("test", captures)
-        engine = fixture.engine(scope, transport, downloadArtifacts = runtime?.downloads ?: fixture.artifacts,
-            pageProvider = provider, dataStore = dataStore, catalog = catalog.admission)
+        engine =
+            fixture.engine(
+                scope,
+                transport,
+                downloadArtifacts = runtime?.downloads ?: fixture.artifacts,
+                pageProvider = provider,
+                dataStore = dataStore,
+                catalog = catalog.admission,
+            )
         catalog.assertParked(clock) // Drain startup; only the explicit call/failed-page delay can pump.
         catalog.ready = true
     }
@@ -150,7 +171,11 @@ private class HeaderPolicyScenario(
         val token = requests.first().attemptToken
         failAndAdvance(requests[0], attempt = 1)
         val retry = recorded.requests.receive()
-        assertEquals(requests[0], retry, "Only headers may be filtered; URL/page/source-attempt identity is retained")
+        assertEquals(
+            requests[0].copy(delayMs = TransferRetryRules.backoffMs(1)),
+            retry,
+            "Only headers may be filtered; URL/page/source-attempt identity is retained",
+        )
         assertEquals(0, settings.captureReads, "The delayed retry must not consult captures either")
         assertEquals(0, provider.resolutions)
         assertEquals(initial.rowId, fixture.assertRetainedHeaderCase(retained, token, pageFailures = 1))
@@ -176,44 +201,71 @@ private class HeaderPolicyScenario(
     }
 
     suspend fun optedInPageRetry(initial: HeaderAttempt): TransferRequest {
-        // Positive control through the real delayed-retry path, not just the pure overlay helper.
+        // Positive control through the real retry path, not just the pure overlay helper.
         provider.policy = allowed
         val fresh = mapOf("Cookie" to "second-fresh-cookie", "User-Agent" to "fresh-agent", "X-Captured" to "fresh-capture")
         dataStore.saveHeadersForApi("test", fresh)
         failAndAdvance(initial.requests.single(), attempt = 1)
         val refreshed = recorded.requests.receive()
-        assertEquals(initial.requests.single().copy(headers = FROZEN_HEADERS + fresh), refreshed)
+        assertEquals(
+            initial.requests.single().copy(
+                headers = FROZEN_HEADERS + fresh,
+                delayMs = TransferRetryRules.backoffMs(1),
+            ),
+            refreshed,
+        )
         assertEquals(2, settings.captureReads)
         return refreshed
     }
 
-    suspend fun optOutDuringRetryAdmission(attempt: HeaderAttempt, refreshed: TransferRequest) {
+    suspend fun optOutDuringRetryAdmission(
+        attempt: HeaderAttempt,
+        refreshed: TransferRequest,
+    ) {
         val initial = attempt.requests.single()
         dataStore.saveHeadersForApi("test", mapOf("Cookie" to "third-fresh-cookie"))
         settings.onNextCaptureRead { checkNotNull(gated).arm(retryHold) }
-        failAndAdvance(refreshed, attempt = 2)
+        val acknowledged = triggerPageFailure(refreshed)
         val retryClaim = retryHold.entered.await()
         assertEquals(attempt.claim, retryClaim, "Page retry must retain custody, not reserve a replacement")
         assertEquals(3, settings.captureReads)
         assertEquals(listOf(initial, refreshed), recorded.enqueued, "No request before admission is released")
         provider.policy = denied
         retryHold.release.complete(Unit)
+        acknowledged.await()
         val stripped = recorded.requests.receive()
-        assertEquals(initial, stripped, "Delayed retry must also discard captures read before opt-out")
+        assertEquals(
+            initial.copy(delayMs = TransferRetryRules.backoffMs(2)),
+            stripped,
+            "Delayed retry must also discard captures read before opt-out",
+        )
         assertEquals(attempt.rowId, fixture.assertRetainedHeaderCase(retained, initial.attemptToken, pageFailures = 2))
         assertEquals(0, provider.resolutions)
         assertEquals(listOf(initial, refreshed, stripped), recorded.enqueued)
     }
 
-    private suspend fun failAndAdvance(request: TransferRequest, attempt: Int) {
+    private suspend fun triggerPageFailure(request: TransferRequest): CompletableDeferred<Unit> {
         transport.finish(request)
         val acknowledged = CompletableDeferred<Unit>()
         fixture.operations.withOperation { operation ->
-            recorded.receiver.onPageFailed(request.mangaId, request.chapterId, request.pageIndex,
-                request.attemptToken, "HTTP 500", operation) { acknowledged.complete(Unit) }
+            recorded.receiver.onPageFailed(
+                request.mangaId,
+                request.chapterId,
+                request.pageIndex,
+                request.attemptToken,
+                "HTTP 500",
+                operation,
+            ) { acknowledged.complete(Unit) }
         }
-        acknowledged.await()
-        clock.runCurrent() // Start the real delayed job before advancing its bounded backoff.
+        return acknowledged
+    }
+
+    private suspend fun failAndAdvance(
+        request: TransferRequest,
+        attempt: Int,
+    ) {
+        triggerPageFailure(request).await()
+        clock.runCurrent()
         clock.advanceTimeBy(TransferRetryRules.backoffMs(attempt))
         clock.runCurrent()
     }

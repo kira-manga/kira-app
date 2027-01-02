@@ -5,6 +5,7 @@ import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCObjectVar
 import kotlinx.cinterop.alloc
+import kotlinx.cinterop.autoreleasepool
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.value
@@ -50,20 +51,22 @@ internal fun excludeIosDirectoryFromBackup(
         return
     }
 
-    memScoped {
-        val nativeError = alloc<ObjCObjectVar<NSError?>>()
-        nativeError.value = null
-        val excluded =
-            NSURL.fileURLWithPath(directory.toString()).setResourceValue(
-                value = NSNumber.numberWithBool(true),
-                forKey = NSURLIsExcludedFromBackupKey,
-                error = nativeError.ptr,
-            )
-        if (!excluded) {
-            val error = nativeError.value
-            backupLog.e {
-                "backup.$label.exclude.failed reason=resource-value domain=${error?.domain} " +
-                    "code=${error?.code} retry=next-launch"
+    autoreleasepool {
+        memScoped {
+            val nativeError = alloc<ObjCObjectVar<NSError?>>()
+            nativeError.value = null
+            val excluded =
+                NSURL.fileURLWithPath(directory.toString(), isDirectory = true).setResourceValue(
+                    value = NSNumber.numberWithBool(true),
+                    forKey = NSURLIsExcludedFromBackupKey,
+                    error = nativeError.ptr,
+                )
+            if (!excluded) {
+                val error = nativeError.value
+                backupLog.e {
+                    "backup.$label.exclude.failed reason=resource-value domain=${error?.domain} " +
+                        "code=${error?.code} retry=next-launch"
+                }
             }
         }
     }

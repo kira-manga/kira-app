@@ -1,5 +1,6 @@
 package me.manga.kira.presentation.features.download.ui.test2
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -8,11 +9,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
-import android.util.Log
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
@@ -82,6 +84,8 @@ class DownloadWorkerV2(
     private val context: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
+    private val log = Logger.withTag(TAG)
+
     // Dependencies resolved lazily via Koin GlobalContext (see class header).
     private val chapterDownloadDao: ChapterDownloadDao by lazy { koin.get() }
     private val mangaDao: MangaDao by lazy { koin.get() }
@@ -91,26 +95,36 @@ class DownloadWorkerV2(
     private val chapterPageProvider: ChapterPageProvider by lazy { koin.get() }
     private val artifacts: ChapterDownloadArtifacts by lazy { koin.get() }
     private val catalogAdmission: DownloadCatalogAdmission by lazy { koin.get() }
-    private var artifactClaim: ChapterArtifactClaim? = null
 
     private val koin get() = GlobalContext.get()
 
     private val notifiedChapterIds = mutableSetOf<Long>()
+    private val lastProgressNotifMs = mutableMapOf<Long, Long>()
     private val notificationLock = Mutex()
     private val notificationManager by lazy {
         context.getSystemService(NotificationManager::class.java)!!
     }
+    private var foregroundPromoted = false
+    private var foregroundDenied = false
+
+    @Volatile
+    private var lastChannelLocaleTag: String? = null
 
     companion object {
         private const val TAG = "DownloadWorkerV2"
 
+        const val WORK_NAME = "mangaDownloadv2"
+
         private const val CHANNEL_ALL = "download_all_channel"
-        private const val CHANNEL_CHAPTER = "download_chapter_channel"
+        const val CHANNEL_CHAPTER = "download_chapter_channel"
         private const val CHANNEL_SUMMARY = "download_summary_channel"
 
-        private const val NOTIF_ALL_ID = 1
+        const val NOTIF_ALL_ID = 1
         private const val NOTIF_SUMMARY_ID = 2
         private const val NOTIF_CHAPTER_BASE = 100
+        private const val CHAPTER_NOTIF_RANGE = 1_000_000
+        private const val MAX_SIGNED_INT_MASK = 0x7FFF_FFFFL
+        private const val PROGRESS_NOTIFICATION_THROTTLE_MS = 400L
 
         const val ACTION_CANCEL = "me.manga.kira.ACTION_CANCEL_DOWNLOAD"
         const val EXTRA_WORK_ID = "EXTRA_WORK_ID"
@@ -118,14 +132,19 @@ class DownloadWorkerV2(
         const val ACTION_CANCEL_CHAPTER = "me.manga.kira.ACTION_CANCEL_CHAPTER_DOWNLOAD"
         const val EXTRA_CHAPTER_ID = "EXTRA_CHAPTER_ID"
         const val EXTRA_MANGA_ID = "EXTRA_MANGA_ID"
+
+        fun chapterNotifId(chapterId: Long): Int {
+            val masked = (chapterId and MAX_SIGNED_INT_MASK).toInt()
+            return NOTIF_CHAPTER_BASE + (masked % CHAPTER_NOTIF_RANGE)
+        }
+
+        fun chapterCancelRequestCode(chapterId: Long): Int = chapterNotifId(chapterId)
     }
 
     override suspend fun getForegroundInfo(): ForegroundInfo = buildForegroundInfo()
 
     override suspend fun doWork(): Result =
         coroutineScope {
-            // Static overall notification: post once, not on every chapter/state update.
-            updateOverallNotification()
             try {
                 // Once per worker attempt, outside operation/Room/engine locks; never grants capture.
                 catalogAdmission.prepareLocal()
@@ -139,7 +158,7 @@ class DownloadWorkerV2(
                 throw e
             } catch (e: Exception) {
                 // The final in-flight failure write already ran inside the original operation.
-                Log.w(TAG, "Worker failed: ${e.message}", e)
+                log.w(e) { "Worker failed: ${e.message}" }
                 Result.failure()
             } finally {
                 withContext(NonCancellable) { clearAllDownloadNotifications() }
@@ -158,7 +177,7 @@ class DownloadWorkerV2(
                 throw cancelled
             } catch (failure: Exception) {
                 // Keep the last-resort failure write under this same pin, not after its release.
-                handleErrorSafely(admitted.chapter, failure)
+                handleErrorSafely(admitted.chapter, admitted.claim, failure)
                 throw failure
             }
             true
@@ -174,23 +193,24 @@ class DownloadWorkerV2(
             throw cancelled
         } catch (failure: Exception) {
             // A single chapter failure must not strand the remaining QUEUED rows.
-            Log.w(TAG, "Chapter ${chapter.chapterId} failed: ${failure.message}", failure)
-            handleErrorSafely(chapter, failure)
+            log.w(failure) { "Chapter ${chapter.chapterId} failed: ${failure.message}" }
+            handleErrorSafely(chapter, claim, failure)
         }
     }
 
     /**
-     * One chapter's full download pass: RUNNING write → collect the download flow into DAO/
-     * notification updates → the missing-terminal-state guard. Extracted from [doWork]'s loop so
-     * the per-chapter failure isolation there wraps exactly one chapter's work.
+     * One chapter's full download pass: deferred FGS promotion → RUNNING write → collect the
+     * download flow into DAO/notification updates → the missing-terminal-state guard. Extracted
+     * from [doWork]'s loop so per-chapter failure isolation wraps exactly one chapter's work.
      */
     private suspend fun processChapter(
         chapter: ChapterDownloadEntity,
         claim: ChapterArtifactClaim,
     ) {
-        artifactClaim = claim
         var stopped = false
+        var settled = false
         try {
+            updateOverallNotification()
             ActiveAndroidDownload.set(chapter.chapterId)
             artifacts.ownership.producing(claim) {
                 artifacts.ownership.publish(claim) {
@@ -200,37 +220,43 @@ class DownloadWorkerV2(
                 downloadChapterFlowV2(chapter.toChapterEntity(), claim).collect { state ->
                     if (isStopped) throw CancellationException()
                     when (state) {
-                        is DownloadState.InProgress -> handleInProgressSafely(state, chapter)
-                        is DownloadState.Compressing -> handleCompressingSafely(chapter)
+                        is DownloadState.InProgress -> handleInProgressSafely(state, chapter, claim)
+                        is DownloadState.Compressing -> handleCompressingSafely(chapter, claim)
                         is DownloadState.Complete -> {
                             sawTerminalState = true
-                            handleCompleteSafely(chapter, state.localPaths)
+                            handleCompleteSafely(chapter, claim, state.localPaths)
                         }
                         is DownloadState.Error -> {
                             sawTerminalState = true
-                            handleErrorSafely(chapter, state.exception)
+                            handleErrorSafely(chapter, claim, state.exception)
                         }
                     }
                 }
-                if (!sawTerminalState) handleErrorSafely(chapter, Throwable("No images for chapter"))
+                if (!sawTerminalState) handleErrorSafely(chapter, claim, Throwable("No images for chapter"))
             }
         } catch (cancelled: CancellationException) {
             stopped = true
             withContext(NonCancellable) {
                 // The actual flowOn sender has unwound; native commit readback still wins over stop.
                 if (ownsUnfinishedDownload(chapter)) {
-                    artifacts.settle(claim, retainFailedPages = false, afterIncomplete = {
-                        chapterDownloadDao.requeueIfInFlight(chapter.chapterId)
-                    })
+                    settled = true
+                    artifacts.settle(
+                        claim,
+                        retainFailedPages = false,
+                        afterIncomplete = {
+                            chapterDownloadDao.requeueIfInFlight(chapter.chapterId)
+                        },
+                    )
                 }
             }
             throw cancelled
         } catch (failure: Exception) {
-            handleErrorSafely(chapter, failure)
+            handleErrorSafely(chapter, claim, failure)
         } finally {
             ActiveAndroidDownload.clear(chapter.chapterId)
-            artifacts.settle(claim, retainFailedPages = !stopped)
-            artifactClaim = null
+            if (!settled) {
+                artifacts.settle(claim, retainFailedPages = !stopped)
+            }
         }
     }
 
@@ -268,8 +294,10 @@ class DownloadWorkerV2(
         }
     }
 
-    private suspend fun handleCompressingSafely(chapter: ChapterDownloadEntity) {
-        val claim = artifactClaim ?: return
+    private suspend fun handleCompressingSafely(
+        chapter: ChapterDownloadEntity,
+        claim: ChapterArtifactClaim,
+    ) {
         artifacts.ownership.publish(claim) {
             chapterDownloadDao.updateStateAndProgress(chapter.chapterId, DownloadingState.COMPRESSING, 100)
         }
@@ -278,44 +306,57 @@ class DownloadWorkerV2(
             try {
                 notifyChapterCompressing(chapter.chapterId, chapter.mangaId, chapter.number)
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to update compressing notification", e)
+                log.w(e) { "Failed to update compressing notification" }
             }
         }
     }
 
     private fun notifyChapterCompressing(
         chapterId: Long,
-        @Suppress("UNUSED_PARAMETER") mangaId: Long,
+        mangaId: Long,
         chapterNumber: String,
     ) {
-        val notifManager = context.getSystemService(NotificationManager::class.java)!!
-        val compressingNotification = buildChapterCompressingNotification(chapterNumber)
-        notifManager.notify(NOTIF_CHAPTER_BASE + chapterId.toInt(), compressingNotification)
+        val compressingNotification = buildChapterCompressingNotification(chapterNumber, chapterId, mangaId)
+        notificationManager.notify(chapterNotifId(chapterId), compressingNotification)
         notifiedChapterIds += chapterId
     }
 
-    internal fun buildChapterCompressingNotification(chapterNumber: String): Notification {
+    internal fun buildChapterCompressingNotification(
+        chapterNumber: String,
+        chapterId: Long = -1L,
+        mangaId: Long = -1L,
+    ): Notification {
         val resources = context.localizedResourceSnapshot()
         setupChannelsSafely(resources)
-        return NotificationCompat
-            .Builder(resources, CHANNEL_CHAPTER)
-            .setContentTitle(resources.getString(R.string.notification_chapter_title, chapterNumber))
-            .setContentText(resources.getString(R.string.notification_compressing_images))
-            .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setProgress(0, 0, true)
-            .build()
+        val builder =
+            NotificationCompat
+                .Builder(resources, CHANNEL_CHAPTER)
+                .setContentTitle(resources.getString(R.string.notification_chapter_title, chapterNumber))
+                .setContentText(resources.getString(R.string.notification_compressing_images))
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setProgress(0, 0, true)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+        if (chapterId >= 0L && mangaId >= 0L) {
+            builder.addAction(
+                R.drawable.ic_download_cancel,
+                resources.getString(R.string.action_cancel_chapter),
+                cancelChapterPendingIntent(chapterId, mangaId),
+            )
+        }
+        return builder.build()
     }
 
     private suspend fun handleInProgressSafely(
         state: DownloadState.InProgress,
         chapter: ChapterDownloadEntity,
+        claim: ChapterArtifactClaim,
     ) {
         val downloaded = state.downloadedImages
         val total = state.totalImages
 
         if (total > 0) {
             val percent = ((downloaded.toFloat() / total.toFloat()) * 100).toInt()
-            val claim = artifactClaim ?: return
             chapterDownloadDao.updateProgressForArtifact(chapter.chapterId, chapter.id, claim.token, percent)
         }
 
@@ -323,16 +364,16 @@ class DownloadWorkerV2(
             try {
                 notifyChapterProgress(chapter.chapterId, chapter.mangaId, chapter.number, downloaded, total)
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to update progress notifications", e)
+                log.w(e) { "Failed to update progress notifications" }
             }
         }
     }
 
     private suspend fun handleCompleteSafely(
         chapter: ChapterDownloadEntity,
+        claim: ChapterArtifactClaim,
         localPaths: List<String>,
     ) {
-        val claim = artifactClaim ?: return
         val sizeBytes = artifacts.exactSize(localPaths)
         if (artifacts.ownership.publish(claim) {
                 chapterDownloadDao.completeDownload(chapter, localPaths, sizeBytes)
@@ -343,30 +384,32 @@ class DownloadWorkerV2(
 
         notificationLock.withLock {
             try {
-                notificationManager.cancel(NOTIF_CHAPTER_BASE + chapter.chapterId.toInt())
+                notificationManager.cancel(chapterNotifId(chapter.chapterId))
                 notifiedChapterIds.remove(chapter.chapterId)
+                lastProgressNotifMs.remove(chapter.chapterId)
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to cancel chapter notification", e)
+                log.w(e) { "Failed to cancel chapter notification" }
             }
         }
     }
 
     private suspend fun handleErrorSafely(
         chapter: ChapterDownloadEntity,
+        claim: ChapterArtifactClaim,
         exception: Throwable,
     ) {
         val errorMessage = HeaderRefreshRules.persistedFailureMessage(exception)
-        val claim = artifactClaim ?: return
         if (!ownsUnfinishedDownload(chapter)) return
         artifacts.fail(claim, errorMessage)
         // Files remain in custody until processChapter's producer scope has really unwound.
 
         notificationLock.withLock {
             try {
-                notificationManager.cancel(NOTIF_CHAPTER_BASE + chapter.chapterId.toInt())
+                notificationManager.cancel(chapterNotifId(chapter.chapterId))
                 notifiedChapterIds.remove(chapter.chapterId)
+                lastProgressNotifMs.remove(chapter.chapterId)
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to cancel error notification", e)
+                log.w(e) { "Failed to cancel error notification" }
             }
         }
     }
@@ -381,12 +424,28 @@ class DownloadWorkerV2(
     }
 
     private suspend fun updateOverallNotification() {
-        try {
-            setForeground(buildForegroundInfo())
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to update foreground notification", e)
+        if (foregroundPromoted || foregroundDenied) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                setForeground(buildForegroundInfo())
+                foregroundPromoted = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ForegroundServiceStartNotAllowedException) {
+                log.w(e) { "Foreground service start not allowed; continuing without FGS" }
+                foregroundDenied = true
+            } catch (e: Exception) {
+                log.w(e) { "Failed to update foreground notification" }
+            }
+        } else {
+            try {
+                setForeground(buildForegroundInfo())
+                foregroundPromoted = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.w(e) { "Failed to update foreground notification" }
+            }
         }
     }
 
@@ -429,16 +488,20 @@ class DownloadWorkerV2(
         )
     }
 
-    private fun notifyChapterProgress(
+    internal fun notifyChapterProgress(
         chapterId: Long,
         mangaId: Long,
         chapterNumber: String,
         downloaded: Int,
         total: Int,
     ) {
-        val notifManager = context.getSystemService(NotificationManager::class.java)!!
+        val now = SystemClock.elapsedRealtime()
+        val lastPosted = lastProgressNotifMs[chapterId]
+        val isBoundary = lastPosted == null || downloaded <= 0 || downloaded >= total
+        if (!isBoundary && now - lastPosted < PROGRESS_NOTIFICATION_THROTTLE_MS) return
+        lastProgressNotifMs[chapterId] = now
         val notification = buildChapterProgressNotification(chapterId, mangaId, chapterNumber, downloaded, total)
-        notifManager.notify(NOTIF_CHAPTER_BASE + chapterId.toInt(), notification)
+        notificationManager.notify(chapterNotifId(chapterId), notification)
         notifiedChapterIds += chapterId
     }
 
@@ -461,6 +524,8 @@ class DownloadWorkerV2(
                 resources.getString(R.string.action_cancel_chapter),
                 cancelChapterPendingIntent(chapterId, mangaId),
             ).setProgress(total, downloaded, false)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .build()
     }
 
@@ -478,7 +543,7 @@ class DownloadWorkerV2(
 
         return PendingIntent.getBroadcast(
             context,
-            chapterId.hashCode(),
+            chapterCancelRequestCode(chapterId),
             cancelChapterIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -486,20 +551,30 @@ class DownloadWorkerV2(
 
     private suspend fun clearAllDownloadNotifications() {
         notificationLock.withLock {
-            context.getSystemService(NotificationManager::class.java)?.apply {
-                cancel(NOTIF_ALL_ID)
-                notifiedChapterIds.forEach { cancel(NOTIF_CHAPTER_BASE + it.toInt()) }
+            try {
+                notificationManager.cancel(NOTIF_ALL_ID)
+                notifiedChapterIds.forEach { notificationManager.cancel(chapterNotifId(it)) }
+                notificationManager.activeNotifications
+                    .filter { it.id == NOTIF_ALL_ID || it.notification.channelId == CHANNEL_CHAPTER }
+                    .forEach { notificationManager.cancel(it.id) }
+            } catch (e: Exception) {
+                log.w(e) { "Failed to clear download notifications" }
             }
             notifiedChapterIds.clear()
+            lastProgressNotifMs.clear()
         }
     }
 
     private fun setupChannelsSafely(resources: Context) {
+        val localeTag =
+            resources.resources.configuration.locales
+                .toLanguageTags()
+        if (lastChannelLocaleTag == localeTag) return
         try {
             notificationManager.createChannel(
                 CHANNEL_ALL,
                 resources.getString(R.string.notification_channel_all_downloads),
-                NotificationManager.IMPORTANCE_DEFAULT,
+                NotificationManager.IMPORTANCE_LOW,
                 resources.getString(R.string.notification_channel_all_downloads_desc),
             )
             notificationManager.createChannel(
@@ -514,8 +589,9 @@ class DownloadWorkerV2(
                 NotificationManager.IMPORTANCE_MIN,
                 resources.getString(R.string.notification_channel_download_summary_desc),
             )
+            lastChannelLocaleTag = localeTag
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to create notification channels", e)
+            log.w(e) { "Failed to create notification channels" }
         }
     }
 

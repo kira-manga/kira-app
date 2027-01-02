@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import me.manga.kira.core.result.AppResult
 import me.manga.kira.data.local.MangaDatabase
 import me.manga.kira.data.local.ReaderProgressConstraints
+import me.manga.kira.data.local.SourcesOriginConstraints
 import me.manga.kira.sources.config.IncrementalSourceCatalogManager
 import me.manga.kira.sources.contracts.RemoteSourceCatalog
 import me.manga.kira.sources.contracts.SourceCatalogEntry
@@ -87,6 +88,7 @@ object CatalogLoader {
             Room
                 .databaseBuilder<MangaDatabase>(name = dbFile.absolutePath)
                 .addCallback(ReaderProgressConstraints)
+                .addCallback(SourcesOriginConstraints)
                 .setDriver(ForeignKeysEnforcingDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)
                 .build()

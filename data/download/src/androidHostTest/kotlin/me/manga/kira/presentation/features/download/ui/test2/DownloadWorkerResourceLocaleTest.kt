@@ -75,7 +75,7 @@ class DownloadWorkerResourceLocaleTest {
         assertChannels(ARABIC_CHANNELS)
         val cancel = next.actions.single().actionIntent
         assertEquals(first.actions.single().actionIntent, cancel)
-        assertCancellationIntent(cancel, DownloadWorkerV2.ACTION_CANCEL_CHAPTER, 7)
+        assertCancellationIntent(cancel, DownloadWorkerV2.ACTION_CANCEL_CHAPTER, DownloadWorkerV2.chapterNotifId(7L))
         val intent = shadowOf(cancel).savedIntent
         assertEquals(7L, intent.getLongExtra(DownloadWorkerV2.EXTRA_CHAPTER_ID, -1))
         assertEquals(11L, intent.getLongExtra(DownloadWorkerV2.EXTRA_MANGA_ID, -1))

@@ -33,11 +33,15 @@ class ChapterDownloadArtifacts(
 ) {
     private val restoredFiles = RestoredDownloadFiles(files)
 
-    suspend fun enqueue(chapter: SavedChapterEntity, requested: ChapterDownloadEntity): ChapterArtifactClaim? =
-        ownership.enqueue(chapter, requested)
+    suspend fun enqueue(
+        chapter: SavedChapterEntity,
+        requested: ChapterDownloadEntity,
+    ): ChapterArtifactClaim? = ownership.enqueue(chapter, requested)
 
-    suspend fun retry(expected: ChapterDownloadEntity, prepare: (String) -> Unit = {}): ChapterArtifactClaim? =
-        ownership.retry(expected, prepare)
+    suspend fun retry(
+        expected: ChapterDownloadEntity,
+        prepare: (String) -> Unit = {},
+    ): ChapterArtifactClaim? = ownership.retry(expected, prepare)
 
     suspend fun claim(entity: ChapterDownloadEntity): ChapterArtifactClaim? = ownership.downloadClaim(entity)
 
@@ -67,12 +71,15 @@ class ChapterDownloadArtifacts(
         entity: ChapterDownloadEntity,
         paths: List<String>,
         terminal: Boolean = true,
-    ): Boolean = ownership.publish(claim) {
-        commits.commitDownload(claim, entity, paths, exactSize(paths), terminal)
-    } == true
+    ): Boolean =
+        ownership.publish(claim) {
+            commits.commitDownload(claim, entity, paths, exactSize(paths), terminal)
+        } == true
 
-    suspend fun fail(claim: ChapterArtifactClaim, message: String?): Boolean =
-        ownership.publish(claim) { commits.failDownload(claim, message) } == true
+    suspend fun fail(
+        claim: ChapterArtifactClaim,
+        message: String?,
+    ): Boolean = ownership.publish(claim) { commits.failDownload(claim, message) } == true
 
     /** iOS caller holds this claim's file pin: no cleanup/native cancellation or new retry budget. */
     internal suspend fun reconcileRestoredUnderFilePin(
@@ -80,61 +87,93 @@ class ChapterDownloadArtifacts(
         expected: ChapterDownloadEntity,
         manifest: DownloadManifest?,
         native: RestoredNativePages,
-    ): RestoredDownloadAdmission = try {
-        val snapshot = commits.restoredDownloadSnapshot(claim)?.takeIf { it.download == expected }
-        if (snapshot == null) RestoredDownloadAdmission.DEFERRED else {
-            val media = withContext(platformIoDispatcher) { restoredFiles.inspect(snapshot, manifest) }
-            val decision = restoredAdmission(media, expected, snapshot, manifest, native)
-            currentCoroutineContext().ensureActive()
-            if (decision != RestoredDownloadAdmission.FAILED) decision else {
-                if (ownership.publish(claim) { commits.failMissingRestoredDownload(claim, snapshot) } == true) {
-                    RestoredDownloadAdmission.FAILED
-                } else RestoredDownloadAdmission.DEFERRED
-            }
-        }
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: Exception) {
-        RestoredDownloadAdmission.DEFERRED // Unknown storage/SQL outcome retains original custody and bytes.
-    }
-
-    /** A lost repair return is not failure proof. Recover only this original revoked FAILED claim. */
-    internal suspend fun settleMissingRestoredFailure(claim: ChapterArtifactClaim): Boolean {
-        currentCoroutineContext().ensureActive()
-        val settled = try {
-            if (!isMissingRestoredFailure(claim, dao.get(claim.owner.chapterId))) false else {
-                withContext(NonCancellable) {
-                    ownership.settle(claim) { record ->
-                        // Recheck after actual users drain, under the existing exclusive transition.
-                        // The repair already cleared metadata; no file cleanup or requeue is allowed.
-                        isMissingRestoredFailure(claim, record)
+    ): RestoredDownloadAdmission =
+        try {
+            val snapshot = commits.restoredDownloadSnapshot(claim)?.takeIf { it.download == expected }
+            if (snapshot == null) {
+                RestoredDownloadAdmission.DEFERRED
+            } else {
+                val media = withContext(platformIoDispatcher) { restoredFiles.inspect(snapshot, manifest) }
+                val decision = restoredAdmission(media, expected, snapshot, manifest, native)
+                currentCoroutineContext().ensureActive()
+                if (decision != RestoredDownloadAdmission.FAILED) {
+                    decision
+                } else {
+                    if (ownership.publish(claim) { commits.failMissingRestoredDownload(claim, snapshot) } == true) {
+                        RestoredDownloadAdmission.FAILED
+                    } else {
+                        RestoredDownloadAdmission.DEFERRED
                     }
                 }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            false // Keep unknown custody for the next reconcile/explicit Retry in this same engine.
+            RestoredDownloadAdmission.DEFERRED // Unknown storage/SQL outcome retains original custody and bytes.
         }
+
+    /** A lost repair return is not failure proof. Recover only this original revoked FAILED claim. */
+    internal suspend fun settleMissingRestoredFailure(claim: ChapterArtifactClaim): Boolean {
+        currentCoroutineContext().ensureActive()
+        val settled =
+            try {
+                if (!isMissingRestoredFailure(claim, dao.get(claim.owner.chapterId))) {
+                    false
+                } else {
+                    withContext(NonCancellable) {
+                        ownership.settle(claim) { record ->
+                            // Recheck after actual users drain, under the existing exclusive transition.
+                            // The repair already cleared metadata; no file cleanup or requeue is allowed.
+                            isMissingRestoredFailure(claim, record)
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false // Keep unknown custody for the next reconcile/explicit Retry in this same engine.
+            }
         currentCoroutineContext().ensureActive()
         return settled
     }
 
-    private suspend fun isMissingRestoredFailure(claim: ChapterArtifactClaim, record: ChapterArtifactEntity?): Boolean {
-        if (claim.operation != ChapterArtifactOperation.DOWNLOAD || claim.pending != null ||
-            claim.conversionSourceRoster != null || record?.isOwnedBy(claim) != true || !record.retiring ||
-            record.ownsPendingPath || record.committedToken != null || record.committedRelativePath != null ||
-            record.retiredRelativePath != null
-        ) return false
-        val row = dao.download(claim.owner.chapterId) ?: return false
-        if (row.id != claim.downloadId || row.mangaId != claim.owner.mangaId || row.url != claim.owner.chapterUrl ||
-            row.state != DownloadingState.FAILED || row.errorMsg != null || row.progress != 0 || row.sizeBytes != 0L
-        ) return false
-        return commits.downloadOutcome(claim) == ChapterDownloadOutcome.INCOMPLETE
+    private suspend fun isMissingRestoredFailure(
+        claim: ChapterArtifactClaim,
+        record: ChapterArtifactEntity?,
+    ): Boolean {
+        val validRecord =
+            claim.operation == ChapterArtifactOperation.DOWNLOAD &&
+                claim.pending == null &&
+                claim.conversionSourceRoster == null &&
+                record?.isOwnedBy(claim) == true &&
+                record.retiring &&
+                !record.ownsPendingPath &&
+                record.committedToken == null &&
+                record.committedRelativePath == null &&
+                record.retiredRelativePath == null
+        val row = if (validRecord) dao.download(claim.owner.chapterId) else null
+        return row != null &&
+            isMissingRestoredRow(claim, row) &&
+            commits.downloadOutcome(claim) == ChapterDownloadOutcome.INCOMPLETE
     }
 
+    private fun isMissingRestoredRow(
+        claim: ChapterArtifactClaim,
+        row: ChapterDownloadEntity,
+    ): Boolean =
+        row.id == claim.downloadId &&
+            row.mangaId == claim.owner.mangaId &&
+            row.url == claim.owner.chapterUrl &&
+            row.state == DownloadingState.FAILED &&
+            row.errorMsg == null &&
+            row.progress == 0 &&
+            row.sizeBytes == 0L
+
     /** Keep the Android service's existing path-write seams under the original publication fence. */
-    suspend fun preparePaths(claim: ChapterArtifactClaim, action: suspend () -> Unit) {
+    suspend fun preparePaths(
+        claim: ChapterArtifactClaim,
+        action: suspend () -> Unit,
+    ) {
         ownership.publish(claim) {
             val record = checkNotNull(dao.get(claim.owner.chapterId))
             check(record.isOwnedBy(claim))
@@ -148,10 +187,16 @@ class ChapterDownloadArtifacts(
     }
 
     /** Returns the revoked original attempt; callers cancel native work before draining it. */
-    suspend fun cancel(chapterId: Long, message: String): ChapterArtifactClaim? {
-        val claim = ownership.currentClaim(chapterId) ?: dao.download(chapterId)?.let { claim(it) } ?: return null
-        if (claim.operation != ChapterArtifactOperation.DOWNLOAD) return null
-        ownership.invalidate(claim) { commits.failDownload(claim, message) }
+    suspend fun cancel(
+        chapterId: Long,
+        message: String,
+    ): ChapterArtifactClaim? {
+        val claim =
+            (ownership.currentClaim(chapterId) ?: dao.download(chapterId)?.let { claim(it) })
+                ?.takeIf { it.operation == ChapterArtifactOperation.DOWNLOAD }
+        if (claim != null) {
+            ownership.invalidate(claim) { commits.failDownload(claim, message) }
+        }
         return claim
     }
 
@@ -163,70 +208,93 @@ class ChapterDownloadArtifacts(
     suspend fun deleteAttempt(
         expected: ChapterDownloadEntity,
         stop: suspend (ChapterArtifactClaim) -> Unit = {},
-    ): Boolean = try {
-        if (expected.state == DownloadingState.SUCCESS) {
-            ownership.parentRemoval(expected.mangaId) { dao.removeSuccessHistory(expected) }
-        } else {
-            val failed = ownership.beginFailedCleanup(expected)
-            val claim = failed ?: if (expected.state == DownloadingState.FAILED) null else {
-                ownership.cancelCapturedDownload(expected) { captured ->
-                    commits.failDownload(captured, DownloadedChapter.CANCELLED_BY_USER_SENTINEL)
-                }?.let { ownership.beginFailedCleanup(expected) }
+    ): Boolean =
+        try {
+            if (expected.state == DownloadingState.SUCCESS) {
+                ownership.parentRemoval(expected.mangaId) { dao.removeSuccessHistory(expected) }
+            } else {
+                val failed = ownership.beginFailedCleanup(expected)
+                val claim =
+                    failed ?: if (expected.state == DownloadingState.FAILED) {
+                        null
+                    } else {
+                        ownership
+                            .cancelCapturedDownload(expected) { captured ->
+                                commits.failDownload(captured, DownloadedChapter.CANCELLED_BY_USER_SENTINEL)
+                            }?.let { ownership.beginFailedCleanup(expected) }
+                    }
+                if (claim == null) {
+                    false
+                } else {
+                    stop(claim)
+                    withContext(NonCancellable) { recovery.settleFailedCleanup(ownership, claim) }
+                }
             }
-            if (claim == null) false else {
-                stop(claim)
-                withContext(NonCancellable) { recovery.settleFailedCleanup(ownership, claim) }
-            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false // Keep the exact cleanup intent/row; never leak filesystem or provider details.
         }
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: Exception) {
-        false // Keep the exact cleanup intent/row; never leak filesystem or provider details.
-    }
 
     suspend fun settle(
         claim: ChapterArtifactClaim,
         requeue: Boolean = false,
         retainFailedPages: Boolean = true,
         afterIncomplete: suspend () -> Unit = {},
-    ): Boolean = withContext(NonCancellable) {
-        recovery.settleDownload(ownership, claim, requeue, retainFailedPages, afterIncomplete)
-    }
+    ): Boolean =
+        withContext(NonCancellable) {
+            recovery.settleDownload(ownership, claim, requeue, retainFailedPages, afterIncomplete)
+        }
 
     /** A racing worker may have already settled this cancelled token; prove that exact outcome. */
-    suspend fun settleCancelled(claim: ChapterArtifactClaim): Boolean = try {
-        if (settle(claim, retainFailedPages = false)) true else ownership.read(claim.owner.chapterId) { record ->
-            val row = dao.download(claim.owner.chapterId)
-            record != null && record.token == null && record.retiredRelativePath == null &&
-                record.mangaId == claim.owner.mangaId && record.chapterUrl == claim.owner.chapterUrl &&
-                row != null && row.id == claim.downloadId && row.mangaId == claim.owner.mangaId &&
-                row.url == claim.owner.chapterUrl && row.state == DownloadingState.FAILED &&
-                row.errorMsg == DownloadedChapter.CANCELLED_BY_USER_SENTINEL
-        }
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: Exception) {
-        false
-    }
-
-    suspend fun exactSize(paths: List<String>): Long = withContext(platformIoDispatcher) {
-        paths.distinct().fold(0L) { total, path ->
-            val resolved = OfflinePathResolver.resolve(files, path) ?: throw IOException("Invalid artifact path")
-            val metadata = files.fileSystem().metadata(resolved)
-            val size = metadata.size ?: throw IOException("Missing artifact size")
-            if (!metadata.isRegularFile || size < 0 || total > Long.MAX_VALUE - size) {
-                throw IOException("Invalid artifact size")
+    suspend fun settleCancelled(claim: ChapterArtifactClaim): Boolean =
+        try {
+            if (settle(claim, retainFailedPages = false)) {
+                true
+            } else {
+                ownership.read(claim.owner.chapterId) { record ->
+                    val row = dao.download(claim.owner.chapterId)
+                    record != null &&
+                        record.token == null &&
+                        record.retiredRelativePath == null &&
+                        record.mangaId == claim.owner.mangaId &&
+                        record.chapterUrl == claim.owner.chapterUrl &&
+                        row != null &&
+                        row.id == claim.downloadId &&
+                        row.mangaId == claim.owner.mangaId &&
+                        row.url == claim.owner.chapterUrl &&
+                        row.state == DownloadingState.FAILED &&
+                        row.errorMsg == DownloadedChapter.CANCELLED_BY_USER_SENTINEL
+                }
             }
-            total + size
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
         }
-    }
+
+    suspend fun exactSize(paths: List<String>): Long =
+        withContext(platformIoDispatcher) {
+            paths.distinct().fold(0L) { total, path ->
+                val resolved = OfflinePathResolver.resolve(files, path) ?: throw IOException("Invalid artifact path")
+                val metadata = files.fileSystem().metadata(resolved)
+                val size = metadata.size ?: throw IOException("Missing artifact size")
+                if (!metadata.isRegularFile || size < 0 || total > Long.MAX_VALUE - size) {
+                    throw IOException("Invalid artifact size")
+                }
+                total + size
+            }
+        }
 }
 
-internal data class RestoredNativePages(val inFlight: Set<Int>, val recovered: Set<Int>)
+internal data class RestoredNativePages(
+    val inFlight: Set<Int>,
+    val recovered: Set<Int>,
+)
 
 internal enum class RestoredDownloadAdmission { READY, DEFERRED, FAILED }
 
-private fun restoredAdmission(
+internal fun restoredAdmission(
     media: RestoredDownloadMedia,
     row: ChapterDownloadEntity,
     snapshot: me.manga.kira.data.local.dao.ArtifactRepairSnapshot,
@@ -245,7 +313,7 @@ private fun restoredAdmission(
         is RestoredDownloadMedia.Missing -> missingMediaAdmission(media, row, snapshot, manifest, native)
     }
 
-private fun missingMediaAdmission(
+internal fun missingMediaAdmission(
     media: RestoredDownloadMedia.Missing,
     row: ChapterDownloadEntity,
     snapshot: me.manga.kira.data.local.dao.ArtifactRepairSnapshot,
@@ -254,11 +322,33 @@ private fun missingMediaAdmission(
 ): RestoredDownloadAdmission =
     when {
         isCleanQueuedRestore(media, row, snapshot, manifest) -> RestoredDownloadAdmission.READY
+        isUncommittedRunningCrashRecovery(media, row, snapshot, manifest) -> RestoredDownloadAdmission.READY
         !media.manifestMissing && media.pages.all { it in native.recovered } -> RestoredDownloadAdmission.READY
         media.manifestMissing && native.inFlight.isNotEmpty() -> RestoredDownloadAdmission.DEFERRED
         media.pages.any { it in native.inFlight } -> RestoredDownloadAdmission.DEFERRED
         else -> RestoredDownloadAdmission.FAILED
     }
+
+// A RUNNING chapter that has never committed offline media (isDownloaded == false, no local paths,
+// no committed artifact generation) and either still has its live-attempt manifest on disk or
+// crashed before writing a manifest is a mid-chapter jetsam/crash interruption — not an iCloud
+// restore missing committed media. Allow it to resume cleanly without losing progress.
+private fun isUncommittedRunningCrashRecovery(
+    media: RestoredDownloadMedia.Missing,
+    row: ChapterDownloadEntity,
+    snapshot: me.manga.kira.data.local.dao.ArtifactRepairSnapshot,
+    manifest: DownloadManifest?,
+): Boolean {
+    val noCommittedMedia =
+        !snapshot.chapter.isDownloaded &&
+            snapshot.chapter.localImagePaths.isEmpty() &&
+            snapshot.artifact?.committedRelativePath == null &&
+            snapshot.artifact?.committedToken == null
+    val token = snapshot.artifact?.token
+    val intactManifestOrPreManifest =
+        media.manifestMissing || (manifest != null && token != null && manifest.attemptToken == token)
+    return row.state == DownloadingState.RUNNING && noCommittedMedia && intactManifestOrPreManifest
+}
 
 // A legitimately persisted QUEUED chapter that has never claimed local media (no local paths,
 // no committed artifact generation, and no partially downloaded pages on disk) is not missing
@@ -278,9 +368,15 @@ private fun isCleanQueuedRestore(
     return row.state == DownloadingState.QUEUED && noLocalMedia && allPagesUnstarted
 }
 
-data class QueuedChapterArtifact(val chapter: ChapterDownloadEntity, val claim: ChapterArtifactClaim)
+data class QueuedChapterArtifact(
+    val chapter: ChapterDownloadEntity,
+    val claim: ChapterArtifactClaim,
+)
 
-data class QueuedArtifactAdmission(val attempt: QueuedChapterArtifact?, val parentReopens: List<Deferred<Unit>>) {
+data class QueuedArtifactAdmission(
+    val attempt: QueuedChapterArtifact?,
+    val parentReopens: List<Deferred<Unit>>,
+) {
     suspend fun awaitParentReopen() {
         require(parentReopens.isNotEmpty())
         select<Unit> { parentReopens.forEach { parent -> parent.onAwait { Unit } } }

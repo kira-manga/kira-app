@@ -17,7 +17,6 @@ import me.manga.kira.platform.device.DeviceTierProbe
 import me.manga.kira.platform.media.PageImageFormat
 import me.manga.kira.platform.media.PageImageMetadata
 import java.io.BufferedOutputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -138,13 +137,13 @@ class OptimizedCbzManager(
             streamPage(file, metadata, admission.plan.bandHeight) { bitmap ->
                 currentCoroutineContext().ensureActive()
                 val name = cbzEntryName(entries.size)
-                val buffer = ByteArrayOutputStream()
+                val buffer = DirectByteArrayOutputStream()
                 val sink = BoundedCbzEntryOutput(buffer, admission.plan.maxEncodedBandBytes)
                 if (!encode(bitmap, webpFormat, settings.webpQuality, sink)) {
                     throw IOException("CBZ bitmap compression failed")
                 }
                 currentCoroutineContext().ensureActive()
-                writeStoredZipEntry(zip, name, buffer.toByteArray())
+                writeStoredZipEntry(zip, name, buffer.buffer(), buffer.length())
                 entries += name
             }
         } else {

@@ -32,18 +32,68 @@ object TransferRetryRules {
         ) : Decision
     }
 
+    const val MAX_TRANSIENT_NETWORK_ATTEMPTS = 5
+    private const val DEFAULT_BASE_BACKOFF_MS = 2_000L
+    private const val DEFAULT_MAX_BACKOFF_MS = 30_000L
+    private const val TRANSIENT_NETWORK_MAX_BACKOFF_MS = 60_000L
+    private const val MAX_BACKOFF_SHIFT = 16
+    private const val RETRY_AFTER_MIN_SECONDS = 1L
+    private const val RETRY_AFTER_MAX_SECONDS = 60L
+    private const val MILLIS_PER_SECOND = 1_000L
+
+    private const val HTTP_BAD_REQUEST = 400
+    private const val HTTP_NOT_FOUND = 404
+    private const val HTTP_GONE = 410
+    private const val HTTP_TOO_MANY_REQUESTS = 429
+    private const val HTTP_SERVICE_UNAVAILABLE = 503
+
+    private const val NSURL_ERROR_TIMED_OUT = -1001
+    private const val NSURL_ERROR_CANNOT_FIND_HOST = -1003
+    private const val NSURL_ERROR_CANNOT_CONNECT_TO_HOST = -1004
+    private const val NSURL_ERROR_NETWORK_CONNECTION_LOST = -1005
+    private const val NSURL_ERROR_DNS_LOOKUP_FAILED = -1006
+    private const val NSURL_ERROR_NOT_CONNECTED_TO_INTERNET = -1009
+
+    private val TERMINAL_HTTP_STATUS_CODES = setOf(HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_GONE)
+    private val RETRY_AFTER_HTTP_STATUS_CODES = setOf(HTTP_TOO_MANY_REQUESTS, HTTP_SERVICE_UNAVAILABLE)
+    private val TRANSIENT_NSURL_ERROR_CODES =
+        setOf(
+            NSURL_ERROR_NOT_CONNECTED_TO_INTERNET,
+            NSURL_ERROR_NETWORK_CONNECTION_LOST,
+            NSURL_ERROR_TIMED_OUT,
+            NSURL_ERROR_CANNOT_FIND_HOST,
+            NSURL_ERROR_CANNOT_CONNECT_TO_HOST,
+            NSURL_ERROR_DNS_LOOKUP_FAILED,
+        )
+    private val HTTP_STATUS_REGEX = Regex("""(?i)\bhttp\s+(\d{3})(?!\d)""")
+    private val STATUS_CODE_REGEX = Regex("""(?i)statuscode=(\d{3})(?!\d)""")
+    private val NSURL_ERROR_REGEX = Regex("""NSURLError:(-?\d+)""")
+    private val RETRY_AFTER_REGEX = Regex("""\[retry-after=(\d+)]""", RegexOption.IGNORE_CASE)
+
     fun decide(
         attempts: Int,
         maxAttempts: Int,
         message: String?,
-    ): Decision =
-        if (isPagePolicyRejection(message)) {
-            Decision.FailChapter(isChallenge = false)
-        } else if (attempts >= maxAttempts) {
-            Decision.FailChapter(isChallenge = HeaderRefreshRules.isCloudflareChallengeFailure(message))
-        } else {
-            Decision.Retry(delayMs = backoffMs(attempts))
+    ): Decision {
+        val httpStatus = parseHttpStatus(message)
+        val isTransientNetwork = isTransientNetworkError(message)
+        val effectiveMaxAttempts =
+            if (isTransientNetwork) maxOf(maxAttempts, MAX_TRANSIENT_NETWORK_ATTEMPTS) else maxAttempts
+        return when {
+            isPagePolicyRejection(message) -> Decision.FailChapter(isChallenge = false)
+            httpStatus != null && httpStatus in TERMINAL_HTTP_STATUS_CODES ->
+                Decision.FailChapter(isChallenge = false)
+            attempts >= effectiveMaxAttempts ->
+                Decision.FailChapter(isChallenge = HeaderRefreshRules.isCloudflareChallengeFailure(message))
+            else -> {
+                val retryAfterMs =
+                    if (httpStatus in RETRY_AFTER_HTTP_STATUS_CODES) parseRetryAfterMs(message) else null
+                val maxBackoffMs =
+                    if (isTransientNetwork) TRANSIENT_NETWORK_MAX_BACKOFF_MS else DEFAULT_MAX_BACKOFF_MS
+                Decision.Retry(delayMs = retryAfterMs ?: backoffMs(attempts, maxMs = maxBackoffMs))
+            }
         }
+    }
 
     /**
      * Exponential backoff for the Nth attempt (1-based): 2s, 4s, 8s, … capped at [maxMs]. The shift
@@ -52,10 +102,44 @@ object TransferRetryRules {
      */
     fun backoffMs(
         attempt: Int,
-        baseMs: Long = 2_000L,
-        maxMs: Long = 30_000L,
+        baseMs: Long = DEFAULT_BASE_BACKOFF_MS,
+        maxMs: Long = DEFAULT_MAX_BACKOFF_MS,
     ): Long {
-        val shift = (attempt - 1).coerceIn(0, 16)
+        val shift = (attempt - 1).coerceIn(0, MAX_BACKOFF_SHIFT)
         return (baseMs shl shift).coerceAtMost(maxMs)
     }
+
+    private fun parseHttpStatus(message: String?): Int? =
+        message
+            ?.takeIf { it.isNotBlank() }
+            ?.let { text ->
+                extractGroupInt(HTTP_STATUS_REGEX, text) ?: extractGroupInt(STATUS_CODE_REGEX, text)
+            }
+
+    private fun isTransientNetworkError(message: String?): Boolean =
+        message
+            ?.takeIf { it.isNotBlank() }
+            ?.let { extractGroupInt(NSURL_ERROR_REGEX, it) }
+            ?.let { it in TRANSIENT_NSURL_ERROR_CODES }
+            ?: false
+
+    private fun parseRetryAfterMs(message: String?): Long? =
+        message
+            ?.takeIf { it.isNotBlank() }
+            ?.let { RETRY_AFTER_REGEX.find(it) }
+            ?.groupValues
+            ?.get(1)
+            ?.toLongOrNull()
+            ?.coerceIn(RETRY_AFTER_MIN_SECONDS, RETRY_AFTER_MAX_SECONDS)
+            ?.times(MILLIS_PER_SECOND)
+
+    private fun extractGroupInt(
+        regex: Regex,
+        text: String,
+    ): Int? =
+        regex
+            .find(text)
+            ?.groupValues
+            ?.get(1)
+            ?.toIntOrNull()
 }

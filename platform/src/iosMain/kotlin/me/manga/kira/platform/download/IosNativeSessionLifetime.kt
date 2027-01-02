@@ -21,46 +21,86 @@ internal class IosNativeSessionLifetime(
     private val census = CompletableDeferred<Unit>()
     private val invalidation = CompletableDeferred<Unit>()
     private var session: NSURLSession? = null
+    private var eventWindowAccess: Access? = null
     private var censusFinished = false
     private var closing = false
     private var invalidated = false
     private var settled = false
 
-    fun bindSession(session: NSURLSession) = locked {
-        check(this.session == null)
-        this.session = session
-    }
-
-    fun tryAccess(): Access? = locked {
-        if (closing || invalidated) null else Access(this).also { accesses += it }
-    }
-
-    fun registerCreatedTask(task: NSURLSessionTask, operation: DownloadOperationExclusion.Operation) {
-        val unused = locked {
-            check(!closing && !invalidated && accesses.isNotEmpty())
-            if (task.taskIdentifier in tasks) operation else {
-                tasks[task.taskIdentifier] = NativeTask(operation)
-                null
-            }
+    fun bindSession(session: NSURLSession) =
+        locked {
+            check(this.session == null)
+            this.session = session
         }
+
+    fun tryAccess(): Access? =
+        locked {
+            if (closing || invalidated) null else Access(this).also { accesses += it }
+        }
+
+    /**
+     * Pins an access token for an open background URLSession event window so idle invalidation
+     * cannot call `finishTasksAndInvalidate()` before `URLSessionDidFinishEventsForBackgroundURLSession`.
+     * Idempotent while the window is open; returns `false` if this generation is already closing/invalid.
+     */
+    fun pinEventWindow(): Boolean =
+        locked {
+            if (closing || invalidated) return@locked false
+            if (eventWindowAccess == null) {
+                eventWindowAccess = Access(this).also { accesses += it }
+            }
+            true
+        }
+
+    /** Releases the pinned background event-window access (if any) and re-evaluates idle invalidation. */
+    fun releaseEventWindow() {
+        val access =
+            locked {
+                val current = eventWindowAccess
+                eventWindowAccess = null
+                current
+            }
+        access?.release()
+    }
+
+    fun registerCreatedTask(
+        task: NSURLSessionTask,
+        operation: DownloadOperationExclusion.Operation,
+    ) {
+        val unused =
+            locked {
+                check(!closing && !invalidated && accesses.isNotEmpty())
+                if (task.taskIdentifier in tasks) {
+                    operation
+                } else {
+                    tasks[task.taskIdentifier] = NativeTask(operation)
+                    null
+                }
+            }
         unused?.release()
     }
 
     /** Observation only adds ownership; absence in a later snapshot can never remove a task. */
-    fun observeTasks(observed: List<NSURLSessionTask>) = locked {
-        if (!invalidated) observed.forEach { task ->
-            tasks.getOrPut(task.taskIdentifier) { NativeTask(ownership.retain()) }
+    fun observeTasks(observed: List<NSURLSessionTask>) =
+        locked {
+            if (!invalidated) {
+                observed.forEach { task ->
+                    tasks.getOrPut(task.taskIdentifier) { NativeTask(ownership.retain()) }
+                }
+            }
         }
-    }
 
     fun finishCensus(observed: List<NSURLSessionTask>) {
         observeTasks(observed)
-        val accepted = locked {
-            if (invalidated) false else {
-                censusFinished = true
-                true
+        val accepted =
+            locked {
+                if (invalidated) {
+                    false
+                } else {
+                    censusFinished = true
+                    true
+                }
             }
-        }
         if (accepted) census.complete(Unit)
         requestIdleInvalidation()
     }
@@ -72,7 +112,10 @@ internal class IosNativeSessionLifetime(
     fun isSettled(): Boolean = locked { settled }
 
     /** Called synchronously before any delegate handler may stage or hand off a file. */
-    fun beginCallback(task: NSURLSessionTask, terminal: Boolean = false): DownloadOperationExclusion.Operation? =
+    fun beginCallback(
+        task: NSURLSessionTask,
+        terminal: Boolean = false,
+    ): DownloadOperationExclusion.Operation? =
         locked {
             if (invalidated) return@locked null
             val record = tasks.getOrPut(task.taskIdentifier) { NativeTask(ownership.retain()) }
@@ -83,23 +126,25 @@ internal class IosNativeSessionLifetime(
 
     /** Only the actual didComplete callback's finally may finish this task, never task.cancel(). */
     fun finishTask(task: NSURLSessionTask) {
-        val completed = locked {
-            val record = tasks.getValue(task.taskIdentifier)
-            check(record.terminalStarted)
-            if (record.finished) null else record.also { it.finished = true }.operation
-        }
+        val completed =
+            locked {
+                val record = tasks.getValue(task.taskIdentifier)
+                check(record.terminalStarted)
+                if (record.finished) null else record.also { it.finished = true }.operation
+            }
         completed?.release()
         requestIdleInvalidation()
     }
 
     /** Apple calls this after the last task-related delegate delivery for finishTasksAndInvalidate. */
     fun didBecomeInvalid(error: NSError?) {
-        val valid = locked {
-            if (invalidated) return
-            invalidated = true
-            settled = closing && error == null && censusFinished && accesses.isEmpty() && tasks.values.all { it.finished }
-            settled
-        }
+        val valid =
+            locked {
+                if (invalidated) return
+                invalidated = true
+                settled = closing && error == null && censusFinished && accesses.isEmpty() && tasks.values.all { it.finished }
+                settled
+            }
         if (valid) {
             ownership.release()
             invalidation.complete(Unit)
@@ -118,12 +163,13 @@ internal class IosNativeSessionLifetime(
     }
 
     private fun requestIdleInvalidation() {
-        val idle = locked {
-            if (!censusFinished || closing || invalidated || accesses.isNotEmpty() || tasks.values.any { !it.finished }) {
-                return@locked null
+        val idle =
+            locked {
+                if (!censusFinished || closing || invalidated || accesses.isNotEmpty() || tasks.values.any { !it.finished }) {
+                    return@locked null
+                }
+                session?.also { closing = true }
             }
-            session?.also { closing = true }
-        }
         // This is a request, not completion. Never invalidateAndCancel or release the root here.
         idle?.finishTasksAndInvalidate()
     }
@@ -137,11 +183,15 @@ internal class IosNativeSessionLifetime(
         }
     }
 
-    class Access internal constructor(private val lifetime: IosNativeSessionLifetime) {
+    class Access internal constructor(
+        private val lifetime: IosNativeSessionLifetime,
+    ) {
         fun release() = lifetime.releaseAccess(this)
     }
 
-    private class NativeTask(val operation: DownloadOperationExclusion.Operation) {
+    private class NativeTask(
+        val operation: DownloadOperationExclusion.Operation,
+    ) {
         var terminalStarted = false
         var finished = false
     }

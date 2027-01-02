@@ -25,8 +25,9 @@ import okio.BufferedSink
  * exactly once to emit the central directory + end-of-central-directory record. The caller owns
  * the sink lifecycle (open / close).
  */
-internal class StoreZipWriter(private val sink: BufferedSink) {
-
+internal class StoreZipWriter(
+    private val sink: BufferedSink,
+) {
     private data class CentralEntry(
         val nameBytes: ByteArray,
         val crc32: Int,
@@ -47,7 +48,10 @@ internal class StoreZipWriter(private val sink: BufferedSink) {
      * @param name entry path inside the archive (ASCII; e.g. `page_0001.webp`).
      * @param data the raw, uncompressed bytes to store.
      */
-    fun writeEntry(name: String, data: ByteArray) {
+    fun writeEntry(
+        name: String,
+        data: ByteArray,
+    ): Int {
         check(!finished) { "writeEntry called after finish()" }
         check(bytesWritten <= MAX_ZIP32_OFFSET) { "ZIP32 offset overflow: archive exceeds 4 GiB" }
         val nameBytes = name.encodeToByteArray()
@@ -57,20 +61,21 @@ internal class StoreZipWriter(private val sink: BufferedSink) {
 
         // ---- Local file header (signature 0x04034b50) ----
         writeIntLe(LOCAL_FILE_HEADER_SIG)
-        writeShortLe(VERSION_NEEDED)        // version needed to extract (2.0)
-        writeShortLe(0)                     // general-purpose bit flag
-        writeShortLe(METHOD_STORE)          // compression method = STORE
-        writeShortLe(0)                     // last mod file time
-        writeShortLe(0)                     // last mod file date
-        writeIntLe(crc)                     // CRC-32
-        writeIntLe(size)                    // compressed size (== uncompressed for STORE)
-        writeIntLe(size)                    // uncompressed size
-        writeShortLe(nameBytes.size)        // file name length
-        writeShortLe(0)                     // extra field length
-        writeBytes(nameBytes)               // file name
-        writeBytes(data)                    // file data (stored verbatim)
+        writeShortLe(VERSION_NEEDED) // version needed to extract (2.0)
+        writeShortLe(0) // general-purpose bit flag
+        writeShortLe(METHOD_STORE) // compression method = STORE
+        writeShortLe(0) // last mod file time
+        writeShortLe(0) // last mod file date
+        writeIntLe(crc) // CRC-32
+        writeIntLe(size) // compressed size (== uncompressed for STORE)
+        writeIntLe(size) // uncompressed size
+        writeShortLe(nameBytes.size) // file name length
+        writeShortLe(0) // extra field length
+        writeBytes(nameBytes) // file name
+        writeBytes(data) // file data (stored verbatim)
 
         entries += CentralEntry(nameBytes, crc, size, offset)
+        return crc
     }
 
     /**
@@ -88,36 +93,36 @@ internal class StoreZipWriter(private val sink: BufferedSink) {
         for (entry in entries) {
             // ---- Central directory file header (signature 0x02014b50) ----
             writeIntLe(CENTRAL_DIR_HEADER_SIG)
-            writeShortLe(VERSION_MADE_BY)        // version made by
-            writeShortLe(VERSION_NEEDED)         // version needed to extract
-            writeShortLe(0)                      // general-purpose bit flag
-            writeShortLe(METHOD_STORE)           // compression method = STORE
-            writeShortLe(0)                      // last mod file time
-            writeShortLe(0)                      // last mod file date
-            writeIntLe(entry.crc32)              // CRC-32
-            writeIntLe(entry.size)               // compressed size
-            writeIntLe(entry.size)               // uncompressed size
-            writeShortLe(entry.nameBytes.size)   // file name length
-            writeShortLe(0)                      // extra field length
-            writeShortLe(0)                      // file comment length
-            writeShortLe(0)                      // disk number start
-            writeShortLe(0)                      // internal file attributes
-            writeIntLe(0)                        // external file attributes
-            writeIntLe(entry.localHeaderOffset)  // relative offset of local header
-            writeBytes(entry.nameBytes)          // file name
+            writeShortLe(VERSION_MADE_BY) // version made by
+            writeShortLe(VERSION_NEEDED) // version needed to extract
+            writeShortLe(0) // general-purpose bit flag
+            writeShortLe(METHOD_STORE) // compression method = STORE
+            writeShortLe(0) // last mod file time
+            writeShortLe(0) // last mod file date
+            writeIntLe(entry.crc32) // CRC-32
+            writeIntLe(entry.size) // compressed size
+            writeIntLe(entry.size) // uncompressed size
+            writeShortLe(entry.nameBytes.size) // file name length
+            writeShortLe(0) // extra field length
+            writeShortLe(0) // file comment length
+            writeShortLe(0) // disk number start
+            writeShortLe(0) // internal file attributes
+            writeIntLe(0) // external file attributes
+            writeIntLe(entry.localHeaderOffset) // relative offset of local header
+            writeBytes(entry.nameBytes) // file name
         }
 
         val centralDirSize = bytesWritten - centralDirOffset
 
         // ---- End of central directory record (signature 0x06054b50) ----
         writeIntLe(END_OF_CENTRAL_DIR_SIG)
-        writeShortLe(0)                          // number of this disk
-        writeShortLe(0)                          // disk with start of central directory
-        writeShortLe(entries.size)               // central-dir entries on this disk
-        writeShortLe(entries.size)               // total central-dir entries
-        writeIntLe(centralDirSize.toInt())       // size of central directory
-        writeIntLe(centralDirOffset.toInt())     // offset of central directory
-        writeShortLe(0)                          // ZIP file comment length
+        writeShortLe(0) // number of this disk
+        writeShortLe(0) // disk with start of central directory
+        writeShortLe(entries.size) // central-dir entries on this disk
+        writeShortLe(entries.size) // total central-dir entries
+        writeIntLe(centralDirSize.toInt()) // size of central directory
+        writeIntLe(centralDirOffset.toInt()) // offset of central directory
+        writeShortLe(0) // ZIP file comment length
     }
 
     private fun writeIntLe(value: Int) {
@@ -139,12 +144,11 @@ internal class StoreZipWriter(private val sink: BufferedSink) {
         const val LOCAL_FILE_HEADER_SIG: Int = 0x04034b50
         const val CENTRAL_DIR_HEADER_SIG: Int = 0x02014b50
         const val END_OF_CENTRAL_DIR_SIG: Int = 0x06054b50
-        const val VERSION_NEEDED: Int = 20      // 2.0
-        const val VERSION_MADE_BY: Int = 20     // 2.0
+        const val VERSION_NEEDED: Int = 20 // 2.0
+        const val VERSION_MADE_BY: Int = 20 // 2.0
         const val METHOD_STORE: Int = 0
-        const val MAX_ZIP32_OFFSET: Long = 0xFFFFFFFFL  // ZIP32 4-byte offset ceiling (~4 GiB)
-        const val MAX_ZIP32_ENTRIES: Int = 0xFFFF       // ZIP32 2-byte entry-count ceiling
-
+        const val MAX_ZIP32_OFFSET: Long = 0xFFFFFFFFL // ZIP32 4-byte offset ceiling (~4 GiB)
+        const val MAX_ZIP32_ENTRIES: Int = 0xFFFF // ZIP32 2-byte entry-count ceiling
     }
 }
 

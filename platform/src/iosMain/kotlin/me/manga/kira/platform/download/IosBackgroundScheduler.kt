@@ -1,5 +1,7 @@
 package me.manga.kira.platform.download
 
+import kotlin.concurrent.Volatile
+
 /**
  * iOS [BackgroundScheduler]. The actual `BGTaskScheduler` calls live in Swift (newest-SDK APIs +
  * host lifecycle), so this just invokes a hook the host registers once at launch.
@@ -9,6 +11,7 @@ package me.manga.kira.platform.download
  * 26+ (the stronger path, with a system progress indicator).
  */
 class IosBackgroundScheduler : BackgroundScheduler {
+    @Volatile
     private var hook: (() -> Unit)? = null
 
     /** Registered by the Swift host at launch (via the IosBackgroundBridge). */

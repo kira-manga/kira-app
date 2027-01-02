@@ -14,7 +14,9 @@ fun main(args: Array<String>) {
     println(
         "Source health runner completed: mode=${report.mode} sources=${report.sourcesEvaluated} " +
             "pass=${report.passedCount} hardFail=${report.hardFailedCount} " +
-            "challenge=${report.challengeBlockedCount} stage6=${report.migrationDryRun.status} exit=$exitCode",
+            "challenge=${report.challengeBlockedCount} stage6=${report.migrationDryRun.status} " +
+            "scenarioA=${report.externalRepoScenario?.status ?: "SKIPPED"} " +
+            "scenarioB=${report.coexistenceScenario?.status ?: "SKIPPED"} exit=$exitCode",
     )
     if (exitCode != 0) {
         exitProcess(exitCode)
@@ -77,6 +79,41 @@ suspend fun executeSourceHealthSuite(options: RunnerCliOptions): SourceHealthRep
                 ),
             )
 
+        val scenarioA =
+            if (options.mode != RunnerMode.OFFLINE_DRY_RUN &&
+                (options.externalRepoUrl.isNotBlank() || options.singleSourceUrl.isNotBlank())
+            ) {
+                println("==> Running Scenario A (External JSON Repo live flow) ...")
+                ExternalRepoCoexistenceVerifier.runScenarioA(
+                    ExternalRepoScenarioInputs(
+                        externalRepoUrl = options.externalRepoUrl,
+                        singleSourceUrl = options.singleSourceUrl,
+                        apis = options.apis,
+                        uaProfile = options.uaProfile,
+                    ),
+                )
+            } else {
+                null
+            }
+
+        val scenarioB =
+            if (options.mode != RunnerMode.OFFLINE_DRY_RUN &&
+                options.coexistence &&
+                options.externalRepoUrl.isNotBlank()
+            ) {
+                println("==> Running Scenario B (Dual Coexistence: Official + External JSON Repo) ...")
+                ExternalRepoCoexistenceVerifier.runScenarioB(
+                    CoexistenceScenarioInputs(
+                        officialDocument = loaded.document,
+                        externalRepoUrl = options.externalRepoUrl,
+                        apis = options.apis,
+                        uaProfile = options.uaProfile,
+                    ),
+                )
+            } else {
+                null
+            }
+
         return SourceHealthReport(
             generatedAt = Instant.now().toString(),
             mode = options.mode.cliName,
@@ -90,6 +127,8 @@ suspend fun executeSourceHealthSuite(options: RunnerCliOptions): SourceHealthRep
             challengeBlockedCount = results.count { it.overallStatus == StageStatus.CHALLENGE_BLOCKED },
             sources = results,
             migrationDryRun = migrationDryRun,
+            externalRepoScenario = scenarioA,
+            coexistenceScenario = scenarioB,
         )
     }
 }
@@ -99,8 +138,14 @@ fun computeExitCode(
     report: SourceHealthReport,
 ): Int {
     val hasHardFailure =
-        report.hardFailedCount > 0 || report.migrationDryRun.status == StageStatus.FAIL_HARD
-    val hasChallenge = report.challengeBlockedCount > 0
+        report.hardFailedCount > 0 ||
+            report.migrationDryRun.status == StageStatus.FAIL_HARD ||
+            report.externalRepoScenario?.status == StageStatus.FAIL_HARD ||
+            report.coexistenceScenario?.status == StageStatus.FAIL_HARD
+    val hasChallenge =
+        report.challengeBlockedCount > 0 ||
+            report.externalRepoScenario?.status == StageStatus.CHALLENGE_BLOCKED ||
+            report.coexistenceScenario?.status == StageStatus.CHALLENGE_BLOCKED
     return when (failOn) {
         FailOnMode.NEVER -> 0
         FailOnMode.HARD -> if (hasHardFailure) 1 else 0

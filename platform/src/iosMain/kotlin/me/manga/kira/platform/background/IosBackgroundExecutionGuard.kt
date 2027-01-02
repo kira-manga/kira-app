@@ -1,15 +1,25 @@
 package me.manga.kira.platform.background
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import platform.Foundation.NSNotificationCenter
 import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 import platform.UIKit.UIApplicationState
 import platform.UIKit.UIApplicationWillEnterForegroundNotification
+import platform.UIKit.UIBackgroundTaskIdentifier
 import platform.UIKit.UIBackgroundTaskInvalid
 import platform.darwin.NSObjectProtocol
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
 
 /**
  * iOS [BackgroundExecutionGuard].
@@ -26,26 +36,34 @@ import platform.darwin.NSObjectProtocol
  * dispatcher untouched.
  */
 class IosBackgroundExecutionGuard : BackgroundExecutionGuard {
-
-    override suspend fun <T> runGuarded(label: String, block: suspend () -> T): T {
-        val assertion = BackgroundAssertion(label)
-        withContext(Dispatchers.Main) { assertion.startObserving() }
-        return try {
-            block()
-        } finally {
-            // Always tear down (even on cancellation): remove observers + release any assertion.
-            withContext(NonCancellable + Dispatchers.Main) { assertion.stop() }
+    override suspend fun <T> runGuarded(
+        label: String,
+        block: suspend () -> T,
+    ): T =
+        coroutineScope {
+            val guardedJob = coroutineContext[Job]
+            val assertion = BackgroundAssertion(label, guardedJob)
+            withContext(Dispatchers.Main) { assertion.startObserving() }
+            try {
+                block()
+            } finally {
+                // Always tear down (even on cancellation): remove observers + release any assertion.
+                withContext(NonCancellable + Dispatchers.Main) { assertion.stop() }
+            }
         }
-    }
 }
 
 /** Main-thread-confined background-task assertion tied to app foreground/background transitions. */
-private class BackgroundAssertion(private val label: String) {
+private class BackgroundAssertion(
+    private val label: String,
+    private val guardedJob: Job?,
+) {
     private val app = UIApplication.sharedApplication
     private val center = NSNotificationCenter.defaultCenter
-    private var taskId = UIBackgroundTaskInvalid
+    private var taskId: UIBackgroundTaskIdentifier = UIBackgroundTaskInvalid
     private var enterBgToken: NSObjectProtocol? = null
     private var enterFgToken: NSObjectProtocol? = null
+    private var expirationBackstop: Job? = null
 
     fun startObserving() {
         // Null queue → the block runs on the thread that posts the notification, which for these
@@ -61,11 +79,44 @@ private class BackgroundAssertion(private val label: String) {
 
     private fun begin() {
         if (taskId == UIBackgroundTaskInvalid) {
-            taskId = app.beginBackgroundTaskWithName(label) { end() }
+            taskId = app.beginBackgroundTaskWithName(label) { handleExpiration() }
+        }
+    }
+
+    private fun handleExpiration() {
+        val expiringId = taskId
+        if (expiringId == UIBackgroundTaskInvalid) return
+        val job = guardedJob
+        if (job == null || job.isCompleted) {
+            endIfMatching(expiringId)
+            return
+        }
+        // Cancel the guarded coroutine so Room/CBZ work unwinds cleanly before iOS suspends the process.
+        job.cancel(CancellationException("iOS background task expired: $label"))
+        expirationBackstop?.cancel()
+        val backstop =
+            CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).launch {
+                delay(EXPIRATION_UNWIND_GRACE_MS)
+                endIfMatching(expiringId)
+            }
+        expirationBackstop = backstop
+        job.invokeOnCompletion {
+            backstop.cancel()
+            dispatch_async(dispatch_get_main_queue()) {
+                endIfMatching(expiringId)
+            }
+        }
+    }
+
+    private fun endIfMatching(expectedId: UIBackgroundTaskIdentifier) {
+        if (taskId == expectedId) {
+            end()
         }
     }
 
     private fun end() {
+        expirationBackstop?.cancel()
+        expirationBackstop = null
         val id = taskId
         if (id != UIBackgroundTaskInvalid) {
             taskId = UIBackgroundTaskInvalid
@@ -79,5 +130,9 @@ private class BackgroundAssertion(private val label: String) {
         enterFgToken?.let { center.removeObserver(it) }
         enterBgToken = null
         enterFgToken = null
+    }
+
+    private companion object {
+        const val EXPIRATION_UNWIND_GRACE_MS = 1_500L
     }
 }
