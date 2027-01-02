@@ -82,8 +82,9 @@ private class FakeReaderMangaDetailsRepository(
 }
 
 private class FakeSavedDetailsRepository : SavedMangaDetailsRepository {
-    override fun observeSavedDetails(work: WorkLocator): Flow<AppResult<SavedWorkDetails?>> =
-        flowOf(AppResult.Success(null))
+    override fun observeSavedDetails(work: WorkLocator): Flow<AppResult<SavedWorkDetails?>> {
+        return flowOf(AppResult.Success(null))
+    }
 }
 
 /**
@@ -94,6 +95,7 @@ private class FakeSavedDetailsRepository : SavedMangaDetailsRepository {
  */
 class RecordingReadingSessionRepository : ReadingSessionRepository {
     val calls = mutableListOf<String>()
+
     /** Optional persistence barrier; record the end before waiting, matching capture-before-write order. */
     var endCompletion: CompletableDeferred<Unit>? = null
     var beginCount = 0
@@ -132,18 +134,27 @@ class RecordingChapterBookmarkRepository : ChapterBookmarkRepository {
      */
     var inLibrary: Boolean = true
 
-    override fun observeBookmark(manga: Manga, chapterUrl: String): Flow<Boolean> {
+    override fun observeBookmark(
+        manga: Manga,
+        chapterUrl: String,
+    ): Flow<Boolean> {
         observed += manga to chapterUrl
         return streams[manga to chapterUrl] ?: flowOf(false)
     }
 
-    override suspend fun toggleBookmark(manga: Manga, chapterUrl: String): Boolean {
+    override suspend fun toggleBookmark(
+        manga: Manga,
+        chapterUrl: String,
+    ): Boolean {
         toggled += manga to chapterUrl
         beforeToggle()
         return inLibrary
     }
 
-    override suspend fun toggleBookmark(manga: Manga, chapterUrls: List<String>) {
+    override suspend fun toggleBookmark(
+        manga: Manga,
+        chapterUrls: List<String>,
+    ) {
         toggled += chapterUrls.map { manga to it }
     }
 }

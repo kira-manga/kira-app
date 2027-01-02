@@ -35,7 +35,8 @@ class ReaderViewModelReadingModeInitialStateTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun initialState_usesPersistedReadingModeBeforeFlowEmits() = runTest(dispatcher) {
+    fun initialState_usesPersistedReadingModeBeforeFlowEmits() =
+        runTest(dispatcher) {
         val updates = MutableSharedFlow<ReadingMode>(extraBufferCapacity = 1)
         val repo =
             object : ReadingModeRepository {

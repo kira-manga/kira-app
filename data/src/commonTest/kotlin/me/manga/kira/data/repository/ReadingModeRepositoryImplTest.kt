@@ -8,7 +8,8 @@ import kotlin.test.assertEquals
 
 class ReadingModeRepositoryImplTest {
     @Test
-    fun current_readsPersistedModeSynchronously_andFallsBackToDefaultWhenInvalid() = runTest {
+    fun current_readsPersistedModeSynchronously_andFallsBackToDefaultWhenInvalid() =
+        runTest {
         val settings = MapSettings()
         val repo = ReadingModeRepositoryImpl(settings)
 
