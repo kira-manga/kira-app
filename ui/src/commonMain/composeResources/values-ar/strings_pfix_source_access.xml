@@ -47,7 +47,7 @@
     <string name="repos_default_status_active">مدمج · نشط</string>
     <string name="repos_default_status_disabled">مدمج · معطّل</string>
     <string name="repos_external_origin_badge">خارجي</string>
-    <string name="repos_source_count_format">%1$d مصدر</string>
+    <string name="repos_source_count_format">المصادر: %1$d</string>
     <string name="repos_add_button">إضافة مستودع</string>
     <string name="repos_add_dialog_title">إضافة مستودع JSON</string>
     <string name="repos_add_dialog_body">الصق رابط HTTPS لمستودع JSON أو ملف مصدر متوافق مع kira-source-engine.</string>

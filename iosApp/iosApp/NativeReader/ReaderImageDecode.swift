@@ -9,7 +9,18 @@ enum ReaderImageDecode {
 
     static func downsample(fileURL: URL, targetWidthPx: CGFloat) -> UIImage? {
         guard targetWidthPx.isFinite, targetWidthPx > 0,
-              let source = source(fileURL), let size = orientedDimensions(source) else { return nil }
+              let source = source(fileURL) else { return nil }
+        return downsample(source: source, targetWidthPx: targetWidthPx)
+    }
+
+    static func downsample(data: Data, targetWidthPx: CGFloat) -> UIImage? {
+        guard targetWidthPx.isFinite, targetWidthPx > 0,
+              let source = source(data: data, requirePixels: true) else { return nil }
+        return downsample(source: source, targetWidthPx: targetWidthPx)
+    }
+
+    private static func downsample(source: CGImageSource, targetWidthPx: CGFloat) -> UIImage? {
+        guard let size = orientedDimensions(source) else { return nil }
         let requestedEdge = size.width >= size.height ? targetWidthPx : (targetWidthPx * size.height / size.width).rounded(.up)
         let edge = min(requestedEdge, min(maxPixelDimension, max(size.width, size.height)))
         let options: [CFString: Any] = [
@@ -22,6 +33,49 @@ enum ReaderImageDecode {
               isComplete(source), image.width > 0, image.height > 0,
               CGFloat(max(image.width, image.height)) <= edge.rounded(.up) else { return nil }
         return UIImage(cgImage: image)
+    }
+
+    /// Header-only aspect hint for an in-memory CBZ page slice.
+    static func localAspect(data: Data) -> CGFloat? {
+        guard let source = source(data: data, requirePixels: false),
+              let orientedSize = orientedDimensions(source) else { return nil }
+        return orientedSize.height / orientedSize.width
+    }
+
+    /// Reads an exact bounded byte slice `[offset, offset + size)` from a regular local file
+    /// (used for zero-extraction STORE-mode `.cbz` archives).
+    static func readByteSlice(
+        fileURL: URL,
+        offset: UInt64,
+        size: Int,
+        maxBytes: Int64 = ReaderPageBytePolicy.defaultLimit
+    ) -> Data? {
+        guard fileURL.isFileURL,
+              size > 0,
+              Int64(size) <= maxBytes,
+              let handle = try? FileHandle(forReadingFrom: fileURL) else { return nil }
+        defer { try? handle.close() }
+        var attributes = stat()
+        guard fstat(handle.fileDescriptor, &attributes) == 0,
+              attributes.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              attributes.st_size > 0 else { return nil }
+        let fileSize = UInt64(attributes.st_size)
+        guard offset < fileSize, UInt64(size) <= fileSize - offset else { return nil }
+        do {
+            try handle.seek(toOffset: offset)
+            var retained = Data()
+            retained.reserveCapacity(size)
+            while retained.count < size {
+                let remaining = size - retained.count
+                guard let part = try handle.read(upToCount: min(32 * 1_024, remaining)), !part.isEmpty else {
+                    return nil
+                }
+                retained.append(part)
+            }
+            return retained.count == size ? retained : nil
+        } catch {
+            return nil
+        }
     }
 
     /// Header-only layout hint, never an authority to publish a page as decoded/valid.
@@ -57,6 +111,11 @@ enum ReaderImageDecode {
 
     private static func source(_ file: URL, requirePixels: Bool = true) -> CGImageSource? {
         guard let data = snapshot(file) else { return nil }
+        return source(data: data, requirePixels: requirePixels)
+    }
+
+    private static func source(data: Data, requirePixels: Bool) -> CGImageSource? {
+        guard !data.isEmpty, Int64(data.count) <= ReaderPageBytePolicy.defaultLimit else { return nil }
         let isPng = ReaderPngValidation.hasSignature(data)
         let png = isPng ? (requirePixels ? ReaderPngValidation.validatedDimensions(data) :
             ReaderPngValidation.admittedDimensions(data)) : nil

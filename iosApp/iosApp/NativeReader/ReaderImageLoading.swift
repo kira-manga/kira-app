@@ -112,9 +112,21 @@ final class ReaderImageLoader: ReaderImageLoading {
 
     /// Header-only aspect for local layout, never media-validation or cache-publication authority.
     func localAspect(_ url: String) -> CGFloat? {
-        guard let file = localURL(url), (try? bytePolicy.fileSize(file)) != nil else { return nil }
         let key = url as NSString
         if let cached = aspectCache.object(forKey: key) { return CGFloat(cached.doubleValue) }
+        if isCbzPageUri(url) {
+            guard let slice = parseCbzPageSlice(url),
+                  let data = ReaderImageDecode.readByteSlice(
+                      fileURL: slice.fileURL,
+                      offset: slice.offset,
+                      size: slice.size,
+                      maxBytes: bytePolicy.limit
+                  ),
+                  let aspect = ReaderImageDecode.localAspect(data: data) else { return nil }
+            aspectCache.setObject(NSNumber(value: Double(aspect)), forKey: key)
+            return aspect
+        }
+        guard let file = localURL(url), (try? bytePolicy.fileSize(file)) != nil else { return nil }
         guard let aspect = ReaderImageDecode.localAspect(fileURL: file) else { return nil }
         aspectCache.setObject(NSNumber(value: Double(aspect)), forKey: key)
         return aspect
@@ -141,7 +153,10 @@ final class ReaderImageLoader: ReaderImageLoading {
         let finish: (UIImage?) -> Void = { [weak self] image in self?.finish(image, key: memoryKey, owner: owner) }
         if let cached = memoryCache.object(forKey: memoryKey as NSString) { finish(cached); return "\(owner)" }
         guard targetWidthPx.isFinite, targetWidthPx > 0 else { finish(nil); return "\(owner)" }
-        if isLocalPathCandidate(url) {
+        if isCbzPageUri(url) {
+            guard let slice = parseCbzPageSlice(url) else { finish(nil); return "\(owner)" }
+            decodeCbzSlice(slice, memoryKey: memoryKey, owner: owner, width: targetWidthPx, finish: finish)
+        } else if isLocalPathCandidate(url) {
             guard let file = localURL(url) else { finish(nil); return "\(owner)" }
             decodeLocal(file, memoryKey: memoryKey, owner: owner, width: targetWidthPx, finish: finish)
         } else if let cache = diskCache {
@@ -253,6 +268,32 @@ final class ReaderImageLoader: ReaderImageLoading {
         }
     }
 
+    private func decodeCbzSlice(_ slice: CbzPageSlice, memoryKey: String, owner: Int, width: CGFloat,
+                                finish: @escaping (UIImage?) -> Void) {
+        let requests = self.requests
+        decodeOperationQueue.addOperation { [weak self] in
+            guard let self = self, requests.isActive(key: memoryKey, owner: owner) else { return }
+            guard let data = ReaderImageDecode.readByteSlice(
+                fileURL: slice.fileURL,
+                offset: slice.offset,
+                size: slice.size,
+                maxBytes: self.bytePolicy.limit
+            ) else {
+                finish(nil)
+                return
+            }
+            let start = ReaderPerfLog.now()
+            var image = ReaderImageDecode.downsample(data: data, targetWidthPx: width)
+            #if DEBUG
+            if image == nil, self.isDebugFixtureSessionActive() {
+                image = UIImage(data: data)
+            }
+            #endif
+            ReaderPerfLog.log("decode.cbz.done", "\(Int(ReaderPerfLog.ms(since: start)))ms")
+            finish(image)
+        }
+    }
+
     private func decode(_ file: URL, width: CGFloat) -> UIImage? {
         #if DEBUG
         if isDebugFixtureImageFile(file), let fixtureImage = UIImage(contentsOfFile: file.path) {
@@ -281,7 +322,46 @@ final class ReaderImageLoader: ReaderImageLoading {
             return path.hasPrefix(fixturePrefix)
         }
     }
+
+    private func isDebugFixtureSessionActive() -> Bool {
+        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+            return false
+        }
+        let marker = caches.appendingPathComponent("ui_fixtures/ready.json")
+        return FileManager.default.fileExists(atPath: marker.path)
+    }
     #endif
+
+    private struct CbzPageSlice {
+        let fileURL: URL
+        let offset: UInt64
+        let size: Int
+    }
+
+    private func isCbzPageUri(_ raw: String) -> Bool {
+        raw.hasPrefix("cbz://page?")
+    }
+
+    private func parseCbzPageSlice(_ raw: String) -> CbzPageSlice? {
+        guard isCbzPageUri(raw),
+              let comps = URLComponents(string: raw),
+              comps.scheme?.lowercased() == "cbz",
+              comps.host?.lowercased() == "page",
+              let items = comps.queryItems else { return nil }
+        var params: [String: String] = [:]
+        for item in items {
+            if let value = item.value {
+                params[item.name] = value
+            }
+        }
+        guard let rawPath = params["path"], !rawPath.isEmpty,
+              rawPath.lowercased().hasSuffix(".cbz"),
+              let offsetStr = params["offset"], let offset = UInt64(offsetStr),
+              let sizeStr = params["size"], let size = Int(sizeStr),
+              size > 0, Int64(size) <= bytePolicy.limit,
+              let fileURL = localURL(rawPath) else { return nil }
+        return CbzPageSlice(fileURL: fileURL, offset: offset, size: size)
+    }
 
     private func finish(_ image: UIImage?, key: String, owner: Int) {
         requests.finish(key: key, owner: owner, image: image) {

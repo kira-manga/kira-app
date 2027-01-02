@@ -30,7 +30,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
@@ -147,7 +146,7 @@ fun VerticalFastScroller(
                 }
 
             // When thumb dragged
-            LaunchedEffect(thumbOffsetY, isThumbDragged, geometry) {
+            LaunchedEffect(thumbOffsetY) {
                 val info = listState.layoutInfo
                 if (info.totalItemsCount == 0 || !isThumbDragged) return@LaunchedEffect
                 val scrollRatio = geometry.scrollRatio(thumbOffsetY)
@@ -159,24 +158,25 @@ fun VerticalFastScroller(
                 scrolled.tryEmit(Unit)
             }
 
-            // Observe scroll changes via snapshotFlow instead of recomposing & restarting LaunchedEffect per pixel.
-            LaunchedEffect(listState, geometry, isThumbDragged) {
-                if (isThumbDragged) return@LaunchedEffect
-                snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
-                    .collect {
-                        if (listState.layoutInfo.totalItemsCount == 0) return@collect
-                        val scrollOffset = computeScrollOffset(state = listState)
-                        val scrollRange = computeScrollRange(state = listState)
-                        val available = (scrollRange.toFloat() - geometry.viewportHeightPx)
-                        val proportion =
-                            if (available > 0f && available.isFinite()) {
-                                (scrollOffset.toFloat() / available).coerceIn(0f, 1f)
-                            } else {
-                                0f
-                            }
-                        thumbOffsetY = geometry.offsetForScroll(proportion)
-                        scrolled.tryEmit(Unit)
+            // Refresh resized bounds, including a refresh skipped until the drag returns to idle.
+            LaunchedEffect(
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset,
+                geometry,
+                isThumbDragged,
+            ) {
+                if (listState.layoutInfo.totalItemsCount == 0 || isThumbDragged) return@LaunchedEffect
+                val scrollOffset = computeScrollOffset(state = listState)
+                val scrollRange = computeScrollRange(state = listState)
+                val available = (scrollRange.toFloat() - geometry.viewportHeightPx)
+                val proportion =
+                    if (available > 0f && available.isFinite()) {
+                        (scrollOffset.toFloat() / available).coerceIn(0f, 1f)
+                    } else {
+                        0f
                     }
+                thumbOffsetY = geometry.offsetForScroll(proportion)
+                scrolled.tryEmit(Unit)
             }
 
             // Thumb alpha
@@ -373,7 +373,7 @@ fun VerticalGridFastScroller(
                     }
 
                 // When thumb dragged
-                LaunchedEffect(thumbOffsetY, isThumbDragged, geometry, columnCount) {
+                LaunchedEffect(thumbOffsetY) {
                     val info = state.layoutInfo
                     if (info.totalItemsCount == 0 || !isThumbDragged) return@LaunchedEffect
                     val scrollRatio = geometry.scrollRatio(thumbOffsetY)
@@ -403,24 +403,25 @@ fun VerticalGridFastScroller(
                     scrolled.tryEmit(Unit)
                 }
 
-                // Observe scroll changes via snapshotFlow instead of recomposing & restarting LaunchedEffect per pixel.
-                LaunchedEffect(state, geometry, isThumbDragged) {
-                    if (isThumbDragged) return@LaunchedEffect
-                    snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
-                        .collect {
-                            if (state.layoutInfo.totalItemsCount == 0) return@collect
-                            val scrollOffset = computeScrollOffset(state = state)
-                            val scrollRange = computeScrollRange(state = state)
-                            val available = (scrollRange.toFloat() - geometry.viewportHeightPx)
-                            val proportion =
-                                if (available > 0f && available.isFinite()) {
-                                    (scrollOffset.toFloat() / available).coerceIn(0f, 1f)
-                                } else {
-                                    0f
-                                }
-                            thumbOffsetY = geometry.offsetForScroll(proportion)
-                            scrolled.tryEmit(Unit)
+                // Refresh resized bounds, including a refresh skipped until the drag returns to idle.
+                LaunchedEffect(
+                    state.firstVisibleItemIndex,
+                    state.firstVisibleItemScrollOffset,
+                    geometry,
+                    isThumbDragged,
+                ) {
+                    if (state.layoutInfo.totalItemsCount == 0 || isThumbDragged) return@LaunchedEffect
+                    val scrollOffset = computeScrollOffset(state = state)
+                    val scrollRange = computeScrollRange(state = state)
+                    val available = (scrollRange.toFloat() - geometry.viewportHeightPx)
+                    val proportion =
+                        if (available > 0f && available.isFinite()) {
+                            (scrollOffset.toFloat() / available).coerceIn(0f, 1f)
+                        } else {
+                            0f
                         }
+                    thumbOffsetY = geometry.offsetForScroll(proportion)
+                    scrolled.tryEmit(Unit)
                 }
 
                 // Thumb alpha

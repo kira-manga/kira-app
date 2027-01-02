@@ -12682,8 +12682,8 @@
         <error line="379" column="20" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="ui/src/commonMain/kotlin/me/manga/kira/ui/components/VerticalFastScroller.kt">
-        <error line="92" column="5" source="standard:function-naming" />
-        <error line="108" column="33" source="standard:multiline-expression-wrapping" />
+        <error line="91" column="5" source="standard:function-naming" />
+        <error line="107" column="33" source="standard:multiline-expression-wrapping" />
         <error line="302" column="5" source="standard:function-naming" />
     </file>
     <file name="ui/src/commonMain/kotlin/me/manga/kira/ui/details/DetailsScreen.kt">

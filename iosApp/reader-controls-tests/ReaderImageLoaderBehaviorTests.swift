@@ -246,4 +246,71 @@ final class ReaderImageLoaderBehaviorTests: XCTestCase {
         }
         XCTAssertEqual(transport.taskCount, 0)
     }
+
+    @MainActor
+    func testCbzPageUriDecodesStoreSliceDirectlyAndEnforcesRootConfinement() throws {
+        let files = try ReaderTestFiles()
+        let allowedDir = files.root.appendingPathComponent("manga", isDirectory: true)
+        let forbiddenDir = files.root.appendingPathComponent("outside", isDirectory: true)
+        try files.manager.createDirectory(at: allowedDir, withIntermediateDirectories: true)
+        try files.manager.createDirectory(at: forbiddenDir, withIntermediateDirectories: true)
+
+        let prefix = Data(repeating: 0x50, count: 64)
+        let payload = ReaderTestFiles.png
+        let suffix = Data(repeating: 0x00, count: 32)
+        var archiveData = Data()
+        archiveData.append(prefix)
+        archiveData.append(payload)
+        archiveData.append(suffix)
+
+        let allowedCbz = allowedDir.appendingPathComponent("chapter_1.cbz")
+        let forbiddenCbz = forbiddenDir.appendingPathComponent("secret.cbz")
+        let notCbz = allowedDir.appendingPathComponent("raw.bin")
+        try archiveData.write(to: allowedCbz)
+        try archiveData.write(to: forbiddenCbz)
+        try archiveData.write(to: notCbz)
+
+        let transport = ReaderFakePageTransport()
+        let loader = ReaderImageLoader(transport: transport, allowedLocalRoots: [allowedDir])
+
+        func cbzUri(_ url: URL, offset: Int = prefix.count, size: Int = payload.count) -> String {
+            var comps = URLComponents()
+            comps.scheme = "cbz"
+            comps.host = "page"
+            comps.queryItems = [
+                URLQueryItem(name: "path", value: url.path),
+                URLQueryItem(name: "entry", value: "001.png"),
+                URLQueryItem(name: "offset", value: "\(offset)"),
+                URLQueryItem(name: "size", value: "\(size)"),
+                URLQueryItem(name: "mime", value: "image/png"),
+            ]
+            return comps.string!
+        }
+
+        let validUri = cbzUri(allowedCbz)
+        XCTAssertNotNil(loader.localAspect(validUri))
+        let loaded = expectation(description: "valid cbz slice decodes")
+        loader.load(url: validUri, headers: [:], targetWidthPx: 100) { result in
+            XCTAssertNotNil(result)
+            loaded.fulfill()
+        }
+        wait(for: [loaded], timeout: 5)
+
+        let rejectedUris = [
+            cbzUri(forbiddenCbz),
+            cbzUri(notCbz),
+            cbzUri(allowedCbz, offset: archiveData.count + 10, size: 10),
+            cbzUri(allowedCbz, offset: 0, size: 0),
+        ]
+        for rejected in rejectedUris {
+            XCTAssertNil(loader.localAspect(rejected), "localAspect must reject \(rejected)")
+            let done = expectation(description: "reject \(rejected)")
+            loader.load(url: rejected, headers: [:], targetWidthPx: 100) { result in
+                XCTAssertNil(result, "load must reject \(rejected)")
+                done.fulfill()
+            }
+            wait(for: [done], timeout: 5)
+        }
+        XCTAssertEqual(transport.taskCount, 0)
+    }
 }

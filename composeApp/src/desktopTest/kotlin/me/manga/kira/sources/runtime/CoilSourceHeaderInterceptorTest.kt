@@ -60,7 +60,13 @@ class CoilSourceHeaderInterceptorTest {
             loader.execute(request.newBuilder().resolvedSourceHeaders(emptyMap()).build())
             assertEquals(0, hostReads)
             assertEquals(emptyMap(), observed.last())
-            loader.execute(request.newBuilder().resolvedSourceHeaders(mapOf("Referer" to "https://a.test/")).build())
+            loader.execute(
+                request
+                    .newBuilder()
+                    .sourceImageApi("shared-api")
+                    .resolvedSourceHeaders(mapOf("Referer" to "https://a.test/"))
+                    .build(),
+            )
             assertEquals(0, hostReads)
             assertEquals(mapOf("referer" to "https://a.test/"), observed.last())
             loader.execute(request)
@@ -77,7 +83,7 @@ class CoilSourceHeaderInterceptorTest {
             val observed = mutableListOf<Map<String, String>>()
             val loader = buildTierInterceptorLoader(observed)
             try {
-                // 1) Inferred headers with resolvedApi == null must fail closed (strip Cookie, origin-only Referer).
+                // 1) Inferred headers with resolvedApi == null must fail closed (strip Cookie & Referer on untrusted).
                 loader.execute(
                     ImageRequest
                         .Builder(PlatformContext.INSTANCE)
@@ -86,7 +92,7 @@ class CoilSourceHeaderInterceptorTest {
                         .build(),
                 )
                 assertEquals(
-                    mapOf("referer" to "https://origin.test/", "user-agent" to "KiraTest/1.0"),
+                    mapOf("user-agent" to "KiraTest/1.0"),
                     observed.last(),
                 )
 
@@ -296,7 +302,7 @@ class CoilSourceHeaderInterceptorTest {
                 hostTrust = trust,
             )
         assertEquals("source-a", foreign.sourceImageApi)
-        assertEquals(mapOf("referer" to listOf("https://trusted.test/")), foreign.httpHeaders.asMap())
+        assertEquals(emptyMap(), foreign.httpHeaders.asMap())
 
         val trusted =
             buildSourceImageRequest(
@@ -318,6 +324,6 @@ class CoilSourceHeaderInterceptorTest {
 
     private companion object {
         val SAFE_HEADERS_EXPECTED =
-            mapOf("referer" to "https://trusted.test/", "user-agent" to "KiraTest/1.0")
+            mapOf("user-agent" to "KiraTest/1.0")
     }
 }

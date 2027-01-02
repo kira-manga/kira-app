@@ -116,11 +116,12 @@ class SearchViewModel(
 
     private suspend fun onLoadFilters() {
         val generation = ++filterLoadGeneration
-        // Source may have changed on Home: clear any prior source's Cloudflare recovery state
-        // while preserving prior filters in state until the new filter list lands (no empty flash).
+        // Withhold stale descriptors during reload while clearing any prior source's Cloudflare
+        // recovery state so stale drafts from the previous source can never be applied.
         challengeRecovery.clear()
         challengeBudget.clear()
         pendingChallengeTarget = null
+        updateState { it.copy(filters = emptyList()) }
         loadFilters()
             .onSuccess { filters ->
                 if (generation != filterLoadGeneration) return@onSuccess

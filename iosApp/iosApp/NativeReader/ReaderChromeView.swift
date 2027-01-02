@@ -67,7 +67,7 @@ final class ReaderChromeBars {
         titleLabel.numberOfLines = 1
         chapterLabel.font = UIFont.preferredFont(forTextStyle: .caption1)
         chapterLabel.adjustsFontForContentSizeCategory = true
-        chapterLabel.textColor = .secondaryLabel
+        chapterLabel.textColor = UIColor.label.withAlphaComponent(0.75)
         chapterLabel.numberOfLines = 1
         let titleStack = UIStackView(arrangedSubviews: [titleLabel, chapterLabel])
         titleStack.axis = .vertical; titleStack.spacing = 1
