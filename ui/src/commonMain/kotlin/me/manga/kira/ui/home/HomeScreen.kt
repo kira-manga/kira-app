@@ -488,12 +488,12 @@ private fun HomeList(
         state = listState,
         // Bottom inset = the floating-nav footprint so the last row clears the capsule; the feed
         // still scrolls edge-to-edge underneath it.
-        contentPadding = PaddingValues(
-            top = spacing.sm,
-            bottom = spacing.sm + LocalBottomBarPadding.current,
-        ),
+        contentPadding =
+            PaddingValues(top = spacing.sm, bottom = spacing.sm + LocalBottomBarPadding.current),
         modifier = Modifier.fillMaxSize(),
     ) {
+        // Stable top anchor keeps async featured carousel at top when feed arrives first.
+        item(key = "__top__") { Spacer(Modifier.height(0.dp)) }
         if (state.featured.isNotEmpty()) {
             item(key = "__popular_header__") { SectionHeader(stringResource(Res.string.home_popular)) }
             item(key = "__featured__") {
