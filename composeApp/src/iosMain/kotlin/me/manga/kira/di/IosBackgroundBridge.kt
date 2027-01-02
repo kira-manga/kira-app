@@ -106,7 +106,18 @@ fun handleBackgroundUrlSessionEvents(
     }
     koin.get<DownloadRepository>() // ensure engine + transport listener are wired
     // Synchronously attach a live background NSURLSession before returning to UIKit.
-    transport.attachForBackgroundEvents()
+    // If a prior generation is draining or an exclusive op holds the gate, finish attachment asynchronously.
+    if (!transport.attachForBackgroundEvents()) {
+        bridgeScope.launch {
+            try {
+                transport.ensureAttachedForBackgroundEvents()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                BgDownloadLog.error(failure, "session.attachEvents.asyncFailed")
+            }
+        }
+    }
 }
 
 private fun completeBackgroundEventWindow(

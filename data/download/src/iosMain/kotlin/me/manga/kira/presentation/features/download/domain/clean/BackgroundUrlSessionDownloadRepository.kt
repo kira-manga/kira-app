@@ -57,6 +57,7 @@ import me.manga.kira.platform.storage.DataStoreHelper
 import me.manga.kira.presentation.features.download.data.DownloadingState
 import okio.IOException
 import okio.Path.Companion.toPath
+import platform.Foundation.NSLock
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSThread
 import platform.UIKit.UIApplication
@@ -136,6 +137,8 @@ class BackgroundUrlSessionDownloadRepository(
     private val resolveJobs = mutableMapOf<Long, Job>()
     private val prefetchJobs = mutableMapOf<Long, Job>()
     private val finalizeJobs = mutableMapOf<Long, Job>()
+    private val jobRegistryLock = NSLock()
+    private val activeBackgroundJobs = LinkedHashSet<Job>()
 
     /** Retained NSNotificationCenter observer tokens removed in [close]. */
     private val notificationObservers = mutableListOf<NSObjectProtocol>()
@@ -335,20 +338,36 @@ class BackgroundUrlSessionDownloadRepository(
         notificationObservers.clear()
     }
 
+    private fun trackBackgroundJob(job: Job) {
+        if (!job.isActive) return
+        jobRegistryLock.lock()
+        try {
+            if (job.isActive) activeBackgroundJobs.add(job)
+        } finally {
+            jobRegistryLock.unlock()
+        }
+        job.invokeOnCompletion {
+            jobRegistryLock.lock()
+            try {
+                activeBackgroundJobs.remove(job)
+            } finally {
+                jobRegistryLock.unlock()
+            }
+        }
+    }
+
     override suspend fun cancelInFlightBackgroundWork(timeoutMillis: Long) {
         workSignal.setBackgroundProcessingActive(false)
         val jobsToCancel =
-            mutex.withLock {
-                val jobs =
-                    buildList {
-                        addAll(resolveJobs.values)
-                        addAll(prefetchJobs.values)
-                        addAll(finalizeJobs.values)
-                        settleRetryJob?.let(::add)
-                    }
-                jobs.forEach { it.cancel() }
-                jobs
+            run {
+                jobRegistryLock.lock()
+                try {
+                    activeBackgroundJobs.toList()
+                } finally {
+                    jobRegistryLock.unlock()
+                }
             }
+        jobsToCancel.forEach { it.cancel() }
         if (jobsToCancel.isEmpty()) return
         BgDownloadLog.log("bgWork.cancelInFlight", "jobs" to jobsToCancel.size, "timeoutMs" to timeoutMillis)
         val unwound =
@@ -1313,7 +1332,10 @@ class BackgroundUrlSessionDownloadRepository(
                     executeResolve(entity, claim)
                 }
             }
-        if (job.isActive) resolveJobs[entity.chapterId] = job
+        if (job.isActive) {
+            resolveJobs[entity.chapterId] = job
+            trackBackgroundJob(job)
+        }
     }
 
     private suspend fun executeResolve(
@@ -1477,7 +1499,10 @@ class BackgroundUrlSessionDownloadRepository(
                     mutex.withLock { if (currentAttempt(claim) != null) completePrefetchLocked(entity, resolved) }
                 }
             }
-        if (job.isActive) prefetchJobs[entity.chapterId] = job
+        if (job.isActive) {
+            prefetchJobs[entity.chapterId] = job
+            trackBackgroundJob(job)
+        }
     }
 
     private suspend fun resolvePrefetch(
@@ -2165,6 +2190,7 @@ class BackgroundUrlSessionDownloadRepository(
         BgDownloadLog.log("finalize.settleRetry.armed", "inMs" to remaining.inWholeMilliseconds)
         val retry = applicationScope.launch(start = CoroutineStart.LAZY) { retryAfterSettle(remaining) }
         settleRetryJob = retry
+        trackBackgroundJob(retry)
         retry.start()
     }
 
@@ -2299,7 +2325,10 @@ class BackgroundUrlSessionDownloadRepository(
                     // launchOwned releases the guards and settles after the actual producer unwinds.
                 }
             }
-        if (job.isActive) finalizeJobs[chapterId] = job
+        if (job.isActive) {
+            finalizeJobs[chapterId] = job
+            trackBackgroundJob(job)
+        }
     }
 
     /**

@@ -17,6 +17,7 @@ internal data class AndroidWebViewCallbacks(
     val allowNavigation: ((String, Boolean) -> Boolean)?,
     val isolatedCookies: Boolean = false,
     val isolatedCookieBaseline: (String) -> Map<String, String> = { emptyMap() },
+    val onIsolatedNavigation: ((String) -> Unit)? = null,
 )
 
 /**
@@ -24,29 +25,55 @@ internal data class AndroidWebViewCallbacks(
  *
  * Because Android's `CookieManager` is process-global, an external source targeting the same host
  * as an official source must neither send nor harvest pre-existing official cookies:
- * 1. Before loading the target URL, snapshots pre-existing `(name, value)` pairs per host and
- *    expires them from `CookieManager` for that URL/origin.
+ * 1. Before loading the target URL (and on any first visit to a redirected host or its apex/`www.`
+ *    sibling), snapshots pre-existing `(name, value)` pairs per host and expires them from
+ *    `CookieManager` across the host and all multi-label parent domains (e.g. `.example.com`).
  * 2. During cookie capture, filters out any `(name, value)` pair present in the pre-load baseline
- *    so only cookies actively earned during this isolated session are persisted to `ext:*`.
- * 3. On dispose, expires cookies for all visited URLs so external cookies do not pollute later
- *    official WebView sessions.
+ *    across the host, its apex/`www.` sibling, and ancestor domains so only cookies actively earned
+ *    during this isolated session are persisted to `ext:*`.
+ * 3. On dispose, expires cookies for all visited URLs and sibling origins so external cookies do
+ *    not pollute later official WebView sessions.
  */
 internal class AndroidIsolatedCookieSession {
-    private val baselineByHost = HashMap<String, Map<String, String>>()
+    private val baselineByHost = HashMap<String, MutableMap<String, String>>()
+    private val preparedHosts = HashSet<String>()
     private val visitedUrls = LinkedHashSet<String>()
 
     fun prepareForLoad(url: String) {
         val cookieManager = runCatching { CookieManager.getInstance() }.getOrNull() ?: return
-        val host = extractHost(url) ?: return
-        visitedUrls += url
-        val existingHeader = cookieManager.getCookie(url)
-        if (host !in baselineByHost) {
-            baselineByHost[host] = parseCookieHeader(existingHeader)
+        for (candidate in siblingOriginUrls(url)) {
+            prepareCandidateOrigin(cookieManager, candidate)
         }
-        expireCookiesForUrl(cookieManager, url, existingHeader)
     }
 
-    fun baselineFor(url: String): Map<String, String> = extractHost(url)?.let { baselineByHost[it] }.orEmpty()
+    private fun prepareCandidateOrigin(
+        cookieManager: CookieManager,
+        candidate: String,
+    ) {
+        val host = extractHost(candidate) ?: return
+        visitedUrls += candidate
+        if (!preparedHosts.add(host)) return
+        val existingHeader = cookieManager.getCookie(candidate)
+        val existingPairs = parseCookieHeader(existingHeader)
+        if (existingPairs.isNotEmpty()) {
+            val hostBaseline = baselineByHost.getOrPut(host) { LinkedHashMap() }
+            existingPairs.forEach { (name, value) -> hostBaseline.putIfAbsent(name, value) }
+        }
+        expireCookiesForUrl(cookieManager, candidate, existingHeader)
+    }
+
+    fun baselineFor(url: String): Map<String, String> {
+        val host = extractHost(url) ?: return emptyMap()
+        val merged = LinkedHashMap<String, String>()
+        val lookupHosts = LinkedHashSet<String>()
+        lookupHosts += host
+        toggleWwwHost(host)?.let { lookupHosts += it }
+        lookupHosts += ancestorCookieDomains(host)
+        for (candidate in lookupHosts) {
+            baselineByHost[candidate]?.let { merged.putAll(it) }
+        }
+        return merged
+    }
 
     fun clearOnDispose() {
         val cookieManager = runCatching { CookieManager.getInstance() }.getOrNull() ?: return
@@ -54,6 +81,7 @@ internal class AndroidIsolatedCookieSession {
             expireCookiesForUrl(cookieManager, visited, cookieManager.getCookie(visited))
         }
         visitedUrls.clear()
+        preparedHosts.clear()
         baselineByHost.clear()
     }
 }
@@ -82,10 +110,17 @@ private class AttemptNavigationClient(
         view: WebView,
         request: WebResourceRequest,
     ): Boolean {
-        if (!attempt.accepts(view)) return true
+        val targetUrl = request.url.toString()
+        val callbacks = current()
         // GAP-WV-01: a supplied predicate blocks off-host navigation; null preserves platform default.
-        val allowed = current().allowNavigation?.invoke(request.url.toString(), request.isForMainFrame) ?: true
-        return !allowed || !attempt.accepts(view)
+        val blocked =
+            !attempt.accepts(view) ||
+                callbacks.allowNavigation?.invoke(targetUrl, request.isForMainFrame) == false ||
+                !attempt.accepts(view)
+        if (!blocked && request.isForMainFrame) {
+            callbacks.onIsolatedNavigation?.invoke(targetUrl)
+        }
+        return blocked
     }
 
     override fun onPageStarted(
@@ -93,7 +128,12 @@ private class AttemptNavigationClient(
         url: String?,
         favicon: Bitmap?,
     ) {
-        if (view != null) attempt.loading(true, view)
+        if (view != null) {
+            if (!url.isNullOrBlank() && attempt.accepts(view)) {
+                current().onIsolatedNavigation?.invoke(url)
+            }
+            attempt.loading(true, view)
+        }
     }
 
     override fun onPageFinished(
@@ -182,17 +222,56 @@ private fun expireCookiesForUrl(
     if (parsed.isEmpty()) return
     val host = extractHost(url)
     val origin = extractOriginPrefix(url)
+    val domains = host?.let(::ancestorCookieDomains).orEmpty()
     for (name in parsed.keys) {
         cookieManager.setCookie(url, "$name=; Max-Age=0; Path=/")
         if (origin != null && origin != url) {
             cookieManager.setCookie(origin, "$name=; Max-Age=0; Path=/")
         }
-        if (host != null) {
-            cookieManager.setCookie(url, "$name=; Max-Age=0; Domain=$host; Path=/")
-            cookieManager.setCookie(url, "$name=; Max-Age=0; Domain=.$host; Path=/")
+        for (domain in domains) {
+            cookieManager.setCookie(url, "$name=; Max-Age=0; Domain=$domain; Path=/")
+            cookieManager.setCookie(url, "$name=; Max-Age=0; Domain=.$domain; Path=/")
         }
     }
     cookieManager.flush()
+}
+
+internal fun ancestorCookieDomains(host: String): List<String> {
+    val normalized = host.lowercase().trimEnd('.')
+    val labels = normalized.split('.').filter { it.isNotEmpty() }
+    if (labels.size < 2) return listOf(normalized).filter { it.isNotEmpty() }
+    return (0..labels.size - 2).map { start -> labels.subList(start, labels.size).joinToString(".") }
+}
+
+internal fun toggleWwwHost(host: String): String? {
+    val normalized = host.lowercase().trimEnd('.')
+    if (normalized.isEmpty()) return null
+    return if (normalized.startsWith("www.")) {
+        normalized.removePrefix("www.").takeIf { it.contains('.') }
+    } else if (normalized.contains('.')) {
+        "www.$normalized"
+    } else {
+        null
+    }
+}
+
+internal fun siblingOriginUrls(url: String): List<String> {
+    val result = LinkedHashSet<String>()
+    result += url
+    val parsed = runCatching { Uri.parse(url) }.getOrNull()
+    val scheme =
+        parsed?.scheme?.takeIf {
+            it.equals("http", ignoreCase = true) || it.equals("https", ignoreCase = true)
+        }
+    val host = parsed?.host?.lowercase()?.takeIf { it.isNotBlank() }
+    if (parsed != null && scheme != null && host != null) {
+        val portSuffix = if (parsed.port > 0) ":${parsed.port}" else ""
+        result += "$scheme://$host$portSuffix/"
+        toggleWwwHost(host)?.let { sibling ->
+            result += "$scheme://$sibling$portSuffix/"
+        }
+    }
+    return result.toList()
 }
 
 private fun extractHost(url: String): String? =

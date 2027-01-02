@@ -44,17 +44,32 @@ internal class IosBackgroundEventDrain {
         }
     }
 
-    fun setCompletionHandler(handler: () -> Unit) {
+    /**
+     * Installs [handler] for the current event window.
+     *
+     * @return `true` if the window is still open (awaiting `finishEvents()`), or `false` if
+     *   `finishEvents()` had already arrived and this call claimed/drained that completed window.
+     */
+    fun setCompletionHandler(handler: () -> Unit): Boolean {
+        var windowStillOpen = false
         val handlers =
             locked {
                 val window = current
                 window.handlers += handler
                 // A late host may claim an unowned boundary, but not one followed by new events.
-                if (window.finished) current = Window()
+                if (window.finished) {
+                    current = Window()
+                } else {
+                    windowStillOpen = true
+                }
                 takeReadyHandlers(window)
             }
         dispatch(handlers)
+        return windowStillOpen
     }
+
+    /** True while an installed completion handler is still awaiting `finishEvents()`. */
+    fun hasOpenEventWindow(): Boolean = locked { !current.finished && current.handlers.isNotEmpty() }
 
     fun finishEvents() {
         val handlers =

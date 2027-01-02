@@ -56,11 +56,39 @@ class IosBackgroundTransport(
     override fun setSystemCompletionHandler(handler: () -> Unit) {
         BgDownloadLog.log("session.completionHandler.received")
         sessions.markEventWindowPending()
-        eventDrain.setCompletionHandler(handler)
+        val windowOpen = eventDrain.setCompletionHandler(handler)
+        if (!windowOpen && !eventDrain.hasOpenEventWindow()) {
+            sessions.clearPendingEventWindow()
+        }
     }
 
-    override fun attachForBackgroundEvents() {
-        sessions.attachForBackgroundEvents { operations.tryAcquireOperation() }
+    override fun attachForBackgroundEvents(): Boolean {
+        if (!eventDrain.hasOpenEventWindow()) {
+            sessions.clearPendingEventWindow()
+            return true
+        }
+        val attached = sessions.attachForBackgroundEvents { operations.tryAcquireOperation() }
+        if (!eventDrain.hasOpenEventWindow()) {
+            sessions.clearPendingEventWindow()
+        }
+        return attached
+    }
+
+    override suspend fun ensureAttachedForBackgroundEvents() {
+        if (!eventDrain.hasOpenEventWindow()) {
+            sessions.clearPendingEventWindow()
+            return
+        }
+        operations.withOperation { operation ->
+            if (!eventDrain.hasOpenEventWindow()) {
+                sessions.clearPendingEventWindow()
+                return@withOperation
+            }
+            sessions.attachForBackgroundEventsAsync(operation) { eventDrain.hasOpenEventWindow() }
+        }
+        if (!eventDrain.hasOpenEventWindow()) {
+            sessions.clearPendingEventWindow()
+        }
     }
 
     override suspend fun ensureReady() =

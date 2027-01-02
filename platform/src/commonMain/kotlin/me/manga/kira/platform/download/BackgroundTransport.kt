@@ -95,8 +95,19 @@ interface BackgroundTransport {
      * Synchronously attach a live background session before returning from UIKit's
      * `application(_:handleEventsForBackgroundURLSession:completionHandler:)` and pin the open
      * event window until `URLSessionDidFinishEventsForBackgroundURLSession` completes.
+     *
+     * @return `true` when attached (or no event window remains open); `false` if a prior session
+     *   generation is draining or an exclusive operation is active and an async follow-up attach
+     *   via [ensureAttachedForBackgroundEvents] is required.
      */
-    fun attachForBackgroundEvents() {}
+    fun attachForBackgroundEvents(): Boolean = true
+
+    /**
+     * Async fallback for [attachForBackgroundEvents] when a prior session generation was still
+     * draining or an exclusive operation held the gate. Awaits quiescence and attaches a live
+     * background session only if the event window is still open.
+     */
+    suspend fun ensureAttachedForBackgroundEvents() {}
 
     /**
      * Store the system completion handler forwarded from the host's

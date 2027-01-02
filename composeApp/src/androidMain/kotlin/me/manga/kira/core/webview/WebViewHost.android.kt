@@ -43,6 +43,10 @@ actual fun WebViewHost(
                 allowNavigation = allowNavigation,
                 isolatedCookies = isolatedCookies,
                 isolatedCookieBaseline = { targetUrl -> isolatedSession?.baselineFor(targetUrl).orEmpty() },
+                onIsolatedNavigation =
+                    isolatedSession?.let { session ->
+                        { targetUrl -> session.prepareForLoad(targetUrl) }
+                    },
             ),
         )
     AndroidWebViewContent(userAgent, controller as? AndroidWebViewController, callbacks, isolatedSession, modifier)

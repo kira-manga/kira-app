@@ -36,14 +36,19 @@ class IosBackgroundSessions internal constructor(
         }
     }
 
-    /** Clears pending event-window state and releases the pinned access on [lifetime]. */
-    internal fun clearPendingEventWindow(lifetime: IosNativeSessionLifetime) {
-        lock.withLock {
-            if (current == null || current?.lifetime === lifetime) {
-                pendingEventWindow = false
+    /**
+     * Clears pending event-window state and releases the pinned access on [lifetime] (or on the
+     * current generation when [lifetime] is null, i.e. when no open event window remains).
+     */
+    internal fun clearPendingEventWindow(lifetime: IosNativeSessionLifetime? = null) {
+        val target =
+            lock.withLock {
+                if (lifetime == null || current == null || current?.lifetime === lifetime) {
+                    pendingEventWindow = false
+                }
+                lifetime ?: current?.lifetime
             }
-        }
-        lifetime.releaseEventWindow()
+        target?.releaseEventWindow()
     }
 
     /**
@@ -91,6 +96,52 @@ class IosBackgroundSessions internal constructor(
             BgDownloadLog.log("session.attachedForBackgroundEvents", "created" to (created != null))
         }
         return attached
+    }
+
+    /**
+     * Async follow-up for [attachForBackgroundEvents] when a prior generation was draining or an
+     * exclusive operation was active. Awaits invalidation, re-checks [isWindowStillOpen], and
+     * attaches a live session with a pinned event window only while the window remains open.
+     */
+    internal suspend fun attachForBackgroundEventsAsync(
+        operation: DownloadOperationExclusion.Operation,
+        isWindowStillOpen: () -> Boolean,
+    ) {
+        var done = false
+        while (!done) {
+            if (!isWindowStillOpen()) {
+                clearPendingEventWindow()
+                done = true
+            } else {
+                val outcome =
+                    lock.withLock {
+                        attachmentFailure?.let { throw it }
+                        val generation = current
+                        when {
+                            !isWindowStillOpen() -> {
+                                pendingEventWindow = false
+                                null
+                            }
+                            generation == null || generation.lifetime.isSettled() ->
+                                createGeneration(operation, pinEventWindow = true)
+                            generation.lifetime.pinEventWindow() -> {
+                                pendingEventWindow = false
+                                null
+                            }
+                            else -> Acquisition.Draining(generation.lifetime)
+                        }
+                    }
+                when (outcome) {
+                    null -> done = true
+                    is Acquisition.Draining -> outcome.lifetime.awaitInvalidation()
+                    is Acquisition.Using -> {
+                        outcome.access.release()
+                        BgDownloadLog.log("session.attachedForBackgroundEvents.async")
+                        done = true
+                    }
+                }
+            }
+        }
     }
 
     /** Once per process, independent of source/artifact readiness; an idle completed session stays closed. */
