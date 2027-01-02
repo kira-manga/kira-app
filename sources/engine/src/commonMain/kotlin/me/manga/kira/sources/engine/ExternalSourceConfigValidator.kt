@@ -278,11 +278,11 @@ class ExternalSourceConfigValidator(
 
         private val ALLOWED_URL_TEMPLATE_PREFIXES =
             listOf("{baseUrl}", "{imageBase}", "{itemUrl}", "{chapterUrl}")
-        private val TEMPLATE_VAR_REGEX = Regex("\\{[A-Za-z0-9_:-]+}")
+        private val TEMPLATE_VAR_REGEX = Regex("\\{[A-Za-z0-9_:-]+\\}")
         private val FORBIDDEN_CSS_REGEX_PATTERN =
             Regex("(?i):matches(?:own|wholetext|wholeowntext)?\\s*\\(|\\[[^\\]]*~=")
         private val UNSAFE_REGEX_FEATURE =
-            Regex("""\(\?[=!<]|(?<!\\)\(\?>|(?<!\\)\\[1-9]|(?<!\\)\\k<|[+*?}]\+""")
+            Regex("""\(\?[=!<]|(?<!\\)\(\?>|(?<!\\)\\[1-9]|(?<!\\)\\k<|[+*?\}]\+""")
 
         /**
          * Static portable ReDoS-safety check: rejects lookarounds, atomic groups, backreferences,
