@@ -34,7 +34,10 @@ internal class AndroidChallengeWorkQueue(android: AndroidChallengeCase) : AutoCl
 
     fun assertHeldRequests(count: Int) {
         val work = workManager.getWorkInfosForUniqueWork("mangaDownloadv2").get(GATE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        assertEquals(count, work.size)
+        // DownloadRepositoryImpl bounds pending unique chains so an existing ENQUEUED/BLOCKED
+        // worker drains subsequent retries instead of appending duplicate work chains.
+        val expectedWorkCount = if (count > 0) 1 else 0
+        assertEquals(expectedWorkCount, work.size)
         assertTrue(work.all { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED })
     }
 

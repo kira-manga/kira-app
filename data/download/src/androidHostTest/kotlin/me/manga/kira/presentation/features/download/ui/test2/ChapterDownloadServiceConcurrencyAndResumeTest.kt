@@ -84,7 +84,6 @@ class ChapterDownloadServiceConcurrencyAndResumeTest {
                 val service = createService(storage, rows, client)
                 val claim = assertNotNull(rows.artifacts.claim(rows.download()))
                 val states = service.downloadChapterC(rows.original.saved, pages, claim).toList()
-                assertTrue(rows.artifacts.settle(claim, retainFailedPages = true))
 
                 assertEquals(EXPECTED_CONCURRENCY, maxConcurrent.get())
                 val progressCounts = states.filterIsInstance<DownloadState.InProgress>().map { it.downloadedImages }
@@ -95,6 +94,7 @@ class ChapterDownloadServiceConcurrencyAndResumeTest {
                 storage.assertImages(expectedPaths)
                 val chapterDir = File(storage.mangaDirectory, "chapter_${rows.original.saved.id}")
                 assertFalse(File(chapterDir, RESUME_MANIFEST_NAME).exists())
+                assertTrue(rows.artifacts.settle(claim, retainFailedPages = true))
             } finally {
                 client.close()
             }
@@ -226,7 +226,6 @@ class ChapterDownloadServiceConcurrencyAndResumeTest {
                 val retryClaim = assertNotNull(rows.artifacts.retry(rows.download()))
                 val service = createService(storage, rows, retryClient)
                 val retryStates = service.downloadChapterC(rows.original.saved, pages, retryClaim).toList()
-                assertTrue(rows.artifacts.settle(retryClaim, retainFailedPages = true))
 
                 val complete = assertIs<DownloadState.Complete>(retryStates.last())
                 val expectedPaths = storage.imagePaths(rows.original.saved.id, RESUME_PAGE_COUNT)
@@ -234,6 +233,7 @@ class ChapterDownloadServiceConcurrencyAndResumeTest {
                 assertEquals(listOf(CORRUPT_PAGE_INDEX, DUPLICATE_PAGE_INDEX), retriedIndices.sorted())
                 storage.assertImages(expectedPaths)
                 assertFalse(File(chapterDir, RESUME_MANIFEST_NAME).exists())
+                assertTrue(rows.artifacts.settle(retryClaim, retainFailedPages = true))
             } finally {
                 retryClient.close()
             }
