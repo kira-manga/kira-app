@@ -28,30 +28,54 @@ data class ReconcilePlan(
  *    duplicate transfers on rapid pumps / resume.
  */
 object BackgroundReconciler {
+    const val DEFAULT_PAGE_WINDOW_SIZE = 16
+
     fun plan(
         manifest: DownloadManifest,
         pagesOnDisk: Set<Int>,
         inFlightPages: Set<Int>,
         maxAttempts: Int,
+        maxInFlightPages: Int = DEFAULT_PAGE_WINDOW_SIZE,
     ): ReconcilePlan {
-        if (!manifest.hasValidPageRoster()) {
-            return ReconcilePlan(emptyList(), false, manifest.pages.firstOrNull()?.index ?: 0)
+        val policyRejected = manifest.pages.firstOrNull { it.policyRejected }
+        return when {
+            !manifest.hasValidPageRoster() ->
+                ReconcilePlan(emptyList(), false, manifest.pages.firstOrNull()?.index ?: 0)
+            policyRejected != null ->
+                ReconcilePlan(emptyList(), false, policyRejected.index)
+            else -> planMissingPages(manifest, pagesOnDisk, inFlightPages, maxAttempts, maxInFlightPages)
         }
-        manifest.pages.firstOrNull { it.policyRejected }?.let { return ReconcilePlan(emptyList(), false, it.index) }
+    }
+
+    private fun planMissingPages(
+        manifest: DownloadManifest,
+        pagesOnDisk: Set<Int>,
+        inFlightPages: Set<Int>,
+        maxAttempts: Int,
+        maxInFlightPages: Int,
+    ): ReconcilePlan {
         val missing = manifest.pages.filter { it.index !in pagesOnDisk }
-        if (missing.isEmpty()) {
-            return ReconcilePlan(toEnqueue = emptyList(), isComplete = true, failedPageIndex = null)
-        }
         // A missing, not-in-flight page that has exhausted its retries dooms the chapter. (A page that
         // is over budget but still in-flight is left to finish — we don't fail while a task is live.)
         val exhausted = missing.firstOrNull { it.index !in inFlightPages && it.attempts >= maxAttempts }
-        if (exhausted != null) {
-            return ReconcilePlan(toEnqueue = emptyList(), isComplete = false, failedPageIndex = exhausted.index)
+        return when {
+            missing.isEmpty() -> ReconcilePlan(toEnqueue = emptyList(), isComplete = true, failedPageIndex = null)
+            exhausted != null ->
+                ReconcilePlan(toEnqueue = emptyList(), isComplete = false, failedPageIndex = exhausted.index)
+            else -> {
+                val activeInFlight = missing.count { it.index in inFlightPages }
+                val availableSlots = (maxInFlightPages - activeInFlight).coerceAtLeast(0)
+                val toEnqueue =
+                    if (availableSlots == 0) {
+                        emptyList()
+                    } else {
+                        missing
+                            .filter { it.index !in inFlightPages && it.attempts < maxAttempts }
+                            .take(availableSlots)
+                            .map { it.index }
+                    }
+                ReconcilePlan(toEnqueue = toEnqueue, isComplete = false, failedPageIndex = null)
+            }
         }
-        val toEnqueue =
-            missing
-                .filter { it.index !in inFlightPages && it.attempts < maxAttempts }
-                .map { it.index }
-        return ReconcilePlan(toEnqueue = toEnqueue, isComplete = false, failedPageIndex = null)
     }
 }

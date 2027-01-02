@@ -201,8 +201,7 @@ class IosCbzWriter internal constructor(
     ): ArchivedCbzEntry {
         if (page.isEmpty()) throw IOException("CBZ encoder produced an empty page")
         val name = "page_${index.toString().padStart(PAGE_NUMBER_PAD_WIDTH, '0')}.$extension"
-        val checksum = crc32(page)
-        zip.writeEntry(name, page)
+        val checksum = zip.writeEntry(name, page)
         return ArchivedCbzEntry(name, page.size.toLong(), checksum)
     }
 

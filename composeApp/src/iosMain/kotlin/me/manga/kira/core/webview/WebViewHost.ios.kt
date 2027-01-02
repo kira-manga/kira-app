@@ -35,10 +35,12 @@ import platform.WebKit.WKNavigationActionPolicy
 import platform.WebKit.WKNavigationDelegateProtocol
 import platform.WebKit.WKWebView
 import platform.WebKit.WKWebViewConfiguration
+import platform.WebKit.WKWebsiteDataStore
 import platform.darwin.NSObject
 import kotlin.coroutines.coroutineContext
 
 @OptIn(ExperimentalForeignApi::class)
+@Suppress("FunctionNaming", "LongParameterList", "LongMethod", "ktlint:standard:function-naming")
 @Composable
 actual fun WebViewHost(
     url: String,
@@ -48,6 +50,7 @@ actual fun WebViewHost(
     onUserAgentResolved: (userAgent: String) -> Unit,
     controller: WebViewController?,
     allowNavigation: ((url: String, isMainFrame: Boolean) -> Boolean)?,
+    isolatedCookies: Boolean,
     modifier: Modifier,
 ) {
     val iosController = controller as? IosWebViewController
@@ -71,8 +74,15 @@ actual fun WebViewHost(
 
     val delegate = remember(iosController) { WebViewDelegate(iosController) { hostState.value } }
     val webView =
-        remember(delegate) {
-            val config = WKWebViewConfiguration()
+        remember(delegate, isolatedCookies) {
+            val config =
+                WKWebViewConfiguration().apply {
+                    if (isolatedCookies) {
+                        // External `ext:*` sessions use an ephemeral store so official WebView
+                        // cookies can never leak into or be overwritten by an external source.
+                        websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore()
+                    }
+                }
             WKWebView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0), configuration = config).apply {
                 userAgent?.let { customUserAgent = it }
                 navigationDelegate = delegate
@@ -259,8 +269,7 @@ private class IosWebViewController : WebViewController {
 }
 
 @Composable
-actual fun rememberWebViewController(): WebViewController =
-    remember { IosWebViewController() }
+actual fun rememberWebViewController(): WebViewController = remember { IosWebViewController() }
 
 /**
  * Build the `name=value; …` Cookie header for [targetHost] from a `WKHTTPCookieStore` cookie list,
@@ -270,7 +279,10 @@ actual fun rememberWebViewController(): WebViewController =
  * identical header.
  */
 @OptIn(ExperimentalForeignApi::class)
-private fun buildHostCookieHeader(rawCookies: List<*>?, targetHost: String?): String {
+private fun buildHostCookieHeader(
+    rawCookies: List<*>?,
+    targetHost: String?,
+): String {
     val cookies = rawCookies ?: return ""
     return buildString {
         var first = true
@@ -281,8 +293,9 @@ private fun buildHostCookieHeader(rawCookies: List<*>?, targetHost: String?): St
                 return@forEach
             }
             val domain = cookie.domain.lowercase().trimStart('.')
-            val matches = targetHost != null &&
-                (targetHost == domain || targetHost.endsWith(".$domain"))
+            val matches =
+                targetHost != null &&
+                    (targetHost == domain || targetHost.endsWith(".$domain"))
             if (matches) {
                 if (!first) append("; ")
                 append(cookie.name)
@@ -313,7 +326,8 @@ private data class IosWebViewHostState(
 private class WebViewDelegate(
     private val controller: IosWebViewController?,
     private val current: () -> IosWebViewHostState,
-) : NSObject(), WKNavigationDelegateProtocol {
+) : NSObject(),
+    WKNavigationDelegateProtocol {
     var disposed: Boolean = false
 
     // GAP-WV-01 same-host sandbox: WKWebView's pre-commit gate. When a predicate is supplied and
@@ -342,7 +356,10 @@ private class WebViewDelegate(
         decisionHandler(policy)
     }
 
-    override fun webView(webView: WKWebView, didFinishNavigation: WKNavigation?) {
+    override fun webView(
+        webView: WKWebView,
+        didFinishNavigation: WKNavigation?,
+    ) {
         if (disposed) return
         val state = current()
         controller?.onLoadingFinished(webView)

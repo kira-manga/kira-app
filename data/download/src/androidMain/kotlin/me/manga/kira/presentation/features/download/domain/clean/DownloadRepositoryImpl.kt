@@ -1,21 +1,32 @@
 package me.manga.kira.presentation.features.download.domain.clean
 
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.WorkRequest
+import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
-import me.manga.kira.data.download.artifacts.ChapterDownloadArtifacts
+import kotlinx.coroutines.withContext
 import me.manga.kira.core.util.data_classes.HandelDataClasses.toChapterDownloadEntity
+import me.manga.kira.data.download.artifacts.ChapterDownloadArtifacts
 import me.manga.kira.data.local.dao.ChapterDownloadDao
 import me.manga.kira.data.local.entity.ChapterDownloadEntity
 import me.manga.kira.data.local.entity.SavedChapterEntity
 import me.manga.kira.domain.model.downloads.DownloadedChapter
 import me.manga.kira.platform.download.DownloadOperationExclusion
+import me.manga.kira.presentation.features.download.data.DownloadingState
 import me.manga.kira.presentation.features.download.domain.ChapterDownloadService
 import me.manga.kira.presentation.features.download.ui.test2.DownloadWorkerV2
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * Phase 8.14 port of upstream `presentation/features/download/domain/clean/DownloadRepositoryImpl`.
@@ -58,76 +69,110 @@ class DownloadRepositoryImpl(
     private val artifacts: ChapterDownloadArtifacts,
     private val operations: DownloadOperationExclusion,
 ) : DownloadRepository {
+    private val log = Logger.withTag(TAG)
 
     private companion object {
-        private const val WORK_NAME = "mangaDownloadv2"
+        private const val TAG = "DownloadRepositoryImpl"
+        private const val WORK_NAME = DownloadWorkerV2.WORK_NAME
     }
 
     override fun observeAllDownloads(): Flow<List<ChapterDownloadEntity>> = dao.observeAllDownloads()
 
-    private fun enqueueRequest(policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) =
+    private suspend fun enqueueRequest(policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
+        if (policy == ExistingWorkPolicy.APPEND_OR_REPLACE && hasPendingDownloadWork(workManager, log)) return
         OneTimeWorkRequestBuilder<DownloadWorkerV2>()
             .setConstraints(
-                Constraints.Builder()
+                Constraints
+                    .Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build(),
-            )
-            .build()
+            ).setBackoffCriteria(
+                BackoffPolicy.EXPONENTIAL,
+                WorkRequest.MIN_BACKOFF_MILLIS,
+                TimeUnit.MILLISECONDS,
+            ).build()
             .also { workManager.enqueueUniqueWork(WORK_NAME, policy, it) }
+    }
+
+    private suspend fun enqueueIfQueued() {
+        if (dao.countByState(DownloadingState.QUEUED) > 0) {
+            enqueueRequest(ExistingWorkPolicy.APPEND_OR_REPLACE)
+        }
+    }
 
     override suspend fun enqueueChapterDownload(
         chapter: SavedChapterEntity,
         title: String,
         mangaApi: String,
-    ): Unit = operations.withOperation {
-        val claim = artifacts.enqueue(chapter, chapter.toChapterDownloadEntity(apiName = mangaApi, title = title))
-        if (claim != null) enqueueRequest(ExistingWorkPolicy.APPEND_OR_REPLACE)
-    }
+    ): Unit =
+        operations.withOperation {
+            val claim = artifacts.enqueue(chapter, chapter.toChapterDownloadEntity(apiName = mangaApi, title = title))
+            if (claim != null) enqueueRequest(ExistingWorkPolicy.APPEND_OR_REPLACE)
+        }
 
-    override suspend fun retryChapterDownload(expected: ChapterDownloadEntity): Boolean = operations.withOperation {
-        if (artifacts.retry(expected) == null) return@withOperation false
-        enqueueRequest(ExistingWorkPolicy.APPEND_OR_REPLACE)
-        true
-    }
+    override suspend fun retryChapterDownload(expected: ChapterDownloadEntity): Boolean =
+        operations.withOperation {
+            if (artifacts.retry(expected) == null) return@withOperation false
+            enqueueRequest(ExistingWorkPolicy.APPEND_OR_REPLACE)
+            true
+        }
 
-    override suspend fun deleteDownload(chapterId: Long): Unit = operations.withOperation {
-        val row = dao.getDownloadByChapter(chapterId) ?: return@withOperation
-        var stopped = false
-        try {
-            check(artifacts.deleteAttempt(row) { claim ->
+    override suspend fun deleteDownload(chapterId: Long): Unit =
+        operations.withOperation {
+            val row = dao.getDownloadByChapter(chapterId) ?: return@withOperation
+            var stopped = false
+            try {
+                check(
+                    artifacts.deleteAttempt(row) { claim ->
+                        artifacts.ownership.requestStopIfProducing(claim) {
+                            stopped = true
+                            workManager.cancelUniqueWork(WORK_NAME)
+                        }
+                    },
+                ) { "Download cleanup could not be settled" }
+            } finally {
+                // One failed chapter must not strand other queued chapters after the shared worker stops.
+                if (stopped) enqueueIfQueued()
+            }
+        }
+
+    override suspend fun onCancel(chapterId: Long): Unit =
+        operations.withOperation {
+            val claim =
+                artifacts.cancel(chapterId, DownloadedChapter.CANCELLED_BY_USER_SENTINEL)
+                    ?: return@withOperation
+            var stopped = false
+            try {
                 artifacts.ownership.requestStopIfProducing(claim) {
                     stopped = true
                     workManager.cancelUniqueWork(WORK_NAME)
                 }
-            }) { "Download cleanup could not be settled" }
-        } finally {
-            // One failed chapter must not strand other queued chapters after the shared worker stops.
-            if (stopped) enqueueRequest(ExistingWorkPolicy.APPEND_OR_REPLACE)
+                check(artifacts.settleCancelled(claim)) { "Download cleanup could not be settled" }
+            } finally {
+                if (stopped) enqueueIfQueued()
+            }
         }
-    }
 
-    override suspend fun onCancel(chapterId: Long): Unit = operations.withOperation {
-        val claim = artifacts.cancel(chapterId, DownloadedChapter.CANCELLED_BY_USER_SENTINEL) ?: return@withOperation
-        try {
-            workManager.cancelUniqueWork(WORK_NAME)
-            check(artifacts.settleCancelled(claim)) { "Download cleanup could not be settled" }
-        } finally {
-            enqueueRequest(ExistingWorkPolicy.APPEND_OR_REPLACE)
-        }
-    }
-
-    override suspend fun cancelARunningChapter(chapterId: Long, mangaId: Long) {
+    override suspend fun cancelARunningChapter(
+        chapterId: Long,
+        mangaId: Long,
+    ) {
         onCancel(chapterId)
     }
 
-    override suspend fun cancelAllDownloads(): Unit = operations.withOperation {
-        val active = dao.observeAllDownloads().first().filter { DownloadRecovery.isActiveDownloadState(it.state) }
-        val claims = active.mapNotNull { artifacts.cancel(it.chapterId, DownloadedChapter.CANCELLED_BY_USER_SENTINEL) }
-        workManager.cancelUniqueWork(WORK_NAME)
-        var settled = true
-        claims.forEach { if (!artifacts.settleCancelled(it)) settled = false }
-        check(settled) { "Download cleanup could not be settled" }
-    }
+    override suspend fun cancelAllDownloads(): Unit =
+        operations.withOperation {
+            val active =
+                dao.observeAllDownloads().first().filter { DownloadRecovery.isActiveDownloadState(it.state) }
+            val claims =
+                active.mapNotNull {
+                    artifacts.cancel(it.chapterId, DownloadedChapter.CANCELLED_BY_USER_SENTINEL)
+                }
+            workManager.cancelUniqueWork(WORK_NAME)
+            var settled = true
+            claims.forEach { if (!artifacts.settleCancelled(it)) settled = false }
+            check(settled) { "Download cleanup could not be settled" }
+        }
 
     // Restart-freeze fix (2026-06-02). Reset rows orphaned in RUNNING / COMPRESSING by a previous
     // process back to QUEUED, then re-post the unique download work so WorkManager drains the
@@ -138,11 +183,41 @@ class DownloadRepositoryImpl(
     // seeing the row we just re-QUEUED — re-freezing the exact download BUG 1 fixes. APPEND_OR_REPLACE
     // guarantees a drain pass runs AFTER any current work (appended), and REPLACEs a terminal/failed
     // chain, without cancelling a legitimately in-flight download (which REPLACE would).
-    override suspend fun reconcileInterruptedDownloads(): Unit = operations.withOperation {
-        dao.reEnqueueInterrupted(excludeChapterId = ActiveAndroidDownload.current())
-        enqueueRequest(ExistingWorkPolicy.APPEND_OR_REPLACE)
-    }
+    override suspend fun reconcileInterruptedDownloads(): Unit =
+        operations.withOperation {
+            dao.reEnqueueInterrupted(excludeChapterId = ActiveAndroidDownload.current())
+            enqueueIfQueued()
+        }
 }
+
+private suspend fun hasPendingDownloadWork(
+    workManager: WorkManager,
+    log: Logger,
+): Boolean =
+    withContext(Dispatchers.IO) {
+        try {
+            workManager
+                .getWorkInfosForUniqueWork(DownloadWorkerV2.WORK_NAME)
+                .get(WORK_INFO_QUERY_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: ExecutionException) {
+            log.w(e) { "Failed to inspect unique download work queue; proceeding with enqueue" }
+            false
+        } catch (e: InterruptedException) {
+            log.w(e) { "Interrupted while inspecting unique download work queue; proceeding with enqueue" }
+            false
+        } catch (e: TimeoutException) {
+            log.w(e) { "Timed out inspecting unique download work queue; proceeding with enqueue" }
+            false
+        } catch (e: IllegalStateException) {
+            log.w(e) { "WorkManager unavailable while inspecting download queue; proceeding with enqueue" }
+            false
+        }
+    }
+
+private const val WORK_INFO_QUERY_TIMEOUT_SECONDS = 5L
 
 /*
  * Audit-trail postscript (Phase 9.x.cluster255.staleKdocSweep.cascade, Task #712, 2026-05-29)

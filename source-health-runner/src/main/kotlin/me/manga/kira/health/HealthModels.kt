@@ -156,6 +156,42 @@ data class MigrationDryRunReport(
 )
 
 @Serializable
+data class ExternalRepoScenarioReport(
+    val status: StageStatus,
+    val externalRepoUrl: String,
+    val singleSourceUrl: String? = null,
+    val installedRepoIds: List<String> = emptyList(),
+    val externalSourceApis: List<String> = emptyList(),
+    val allSourcesOriginExternal: Boolean = false,
+    val allApisNamespaced: Boolean = false,
+    val foreignKeyViolations: Int = 0,
+    val sources: List<SourceHealthResult> = emptyList(),
+    val errorMessage: String? = null,
+    val elapsedMs: Long = 0L,
+)
+
+@Serializable
+data class CoexistenceScenarioReport(
+    val status: StageStatus,
+    val externalRepoUrl: String,
+    val externalRepoId: String = "",
+    val overlappingSourcePairs: List<String> = emptyList(),
+    val officialSourcesVerified: List<SourceHealthResult> = emptyList(),
+    val externalSourcesVerified: List<SourceHealthResult> = emptyList(),
+    val registryResolvedBoth: Boolean = false,
+    val hostTrustOfficialFirst: Boolean = false,
+    val hostTrustExternalOwnExactOrigin: Boolean = false,
+    val distinctSavedMangaRows: Int = 0,
+    val distinctWorkKeys: Boolean = false,
+    val foreignKeyViolations: Int = 0,
+    val headerBucketsIsolated: Boolean = false,
+    val toggleAndRefreshSucceeded: Boolean = false,
+    val removeRepoLeftOfficialIntact: Boolean = false,
+    val errorMessage: String? = null,
+    val elapsedMs: Long = 0L,
+)
+
+@Serializable
 data class SourceHealthReport(
     val schemaVersion: String = SCHEMA_VERSION,
     val generatedAt: String,
@@ -170,6 +206,8 @@ data class SourceHealthReport(
     val challengeBlockedCount: Int,
     val sources: List<SourceHealthResult>,
     val migrationDryRun: MigrationDryRunReport,
+    val externalRepoScenario: ExternalRepoScenarioReport? = null,
+    val coexistenceScenario: CoexistenceScenarioReport? = null,
 ) {
     companion object {
         const val SCHEMA_VERSION = "source-health-report.v1"
@@ -201,6 +239,9 @@ data class RunnerCliOptions(
     val jsonOut: String = DEFAULT_JSON_OUT,
     val mdOut: String = DEFAULT_MD_OUT,
     val failOn: FailOnMode = FailOnMode.HARD,
+    val externalRepoUrl: String = "",
+    val singleSourceUrl: String = "",
+    val coexistence: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_CATALOG_BASE_URL = "https://api.kiramanga.me"
@@ -236,6 +277,9 @@ fun parseCliArgs(
     val jsonOut = parsed["json-out"] ?: env["SOURCE_HEALTH_JSON_OUT"] ?: RunnerCliOptions.DEFAULT_JSON_OUT
     val mdOut = parsed["md-out"] ?: env["SOURCE_HEALTH_MD_OUT"] ?: RunnerCliOptions.DEFAULT_MD_OUT
     val failOnRaw = parsed["fail-on"] ?: env["SOURCE_HEALTH_FAIL_ON"] ?: FailOnMode.HARD.cliName
+    val externalRepoUrl = parsed["external-repo-url"] ?: env["SOURCE_HEALTH_EXTERNAL_REPO_URL"] ?: ""
+    val singleSourceUrl = parsed["single-source-url"] ?: env["SOURCE_HEALTH_SINGLE_SOURCE_URL"] ?: ""
+    val coexistenceRaw = parsed["coexistence"] ?: env["SOURCE_HEALTH_COEXISTENCE"] ?: "false"
 
     val apis =
         if (apisRaw.isBlank() || apisRaw.equals("all", ignoreCase = true)) {
@@ -258,8 +302,13 @@ fun parseCliArgs(
         jsonOut = jsonOut.trim(),
         mdOut = mdOut.trim(),
         failOn = FailOnMode.parse(failOnRaw),
+        externalRepoUrl = externalRepoUrl.trim(),
+        singleSourceUrl = singleSourceUrl.trim(),
+        coexistence = parseBooleanFlag(coexistenceRaw),
     )
 }
+
+private fun parseBooleanFlag(raw: String): Boolean = raw.trim().lowercase() in setOf("true", "1", "yes")
 
 private fun parseFlagMap(args: Array<String>): Map<String, String> {
     val result = LinkedHashMap<String, String>()
@@ -274,6 +323,8 @@ private fun parseFlagMap(args: Array<String>): Map<String, String> {
             } else if (index + 1 < args.size && !args[index + 1].startsWith("--")) {
                 result[stripped] = args[index + 1]
                 index++
+            } else if (stripped.isNotEmpty()) {
+                result[stripped] = "true"
             }
         }
         index++

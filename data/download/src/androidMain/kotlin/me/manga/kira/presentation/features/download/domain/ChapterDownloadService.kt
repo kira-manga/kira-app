@@ -2,36 +2,61 @@ package me.manga.kira.presentation.features.download.domain
 
 import android.content.Context
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import me.manga.kira.core.cbz.OptimizedCbzManager
 import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.data.download.artifacts.ChapterDownloadArtifacts
 import me.manga.kira.data.local.entity.ChapterArtifactClaim
 import me.manga.kira.data.local.entity.SavedChapterEntity
-import me.manga.kira.platform.storage.DataStoreHelper
+import me.manga.kira.platform.media.PageByteLimitExceeded
 import me.manga.kira.platform.media.PageBytePolicy
+import me.manga.kira.platform.media.PageInspection
+import me.manga.kira.platform.media.PageMediaException
 import me.manga.kira.platform.media.PageMediaInspector
 import me.manga.kira.platform.media.publishPageSnapshot
+import me.manga.kira.platform.storage.DataStoreHelper
 import me.manga.kira.presentation.features.download.data.DownloadState
+import me.manga.kira.presentation.features.download.domain.clean.DownloadHttpStatusFailure
 import me.manga.kira.presentation.features.download.domain.clean.DownloadPage
 import me.manga.kira.presentation.features.download.domain.clean.HeaderRefreshRules
+import me.manga.kira.presentation.features.download.domain.clean.PageDownloadHttpException
 import me.manga.kira.presentation.features.download.domain.clean.PageDownloadRequest
 import me.manga.kira.presentation.features.download.domain.clean.PageDownloadTransfer
+import me.manga.kira.presentation.features.download.domain.clean.PageFileNames
 import me.manga.kira.presentation.features.download.domain.clean.downloadValidatedPage
 import me.manga.kira.presentation.features.download.domain.clean.requireUncachedPageClient
-import java.io.File
 import okio.FileSystem
+import okio.IOException
+import okio.Path
 import okio.Path.Companion.toPath
+import okio.buffer
+import okio.use
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.random.Random
 
 /**
  * Phase 8.14 port of upstream `presentation/features/download/domain/ChapterDownloadService`.
@@ -45,6 +70,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * stripped; Koin provides everything via `PlatformModule.android.kt`. Behaviour is
  * otherwise identical to upstream.
  */
+@Suppress("LongParameterList")
 class ChapterDownloadService(
     private val context: Context,
     private val persistence: ChapterDownloadPersistence,
@@ -52,6 +78,8 @@ class ChapterDownloadService(
     archive: ChapterDownloadArchive,
     private val artifacts: ChapterDownloadArtifacts,
     private val downloadDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(DOWNLOAD_PARALLELISM),
+    private val pageConcurrency: Int = DEFAULT_PAGE_CONCURRENCY,
+    private val maxPageAttempts: Int = DEFAULT_MAX_PAGE_ATTEMPTS,
 ) {
     private val httpClient: HttpClient = pageTransfer.httpClient
     private val mediaInspector: PageMediaInspector = pageTransfer.mediaInspector
@@ -62,6 +90,8 @@ class ChapterDownloadService(
 
     init {
         requireUncachedPageClient(httpClient)
+        require(pageConcurrency >= 1) { "pageConcurrency must be at least 1" }
+        require(maxPageAttempts >= 1) { "maxPageAttempts must be at least 1" }
     }
 
     fun downloadChapterC(
@@ -69,11 +99,12 @@ class ChapterDownloadService(
         pages: List<DownloadPage>,
         claim: ChapterArtifactClaim,
         api: String? = null,
-    ): Flow<DownloadState> = flow {
-        artifacts.ownership.producing(claim) {
-            downloadChapterBatch(chapter, pages, claim, api).collect { emit(it) }
-        }
-    }.flowOn(downloadDispatcher)
+    ): Flow<DownloadState> =
+        flow {
+            artifacts.ownership.producing(claim) {
+                downloadChapterBatch(chapter, pages, claim, api).collect { emit(it) }
+            }
+        }.flowOn(downloadDispatcher)
 
     @Suppress("LongParameterList")
     suspend fun downloadImage(
@@ -84,23 +115,22 @@ class ChapterDownloadService(
         pageHeaders: Map<String, String>,
         claim: ChapterArtifactClaim,
         api: String? = null,
-    ): String =
-        withContext(Dispatchers.IO) {
-            val directory = File(context.filesDir, "manga/$mangaId/chapter_$chapterId").absolutePath.toPath()
-            downloadValidatedPage(
-                httpClient,
-                PageDownloadRequest(imageUrl, pageHeaders, directory, imageIndex, api = api),
-                FileSystem.SYSTEM,
-                mediaInspector,
-                pageBytePolicy,
-                hostTrust = hostTrust,
-                publish = { temporary, metadata ->
-                    artifacts.ownership.files(claim) {
-                        publishPageSnapshot(FileSystem.SYSTEM, temporary, imageIndex, metadata)
-                    } ?: throw CancellationException("Download attempt retired")
-                },
-            ).toString()
-        }
+    ): String {
+        val directory = chapterDirectory(context, mangaId, chapterId)
+        return downloadValidatedPage(
+            httpClient,
+            PageDownloadRequest(imageUrl, pageHeaders, directory, imageIndex, api = api),
+            FileSystem.SYSTEM,
+            mediaInspector,
+            pageBytePolicy,
+            hostTrust = hostTrust,
+            publish = { temporary, metadata ->
+                artifacts.ownership.files(claim) {
+                    publishPageSnapshot(FileSystem.SYSTEM, temporary, imageIndex, metadata)
+                } ?: throw CancellationException("Download attempt retired")
+            },
+        ).toString()
+    }
 
     private fun downloadChapterBatch(
         chapter: SavedChapterEntity,
@@ -111,54 +141,157 @@ class ChapterDownloadService(
         flow {
             require(pages.isNotEmpty()) { "No images to download" }
 
-            val total = pages.size
-            val paths = mutableListOf<String>()
             val useCbz = dataStoreHelper.useCbzFormatFlow.first()
+            val chapterDir = chapterDirectory(context, chapter.mangaId, chapter.id)
+            val resumeEnabled = prepareResumeManifestState(FileSystem.SYSTEM, chapterDir, chapter.url, pages)
+            val batch = ChapterBatchContext(chapter, pages, claim, api, chapterDir, resumeEnabled)
 
             // Cancellation propagates to the sole collector, which owns cleanup after flowOn
             // unwinds. Producer-side deletion would race an already-committed Complete.
-            for ((index, page) in pages.withIndex()) {
-                val url = page.url
-                currentCoroutineContext().ensureActive()
-                emit(DownloadState.InProgress(total, index, url))
-
-                val path = downloadImage(url, chapter.mangaId, chapter.id, index, page.headers, claim, api)
-                paths += path
-            }
-
-            if (useCbz) {
-                emit(DownloadState.Compressing(paths.size))
-
-                try {
-                    currentCoroutineContext().ensureActive()
-
-                    val cbzPath =
-                        artifacts.ownership.files(claim) {
-                            optimizedCbzManager.createCbzParallel(paths, chapter.mangaId, chapter.id)
-                        } ?: throw CancellationException("Download attempt retired")
-                    currentCoroutineContext().ensureActive()
-
-                    artifacts.preparePaths(claim) { persistence.savePaths(chapter.id, listOf(cbzPath)) }
-                    emit(DownloadState.Complete(listOf(cbzPath)))
-                } catch (e: CancellationException) {
-                    // This branch must precede Throwable: a system stop is not a compression error.
-                    throw e
-                } catch (e: Throwable) {
-                    // A native fault or an exception mentioning "memory" is not permission to
-                    // report success. Preserve original pages/previous archive; the collector owns
-                    // cancellation cleanup, and only a typed preflight policy can allow fallback.
-                    artifacts.fail(claim, "Compression failed: ${e.message}")
-                    emit(DownloadState.Error(e, paths.size, total))
-                }
+            if (pageConcurrency == 1) {
+                downloadPagesSequentially(batch)
             } else {
-                artifacts.preparePaths(claim) { persistence.savePaths(chapter.id, paths) }
-                emit(DownloadState.Complete(paths))
+                downloadPagesConcurrently(batch).collect { emit(it) }
             }
+
+            val paths = batch.orderedPaths.map { checkNotNull(it) { "Missing downloaded page path" } }
+            val manifestPath = batch.chapterDir / RESUME_MANIFEST_FILE_NAME
+            if (FileSystem.SYSTEM.exists(manifestPath)) {
+                artifacts.ownership.files(claim) { FileSystem.SYSTEM.delete(manifestPath, mustExist = false) }
+            }
+            finalizeChapter(chapter, claim, paths, useCbz)
         }.catch { e ->
             if (e is CancellationException) throw e
             artifacts.fail(claim, HeaderRefreshRules.persistedFailureMessage(e))
             emit(DownloadState.Error(e, 0, pages.size))
         }
+
+    private suspend fun FlowCollector<DownloadState>.downloadPagesSequentially(batch: ChapterBatchContext) {
+        val total = batch.pages.size
+        for ((index, page) in batch.pages.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            emit(DownloadState.InProgress(total, index, page.url))
+            batch.orderedPaths[index] = resolveOrDownloadPage(batch, index, page)
+            batch.completedCount.incrementAndGet()
+        }
+    }
+
+    private fun downloadPagesConcurrently(batch: ChapterBatchContext): Flow<DownloadState> =
+        channelFlow {
+            val total = batch.pages.size
+            val semaphore = Semaphore(pageConcurrency)
+            val progressMutex = Mutex()
+            coroutineScope {
+                val jobs =
+                    batch.pages.mapIndexed { index, page ->
+                        async(downloadDispatcher) {
+                            semaphore.withPermit {
+                                currentCoroutineContext().ensureActive()
+                                val path = resolveOrDownloadPage(batch, index, page)
+                                batch.orderedPaths[index] = path
+                                progressMutex.withLock {
+                                    val completed = batch.completedCount.incrementAndGet()
+                                    send(DownloadState.InProgress(total, completed, page.url))
+                                }
+                            }
+                        }
+                    }
+                jobs.awaitAll()
+            }
+        }
+
+    private suspend fun resolveOrDownloadPage(
+        batch: ChapterBatchContext,
+        index: Int,
+        page: DownloadPage,
+    ): String {
+        if (batch.resumeEnabled) {
+            val cached =
+                findReusablePage(
+                    system = FileSystem.SYSTEM,
+                    directory = batch.chapterDir,
+                    pageIndex = index,
+                    policy = pageBytePolicy,
+                    inspector = mediaInspector,
+                )
+            if (cached != null) return cached
+        }
+        return downloadImageWithRetry(batch, index, page)
+    }
+
+    private suspend fun downloadImageWithRetry(
+        batch: ChapterBatchContext,
+        imageIndex: Int,
+        page: DownloadPage,
+    ): String {
+        var attempt = 0
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            attempt++
+            val result =
+                runCatching {
+                    downloadValidatedPage(
+                        httpClient,
+                        PageDownloadRequest(page.url, page.headers, batch.chapterDir, imageIndex, api = batch.api),
+                        FileSystem.SYSTEM,
+                        mediaInspector,
+                        pageBytePolicy,
+                        hostTrust = hostTrust,
+                        publish = { temporary, metadata ->
+                            artifacts.ownership.files(batch.claim) {
+                                val published = publishPageSnapshot(FileSystem.SYSTEM, temporary, imageIndex, metadata)
+                                if (batch.manifestWritten.compareAndSet(false, true)) {
+                                    writeResumeManifestBestEffort(
+                                        FileSystem.SYSTEM,
+                                        batch.chapterDir,
+                                        batch.chapter.url,
+                                        batch.pages,
+                                        batch.manifestWritten,
+                                    )
+                                }
+                                published
+                            } ?: throw CancellationException("Download attempt retired")
+                        },
+                    ).toString()
+                }
+            val failure = result.exceptionOrNull() ?: return result.getOrThrow()
+            if (!isRetryableTransportFailure(failure) || attempt >= maxPageAttempts) throw failure
+            delay(RETRY_BASE_DELAY_MS * attempt)
+        }
+    }
+
+    private suspend fun FlowCollector<DownloadState>.finalizeChapter(
+        chapter: SavedChapterEntity,
+        claim: ChapterArtifactClaim,
+        paths: List<String>,
+        useCbz: Boolean,
+    ) {
+        if (!useCbz) {
+            artifacts.preparePaths(claim) { persistence.savePaths(chapter.id, paths) }
+            emit(DownloadState.Complete(paths))
+            return
+        }
+        emit(DownloadState.Compressing(paths.size))
+        try {
+            currentCoroutineContext().ensureActive()
+            val cbzPath =
+                artifacts.ownership.files(claim) {
+                    optimizedCbzManager.createCbzParallel(paths, chapter.mangaId, chapter.id)
+                } ?: throw CancellationException("Download attempt retired")
+            currentCoroutineContext().ensureActive()
+            artifacts.preparePaths(claim) { persistence.savePaths(chapter.id, listOf(cbzPath)) }
+            emit(DownloadState.Complete(listOf(cbzPath)))
+        } catch (e: CancellationException) {
+            // This branch must precede Throwable: a system stop is not a compression error.
+            throw e
+        } catch (e: Throwable) {
+            // A native fault or an exception mentioning "memory" is not permission to
+            // report success. Preserve original pages/previous archive; the collector owns
+            // cancellation cleanup, and only a typed preflight policy can allow fallback.
+            artifacts.fail(claim, "Compression failed: ${e.message}")
+            emit(DownloadState.Error(e, paths.size, paths.size))
+        }
+    }
 
     fun deleteChapterFiles(
         mangaId: Long,
@@ -172,7 +305,121 @@ class ChapterDownloadService(
     }
 }
 
+private fun chapterDirectory(
+    context: Context,
+    mangaId: Long,
+    chapterId: Long,
+): Path = File(context.filesDir, "manga/$mangaId/chapter_$chapterId").absolutePath.toPath()
+
+private class ChapterBatchContext(
+    val chapter: SavedChapterEntity,
+    val pages: List<DownloadPage>,
+    val claim: ChapterArtifactClaim,
+    val api: String?,
+    val chapterDir: Path,
+    val resumeEnabled: Boolean,
+) {
+    val orderedPaths: Array<String?> = arrayOfNulls(pages.size)
+    val completedCount: AtomicInteger = AtomicInteger(0)
+    val manifestWritten: AtomicBoolean = AtomicBoolean(resumeEnabled)
+}
+
+@Serializable
+private data class ChapterResumeManifest(
+    val chapterUrl: String,
+    val pageUrls: List<String>,
+)
+
+private fun isRetryableTransportFailure(failure: Throwable): Boolean =
+    when (failure) {
+        is CancellationException -> false
+        is PageDownloadHttpException -> false
+        is DownloadHttpStatusFailure -> false
+        is PageMediaException -> false
+        is PageByteLimitExceeded -> false
+        is HttpRequestTimeoutException -> true
+        is IOException -> true
+        else -> false
+    }
+
+private fun prepareResumeManifestState(
+    system: FileSystem,
+    chapterDir: Path,
+    chapterUrl: String,
+    pages: List<DownloadPage>,
+): Boolean {
+    val manifestPath = chapterDir / RESUME_MANIFEST_FILE_NAME
+    val metadata = system.metadataOrNull(manifestPath)
+    if (metadata?.isRegularFile != true) return false
+    val decoded =
+        runCatching {
+            val text = system.source(manifestPath).buffer().use { it.readUtf8() }
+            resumeManifestJson.decodeFromString(ChapterResumeManifest.serializer(), text)
+        }.getOrNull()
+    val matches = decoded != null && decoded.chapterUrl == chapterUrl && decoded.pageUrls == pages.map { it.url }
+    if (!matches) {
+        runCatching { system.delete(manifestPath, mustExist = false) }
+    }
+    return matches
+}
+
+private fun writeResumeManifestBestEffort(
+    system: FileSystem,
+    chapterDir: Path,
+    chapterUrl: String,
+    pages: List<DownloadPage>,
+    manifestWritten: AtomicBoolean,
+) {
+    val manifest = ChapterResumeManifest(chapterUrl = chapterUrl, pageUrls = pages.map { it.url })
+    val text = resumeManifestJson.encodeToString(ChapterResumeManifest.serializer(), manifest)
+    val temporary = chapterDir / ".manifest-resume-${Random.nextLong().toULong().toString(TEMP_RADIX)}.tmp"
+    val target = chapterDir / RESUME_MANIFEST_FILE_NAME
+    var created = false
+    runCatching {
+        system.createDirectories(chapterDir)
+        val sink = system.sink(temporary, mustCreate = true)
+        created = true
+        sink.buffer().use { it.writeUtf8(text) }
+        system.atomicMove(temporary, target)
+        created = false
+    }.onFailure { failure ->
+        if (created) runCatching { system.delete(temporary, mustExist = false) }
+        manifestWritten.set(false)
+        if (failure is CancellationException) throw failure
+    }
+}
+
+private fun findReusablePage(
+    system: FileSystem,
+    directory: Path,
+    pageIndex: Int,
+    policy: PageBytePolicy,
+    inspector: PageMediaInspector,
+): String? {
+    val single =
+        if (!system.exists(directory)) {
+            null
+        } else {
+            runCatching {
+                system.list(directory).filter { PageFileNames.pageIndexFromName(it.name) == pageIndex }
+            }.getOrNull()?.singleOrNull()
+        }
+    val metadata = single?.let { system.metadataOrNull(it) }
+    val valid =
+        single != null &&
+            metadata?.isRegularFile == true &&
+            runCatching { policy.checkFileSize(metadata.size) }.isSuccess &&
+            inspector.inspect(single) is PageInspection.Valid
+    return if (valid) single.toString() else null
+}
+
 private const val DOWNLOAD_PARALLELISM = 6
+private const val DEFAULT_PAGE_CONCURRENCY = 4
+private const val DEFAULT_MAX_PAGE_ATTEMPTS = 3
+private const val RETRY_BASE_DELAY_MS = 200L
+private const val TEMP_RADIX = 16
+private const val RESUME_MANIFEST_FILE_NAME = ".resume-manifest.json"
+private val resumeManifestJson = Json { ignoreUnknownKeys = true }
 
 /* ----------------------------------------------------------------------------
  * Audit-trail postscript (Phase 9.x.cluster258.staleKdocSweep.cascade,

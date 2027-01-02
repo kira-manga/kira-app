@@ -47,12 +47,24 @@ val backupReworkModule: Module =
         single { RestoredDownloadPublisher(get(), get(), get(), get(), get()) }
         single { BackupMergeWriter(get(), get()) }
         single {
-            BackupImporter(backupDao = get(), mergeWriter = get(), preflight = get(), publisher = get())
+            BackupImporter(
+                backupDao = get(),
+                mergeWriter = get(),
+                preflight = get(),
+                publisher = get(),
+                externalRepoStore = get(),
+            )
         }
         single { BackupDownloadExporter(get(), get(), get(), get(), get()) }
         single<BackupExportProvenance> { FixedBackupExportProvenance(get<AppVersionProvider>().versionName, backupPlatformName()) }
         single {
-            BackupExporter(mergeWriter = get(), files = get(), downloads = get(), provenance = get())
+            BackupExporter(
+                mergeWriter = get(),
+                files = get(),
+                downloads = get(),
+                provenance = get(),
+                externalRepoStore = get(),
+            )
         }
         single<BackupRepository> { BackupRepositoryImpl(get(), get(), get(), get()) }
         factory { ExportBackupUseCase(get()) }

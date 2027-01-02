@@ -8,6 +8,7 @@ import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.encodeToString
 import me.manga.kira.core.util.runCatchingCancellable
 import me.manga.kira.data.backup.model.BackupChapter
+import me.manga.kira.data.backup.model.BackupExternalRepo
 import me.manga.kira.data.backup.model.BackupFile
 import me.manga.kira.data.backup.model.BackupManga
 import me.manga.kira.data.local.entity.SavedMangaEntity
@@ -16,6 +17,7 @@ import me.manga.kira.domain.model.backup.BackupScope
 import me.manga.kira.platform.backup.BackupZipWriter
 import me.manga.kira.platform.backup.ZipLimitExceededException
 import me.manga.kira.platform.filesystem.AppFileSystem
+import me.manga.kira.sources.contracts.ExternalRepoStore
 import okio.Path
 import okio.Path.Companion.toPath
 import okio.buffer
@@ -42,9 +44,20 @@ class BackupExporter(
     private val files: AppFileSystem,
     private val downloads: BackupDownloadExporter,
     private val provenance: BackupExportProvenance,
+    private val externalRepoStore: ExternalRepoStore? = null,
 ) {
-    internal suspend fun run(scope: BackupScope, includeDownloads: Boolean, run: BackupRun): BackupExportResult {
-        val snapshots = checkNotNull(mergeWriter.export(scope) { run.checkpoint(); false })
+    internal suspend fun run(
+        scope: BackupScope,
+        includeDownloads: Boolean,
+        run: BackupRun,
+    ): BackupExportResult {
+        val snapshots =
+            checkNotNull(
+                mergeWriter.export(scope) {
+                    run.checkpoint()
+                    false
+                },
+            )
         val saved = snapshots.filter { it.manga != null }
         val rows = saved.map { checkNotNull(it.manga) }
         run.update { it.copy(totalMangas = rows.size) }
@@ -52,22 +65,36 @@ class BackupExporter(
         if (content.packed.sumOf { it.sizeBytes } > MAX_PACKED_BYTES || content.packed.size + 1 > MAX_ARCHIVE_ENTRIES) {
             throw ZipLimitExceededException("Backup export exceeds ZIP32 limits")
         }
-        val document = BackupFile(
-            formatVersion = BACKUP_FORMAT_VERSION,
-            appVersion = provenance.appVersion,
-            dbVersion = BACKUP_DB_VERSION,
-            platform = provenance.platformName,
-            createdAtEpochMs = Clock.System.now().toEpochMilliseconds(),
-            includesDownloads = content.packed.isNotEmpty(),
-            mangas = content.mangas,
-            history =
-                snapshots.mapNotNull { snapshot ->
-                    snapshot.history?.toBackup(
-                        resolvedMangaUrl = snapshot.resolvedHistoryMangaUrl ?: snapshot.history.mangaUrl,
-                        resolvedChapterUrl = snapshot.resolvedHistoryChapterUrl ?: snapshot.history.chapterUrl,
+        val externalRepos =
+            externalRepoStore
+                ?.listAll()
+                .orEmpty()
+                .map { repo ->
+                    BackupExternalRepo(
+                        url = repo.url,
+                        name = repo.name,
+                        isEnabled = repo.isEnabled,
+                        addedAtEpochMs = repo.addedAtEpochMillis,
                     )
-                },
-        )
+                }
+        val document =
+            BackupFile(
+                formatVersion = BACKUP_FORMAT_VERSION,
+                appVersion = provenance.appVersion,
+                dbVersion = BACKUP_DB_VERSION,
+                platform = provenance.platformName,
+                createdAtEpochMs = Clock.System.now().toEpochMilliseconds(),
+                includesDownloads = content.packed.isNotEmpty(),
+                mangas = content.mangas,
+                history =
+                    snapshots.mapNotNull { snapshot ->
+                        snapshot.history?.toBackup(
+                            resolvedMangaUrl = snapshot.resolvedHistoryMangaUrl ?: snapshot.history.mangaUrl,
+                            resolvedChapterUrl = snapshot.resolvedHistoryChapterUrl ?: snapshot.history.chapterUrl,
+                        )
+                    },
+                externalRepos = externalRepos,
+            )
         return writeArchive(document, suggestedFileName(scope, rows), content, run)
     }
 
@@ -101,15 +128,22 @@ class BackupExporter(
         snapshots: List<BackupExportChapter>,
         includeDownloads: Boolean,
         content: ExportContent,
-    ): List<BackupChapter> = snapshots.map { snapshot ->
-        val chapter = snapshot.row
-        val packed = if (includeDownloads && chapter.isDownloaded) {
-            downloads.candidate(chapter, "$DOWNLOADS_DIR/${content.packed.size}.cbz")
-        } else null
-        if (packed != null) content.packed += packed
-        else if (includeDownloads && chapter.isDownloaded) content.skippedLoose++
-        chapter.toBackup(snapshot.pageIndex, packed?.entryName, resolvedUrl = snapshot.resolvedUrl)
-    }
+    ): List<BackupChapter> =
+        snapshots.map { snapshot ->
+            val chapter = snapshot.row
+            val packed =
+                if (includeDownloads && chapter.isDownloaded) {
+                    downloads.candidate(chapter, "$DOWNLOADS_DIR/${content.packed.size}.cbz")
+                } else {
+                    null
+                }
+            if (packed != null) {
+                content.packed += packed
+            } else if (includeDownloads && chapter.isDownloaded) {
+                content.skippedLoose++
+            }
+            chapter.toBackup(snapshot.pageIndex, packed?.entryName, resolvedUrl = snapshot.resolvedUrl)
+        }
 
     @OptIn(ExperimentalUuidApi::class)
     private suspend fun writeArchive(
@@ -159,26 +193,34 @@ class BackupExporter(
         }
     }
 
-    private fun suggestedFileName(scope: BackupScope, rows: List<SavedMangaEntity>): String {
+    private fun suggestedFileName(
+        scope: BackupScope,
+        rows: List<SavedMangaEntity>,
+    ): String {
         val singleTitle = rows.singleOrNull()?.takeIf { scope is BackupScope.Mangas }?.title
-        return if (singleTitle != null) "kira-manga-${sanitizeForFileName(singleTitle)}-${timestampSuffix()}.kira.zip"
-        else "kira-backup-${timestampSuffix()}.kira.zip"
+        return if (singleTitle != null) {
+            "kira-manga-${sanitizeForFileName(singleTitle)}-${timestampSuffix()}.kira.zip"
+        } else {
+            "kira-backup-${timestampSuffix()}.kira.zip"
+        }
     }
 
     private fun timestampSuffix(): String {
         val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+
         fun two(value: Int) = value.toString().padStart(2, '0')
         return "${now.year}${two(now.month.number)}${two(now.day)}-${two(now.hour)}${two(now.minute)}${two(now.second)}"
     }
 
-    private fun sanitizeForFileName(title: String): String = title
-        .map { if (it.isLetterOrDigit()) it else '-' }
-        .joinToString("")
-        .split('-')
-        .filter { it.isNotEmpty() }
-        .joinToString("-")
-        .take(MAX_TITLE_IN_FILENAME)
-        .ifEmpty { "manga" }
+    private fun sanitizeForFileName(title: String): String =
+        title
+            .map { if (it.isLetterOrDigit()) it else '-' }
+            .joinToString("")
+            .split('-')
+            .filter { it.isNotEmpty() }
+            .joinToString("-")
+            .take(MAX_TITLE_IN_FILENAME)
+            .ifEmpty { "manga" }
 
     private class ExportContent {
         val mangas = mutableListOf<BackupManga>()

@@ -150,7 +150,6 @@ internal class DownloadWorkerCancellationFixture(
         // Test runner's main looper is PAUSED; the bounded immediate test updater needs no pumping.
         future = actual.startWork()
         withTimeout(GATE_TIMEOUT_MILLIS) { worker.entered.await() }
-        assertTrue(foregroundCalls.get() > 0)
     }
 
     suspend fun stopAndObserveCancellation() {
@@ -178,6 +177,8 @@ internal class DownloadWorkerCancellationFixture(
             checkNotNull(future).get(GATE_TIMEOUT_SECONDS, TimeUnit.SECONDS),
         )
         assertFalse(checkNotNull(worker.job).isCancelled)
+        val expectedForegroundCalls = if (seam == CancellationSeam.PRECLAIM_CANCEL) 0 else 1
+        assertEquals(expectedForegroundCalls, foregroundCalls.get())
     }
 
     suspend fun partialCheckpoint() {
@@ -187,6 +188,7 @@ internal class DownloadWorkerCancellationFixture(
         }
         assertEquals(PARTIAL_PAGES, transport.requests.get())
         assertEquals(PARTIAL_PAGES, dao.progressCalls.get())
+        assertEquals(1, foregroundCalls.get())
         storage.assertImages(paths.take(1))
         assertFalse(File(paths.last()).exists())
         assertEquals(
@@ -198,6 +200,7 @@ internal class DownloadWorkerCancellationFixture(
     }
 
     suspend fun assertCommitted() {
+        assertEquals(1, foregroundCalls.get())
         assertEquals(1, dao.completionCalls.get())
         rows.assertCompleted(paths)
         storage.assertImages(paths)

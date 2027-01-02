@@ -30,9 +30,13 @@ import org.cef.handler.CefLoadHandlerAdapter
 import org.cef.handler.CefMessageRouterHandlerAdapter
 import org.cef.handler.CefRequestHandlerAdapter
 import org.cef.misc.BoolRef
-import org.cef.network.CefRequest
 import org.cef.network.CefCookie
 import org.cef.network.CefCookieManager
+import org.cef.network.CefRequest
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Desktop actual for [WebViewHost]. Uses KCEF (Compose-MP wrapper around JetBrains JCEF /
@@ -74,6 +78,13 @@ import org.cef.network.CefCookieManager
  * [DisposableEffect] calls `client.dispose()` after closing the browser and disposing the
  * UA router, otherwise each visit to the Cloudflare-solver screen would leak a native CEF client.
  */
+@Suppress(
+    "FunctionNaming",
+    "LongParameterList",
+    "LongMethod",
+    "CyclomaticComplexMethod",
+    "ktlint:standard:function-naming",
+)
 @Composable
 actual fun WebViewHost(
     url: String,
@@ -83,6 +94,7 @@ actual fun WebViewHost(
     onUserAgentResolved: (userAgent: String) -> Unit,
     controller: WebViewController?,
     allowNavigation: ((url: String, isMainFrame: Boolean) -> Boolean)?,
+    isolatedCookies: Boolean,
     modifier: Modifier,
 ) {
     val desktopController = controller as? DesktopWebViewController
@@ -99,9 +111,10 @@ actual fun WebViewHost(
     // ACQUIRED once init completes (otherwise `remember` would cache the null forever and the
     // WebView would never recover on the async macOS path). Clients are cheap to reuse and disposing
     // is tied to KCEF teardown anyway.
-    val client: KCEFClient? = remember(kcefInitialized) {
-        if (kcefInitialized) KCEF.newClientOrNullBlocking { it?.printStackTrace() } else null
-    }
+    val client: KCEFClient? =
+        remember(kcefInitialized) {
+            if (kcefInitialized) KCEF.newClientOrNullBlocking { it?.printStackTrace() } else null
+        }
 
     LaunchedEffect(desktopController, kcefInitialized, kcefUnavailable, client) {
         val initState =
@@ -138,96 +151,144 @@ actual fun WebViewHost(
     // the value from CefSettings is unreliable (Chromium computes its default UA at runtime). The
     // bridge is registered once per client; the handler fires every time the page calls
     // `window.kiraUaQuery({request: navigator.userAgent, …})`.
-    val uaRouter: CefMessageRouter = remember(client, onUserAgentResolved) {
-        val config = CefMessageRouter.CefMessageRouterConfig("kiraUaQuery", "kiraUaCancel")
-        val router = CefMessageRouter.create(config)
-        router.addHandler(
-            object : CefMessageRouterHandlerAdapter() {
-                override fun onQuery(
-                    cefBrowser: CefBrowser?,
-                    frame: CefFrame?,
-                    queryId: Long,
-                    request: String?,
-                    persistent: Boolean,
-                    callback: CefQueryCallback?,
-                ): Boolean {
-                    if (!request.isNullOrBlank()) {
-                        onUserAgentResolved(request)
-                        callback?.success("ok")
-                        return true
+    val uaRouter: CefMessageRouter =
+        remember(client, onUserAgentResolved) {
+            val config = CefMessageRouter.CefMessageRouterConfig("kiraUaQuery", "kiraUaCancel")
+            val router = CefMessageRouter.create(config)
+            router.addHandler(
+                object : CefMessageRouterHandlerAdapter() {
+                    override fun onQuery(
+                        cefBrowser: CefBrowser?,
+                        frame: CefFrame?,
+                        queryId: Long,
+                        request: String?,
+                        persistent: Boolean,
+                        callback: CefQueryCallback?,
+                    ): Boolean {
+                        if (!request.isNullOrBlank()) {
+                            onUserAgentResolved(request)
+                            callback?.success("ok")
+                            return true
+                        }
+                        callback?.failure(0, "empty UA")
+                        return false
                     }
-                    callback?.failure(0, "empty UA")
-                    return false
-                }
-            },
-            true,
-        )
-        client.addMessageRouter(router)
-        router
-    }
-
-    val browser: KCEFBrowser = remember(client, url, allowNavigation) {
-        // GAP-WV-01 same-host sandbox: gate main-frame navigations through the supplied predicate
-        // via CefRequestHandler.onBeforeBrowse (returning true cancels the navigation). Registered
-        // once per browser; a null predicate skips registration entirely.
-        if (allowNavigation != null) {
-            client.addRequestHandler(object : CefRequestHandlerAdapter() {
-                override fun onBeforeBrowse(
-                    cefBrowser: CefBrowser?,
-                    frame: CefFrame?,
-                    request: CefRequest?,
-                    userGesture: Boolean,
-                    isRedirect: Boolean,
-                ): Boolean {
-                    val target = request?.url ?: return false
-                    val isMainFrame = frame?.isMain ?: true
-                    // onBeforeBrowse returns true to CANCEL → block when the predicate rejects.
-                    return !allowNavigation(target, isMainFrame)
-                }
-            })
+                },
+                true,
+            )
+            client.addMessageRouter(router)
+            router
         }
-        client.createBrowser(
-            url = url,
-            rendering = CefRendering.DEFAULT,
-            isTransparent = false,
-        ).apply {
-            client.addLoadHandler(object : CefLoadHandlerAdapter() {
-                override fun onLoadingStateChange(
-                    cefBrowser: CefBrowser?,
-                    isLoading: Boolean,
-                    canGoBack: Boolean,
-                    canGoForward: Boolean,
-                ) {
-                    // JCEF has no determinate progress channel — progress stays null and the
-                    // screen falls back to an indeterminate bar while isLoading is true.
-                    desktopController?.onLoadingStateChange(isLoading, canGoBack, canGoForward)
-                }
 
-                override fun onLoadEnd(cefBrowser: CefBrowser?, frame: CefFrame?, httpStatusCode: Int) {
-                    // We only care about the main-frame finish — sub-frame loads (iframes, ads)
-                    // would otherwise re-fire callbacks per iframe.
-                    if (frame?.isMain != true) return
-                    val finalUrl = cefBrowser?.url ?: url
-                    onPageFinished(finalUrl)
-                    captureCookies(finalUrl, onCookiesAvailable)
-                    // Push the UA query into the page. The router handler above turns the JS-side
-                    // request into an `onUserAgentResolved(...)` call on the JVM side.
-                    cefBrowser?.executeJavaScript(
-                        "window.kiraUaQuery({request: navigator.userAgent, onSuccess:function(){}, onFailure:function(){}});",
-                        finalUrl,
-                        0,
+    val isolatedBaseline: ConcurrentHashMap<String, String>? =
+        remember(client, isolatedCookies) { if (isolatedCookies) ConcurrentHashMap() else null }
+    val isolatedVisitedUrls: MutableSet<String>? =
+        remember(client, isolatedCookies) {
+            if (isolatedCookies) Collections.newSetFromMap(ConcurrentHashMap()) else null
+        }
+    val isolatedPreparedHosts: MutableSet<String>? =
+        remember(client, isolatedCookies) {
+            if (isolatedCookies) Collections.newSetFromMap(ConcurrentHashMap()) else null
+        }
+
+    val browser: KCEFBrowser =
+        remember(client, url, allowNavigation, isolatedCookies) {
+            // GAP-WV-01 same-host sandbox + isolated ext:* redirect purge: gate main-frame
+            // navigations through allowNavigation and purge/snapshot newly reached hosts before
+            // Chromium sends pre-existing official cookies on redirected origins (e.g. apex -> www.).
+            if (allowNavigation != null || isolatedCookies) {
+                client.addRequestHandler(
+                    object : CefRequestHandlerAdapter() {
+                        override fun onBeforeBrowse(
+                            cefBrowser: CefBrowser?,
+                            frame: CefFrame?,
+                            request: CefRequest?,
+                            userGesture: Boolean,
+                            isRedirect: Boolean,
+                        ): Boolean {
+                            val target = request?.url
+                            val isMainFrame = frame?.isMain ?: true
+                            // onBeforeBrowse returns true to CANCEL -> block when the predicate rejects.
+                            val disallowed =
+                                target != null && allowNavigation != null && !allowNavigation(target, isMainFrame)
+                            val activeTarget = target?.takeIf { it != "about:blank" }
+                            if (!disallowed && isolatedCookies && isMainFrame) {
+                                activeTarget?.let { urlToPurge ->
+                                    isolatedVisitedUrls?.add(urlToPurge)
+                                    val host = extractDesktopHost(urlToPurge)
+                                    if (host != null && isolatedPreparedHosts?.add(host) == true) {
+                                        purgeAndSnapshotHostCookies(urlToPurge, isolatedBaseline)
+                                    }
+                                }
+                            }
+                            return disallowed
+                        }
+                    },
+                )
+            }
+            // For isolated `ext:*` sessions, start on `about:blank` so Chromium never sends
+            // pre-existing official cookies before the host purge completes in LaunchedEffect below.
+            client
+                .createBrowser(
+                    url = if (isolatedCookies) "about:blank" else url,
+                    rendering = CefRendering.DEFAULT,
+                    isTransparent = false,
+                ).apply {
+                    client.addLoadHandler(
+                        object : CefLoadHandlerAdapter() {
+                            override fun onLoadingStateChange(
+                                cefBrowser: CefBrowser?,
+                                isLoading: Boolean,
+                                canGoBack: Boolean,
+                                canGoForward: Boolean,
+                            ) {
+                                // JCEF has no determinate progress channel — progress stays null and the
+                                // screen falls back to an indeterminate bar while isLoading is true.
+                                desktopController?.onLoadingStateChange(isLoading, canGoBack, canGoForward)
+                            }
+
+                            override fun onLoadEnd(
+                                cefBrowser: CefBrowser?,
+                                frame: CefFrame?,
+                                httpStatusCode: Int,
+                            ) {
+                                // We only care about the main-frame finish — sub-frame loads (iframes, ads)
+                                // would otherwise re-fire callbacks per iframe.
+                                if (frame?.isMain != true) return
+                                val finalUrl = cefBrowser?.url ?: url
+                                if (finalUrl == "about:blank") return
+                                if (isolatedCookies) isolatedVisitedUrls?.add(finalUrl)
+                                onPageFinished(finalUrl)
+                                captureCookies(finalUrl, isolatedBaseline, onCookiesAvailable)
+                                // Push the UA query into the page. The router handler above turns the JS-side
+                                // request into an `onUserAgentResolved(...)` call on the JVM side.
+                                cefBrowser?.executeJavaScript(
+                                    "window.kiraUaQuery({request: navigator.userAgent, onSuccess:function(){}, onFailure:function(){}});",
+                                    finalUrl,
+                                    0,
+                                )
+                            }
+                        },
                     )
                 }
-            })
         }
-    }
 
     // Trigger the cookie/load capture even when the browser was already cached with the same URL
     // (e.g. recomposition without key change). Without this, hot recomposition can swallow the
     // first onPageFinished if the load happened before the handler was attached. KCEFBrowser is
     // resilient to repeat loadURL calls.
-    LaunchedEffect(browser, url) {
-        withContext(Dispatchers.IO) { browser.loadURL(url) }
+    LaunchedEffect(browser, url, isolatedBaseline) {
+        withContext(Dispatchers.IO) {
+            if (isolatedBaseline != null) {
+                isolatedVisitedUrls?.add(url)
+                extractDesktopHost(url)?.let { host ->
+                    isolatedPreparedHosts?.add(host)
+                    toggleDesktopWwwHost(host)?.let { isolatedPreparedHosts?.add(it) }
+                }
+                purgeAndSnapshotHostCookies(url, isolatedBaseline)
+            }
+            browser.loadURL(url)
+        }
     }
 
     DisposableEffect(browser, desktopController) {
@@ -245,11 +306,19 @@ actual fun WebViewHost(
         }
     }
 
-    DisposableEffect(browser) {
+    DisposableEffect(browser, isolatedCookies, url) {
         onDispose {
             // close(true) = force close + dispose native resources synchronously. Required to
             // avoid leaking the CEF helper subprocess when the screen is popped or URL changes.
             browser.close(true)
+            if (isolatedCookies) {
+                val urlsToPurge = LinkedHashSet<String>()
+                urlsToPurge += url
+                isolatedVisitedUrls?.let { urlsToPurge += it }
+                urlsToPurge.forEach { visited -> purgeAndSnapshotHostCookies(visited, baseline = null) }
+                isolatedVisitedUrls?.clear()
+                isolatedPreparedHosts?.clear()
+            }
         }
     }
 
@@ -292,7 +361,11 @@ private class DesktopWebViewController : WebViewController {
     }
 
     /** JCEF surfaces nav-button availability + loading via `onLoadingStateChange`; progress is `null`. */
-    fun onLoadingStateChange(isLoading: Boolean, canGoBack: Boolean, canGoForward: Boolean) {
+    fun onLoadingStateChange(
+        isLoading: Boolean,
+        canGoBack: Boolean,
+        canGoForward: Boolean,
+    ) {
         _state.update {
             it.copy(
                 isLoading = isLoading,
@@ -317,8 +390,7 @@ private class DesktopWebViewController : WebViewController {
 }
 
 @Composable
-actual fun rememberWebViewController(): WebViewController =
-    remember { DesktopWebViewController() }
+actual fun rememberWebViewController(): WebViewController = remember { DesktopWebViewController() }
 
 /**
  * Walk the global cookie manager for every cookie whose `domain` matches the target host (with or
@@ -340,8 +412,61 @@ actual fun rememberWebViewController(): WebViewController =
  * `MutableList` that's only accessed from that thread, then snapshot to a `String`. The callback
  * caller is responsible for thread safety on its side (StateFlow / setState are safe).
  */
+private fun extractDesktopHost(url: String): String? =
+    runCatching { java.net.URI(url).host }
+        .getOrNull()
+        ?.lowercase()
+        ?.takeIf { it.isNotBlank() }
+
+private fun toggleDesktopWwwHost(host: String): String? {
+    val normalized = host.lowercase().trimEnd('.')
+    return if (normalized.startsWith("www.")) {
+        normalized.removePrefix("www.").takeIf { it.contains('.') }
+    } else if (normalized.contains('.')) {
+        "www.$normalized"
+    } else {
+        null
+    }
+}
+
+private fun purgeAndSnapshotHostCookies(
+    url: String,
+    baseline: ConcurrentHashMap<String, String>?,
+) {
+    val targetHost = extractDesktopHost(url) ?: return
+    val candidateHosts = listOfNotNull(targetHost, toggleDesktopWwwHost(targetHost))
+    val manager = CefCookieManager.getGlobalManager() ?: return
+    val latch = CountDownLatch(1)
+    val started =
+        manager.visitAllCookies { cookie: CefCookie, count: Int, total: Int, delete: BoolRef ->
+            val cookieDomain = cookie.domain?.lowercase()
+            val name = cookie.name
+            val value = cookie.value
+            if (cookieDomain != null && name != null && value != null) {
+                val normalized = cookieDomain.trimStart('.')
+                val matches =
+                    candidateHosts.any { candidate ->
+                        candidate == normalized || candidate.endsWith(".$normalized")
+                    }
+                if (matches) {
+                    baseline?.putIfAbsent(name, value)
+                    delete.set(true)
+                }
+            }
+            if (count == total - 1) {
+                latch.countDown()
+            }
+            true
+        }
+    if (started) {
+        runCatching { latch.await(ISOLATED_COOKIE_PURGE_TIMEOUT_MS, TimeUnit.MILLISECONDS) }
+    }
+    manager.deleteCookies(url, "")
+}
+
 private fun captureCookies(
     url: String,
+    isolatedBaseline: Map<String, String>?,
     onCookiesAvailable: (cookieHeader: String) -> Unit,
 ) {
     val targetHost = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase()
@@ -357,7 +482,9 @@ private fun captureCookies(
             val matches =
                 targetHost == normalized ||
                     targetHost.endsWith(".$normalized")
-            if (matches) {
+            val isPreExistingBaseline =
+                isolatedBaseline != null && isolatedBaseline[cookie.name] == cookie.value
+            if (matches && !isPreExistingBaseline) {
                 collected += "${cookie.name}=${cookie.value}"
             }
         }
@@ -370,6 +497,8 @@ private fun captureCookies(
         true
     }
 }
+
+private const val ISOLATED_COOKIE_PURGE_TIMEOUT_MS = 150L
 
 /**
  * **Audit-trail postscript** (Phase 9.x.cluster164.staleKdocSweep.cascade,

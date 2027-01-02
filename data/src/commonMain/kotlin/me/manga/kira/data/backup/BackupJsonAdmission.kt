@@ -31,6 +31,7 @@ private class BackupJsonAdmission(
     private val cursor = BackupJsonCursor(text, policy.json, checkpoint)
     private val mangas = BackupByteBudget(policy.records.maxMangas.toLong())
     private val records = BackupByteBudget(policy.records.maxChaptersAndHistory.toLong())
+    private val externalRepos = BackupByteBudget(MAX_BACKUP_EXTERNAL_REPOS.toLong())
 
     fun validate() {
         checkpoint()
@@ -40,7 +41,11 @@ private class BackupJsonAdmission(
         checkpoint()
     }
 
-    private fun value(role: JsonRole, depth: Int, stringLimit: Int = policy.json.maxStringBytes) {
+    private fun value(
+        role: JsonRole,
+        depth: Int,
+        stringLimit: Int = policy.json.maxStringBytes,
+    ) {
         when (cursor.peek() ?: throw InvalidBackupArchive()) {
             '{' -> readObject(role, depth + 1)
             '[' -> readArray(role, depth + 1)
@@ -53,7 +58,10 @@ private class BackupJsonAdmission(
         }
     }
 
-    private fun readObject(role: JsonRole, depth: Int) {
+    private fun readObject(
+        role: JsonRole,
+        depth: Int,
+    ) {
         checkDepth(depth)
         cursor.expect('{')
         if (cursor.take('}')) return
@@ -76,18 +84,23 @@ private class BackupJsonAdmission(
         } while (true)
     }
 
-    private fun readArray(role: JsonRole, depth: Int) {
+    private fun readArray(
+        role: JsonRole,
+        depth: Int,
+    ) {
         checkDepth(depth)
         cursor.expect('[')
         if (cursor.take(']')) return
         do {
             checkpoint()
-            val child = when (role) {
-                JsonRole.MANGAS -> JsonRole.MANGA.also { mangas.consume(1) }
-                JsonRole.CHAPTERS -> JsonRole.CHAPTER.also { records.consume(1) }
-                JsonRole.HISTORY_ITEMS -> JsonRole.HISTORY.also { records.consume(1) }
-                else -> JsonRole.UNKNOWN
-            }
+            val child =
+                when (role) {
+                    JsonRole.MANGAS -> JsonRole.MANGA.also { mangas.consume(1) }
+                    JsonRole.CHAPTERS -> JsonRole.CHAPTER.also { records.consume(1) }
+                    JsonRole.HISTORY_ITEMS -> JsonRole.HISTORY.also { records.consume(1) }
+                    JsonRole.EXTERNAL_REPOS -> JsonRole.EXTERNAL_REPO.also { externalRepos.consume(1) }
+                    else -> JsonRole.UNKNOWN
+                }
             value(child, depth)
             if (cursor.take(']')) return
             cursor.expect(',')
@@ -99,12 +112,27 @@ private class BackupJsonAdmission(
     }
 }
 
-private enum class JsonRole { ROOT, MANGAS, MANGA, CHAPTERS, CHAPTER, HISTORY_ITEMS, HISTORY, UNKNOWN }
+private enum class JsonRole {
+    ROOT,
+    MANGAS,
+    MANGA,
+    CHAPTERS,
+    CHAPTER,
+    HISTORY_ITEMS,
+    HISTORY,
+    EXTERNAL_REPOS,
+    EXTERNAL_REPO,
+    UNKNOWN,
+}
 
-private fun fieldRole(role: JsonRole, key: String): JsonRole =
+private fun fieldRole(
+    role: JsonRole,
+    key: String,
+): JsonRole =
     when {
         role == JsonRole.ROOT && key == "mangas" -> JsonRole.MANGAS
         role == JsonRole.ROOT && key == "history" -> JsonRole.HISTORY_ITEMS
+        role == JsonRole.ROOT && key == "externalRepos" -> JsonRole.EXTERNAL_REPOS
         role == JsonRole.MANGA && key == "chapters" -> JsonRole.CHAPTERS
         else -> JsonRole.UNKNOWN
     }
@@ -115,23 +143,68 @@ private fun knownBackupFields(role: JsonRole): Set<String> =
         JsonRole.MANGA -> MANGA_FIELDS
         JsonRole.CHAPTER -> CHAPTER_FIELDS
         JsonRole.HISTORY -> HISTORY_FIELDS
+        JsonRole.EXTERNAL_REPO -> EXTERNAL_REPO_FIELDS
         else -> emptySet()
     }
 
+private const val MAX_BACKUP_EXTERNAL_REPOS = 256
+
 private val ROOT_FIELDS =
-    setOf("formatVersion", "appVersion", "dbVersion", "platform", "createdAtEpochMs", "includesDownloads", "mangas", "history")
+    setOf(
+        "formatVersion",
+        "appVersion",
+        "dbVersion",
+        "platform",
+        "createdAtEpochMs",
+        "includesDownloads",
+        "mangas",
+        "history",
+        "externalRepos",
+    )
+private val EXTERNAL_REPO_FIELDS = setOf("url", "name", "isEnabled", "addedAtEpochMs")
 private val MANGA_FIELDS =
     setOf(
-        "api", "language", "url", "canonicalKey", "imageUrl", "title", "description", "author", "status", "rating",
-        "genres", "savedTimestamp", "lastOpenTimestamp", "isLiked", "isWatchingNow", "chapters",
+        "api",
+        "language",
+        "url",
+        "canonicalKey",
+        "imageUrl",
+        "title",
+        "description",
+        "author",
+        "status",
+        "rating",
+        "genres",
+        "savedTimestamp",
+        "lastOpenTimestamp",
+        "isLiked",
+        "isWatchingNow",
+        "chapters",
     )
 private val CHAPTER_FIELDS =
     setOf(
-        "name", "number", "url", "canonicalKey", "dateEpochDay", "isRead", "isBookmarked", "lastReadDate",
-        "resumePage", "downloadEntry",
+        "name",
+        "number",
+        "url",
+        "canonicalKey",
+        "dateEpochDay",
+        "isRead",
+        "isBookmarked",
+        "lastReadDate",
+        "resumePage",
+        "downloadEntry",
     )
 private val HISTORY_FIELDS =
     setOf(
-        "api", "language", "mangaUrl", "canonicalKey", "mangaTitle", "mangaImageUrl", "chapterUrl", "chapterTitle",
-        "lastReadDateEpochMs", "lastReadPage", "totalPages",
+        "api",
+        "language",
+        "mangaUrl",
+        "canonicalKey",
+        "mangaTitle",
+        "mangaImageUrl",
+        "chapterUrl",
+        "chapterTitle",
+        "lastReadDateEpochMs",
+        "lastReadPage",
+        "totalPages",
     )

@@ -1,7 +1,6 @@
 package me.manga.kira.presentation.features.download.domain.clean
 
 import co.touchlab.kermit.Logger
-import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -11,12 +10,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import me.manga.kira.platform.download.BgDownloadLog
 import me.manga.kira.data.download.artifacts.ChapterDownloadArtifacts
-import me.manga.kira.data.local.entity.ChapterArtifactClaim
 import me.manga.kira.data.local.dao.ChapterDownloadDao
+import me.manga.kira.data.local.entity.ChapterArtifactClaim
 import me.manga.kira.data.local.entity.ChapterDownloadEntity
 import me.manga.kira.platform.cbz.CbzWriter
+import me.manga.kira.platform.download.BgDownloadLog
 import me.manga.kira.platform.filesystem.AppFileSystem
 import me.manga.kira.platform.media.PageMediaInspector
 import me.manga.kira.platform.media.inspectPageArchive
@@ -24,6 +23,7 @@ import me.manga.kira.platform.media.requireValid
 import me.manga.kira.platform.storage.DataStoreHelper
 import me.manga.kira.presentation.features.download.data.DownloadingState
 import okio.Path.Companion.toPath
+import kotlin.time.TimeSource
 
 /**
  * Finalizes a chapter whose pages are all present on disk: optional CBZ archiving, on-disk size
@@ -71,10 +71,11 @@ class ChapterFinalizer(
         claim: ChapterArtifactClaim? = null,
     ): Boolean {
         val attempt = claim ?: artifacts.claim(entity) ?: return false
-        val published = artifacts.ownership.files(attempt) {
-            requireReadablePages(loosePaths)
-            artifacts.complete(attempt, entity, loosePaths, terminal = false)
-        } == true
+        val published =
+            artifacts.ownership.files(attempt) {
+                requireReadablePages(loosePaths)
+                artifacts.complete(attempt, entity, loosePaths, terminal = false)
+            } == true
         return published && dataStore.useCbzFormatFlow.first()
     }
 
@@ -87,30 +88,43 @@ class ChapterFinalizer(
         entity: ChapterDownloadEntity,
         downloadedPaths: List<String>,
         claim: ChapterArtifactClaim? = null,
+        backgroundMode: Boolean = false,
     ) {
         val attempt = claim ?: artifacts.claim(entity) ?: return
         artifacts.ownership.files(attempt) {
             currentCoroutineContext().ensureActive()
             require(downloadedPaths.isNotEmpty()) { "Cannot finalize an empty chapter" }
-            val finalPaths = if (dataStore.useCbzFormatFlow.first()) {
-                artifacts.ownership.publish(attempt) {
-                    dao.updateStateChId(entity.chapterId, DownloadingState.COMPRESSING)
+            val finalPaths =
+                if (dataStore.useCbzFormatFlow.first()) {
+                    artifacts.ownership.publish(attempt) {
+                        dao.updateStateChId(entity.chapterId, DownloadingState.COMPRESSING)
+                    }
+                    val watchdog = if (BgDownloadLog.DLPERF) startMainThreadStallWatchdog(entity.chapterId) else null
+                    val archived =
+                        try {
+                            if (backgroundMode) {
+                                cbzWriter.createCbzWithSplitting(
+                                    imagePaths = downloadedPaths.map { it.toPath() },
+                                    mangaId = entity.mangaId,
+                                    chapterId = entity.chapterId,
+                                    maxHeight = BACKGROUND_MAX_HEIGHT,
+                                    maxMemoryBytes = BACKGROUND_MAX_MEMORY_BYTES,
+                                )
+                            } else {
+                                cbzWriter.createCbzWithSplitting(
+                                    imagePaths = downloadedPaths.map { it.toPath() },
+                                    mangaId = entity.mangaId,
+                                    chapterId = entity.chapterId,
+                                )
+                            }
+                        } finally {
+                            watchdog?.cancel()
+                        }
+                    listOf(archived.toString())
+                } else {
+                    requireReadablePages(downloadedPaths)
+                    downloadedPaths
                 }
-                val watchdog = if (BgDownloadLog.DLPERF) startMainThreadStallWatchdog(entity.chapterId) else null
-                val archived = try {
-                    cbzWriter.createCbzWithSplitting(
-                        imagePaths = downloadedPaths.map { it.toPath() },
-                        mangaId = entity.mangaId,
-                        chapterId = entity.chapterId,
-                    )
-                } finally {
-                    watchdog?.cancel()
-                }
-                listOf(archived.toString())
-            } else {
-                requireReadablePages(downloadedPaths)
-                downloadedPaths
-            }
             currentCoroutineContext().ensureActive()
             if (artifacts.complete(attempt, entity, finalPaths)) {
                 log.i { "Chapter ${entity.chapterId} complete (${finalPaths.size} path(s))" }
@@ -160,5 +174,7 @@ class ChapterFinalizer(
         const val TAG = "ChapterFinalizer"
         const val HEARTBEAT_MS = 33L // ~2 frames @60Hz
         const val STALL_MS = 80L // a main-thread gap beyond this is a perceptible scroll hitch
+        const val BACKGROUND_MAX_HEIGHT = 4_000
+        const val BACKGROUND_MAX_MEMORY_BYTES = 20_000_000L
     }
 }

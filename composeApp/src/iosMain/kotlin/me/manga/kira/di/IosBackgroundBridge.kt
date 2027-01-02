@@ -20,6 +20,7 @@ import me.manga.kira.platform.download.BackgroundWorkSignal
 import me.manga.kira.platform.download.BgDownloadLog
 import me.manga.kira.platform.download.IosBackgroundScheduler
 import me.manga.kira.platform.download.IosBackgroundSessions
+import me.manga.kira.platform.download.IosBackgroundWorkController
 import me.manga.kira.platform.notification.IosDownloadNotificationStrings
 import me.manga.kira.presentation.features.download.DownloadEngineFlags
 import me.manga.kira.presentation.features.download.domain.clean.BackgroundUrlSessionDownloadRepository
@@ -60,8 +61,8 @@ private const val BG_CYCLE_DELAY_MS = 5_000L
 // every Nth poll. Previously progress was sampled on the 5s reconcile tick, so a chapter that downloaded
 // in <5s jumped 0%→100% with nothing in between.
 private const val CONTINUED_POLL_MS = 750L
-private const val CONTINUED_RECONCILE_EVERY = 7      // ~5.25s between reconciles
-private const val MAX_CONTINUED_POLLS = 800          // runaway backstop (~10 min); iOS expires long before
+private const val CONTINUED_RECONCILE_EVERY = 7 // ~5.25s between reconciles
+private const val MAX_CONTINUED_POLLS = 800 // runaway backstop (~10 min); iOS expires long before
 
 // ---- M2: background URLSession relaunch wiring ----
 
@@ -77,7 +78,11 @@ fun setBgDownloadVerboseLogging(enabled: Boolean) {
     BgDownloadLog.log("bridge.verboseLogging", "enabled" to enabled) // emits only when enabling
 }
 
-fun handleBackgroundUrlSessionEvents(identifier: String, requestProcessing: () -> Unit, completionHandler: () -> Unit) {
+fun handleBackgroundUrlSessionEvents(
+    identifier: String,
+    requestProcessing: () -> Unit,
+    completionHandler: () -> Unit,
+) {
     if (!DownloadEngineFlags.IOS_BACKGROUND_ENGINE_ENABLED) {
         BgDownloadLog.log("bridge.handleEvents.flagOff", "identifier" to identifier)
         dispatch_async(dispatch_get_main_queue()) { completionHandler() }
@@ -94,14 +99,31 @@ fun handleBackgroundUrlSessionEvents(identifier: String, requestProcessing: () -
     }
     BgDownloadLog.log("bridge.handleEvents", "identifier" to identifier)
     val koin = KoinPlatform.getKoin()
-    // Repository construction launches ensureReady: install before it can reattach the session.
-    koin.get<BackgroundTransport>().setSystemCompletionHandler {
+    val transport = koin.get<BackgroundTransport>()
+    // Install completion handler before wiring repository/session so an open event window is pinned immediately.
+    transport.setSystemCompletionHandler {
         completeBackgroundEventWindow(requestProcessing, completionHandler)
     }
     koin.get<DownloadRepository>() // ensure engine + transport listener are wired
+    // Synchronously attach a live background NSURLSession before returning to UIKit.
+    // If a prior generation is draining or an exclusive op holds the gate, finish attachment asynchronously.
+    if (!transport.attachForBackgroundEvents()) {
+        bridgeScope.launch {
+            try {
+                transport.ensureAttachedForBackgroundEvents()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                BgDownloadLog.error(failure, "session.attachEvents.asyncFailed")
+            }
+        }
+    }
 }
 
-private fun completeBackgroundEventWindow(requestProcessing: () -> Unit, completionHandler: () -> Unit) {
+private fun completeBackgroundEventWindow(
+    requestProcessing: () -> Unit,
+    completionHandler: () -> Unit,
+) {
     val completed = CompletableDeferred<Unit>()
     val completeOnce: () -> Unit = { if (completed.complete(Unit)) completionHandler() }
     bridgeScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -165,7 +187,10 @@ fun hasTransferWork(): Boolean {
  * deferred finalize when a gate clears (see `BackgroundUrlSessionDownloadRepository`), so — unlike the
  * previous combined setter — there is deliberately no edge-pump here.
  */
-fun setDownloadDeviceStressState(thermalStressed: Boolean, lowPowerMode: Boolean) {
+fun setDownloadDeviceStressState(
+    thermalStressed: Boolean,
+    lowPowerMode: Boolean,
+) {
     if (!DownloadEngineFlags.IOS_BACKGROUND_ENGINE_ENABLED) return
     val signal = KoinPlatform.getKoin().get<BackgroundWorkSignal>()
     signal.setThermallyStressed(thermalStressed)
@@ -185,7 +210,10 @@ fun currentDownloadProgress(): Float {
  * Reports 0..1 progress each cycle and calls [completion] when done — the host then calls
  * `setTaskCompleted`.
  */
-fun runBackgroundDownloadWork(onProgress: (Float) -> Unit, completion: () -> Unit) {
+fun runBackgroundDownloadWork(
+    onProgress: (Float) -> Unit,
+    completion: () -> Unit,
+) {
     if (!DownloadEngineFlags.IOS_BACKGROUND_ENGINE_ENABLED) {
         BgDownloadLog.log("bgwork.skipped", "reason" to "flagOff")
         completion()
@@ -198,38 +226,39 @@ fun runBackgroundDownloadWork(onProgress: (Float) -> Unit, completion: () -> Uni
     val newJob =
         withBackgroundWorkLock {
             val previous = backgroundWorkJob
-            bridgeScope.launch(start = CoroutineStart.LAZY) {
-                // Serialize against a superseded window's loop: cancel() alone let the OLD job's finally
-                // (setBackgroundProcessingActive(false) + its completion) run asynchronously AFTER this job
-                // set the flag true — the whole new window then ran with background finalize gated off.
-                // cancelAndJoin guarantees the old finally (incl. its task's setTaskCompleted) fully ran first.
-                previous?.cancelAndJoin()
-                // Mark the window active so the engine may run CBZ/finalize in the background now (not just in
-                // the foreground) — this window has genuine OS-granted CPU. Cleared in finally.
-                signal.setBackgroundProcessingActive(true)
-                var cycles = 0
-                try {
-                    while (isActive && cycles < MAX_BG_CYCLES) {
-                        runCatchingCancellable { engine.reconcileInterruptedDownloads() }
-                        val pending = signal.hasPendingWork
-                        BgDownloadLog.log(
-                            "bgwork.cycle",
-                            "cycle" to cycles,
-                            "pending" to pending,
-                            "progress" to signal.progressPercent,
-                        )
-                        onProgress(signal.progressPercent / 100f)
-                        if (!pending) break
-                        cycles++
-                        delay(BG_CYCLE_DELAY_MS)
+            bridgeScope
+                .launch(start = CoroutineStart.LAZY) {
+                    // Serialize against a superseded window's loop: cancel() alone let the OLD job's finally
+                    // (setBackgroundProcessingActive(false) + its completion) run asynchronously AFTER this job
+                    // set the flag true — the whole new window then ran with background finalize gated off.
+                    // cancelAndJoin guarantees the old finally (incl. its task's setTaskCompleted) fully ran first.
+                    previous?.cancelAndJoin()
+                    // Mark the window active so the engine may run CBZ/finalize in the background now (not just in
+                    // the foreground) — this window has genuine OS-granted CPU. Cleared in finally.
+                    signal.setBackgroundProcessingActive(true)
+                    var cycles = 0
+                    try {
+                        while (isActive && cycles < MAX_BG_CYCLES) {
+                            runCatchingCancellable { engine.reconcileInterruptedDownloads() }
+                            val pending = signal.hasPendingWork
+                            BgDownloadLog.log(
+                                "bgwork.cycle",
+                                "cycle" to cycles,
+                                "pending" to pending,
+                                "progress" to signal.progressPercent,
+                            )
+                            onProgress(signal.progressPercent / 100f)
+                            if (!pending) break
+                            cycles++
+                            delay(BG_CYCLE_DELAY_MS)
+                        }
+                    } finally {
+                        signal.setBackgroundProcessingActive(false)
+                        onProgress(1f)
+                        BgDownloadLog.log("bgwork.done", "cycles" to cycles)
+                        completion()
                     }
-                } finally {
-                    signal.setBackgroundProcessingActive(false)
-                    onProgress(1f)
-                    BgDownloadLog.log("bgwork.done", "cycles" to cycles)
-                    completion()
-                }
-            }.also { backgroundWorkJob = it }
+                }.also { backgroundWorkJob = it }
         }
     newJob.start()
 }
@@ -246,7 +275,10 @@ fun runBackgroundDownloadWork(onProgress: (Float) -> Unit, completion: () -> Uni
  * foreground Live Activity. Transfers themselves always run on the background `URLSession`, independent
  * of this loop.
  */
-fun runContinuedChapterBatch(onProgress: (Float) -> Unit, completion: () -> Unit) {
+fun runContinuedChapterBatch(
+    onProgress: (Float) -> Unit,
+    completion: () -> Unit,
+) {
     if (!DownloadEngineFlags.IOS_BACKGROUND_ENGINE_ENABLED) {
         BgDownloadLog.log("bgwork.skipped", "reason" to "flagOff")
         completion()
@@ -259,31 +291,36 @@ fun runContinuedChapterBatch(onProgress: (Float) -> Unit, completion: () -> Unit
     val newJob =
         withBackgroundWorkLock {
             val previous = backgroundWorkJob
-            bridgeScope.launch(start = CoroutineStart.LAZY) {
-                // Same serialization as runBackgroundDownloadWork: the superseded job's finally must not clear
-                // backgroundProcessingActive after this window set it.
-                previous?.cancelAndJoin()
-                signal.setBackgroundProcessingActive(true)
-                var result: Pair<Long?, Int> = null to 0
-                try {
-                    result = pollContinuedChapterBatch(engine, signal, onProgress)
-                } finally {
-                    signal.setBackgroundProcessingActive(false)
-                    onProgress(1f)
-                    BgDownloadLog.log(
-                        "bgwork.done",
-                        "mode" to "chapterBatch",
-                        "tracked" to result.first,
-                        "polls" to result.second,
-                    )
-                    completion()
-                }
-            }.also { backgroundWorkJob = it }
+            bridgeScope
+                .launch(start = CoroutineStart.LAZY) {
+                    // Same serialization as runBackgroundDownloadWork: the superseded job's finally must not clear
+                    // backgroundProcessingActive after this window set it.
+                    previous?.cancelAndJoin()
+                    signal.setBackgroundProcessingActive(true)
+                    var result: Pair<Long?, Int> = null to 0
+                    try {
+                        result = pollContinuedChapterBatch(engine, signal, onProgress)
+                    } finally {
+                        signal.setBackgroundProcessingActive(false)
+                        onProgress(1f)
+                        BgDownloadLog.log(
+                            "bgwork.done",
+                            "mode" to "chapterBatch",
+                            "tracked" to result.first,
+                            "polls" to result.second,
+                        )
+                        completion()
+                    }
+                }.also { backgroundWorkJob = it }
         }
     newJob.start()
 }
 
 fun cancelBackgroundDownloadWork() {
+    cancelBackgroundDownloadWorkAndDrain {}
+}
+
+fun cancelBackgroundDownloadWorkAndDrain(onDrained: () -> Unit) {
     BgDownloadLog.log("bgwork.cancel")
     val job =
         withBackgroundWorkLock {
@@ -292,6 +329,24 @@ fun cancelBackgroundDownloadWork() {
             current
         }
     job?.cancel()
+    if (!DownloadEngineFlags.IOS_BACKGROUND_ENGINE_ENABLED) {
+        onDrained()
+        return
+    }
+    bridgeScope.launch(start = CoroutineStart.UNDISPATCHED) {
+        try {
+            val controller = KoinPlatform.getKoin().get<DownloadRepository>() as? IosBackgroundWorkController
+            controller?.cancelInFlightBackgroundWork()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            BgDownloadLog.error(failure, "bgwork.cancelInFlightFailed")
+        } finally {
+            withContext(NonCancellable + Dispatchers.Main) {
+                onDrained()
+            }
+        }
+    }
 }
 
 private suspend fun CoroutineScope.pollContinuedChapterBatch(
@@ -305,23 +360,31 @@ private suspend fun CoroutineScope.pollContinuedChapterBatch(
         if (polls % CONTINUED_RECONCILE_EVERY == 0) {
             runCatchingCancellable { engine.reconcileInterruptedDownloads() }
         }
-        if (trackedId == null) trackedId = signal.leadChapterId
+        val snap = signal.snapshot
+        if (trackedId == null) trackedId = snap.leadChapterId
         val tracked = trackedId
-        val progress = signal.chapterProgress
+        val progress = snap.chapterProgress
         val trackedPct = tracked?.let { progress[it] } ?: 0
         onProgress(trackedPct / PROGRESS_PERCENT_DIVISOR)
         val trackedDone = tracked != null && tracked !in progress
-        if (polls % CONTINUED_RECONCILE_EVERY == 0 || trackedDone) {
+        val shouldExit =
+            if (tracked != null) {
+                trackedDone
+            } else {
+                !snap.hasPendingWork
+            }
+        if (polls % CONTINUED_RECONCILE_EVERY == 0 || shouldExit) {
             BgDownloadLog.log(
                 "bgwork.cycle",
                 "mode" to "chapterBatch",
                 "tracked" to tracked,
                 "trackedPct" to trackedPct,
                 "trackedDone" to trackedDone,
-                "transferWork" to signal.hasTransferWork,
+                "pendingWork" to snap.hasPendingWork,
+                "transferWork" to snap.hasTransferWork,
             )
         }
-        if (trackedDone || !signal.hasTransferWork) break
+        if (shouldExit) break
         polls++
         delay(CONTINUED_POLL_MS)
     }

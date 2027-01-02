@@ -1,11 +1,15 @@
 package me.manga.kira.data.backup
 
+import me.manga.kira.data.backup.model.BackupExternalRepo
 import me.manga.kira.data.local.dao.BackupDao
 import me.manga.kira.data.local.dao.ChapterRestoreOutcome
 import me.manga.kira.data.local.entity.SavedChapterEntity
 import me.manga.kira.data.local.entity.SavedMangaEntity
 import me.manga.kira.domain.model.backup.BackupImportResult
 import me.manga.kira.domain.model.identity.ChapterLocator
+import me.manga.kira.sources.contracts.ExternalRepoRecord
+import me.manga.kira.sources.contracts.ExternalRepoStore
+import me.manga.kira.sources.contracts.OpenSourceNamespace
 import okio.IOException
 import okio.use
 
@@ -19,11 +23,17 @@ class BackupImporter(
     private val mergeWriter: BackupMergeWriter,
     private val preflight: BackupArchivePreflight,
     private val publisher: RestoredDownloadPublisher,
+    private val externalRepoStore: ExternalRepoStore? = null,
 ) {
-    internal suspend fun run(archivePath: String, run: BackupRun): BackupImportResult =
-        preflight.prepare(archivePath, run::checkpoint).use { plan -> consume(plan, run) }
+    internal suspend fun run(
+        archivePath: String,
+        run: BackupRun,
+    ): BackupImportResult = preflight.prepare(archivePath, run::checkpoint).use { plan -> consume(plan, run) }
 
-    private suspend fun consume(plan: ValidatedBackupPlan, run: BackupRun): BackupImportResult {
+    private suspend fun consume(
+        plan: ValidatedBackupPlan,
+        run: BackupRun,
+    ): BackupImportResult {
         val document = plan.manifest.document
         val batch = mergeWriter.batch(document, plan.manifest.history)
         run.update { it.copy(totalMangas = document.mangas.size, totalDownloads = plan.downloads.size) }
@@ -38,9 +48,52 @@ class BackupImporter(
             restoreDownloads(group, outcome, plan, imported, run)
             if (group.manga != null) processedMangas++
         }
+        restoreExternalRepos(document.externalRepos, run)
         run.update { it.copy(processedMangas = document.mangas.size, currentTitle = "") }
         run.checkpoint()
         return imported.result()
+    }
+
+    private suspend fun restoreExternalRepos(
+        repos: List<BackupExternalRepo>,
+        run: BackupRun,
+    ) {
+        val store = externalRepoStore ?: return
+        if (repos.isEmpty()) return
+        val seenRepoIds = HashSet<String>()
+        for (repo in repos) {
+            run.checkpoint()
+            val canonicalUrl = OpenSourceNamespace.normalizeRepoUrl(repo.url)
+            if (canonicalUrl != null) {
+                val repoId = OpenSourceNamespace.repoIdForUrl(canonicalUrl)
+                if (seenRepoIds.add(repoId)) {
+                    upsertExternalRepoIfAbsent(store, repoId, canonicalUrl, repo)
+                }
+            }
+        }
+    }
+
+    private suspend fun upsertExternalRepoIfAbsent(
+        store: ExternalRepoStore,
+        repoId: String,
+        canonicalUrl: String,
+        repo: BackupExternalRepo,
+    ) {
+        val existing = store.getById(repoId) ?: store.getByUrl(canonicalUrl)
+        if (existing != null) {
+            // Preserve already-installed repository state including lastGoodPayloadJson/etag.
+            return
+        }
+        val displayName = repo.name.trim().takeIf { it.isNotEmpty() } ?: canonicalUrl
+        store.upsert(
+            ExternalRepoRecord(
+                repoId = repoId,
+                url = canonicalUrl,
+                name = displayName,
+                isEnabled = repo.isEnabled,
+                addedAtEpochMillis = repo.addedAtEpochMs.coerceAtLeast(0L),
+            ),
+        )
     }
 
     private suspend fun restoreDownloads(
@@ -53,8 +106,9 @@ class BackupImporter(
         for (chapter in group.manga?.chapters.orEmpty()) {
             val reference = chapter.downloadEntry ?: continue
             val receiver = outcome.manga ?: throw BackupOwnershipException("backup_download_work_missing")
-            val retained = outcome.chapters[ChapterLocator(group.work, chapter.url)]
-                ?: throw BackupOwnershipException("backup_download_chapter_missing")
+            val retained =
+                outcome.chapters[ChapterLocator(group.work, chapter.url)]
+                    ?: throw BackupOwnershipException("backup_download_chapter_missing")
             mergeWriter.checkDownloadOwner(receiver, retained)
             if (restoreDownload(plan.downloads.getValue(reference), receiver, retained)) imported.downloadsRestored++
             run.update { it.copy(processedDownloads = it.processedDownloads + 1) }
@@ -72,12 +126,13 @@ class BackupImporter(
                 ?: return false
         if (current.id != retained.id || current.isDownloaded) return false
         // The publisher rechecks this exact fresh identity and download snapshot transactionally.
-        val outcome = publisher.publish(
-            archive = RestoredChapterArchive(download.path, download.size),
-            expected = current,
-            api = receiver.api,
-            mangaTitle = receiver.title,
-        )
+        val outcome =
+            publisher.publish(
+                archive = RestoredChapterArchive(download.path, download.size),
+                expected = current,
+                api = receiver.api,
+                mangaTitle = receiver.title,
+            )
         return when (outcome) {
             ChapterRestoreOutcome.COMMITTED -> true
             ChapterRestoreOutcome.NOT_COMMITTED -> false
@@ -94,7 +149,10 @@ class BackupImporter(
         var downloadsRestored = 0
         var historyMerged = 0
 
-        fun record(group: BackupImportGroup, outcome: BackupOwnedMerge) {
+        fun record(
+            group: BackupImportGroup,
+            outcome: BackupOwnedMerge,
+        ) {
             historyMerged += outcome.historyMerged
             if (group.manga == null) return
             if (outcome.mangaWasNew) mangasAdded++ else mangasMerged++
@@ -102,8 +160,14 @@ class BackupImporter(
             chaptersMerged += outcome.chaptersMerged
         }
 
-        fun result() = BackupImportResult(
-            mangasAdded, mangasMerged, chaptersAdded, chaptersMerged, downloadsRestored, historyMerged,
-        )
+        fun result() =
+            BackupImportResult(
+                mangasAdded,
+                mangasMerged,
+                chaptersAdded,
+                chaptersMerged,
+                downloadsRestored,
+                historyMerged,
+            )
     }
 }

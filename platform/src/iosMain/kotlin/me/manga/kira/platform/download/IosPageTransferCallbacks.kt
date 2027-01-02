@@ -92,7 +92,7 @@ internal class IosPageTransferCallbacks(
             "httpStatus" to status,
         )
         if (status == null || status !in HTTP_SUCCESS_MIN..HTTP_SUCCESS_MAX) {
-            reportHttpFailure(task, d, status, event)
+            reportHttpFailure(task, d, status, response, event)
         } else {
             publishAndReport(task, location, response, d, outcome, event)
         }
@@ -102,6 +102,7 @@ internal class IosPageTransferCallbacks(
         task: NSURLSessionTask,
         d: IosTransferIdentity,
         status: Int?,
+        response: NSHTTPURLResponse?,
         event: IosTransferEvent,
     ) {
         BgDownloadLog.warn(
@@ -110,7 +111,26 @@ internal class IosPageTransferCallbacks(
             "pageIndex" to d.pageIndex,
             "httpStatus" to status,
         )
-        reportFailureOnce(task, d, if (status == null) "Missing HTTP response" else "HTTP $status", event)
+        val detail =
+            when (status) {
+                null -> "Missing HTTP response"
+                HTTP_TOO_MANY_REQUESTS, HTTP_SERVICE_UNAVAILABLE -> {
+                    val retryAfter = parseRetryAfterSeconds(response)
+                    if (retryAfter != null) "HTTP $status [retry-after=$retryAfter]" else "HTTP $status"
+                }
+                else -> "HTTP $status"
+            }
+        reportFailureOnce(task, d, detail, event)
+    }
+
+    private fun parseRetryAfterSeconds(response: NSHTTPURLResponse?): Long? {
+        val headerValue =
+            response
+                ?.allHeaderFields
+                ?.entries
+                ?.firstOrNull { (key, _) -> (key as? String)?.equals("Retry-After", ignoreCase = true) == true }
+                ?.value
+        return (headerValue as? String)?.trim()?.toLongOrNull()?.takeIf { it >= 0L }
     }
 
     private fun publishAndReport(
@@ -137,7 +157,11 @@ internal class IosPageTransferCallbacks(
         }
     }
 
-    private fun deliverPage(d: IosTransferIdentity, page: StagedDownloadPage, event: IosTransferEvent): Boolean {
+    private fun deliverPage(
+        d: IosTransferIdentity,
+        page: StagedDownloadPage,
+        event: IosTransferEvent,
+    ): Boolean {
         val receiver = listener() ?: return false
         event.deliver { operation, acknowledge ->
             receiver.onPageComplete(d.mangaId, d.chapterId, d.pageIndex, d.attemptToken, page, operation, acknowledge)
@@ -180,7 +204,15 @@ internal class IosPageTransferCallbacks(
             error?.code == NSURLErrorCancelled ->
                 // User/engine cancellation is silent; an earlier policy failure takes precedence.
                 BgDownloadLog.log("task.didComplete.cancelled", "chapterId" to d.chapterId, "pageIndex" to d.pageIndex)
-            else -> reportFailureOnce(task, d, error?.localizedDescription ?: "Download completed without a page", event)
+            else -> {
+                val reason =
+                    if (error != null) {
+                        "NSURLError:${error.code}: ${error.localizedDescription}"
+                    } else {
+                        "Download completed without a page"
+                    }
+                reportFailureOnce(task, d, reason, event)
+            }
         }
     }
 
@@ -200,7 +232,10 @@ internal class IosPageTransferCallbacks(
         }
     }
 
-    private inline fun withEvent(operation: DownloadOperationExclusion.Operation, action: (IosTransferEvent) -> Unit) {
+    private inline fun withEvent(
+        operation: DownloadOperationExclusion.Operation,
+        action: (IosTransferEvent) -> Unit,
+    ) {
         val event = IosTransferEvent(operation, admitEvent())
         try {
             action(event)
@@ -217,5 +252,7 @@ internal class IosPageTransferCallbacks(
     private companion object {
         const val HTTP_SUCCESS_MIN = 200
         const val HTTP_SUCCESS_MAX = 299
+        const val HTTP_TOO_MANY_REQUESTS = 429
+        const val HTTP_SERVICE_UNAVAILABLE = 503
     }
 }

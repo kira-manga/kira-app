@@ -139,8 +139,8 @@ internal class AndroidChallengeCase(
             val worker = TestListenableWorkerBuilder<DownloadWorkerV2>(storage.context)
                 .setForegroundUpdater(ImmediateFixtureForegroundUpdater(foregroundCalls))
                 .build()
-            // Execute the real worker body; foreground IPC uses the existing bounded test updater.
-            return worker.doWork().also { assertTrue(foregroundCalls.get() > 0) }
+            val expectedFg = if (rows.catalogAdmission.refuse) 0 else 1
+            return worker.doWork().also { assertEquals(expectedFg, foregroundCalls.get()) }
         } finally {
             check(GlobalContext.getOrNull() === owned.koin) { "Global Koin ownership changed" }
             stopKoin()

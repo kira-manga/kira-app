@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
  *  - Desktop uses KCEF (JetBrains JCEF wrapper) and obtains the UA via JS bridge
  *    (`window.cefQuery` evaluating `navigator.userAgent`).
  */
+@Suppress("FunctionNaming", "LongParameterList", "ktlint:standard:function-naming")
 @Composable
 expect fun WebViewHost(
     url: String,
@@ -33,6 +34,7 @@ expect fun WebViewHost(
     onUserAgentResolved: (userAgent: String) -> Unit = {},
     controller: WebViewController? = null,
     allowNavigation: ((url: String, isMainFrame: Boolean) -> Boolean)? = null,
+    isolatedCookies: Boolean = false,
     modifier: Modifier = Modifier,
 )
 

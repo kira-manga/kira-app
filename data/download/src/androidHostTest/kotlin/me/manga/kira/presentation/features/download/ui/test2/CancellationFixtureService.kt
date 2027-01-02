@@ -49,6 +49,7 @@ internal fun fixtureDownloadService(
         archive = ChapterDownloadArchive(manager, inputs.storage.settings),
         artifacts = inputs.rows.artifacts,
         downloadDispatcher = inputs.sender,
+        pageConcurrency = 1,
     )
 }
 

@@ -90,7 +90,10 @@ class DownloadManifestStore(
     }
 
     /** Caller holds the existing chapter file pin shared by EVERY writer; never an age-based sweep. */
-    fun cleanOrphanedStaging(mangaId: Long, chapterId: Long) {
+    fun cleanOrphanedStaging(
+        mangaId: Long,
+        chapterId: Long,
+    ) {
         var directory = appFileSystem.filesDir
         if (system.metadataOrNull(directory) == null) return
         check(system.metadata(directory).isDirectory)
@@ -103,7 +106,7 @@ class DownloadManifestStore(
         }
         check(directory == appFileSystem.chapterDir(mangaId, chapterId))
         for (stage in system.list(directory)) {
-            if (stage.parent != directory || !STAGING_NAME.matches(stage.name)) continue
+            if (stage.parent != directory || !isOrphanedStagingName(stage.name)) continue
             val metadata = system.metadataOrNull(stage) ?: continue
             if (metadata.isRegularFile && metadata.symlinkTarget == null) system.delete(stage, mustExist = false)
         }
@@ -190,10 +193,15 @@ class DownloadManifestStore(
         return newCount
     }
 
+    private fun isOrphanedStagingName(name: String): Boolean =
+        STAGING_NAME.matches(name) || CBZ_TMP_NAME.matches(name) || name == RESUME_MANIFEST_NAME
+
     private companion object {
         const val MANIFEST_NAME = "manifest.json"
+        const val RESUME_MANIFEST_NAME = ".resume-manifest.json"
         const val TEMPORARY_NAME_RADIX = 16
         val STAGING_NAME = Regex("\\.manifest-[0-9a-f]{1,16}\\.tmp")
+        val CBZ_TMP_NAME = Regex("\\.chapter_\\d+-[0-9a-zA-Z-]+\\.cbz\\.tmp")
         val json =
             Json {
                 ignoreUnknownKeys = true

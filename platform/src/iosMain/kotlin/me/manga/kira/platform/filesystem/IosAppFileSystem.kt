@@ -2,6 +2,7 @@ package me.manga.kira.platform.filesystem
 
 import kotlinx.cinterop.ExperimentalForeignApi
 import okio.FileSystem
+import okio.ForwardingFileSystem
 import okio.Path
 import okio.Path.Companion.toPath
 import platform.Foundation.NSCachesDirectory
@@ -28,26 +29,65 @@ class IosAppFileSystem internal constructor(
     override val filesDir: Path,
     override val cacheDir: Path,
 ) : AppFileSystem {
-
     constructor() : this(resolveDir(NSDocumentDirectory), resolveDir(NSCachesDirectory))
+
+    private val normalizedMangaRoot: Path = (filesDir / "manga").normalized()
+    private val normalizedStagingRoot: Path = (filesDir / ".download-staging").normalized()
+    private val guardedFileSystem: FileSystem =
+        object : ForwardingFileSystem(FileSystem.SYSTEM) {
+            override fun createDirectory(
+                dir: Path,
+                mustCreate: Boolean,
+            ) {
+                val normalizedDir = dir.normalized()
+                val mangaExistedBefore = super.exists(normalizedMangaRoot)
+                val stagingExistedBefore = super.exists(normalizedStagingRoot)
+                super.createDirectory(dir, mustCreate)
+                val shouldExcludeManga =
+                    normalizedDir == normalizedMangaRoot ||
+                        (!mangaExistedBefore && isWithinRoot(normalizedDir, normalizedMangaRoot))
+                if (shouldExcludeManga) {
+                    excludeIosDirectoryFromBackup(normalizedMangaRoot, label = "manga")
+                }
+                val shouldExcludeStaging =
+                    normalizedDir == normalizedStagingRoot ||
+                        (!stagingExistedBefore && isWithinRoot(normalizedDir, normalizedStagingRoot))
+                if (shouldExcludeStaging) {
+                    excludeIosDirectoryFromBackup(normalizedStagingRoot, label = "download-staging")
+                }
+            }
+        }
 
     init {
         prepareIosMangaBackupExclusion(filesDir)
     }
 
-    override fun fileSystem(): FileSystem = FileSystem.SYSTEM
+    override fun fileSystem(): FileSystem = guardedFileSystem
 
     private companion object {
+        private fun isWithinRoot(
+            normalizedPath: Path,
+            normalizedRoot: Path,
+        ): Boolean {
+            if (normalizedPath == normalizedRoot) return true
+            val pathSegments = normalizedPath.segments
+            val rootSegments = normalizedRoot.segments
+            return pathSegments.size > rootSegments.size &&
+                pathSegments.subList(0, rootSegments.size) == rootSegments
+        }
+
         private fun resolveDir(directory: NSSearchPathDirectory): Path {
-            val url: NSURL? = NSFileManager.defaultManager.URLForDirectory(
-                directory = directory,
-                inDomain = NSUserDomainMask,
-                appropriateForURL = null,
-                create = true,
-                error = null,
-            )
-            val pathString = url?.path
-                ?: error("Unable to resolve iOS directory: $directory")
+            val url: NSURL? =
+                NSFileManager.defaultManager.URLForDirectory(
+                    directory = directory,
+                    inDomain = NSUserDomainMask,
+                    appropriateForURL = null,
+                    create = true,
+                    error = null,
+                )
+            val pathString =
+                url?.path
+                    ?: error("Unable to resolve iOS directory: $directory")
             return pathString.toPath()
         }
     }
@@ -142,4 +182,3 @@ class IosAppFileSystem internal constructor(
  *   - WAVE-REGISTER-CONTINUES-cluster252-LIVE — IosAppFileSystem IS
  *     leaf 3 of 5 of cluster252. PRESERVE.
  */
-

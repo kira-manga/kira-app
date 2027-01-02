@@ -188,7 +188,10 @@ private fun DefaultCatalogRepoRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        TextButton(onClick = { onToggle(!enabled) }) {
+        TextButton(
+            onClick = { onToggle(!enabled) },
+            modifier = Modifier.testTag("kira.repos.default_toggle"),
+        ) {
             Text(
                 stringResource(
                     if (enabled) Res.string.repos_disable_action else Res.string.repos_enable_action,
@@ -260,7 +263,10 @@ private fun CustomRepoRow(
             )
         } else {
             Box {
-                IconButton(onClick = { menuExpanded = true }) {
+                IconButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier.testTag("kira.repos.menu.${repo.repoId}"),
+                ) {
                     Icon(
                         imageVector = Icons.Outlined.MoreVert,
                         contentDescription = repo.name,
@@ -276,6 +282,7 @@ private fun CustomRepoRow(
                             menuExpanded = false
                             onRefresh()
                         },
+                        modifier = Modifier.testTag("kira.repos.refresh.${repo.repoId}"),
                     )
                     DropdownMenuItem(
                         text = {
@@ -293,6 +300,7 @@ private fun CustomRepoRow(
                             menuExpanded = false
                             onToggle(!repo.isEnabled)
                         },
+                        modifier = Modifier.testTag("kira.repos.toggle.${repo.repoId}"),
                     )
                     DropdownMenuItem(
                         text = {
@@ -305,6 +313,7 @@ private fun CustomRepoRow(
                             menuExpanded = false
                             onRemove()
                         },
+                        modifier = Modifier.testTag("kira.repos.remove.${repo.repoId}"),
                     )
                 }
             }
@@ -450,6 +459,7 @@ internal fun RemoveRepoConfirmationDialog(
         confirmButton = {
             Button(
                 onClick = onConfirm,
+                modifier = Modifier.testTag("kira.repos.confirm_remove"),
                 colors =
                     ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,

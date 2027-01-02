@@ -1,12 +1,16 @@
 package me.manga.kira.presentation.features.download.ui.test2
 
+import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.work.WorkManager
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import me.manga.kira.presentation.features.download.domain.clean.DownloadRepository
 import org.koin.core.context.GlobalContext
 
@@ -39,27 +43,32 @@ import org.koin.core.context.GlobalContext
  * "mark failed" and the WorkManager-cancel halves internally.
  */
 class DownloadCancelReceiver : BroadcastReceiver() {
-
     private val log = Logger.withTag(TAG)
 
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
         val pendingResult = goAsync()
 
         when (intent.action) {
             DownloadWorkerV2.ACTION_CANCEL -> {
-                val workIdString = intent.getStringExtra(DownloadWorkerV2.EXTRA_WORK_ID)
-                if (workIdString != null) {
-                    CoroutineScope(Dispatchers.IO).launch {
-                        try {
-                            GlobalContext.get().get<DownloadRepository>().cancelAllDownloads()
-                        } catch (e: Exception) {
-                            log.w(e) { "Failed to cancel all downloads" }
-                        } finally {
-                            pendingResult.finish()
+                clearAllNotificationsImmediately(context)
+                cancelUniqueWorkImmediately(context)
+                receiverScope.launch {
+                    try {
+                        val completed =
+                            withTimeoutOrNull(CANCEL_SETTLEMENT_TIMEOUT_MS) {
+                                GlobalContext.get().get<DownloadRepository>().cancelAllDownloads()
+                            }
+                        if (completed == null) {
+                            log.w { "Timed out waiting for cancelAllDownloads settlement" }
                         }
+                    } catch (e: Exception) {
+                        log.w(e) { "Failed to cancel all downloads" }
+                    } finally {
+                        pendingResult.finish()
                     }
-                } else {
-                    pendingResult.finish()
                 }
             }
 
@@ -68,12 +77,25 @@ class DownloadCancelReceiver : BroadcastReceiver() {
                 val mangaId = intent.getLongExtra(DownloadWorkerV2.EXTRA_MANGA_ID, -1L)
 
                 if (chapterId >= 0 && mangaId >= 0) {
-                    CoroutineScope(Dispatchers.IO).launch {
+                    cancelChapterNotificationImmediately(context, chapterId)
+                    receiverScope.launch {
                         try {
-                            GlobalContext.get().get<DownloadRepository>()
-                                .cancelARunningChapter(chapterId, mangaId)
+                            val completed =
+                                withTimeoutOrNull(CANCEL_SETTLEMENT_TIMEOUT_MS) {
+                                    GlobalContext
+                                        .get()
+                                        .get<DownloadRepository>()
+                                        .cancelARunningChapter(chapterId, mangaId)
+                                }
+                            if (completed == null) {
+                                log.w {
+                                    "Timed out waiting for chapter cancel settlement (chapterId=$chapterId)"
+                                }
+                            }
                         } catch (e: Exception) {
-                            log.w(e) { "Failed to cancel chapter download (chapterId=$chapterId, mangaId=$mangaId)" }
+                            log.w(e) {
+                                "Failed to cancel chapter download (chapterId=$chapterId, mangaId=$mangaId)"
+                            }
                         } finally {
                             pendingResult.finish()
                         }
@@ -87,7 +109,45 @@ class DownloadCancelReceiver : BroadcastReceiver() {
         }
     }
 
+    private fun clearAllNotificationsImmediately(context: Context) {
+        try {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            manager.cancel(DownloadWorkerV2.NOTIF_ALL_ID)
+            manager.activeNotifications
+                .filter {
+                    it.id == DownloadWorkerV2.NOTIF_ALL_ID ||
+                        it.notification.channelId == DownloadWorkerV2.CHANNEL_CHAPTER
+                }.forEach { manager.cancel(it.id) }
+        } catch (e: Exception) {
+            log.w(e) { "Failed to clear download notifications immediately" }
+        }
+    }
+
+    private fun cancelChapterNotificationImmediately(
+        context: Context,
+        chapterId: Long,
+    ) {
+        try {
+            context
+                .getSystemService(NotificationManager::class.java)
+                ?.cancel(DownloadWorkerV2.chapterNotifId(chapterId))
+        } catch (e: Exception) {
+            log.w(e) { "Failed to clear chapter notification immediately (chapterId=$chapterId)" }
+        }
+    }
+
+    private fun cancelUniqueWorkImmediately(context: Context) {
+        try {
+            val workManager = GlobalContext.getOrNull()?.getOrNull<WorkManager>() ?: WorkManager.getInstance(context)
+            workManager.cancelUniqueWork(DownloadWorkerV2.WORK_NAME)
+        } catch (e: Exception) {
+            log.w(e) { "Failed to cancel download WorkManager work immediately" }
+        }
+    }
+
     private companion object {
         const val TAG = "DownloadCancelReceiver"
+        const val CANCEL_SETTLEMENT_TIMEOUT_MS = 8_000L
+        val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

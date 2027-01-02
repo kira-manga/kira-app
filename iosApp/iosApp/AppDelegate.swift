@@ -25,6 +25,117 @@ private func bgLog(_ message: String) {
     NSLog("KiraBgDownload | %@", message)
 }
 
+/// Thread-safe state machine for `BGContinuedProcessingTask` submission coalescing and execution
+/// tracking. Eliminates the main-thread race between `handleContinuedTask` starting on a
+/// `BGTaskScheduler` queue and `willEnterForeground` clearing a stale submission latch.
+final class ContinuedTaskLifecycleState {
+    private let lock = NSLock()
+    private var active = false
+    private var runningCount = 0
+    private var didEnterBackgroundSinceLastForeground = false
+
+    var isActive: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return active
+    }
+
+    var isRunning: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return runningCount > 0
+    }
+
+    /// Atomically reserves the single in-flight submission slot. Returns `false` if already active.
+    func tryBeginSubmit() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if active { return false }
+        active = true
+        return true
+    }
+
+    /// Rolls back a failed `BGTaskScheduler.submit` if no task is actively executing.
+    func rollbackFailedSubmit() {
+        lock.lock()
+        defer { lock.unlock() }
+        if runningCount == 0 {
+            active = false
+        }
+    }
+
+    /// Marks a continued task actively executing synchronously on whichever queue invoked the handler.
+    func markTaskStarted() {
+        lock.lock()
+        defer { lock.unlock() }
+        active = true
+        runningCount += 1
+    }
+
+    /// Marks one executing continued task finished; clears the coalesce latch when none remain.
+    func markTaskFinished() {
+        lock.lock()
+        defer { lock.unlock() }
+        if runningCount > 0 {
+            runningCount -= 1
+        }
+        if runningCount == 0 {
+            active = false
+        }
+    }
+
+    func markEnteredBackground() {
+        lock.lock()
+        defer { lock.unlock() }
+        didEnterBackgroundSinceLastForeground = true
+    }
+
+    /// Clears a stuck submission latch after returning from background, never while a task runs.
+    func handleWillEnterForeground() {
+        lock.lock()
+        defer { lock.unlock() }
+        if didEnterBackgroundSinceLastForeground {
+            didEnterBackgroundSinceLastForeground = false
+            if runningCount == 0 {
+                active = false
+            }
+        }
+    }
+}
+
+/// Thread-safe one-shot coordinator between a BGTask's normal completion and its expiration handler.
+/// Ensures `setTaskCompleted(success:)` runs at most once, and prevents normal completion from
+/// racing ahead of expiration unwind (`cancelInFlightBackgroundWork`) or overwriting `success: false`.
+final class BackgroundTaskCompletionGate {
+    private let lock = NSLock()
+    private var expired = false
+    private var completed = false
+
+    /// Marks the task expired. Returns `true` only the first time expiration is recorded.
+    func markExpired() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if expired || completed { return false }
+        expired = true
+        return true
+    }
+
+    var isExpired: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return expired
+    }
+
+    /// Claims the sole completion slot. Returns `true` at most once across all threads.
+    func claimCompletion() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if completed { return false }
+        completed = true
+        return true
+    }
+}
+
 /// App delegate for the SwiftUI host. Two jobs:
 ///
 /// 1. Owns the `UNUserNotificationCenter` delegate so the app controls foreground download-notification
@@ -41,19 +152,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     private let continuedTaskId = "\(Bundle.main.bundleIdentifier ?? "me.manga.kira.debug").download.continued"
     private let libraryRefreshTaskId = "\(Bundle.main.bundleIdentifier ?? "me.manga.kira.debug").library.refresh"
 
-    /// True from the moment a BGContinuedProcessingTask is *submitted* until it completes/expires
-    /// (main-thread only) — i.e. "one is in flight". Submitted, not just running, because the engine can
-    /// fire many `workBecamePending` signals in a burst (e.g. queueing several chapters, or instant
-    /// retries of 403'd chapters); coalescing on submit keeps exactly ONE Live Activity instead of a
-    /// flurry where some flash "failed". Cleared on completion/expiry, and defensively on
-    /// `willEnterForeground` after backgrounding when no task is actively running so a submit that
-    /// never started (raced suspension) can't deadlock future submits without breaking coalescing
-    /// during transient foreground interruptions (Control Center, Notification Center, alerts).
-    private var continuedTaskActive = false
-    /// True strictly while `handleContinuedTask` is actively executing (main-thread only).
-    private var continuedTaskRunning = false
-    /// Tracks whether the app actually entered background since the last foreground transition.
-    private var didEnterBackgroundSinceLastForeground = false
+    /// Thread-safe submission coalesce latch + active execution counter for BGContinuedProcessingTask.
+    /// Synchronized across main-thread lifecycle notifications and BGTaskScheduler callback queues.
+    private let continuedState = ContinuedTaskLifecycleState()
 
     /// True between `didBecomeActive` and `didEnterBackground` — i.e. the user is actually in the app.
     /// A `BGContinuedProcessingTask` only reliably *starts* from a FOREGROUND submit; submitting one
@@ -159,14 +260,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         ) { [weak self] _ in
             guard let self else { return }
             bgLog("lifecycle.willEnterForeground")
-            if self.didEnterBackgroundSinceLastForeground {
-                self.didEnterBackgroundSinceLastForeground = false
-                // Clear a stuck submission latch after returning from background, but never while a
-                // continued task is actively executing.
-                if !self.continuedTaskRunning {
-                    self.continuedTaskActive = false
-                }
-            }
+            self.continuedState.handleWillEnterForeground()
         }
         NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
@@ -233,7 +327,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     private func handleEnteredBackground() {
         appIsForeground = false
-        didEnterBackgroundSinceLastForeground = true
+        continuedState.markEnteredBackground()
         let pending = IosBackgroundBridgeKt.hasPendingDownloadWork()
         bgLog("lifecycle.didEnterBackground hasPendingWork=\(pending)")
         guard pending else { return }
@@ -334,32 +428,29 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     private func handleProcessingTask(_ task: BGTask) {
         bgLog("bgtask.processing.started")
         // Complete the task at most once on the main thread so expiration and normal completion
-        // can never double-call setTaskCompleted.
-        var taskDone = false
-        let finishProcessing: () -> Void = {
+        // can never double-call setTaskCompleted or overwrite expiration's success=false.
+        let gate = BackgroundTaskCompletionGate()
+        let finishProcessing: (Bool) -> Void = { success in
             DispatchQueue.main.async {
-                guard !taskDone else { return }
-                taskDone = true
-                task.setTaskCompleted(success: true)
+                guard gate.claimCompletion() else { return }
+                task.setTaskCompleted(success: success)
             }
         }
-        // Chain the next opportunistic window ONLY while work remains. The previous unconditional
-        // resubmit meant every granted window re-armed another one forever — perpetual background
-        // wake-ups long after the queue drained (battery cost + the app looks like a background
-        // abuser to the OS scheduler, degrading future grants). Belt: conditional chain here (covers
-        // an expiry that kills us before completion runs); braces: conditional chain again at
-        // completion (covers work still pending after MAX_BG_CYCLES). Once nothing is pending,
-        // neither fires and the chain ends.
+        // Chain the next opportunistic window ONLY while work remains.
         scheduleNextProcessingIfPending(reason: "reschedule")
-        task.expirationHandler = {
+        task.expirationHandler = { [weak self] in
             bgLog("bgtask.processing.expired")
-            IosBackgroundBridgeKt.cancelBackgroundDownloadWork()
-            finishProcessing()
+            guard gate.markExpired() else { return }
+            self?.scheduleNextProcessingIfPending(reason: "processingExpired")
+            IosBackgroundBridgeKt.cancelBackgroundDownloadWorkAndDrain {
+                finishProcessing(false)
+            }
         }
         IosBackgroundBridgeKt.runBackgroundDownloadWork(onProgress: { _ in }) { [weak self] in
+            guard !gate.isExpired else { return }
             bgLog("bgtask.processing.completed")
             self?.scheduleNextProcessingIfPending(reason: "processingCompleted")
-            finishProcessing()
+            finishProcessing(true)
         }
     }
 
@@ -379,9 +470,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         }
         // One in flight at a time. Coalesce on submit (not just on start): a burst of workBecamePending
         // signals — queueing several chapters, or instant 403 retries — would otherwise each submit a
-        // Live Activity, and the ones whose chapter fails/finishes immediately flash "failed". (Called
-        // only on the main queue, so this check-and-set is atomic.)
-        if continuedTaskActive {
+        // Live Activity, and the ones whose chapter fails/finishes immediately flash "failed".
+        guard continuedState.tryBeginSubmit() else {
             bgLog("bgtask.continued.skip reason=\(reason) alreadyActive")
             return
         }
@@ -392,9 +482,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         )
         do {
             try BGTaskScheduler.shared.submit(request)
-            continuedTaskActive = true
             bgLog("bgtask.continued.submitted reason=\(reason)")
         } catch {
+            continuedState.rollbackFailedSubmit()
             // Continued processing may be unavailable (already pending, or unsupported hardware) —
             // fall back to the opportunistic BGProcessingTask.
             bgLog("bgtask.continued.submitFailed reason=\(reason) error=\(error.localizedDescription) fallback=BGProcessingTask")
@@ -410,10 +500,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             return
         }
         bgLog("bgtask.continued.started")
-        DispatchQueue.main.async { [weak self] in
-            self?.continuedTaskActive = true
-            self?.continuedTaskRunning = true
-        }
+        // Synchronous on the scheduler callback queue so willEnterForeground on main cannot race
+        // ahead and clear the submission latch while this task is actively running.
+        continuedState.markTaskStarted()
         continued.progress.totalUnitCount = 100
 
         // Complete the task exactly once, on the main thread, ALWAYS as success. The expiration handler
@@ -422,26 +511,26 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // "failed". But an expiry is NOT a failure here: the file transfers are durable on the background
         // URLSession and any half-built CBZ resumes next window/foreground (atomic .part). So on either
         // path we drive progress to 100% and report success, so the Live Activity dismisses as done.
-        var taskDone = false
+        let gate = BackgroundTaskCompletionGate()
         let finishSuccessfully: () -> Void = { [weak self] in
             DispatchQueue.main.async {
-                guard !taskDone else { return }
-                taskDone = true
-                self?.continuedTaskRunning = false
-                self?.continuedTaskActive = false
+                guard gate.claimCompletion() else { return }
+                self?.continuedState.markTaskFinished()
                 continued.progress.completedUnitCount = continued.progress.totalUnitCount
                 continued.setTaskCompleted(success: true)
             }
         }
 
-        continued.expirationHandler = {
+        continued.expirationHandler = { [weak self] in
             bgLog("bgtask.continued.expired (durable hand-off; transfers keep running, queue resumes next window)")
-            // Cancels ONLY the orchestration loop — never the background URLSession transfers (they
-            // continue out-of-process) and never any chapter state (nothing is marked failed on expiry).
-            IosBackgroundBridgeKt.cancelBackgroundDownloadWork()
+            guard gate.markExpired() else { return }
             // Re-arm a background window so the queue keeps advancing without a foreground reopen.
-            self.scheduleNextProcessingIfPending(reason: "continuedExpired")
-            finishSuccessfully()
+            self?.scheduleNextProcessingIfPending(reason: "continuedExpired")
+            // Cancels orchestration + in-flight CPU work (bounded unwind) — never background URLSession
+            // transfers (they continue out-of-process) and never chapter state.
+            IosBackgroundBridgeKt.cancelBackgroundDownloadWorkAndDrain {
+                finishSuccessfully()
+            }
         }
         // One-chapter-at-a-time: this task represents only the lead chapter and completes at its safe
         // checkpoint (finalize.success), NOT the whole queue. Progress is that chapter's transfer %.
@@ -454,17 +543,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                     continued.progress.completedUnitCount = Int64(pct * 100)
                 }
             },
-            completion: {
+            completion: { [weak self] in
+                guard !gate.isExpired else { return }
                 bgLog("bgtask.continued.completed")
                 // The rest of the queue continues across later windows regardless of this Live Activity:
                 // (a) a background BGProcessingTask if work is still pending, and
-                self.scheduleNextProcessingIfPending(reason: "continuedFinishedPending")
+                self?.scheduleNextProcessingIfPending(reason: "continuedFinishedPending")
                 finishSuccessfully()
                 // (b) a FRESH Live Activity for the next chapter, if real transfer work remains. We are in
                 // the completing task's execution context (we still have CPU) so this can start the next
                 // one even though the app is not `.active` during continued-task execution; the coalesce
                 // latch (cleared just above) lets exactly this one through.
-                self.submitNextContinuedIfTransferWork()
+                self?.submitNextContinuedIfTransferWork()
             }
         )
     }

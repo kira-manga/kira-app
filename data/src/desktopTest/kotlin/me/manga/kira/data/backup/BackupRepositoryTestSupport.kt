@@ -27,6 +27,7 @@ import me.manga.kira.platform.download.DownloadOperationExclusion
 import me.manga.kira.platform.filesystem.AppFileSystem
 import me.manga.kira.platform.media.DesktopPageMediaInspector
 import me.manga.kira.platform.media.PageMediaInspector
+import me.manga.kira.sources.contracts.ExternalRepoStore
 import okio.FileSystem
 import okio.Path
 import java.io.ByteArrayOutputStream
@@ -35,6 +36,7 @@ import java.util.zip.ZipOutputStream
 import kotlin.random.Random
 
 /** Existing end-to-end Room/filesystem fixture, shared with production admission assertions. */
+@Suppress("LongParameterList")
 internal fun backupTestRepository(
     db: MangaDatabase,
     files: AppFileSystem,
@@ -42,16 +44,27 @@ internal fun backupTestRepository(
     inspector: PageMediaInspector = DesktopPageMediaInspector(),
     policy: BackupImportPolicy = BackupImportPolicy(),
     operations: DownloadOperationExclusion = DownloadOperationExclusion(),
+    externalRepoStore: ExternalRepoStore? = null,
 ): BackupRepositoryImpl {
-    val recovery = ChapterArtifactRecovery(db.chapterArtifactDao(), db.chapterArtifactCommitDao(), files,
-        me.manga.kira.platform.media.DesktopPageMediaInspector())
+    val recovery =
+        ChapterArtifactRecovery(
+            db.chapterArtifactDao(),
+            db.chapterArtifactCommitDao(),
+            files,
+            me.manga.kira.platform.media
+                .DesktopPageMediaInspector(),
+        )
     val artifacts = ChapterArtifacts(db.chapterArtifactDao(), recovery)
     val publisher = RestoredDownloadPublisher(artifacts, db.chapterArtifactDao(), db.chapterArtifactCommitDao(), files, recovery)
     val preflight = BackupArchivePreflight(files, BackupImportStaging(files, policy), inspector, policy)
     val downloads = BackupDownloadExporter(db.backupDao(), db.chapterDownloadingDao(), files, backupTestCbzReader(files), artifacts)
-    val exporter = BackupExporter(mergeWriter, files, downloads, FixedBackupExportProvenance("1.0.0", "test"))
+    val exporter =
+        BackupExporter(mergeWriter, files, downloads, FixedBackupExportProvenance("1.0.0", "test"), externalRepoStore)
     return BackupRepositoryImpl(
-        exporter, BackupImporter(db.backupDao(), mergeWriter, preflight, publisher), BackupTestDispatchers, operations,
+        exporter,
+        BackupImporter(db.backupDao(), mergeWriter, preflight, publisher, externalRepoStore),
+        BackupTestDispatchers,
+        operations,
     )
 }
 
@@ -71,29 +84,43 @@ internal fun deflatedBackupArchive(vararg entries: Pair<String, ByteArray>): Byt
     return buffer.toByteArray()
 }
 
-internal fun backupTestDatabase(): MangaDatabase = Room.inMemoryDatabaseBuilder<MangaDatabase>()
-    .setDriver(BundledSQLiteDriver())
-    .setQueryCoroutineContext(Dispatchers.Unconfined)
-    .build()
+internal fun backupTestDatabase(): MangaDatabase =
+    Room
+        .inMemoryDatabaseBuilder<MangaDatabase>()
+        .setDriver(BundledSQLiteDriver())
+        .setQueryCoroutineContext(Dispatchers.Unconfined)
+        .build()
 
 /** Real owner/progress writers over the caller's database; no URL-only progress substitute. */
-internal class BackupTestProgressRuntime(db: MangaDatabase) {
+internal class BackupTestProgressRuntime(
+    db: MangaDatabase,
+) {
     private val transactions = LibraryObservedTransactions(RoomMangaWriteTransaction(db))
     private val identities = LibraryControlledIdentities(libraryDescriptor())
-    private val storage = ProgressStorage(
-        db.readerProgressDao(), db.mangaDao(), db.chapterDao(), db.backupDao(),
-    )
+    private val storage =
+        ProgressStorage(
+            db.readerProgressDao(),
+            db.mangaDao(),
+            db.chapterDao(),
+            db.backupDao(),
+        )
     private val owners = ProgressOwnerTransactions(transactions, identities, storage)
-    private val settings = LegacyProgressSettings(
-        ProgressTestSettings(), LegacyProgressSettingsGate(), ProgressTestWriterOwnership(),
-    )
+    private val settings =
+        LegacyProgressSettings(
+            ProgressTestSettings(),
+            LegacyProgressSettingsGate(),
+            ProgressTestWriterOwnership(),
+        )
     val native = RoomScopedReadProgressRepository(owners)
     val mergeWriter = BackupMergeWriter(owners, settings)
 }
 
-internal class BackupTestFileSystem(label: String) : AppFileSystem {
-    private val root: Path = FileSystem.SYSTEM_TEMPORARY_DIRECTORY /
-        "kira-backup-$label-${Random.nextLong().toString().trimStart('-')}"
+internal class BackupTestFileSystem(
+    label: String,
+) : AppFileSystem {
+    private val root: Path =
+        FileSystem.SYSTEM_TEMPORARY_DIRECTORY /
+            "kira-backup-$label-${Random.nextLong().toString().trimStart('-')}"
     override val filesDir: Path = root / "files"
     override val cacheDir: Path = root / "cache"
 

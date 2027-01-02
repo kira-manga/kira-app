@@ -86,6 +86,20 @@ class IosAppFileSystemBackupTest {
             }
         }
 
+    @Test
+    fun recreatedMangaRootAutomaticallyReappliesBackupExclusion() =
+        withSandbox { sandbox ->
+            val files = IosAppFileSystem(sandbox.documents, sandbox.cache)
+            assertTrue(isExcludedFromBackup(sandbox.mangaRoot))
+            // Simulate deleting Documents/manga (e.g., clear-all-downloads) and recreating a chapter dir.
+            system.deleteRecursively(sandbox.mangaRoot, mustExist = true)
+            assertFalse(system.exists(sandbox.mangaRoot))
+            files.fileSystem().createDirectories(files.chapterDir(5, 9))
+            assertTrue(system.exists(sandbox.mangaRoot))
+            assertTrue(isExcludedFromBackup(sandbox.mangaRoot))
+            assertUserStateUnchanged(sandbox)
+        }
+
     private fun withSandbox(block: (BackupSandbox) -> Unit) {
         val sandbox = BackupSandbox(FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "ios-backup-policy-${NSUUID().UUIDString}")
         try {
@@ -157,7 +171,9 @@ class IosAppFileSystemBackupTest {
     }
 }
 
-private class BackupSandbox(val root: Path) {
+private class BackupSandbox(
+    val root: Path,
+) {
     val documents = root / "Documents"
     val cache = root / "Caches"
     val mangaRoot = documents / "manga"

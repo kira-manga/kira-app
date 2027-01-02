@@ -4,9 +4,9 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -21,14 +21,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.concurrent.Volatile
-import kotlin.coroutines.AbstractCoroutineContextElement
-import kotlin.coroutines.CoroutineContext
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 import me.manga.kira.core.dispatchers.platformIoDispatcher
 import me.manga.kira.core.util.data_classes.HandelDataClasses.toChapterDownloadEntity
 import me.manga.kira.core.util.runCatchingCancellable
@@ -38,34 +30,51 @@ import me.manga.kira.data.download.artifacts.RestoredDownloadAdmission
 import me.manga.kira.data.download.artifacts.RestoredNativePages
 import me.manga.kira.data.download.selection.DownloadCatalogAdmission
 import me.manga.kira.data.download.selection.DownloadCatalogNotReady
+import me.manga.kira.data.local.dao.ChapterDownloadDao
 import me.manga.kira.data.local.entity.ChapterArtifactClaim
 import me.manga.kira.data.local.entity.ChapterArtifactOperation
-import me.manga.kira.platform.download.StagedDownloadPage
-import me.manga.kira.data.local.dao.ChapterDownloadDao
 import me.manga.kira.data.local.entity.ChapterDownloadEntity
 import me.manga.kira.data.local.entity.SavedChapterEntity
+import me.manga.kira.platform.background.BackgroundExecutionGuard
 import me.manga.kira.platform.download.BackgroundScheduler
 import me.manga.kira.platform.download.BackgroundTransport
 import me.manga.kira.platform.download.BackgroundWorkSignal
 import me.manga.kira.platform.download.BgDownloadLog
 import me.manga.kira.platform.download.DownloadOperationExclusion
+import me.manga.kira.platform.download.IosBackgroundWorkController
+import me.manga.kira.platform.download.StagedDownloadPage
 import me.manga.kira.platform.download.TransferListener
 import me.manga.kira.platform.download.TransferRequest
-import me.manga.kira.platform.storage.DataStoreHelper
 import me.manga.kira.platform.filesystem.AppFileSystem
 import me.manga.kira.platform.filesystem.chapterDir
-import me.manga.kira.platform.notification.DownloadNotificationStrings
-import me.manga.kira.platform.notification.DownloadNotifier
 import me.manga.kira.platform.media.PageBytePolicy
 import me.manga.kira.platform.media.PageMediaInspector
 import me.manga.kira.platform.media.inspectPageArchive
 import me.manga.kira.platform.media.isPagePolicyRejection
+import me.manga.kira.platform.notification.DownloadNotificationStrings
+import me.manga.kira.platform.notification.DownloadNotifier
+import me.manga.kira.platform.storage.DataStoreHelper
 import me.manga.kira.presentation.features.download.data.DownloadingState
+import okio.IOException
+import okio.Path.Companion.toPath
+import platform.Foundation.NSLock
 import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSThread
+import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
-import okio.Path.Companion.toPath
-import okio.IOException
+import platform.UIKit.UIApplicationState
+import platform.darwin.NSObjectProtocol
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
+import kotlin.concurrent.Volatile
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * iOS [DownloadRepository] backed by a background `NSURLSession` (background-downloads M2–M5).
@@ -81,6 +90,7 @@ import okio.IOException
  *
  * All meaningful behavior is traced under the `KiraBgDownload` tag ([BgDownloadLog]) for the test build.
  */
+@Suppress("LargeClass", "TooManyFunctions")
 @OptIn(ExperimentalForeignApi::class)
 class BackgroundUrlSessionDownloadRepository(
     storage: BackgroundDownloadStorage,
@@ -93,7 +103,8 @@ class BackgroundUrlSessionDownloadRepository(
     private val operations: DownloadOperationExclusion,
     private val catalog: DownloadCatalogAdmission,
 ) : DownloadRepository,
-    TransferListener {
+    TransferListener,
+    IosBackgroundWorkController {
     private val dao: ChapterDownloadDao = storage.downloads
     private val manifestStore: DownloadManifestStore = storage.manifests
     private val appFileSystem: AppFileSystem = storage.files
@@ -107,9 +118,11 @@ class BackgroundUrlSessionDownloadRepository(
     private val notificationStrings: DownloadNotificationStrings = host.notificationStrings
     private val backgroundScheduler: BackgroundScheduler = host.scheduler
     private val workSignal: BackgroundWorkSignal = host.workSignal
+    private val backgroundGuard: BackgroundExecutionGuard = host.backgroundGuard
 
     private val mutex = Mutex()
     private val attempts = mutableMapOf<Long, ChapterArtifactClaim>()
+
     /** Only an explicit enqueue/Retry in this process may create otherwise unowned transfers. */
     private val explicitAttempts = mutableSetOf<String>()
     private val recoveredNativePages = mutableMapOf<String, MutableSet<Int>>()
@@ -119,6 +132,19 @@ class BackgroundUrlSessionDownloadRepository(
 
     /** chapterIds with a finalize coroutine in flight — guards against double-finalize. (Guarded by [mutex].) */
     private val finalizing = mutableSetOf<Long>()
+
+    /** Active per-chapter jobs tracked for clean expiration unwinding via [cancelInFlightBackgroundWork]. */
+    private val resolveJobs = mutableMapOf<Long, Job>()
+    private val prefetchJobs = mutableMapOf<Long, Job>()
+    private val finalizeJobs = mutableMapOf<Long, Job>()
+    private val jobRegistryLock = NSLock()
+    private val activeBackgroundJobs = LinkedHashSet<Job>()
+
+    /** Retained NSNotificationCenter observer tokens removed in [close]. */
+    private val notificationObservers = mutableListOf<NSObjectProtocol>()
+
+    @Volatile
+    private var closed = false
 
     /** chapterIds with a resolve coroutine in flight (B6: the network scrape runs OFF [mutex], so a second
      *  pump pass must not launch a duplicate resolve for the same chapter). (Guarded by [mutex].) */
@@ -176,6 +202,9 @@ class BackgroundUrlSessionDownloadRepository(
      *  percent instead of re-writing Room + re-posting the notification on every single page. */
     private val lastPostedPercent = HashMap<Long, Int>()
 
+    /** Verified page files `(pageIndex -> (path, sizeBytes))` for the current session. */
+    private val verifiedPageCache = VerifiedPageRosterCache(appFileSystem, mediaInspector, pageBytePolicy)
+
     /** Chapters whose DOWNLOADED-transition bookkeeping (mark-readable + slot release) has already run —
      *  guards [markDownloadedAndMaybeFinalizeLocked] so a repeat page-complete / reconcile pass for an
      *  already-readable (CBZ-pending) chapter doesn't re-walk the dir + rewrite Room every tick. The CBZ
@@ -185,22 +214,27 @@ class BackgroundUrlSessionDownloadRepository(
 
     init {
         BgDownloadLog.log("engine.init", "engine" to "BackgroundUrlSession")
+        initializeAppActiveState()
         transport.setListener(this)
         val center = NSNotificationCenter.defaultCenter
-        center.addObserverForName(UIApplicationDidBecomeActiveNotification, null, null) { _ ->
-            appActive = true
-            foregroundedAtMark = TimeSource.Monotonic.markNow()
-            BgDownloadLog.log("lifecycle.didBecomeActive")
-            applicationScope.launch {
-                runCatalogContinuation("didBecomeActive") {
-                    mutex.withLock { pumpLocked("didBecomeActive") }
+        notificationObservers +=
+            center.addObserverForName(UIApplicationDidBecomeActiveNotification, null, null) { _ ->
+                if (closed) return@addObserverForName
+                appActive = true
+                foregroundedAtMark = TimeSource.Monotonic.markNow()
+                BgDownloadLog.log("lifecycle.didBecomeActive")
+                applicationScope.launch {
+                    runCatalogContinuation("didBecomeActive") {
+                        mutex.withLock { pumpLocked("didBecomeActive") }
+                    }
                 }
             }
-        }
-        center.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, null) { _ ->
-            appActive = false
-            BgDownloadLog.log("lifecycle.didEnterBackground")
-        }
+        notificationObservers +=
+            center.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, null) { _ ->
+                if (closed) return@addObserverForName
+                appActive = false
+                BgDownloadLog.log("lifecycle.didEnterBackground")
+            }
         applicationScope.launch {
             BgDownloadLog.log("lifecycle.launch startupReconcile")
             runCatchingCancellable {
@@ -275,6 +309,77 @@ class BackgroundUrlSessionDownloadRepository(
         }
     }
 
+    private fun initializeAppActiveState() {
+        if (NSThread.isMainThread) {
+            sampleAppActiveOnMain()
+        } else {
+            dispatch_async(dispatch_get_main_queue()) {
+                if (!closed) sampleAppActiveOnMain()
+            }
+        }
+    }
+
+    private fun sampleAppActiveOnMain() {
+        val isActive =
+            UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateActive
+        if (isActive && !appActive) {
+            appActive = true
+            if (foregroundedAtMark == null) {
+                foregroundedAtMark = TimeSource.Monotonic.markNow()
+            }
+            BgDownloadLog.log("lifecycle.initActive")
+        }
+    }
+
+    fun close() {
+        closed = true
+        val center = NSNotificationCenter.defaultCenter
+        notificationObservers.forEach { center.removeObserver(it) }
+        notificationObservers.clear()
+    }
+
+    private fun trackBackgroundJob(job: Job) {
+        if (!job.isActive) return
+        jobRegistryLock.lock()
+        try {
+            if (job.isActive) activeBackgroundJobs.add(job)
+        } finally {
+            jobRegistryLock.unlock()
+        }
+        job.invokeOnCompletion {
+            jobRegistryLock.lock()
+            try {
+                activeBackgroundJobs.remove(job)
+            } finally {
+                jobRegistryLock.unlock()
+            }
+        }
+    }
+
+    override suspend fun cancelInFlightBackgroundWork(timeoutMillis: Long) {
+        workSignal.setBackgroundProcessingActive(false)
+        val jobsToCancel =
+            run {
+                jobRegistryLock.lock()
+                try {
+                    activeBackgroundJobs.toList()
+                } finally {
+                    jobRegistryLock.unlock()
+                }
+            }
+        jobsToCancel.forEach { it.cancel() }
+        if (jobsToCancel.isEmpty()) return
+        BgDownloadLog.log("bgWork.cancelInFlight", "jobs" to jobsToCancel.size, "timeoutMs" to timeoutMillis)
+        val unwound =
+            withTimeoutOrNull(timeoutMillis) {
+                jobsToCancel.forEach { runCatching { it.join() } }
+                true
+            } ?: false
+        if (!unwound) {
+            BgDownloadLog.warn("bgWork.cancelInFlight.timedOut", "timeoutMs" to timeoutMillis)
+        }
+    }
+
     // ---- DownloadRepository: observable stream ----
 
     override fun observeAllDownloads(): Flow<List<ChapterDownloadEntity>> = dao.observeAllDownloads()
@@ -285,87 +390,102 @@ class BackgroundUrlSessionDownloadRepository(
         chapter: SavedChapterEntity,
         title: String,
         mangaApi: String,
-    ): Unit = withContext(Dispatchers.Default) {
-        transport.ensureReady()
-        withCatalogAdmission {
-            mutex.withLock {
-                scanRestoredBeforeEnqueueLocked()
-                val claim = artifacts.enqueue(chapter, chapter.toChapterDownloadEntity(apiName = mangaApi, title = title))
-                    ?: return@withLock
-                attempts[chapter.id]?.let { forgetAttemptAuthorization(it) }
-                attempts[chapter.id] = claim
-                explicitAttempts += claim.token
-                clearChapterCaches(chapter.id)
-                artifacts.ownership.files(claim) { manifestStore.delete(chapter.mangaId, chapter.id) }
-                fillWindowLocked()
+    ): Unit =
+        withContext(Dispatchers.Default) {
+            transport.ensureReady()
+            withCatalogAdmission {
+                mutex.withLock {
+                    scanRestoredBeforeEnqueueLocked()
+                    val claim =
+                        artifacts.enqueue(chapter, chapter.toChapterDownloadEntity(apiName = mangaApi, title = title))
+                            ?: return@withLock
+                    attempts[chapter.id]?.let { forgetAttemptAuthorization(it) }
+                    attempts[chapter.id] = claim
+                    explicitAttempts += claim.token
+                    clearChapterCaches(chapter.id)
+                    artifacts.ownership.files(claim) { manifestStore.delete(chapter.mangaId, chapter.id) }
+                    fillWindowLocked()
+                }
             }
         }
-    }
 
-    override suspend fun retryChapterDownload(expected: ChapterDownloadEntity): Boolean = withContext(platformIoDispatcher) {
-        transport.ensureReady()
-        withCatalogAdmission {
-            val original = mutex.withLock {
-                scanRestoredBeforeEnqueueLocked()
-                retainedFailedClaimLocked(expected)
-            }
-            // A committed repair may have lost its suspend return. Drain only exact proved custody,
-            // outside the engine mutex; the ordinary compare-and-reserve still decides Retry.
-            if (original != null) settleMissingRestored(original)
-            mutex.withLock {
-                val claim = artifacts.retry(expected) { token -> prepareRetryManifest(expected, token) }
-                    ?: return@withLock false
-                attempts[expected.chapterId]?.let { forgetAttemptAuthorization(it) }
-                attempts[expected.chapterId] = claim
-                explicitAttempts += claim.token
-                clearChapterCaches(expected.chapterId)
-                fillWindowLocked()
-                true
+    override suspend fun retryChapterDownload(expected: ChapterDownloadEntity): Boolean =
+        withContext(platformIoDispatcher) {
+            transport.ensureReady()
+            withCatalogAdmission {
+                val original =
+                    mutex.withLock {
+                        scanRestoredBeforeEnqueueLocked()
+                        retainedFailedClaimLocked(expected)
+                    }
+                // A committed repair may have lost its suspend return. Drain only exact proved custody,
+                // outside the engine mutex; the ordinary compare-and-reserve still decides Retry.
+                if (original != null) settleMissingRestored(original)
+                mutex.withLock {
+                    val claim =
+                        artifacts.retry(expected) { token -> prepareRetryManifest(expected, token) }
+                            ?: return@withLock false
+                    attempts[expected.chapterId]?.let { forgetAttemptAuthorization(it) }
+                    attempts[expected.chapterId] = claim
+                    explicitAttempts += claim.token
+                    clearChapterCaches(expected.chapterId)
+                    fillWindowLocked()
+                    true
+                }
             }
         }
-    }
 
     /** Atomic file publication precedes QUEUED visibility under the existing retry file pin. */
-    private fun prepareRetryManifest(expected: ChapterDownloadEntity, token: String) {
+    private fun prepareRetryManifest(
+        expected: ChapterDownloadEntity,
+        token: String,
+    ) {
         manifestStore.cleanOrphanedStaging(expected.mangaId, expected.chapterId)
         if (!manifestStore.exists(expected.mangaId, expected.chapterId)) return
-        val retained = checkNotNull(manifestStore.read(expected.mangaId, expected.chapterId)) {
-            "Retained download manifest is unreadable"
-        }
+        val retained =
+            checkNotNull(manifestStore.read(expected.mangaId, expected.chapterId)) {
+                "Retained download manifest is unreadable"
+            }
         check(retained.api == expected.api) { "Retained download manifest source changed" }
-        manifestStore.write(retained.copy(
-            attemptToken = token,
-            pages = retained.pages.map { if (it.policyRejected) it else it.copy(attempts = 0) },
-        ))
+        manifestStore.write(
+            retained.copy(
+                attemptToken = token,
+                pages = retained.pages.map { if (it.policyRejected) it else it.copy(attempts = 0) },
+            ),
+        )
     }
 
-    override suspend fun deleteDownload(chapterId: Long): Unit = operations.withOperation {
-        artifacts.ownership.awaitReady()
-        val row = mutex.withLock { dao.getDownloadByChapter(chapterId) } ?: return@withOperation
-        try {
-            check(artifacts.deleteAttempt(row) { claim ->
-                mutex.withLock {
-                    transport.cancelChapter(chapterId, claim.token)
-                    forgetAttemptAuthorization(claim)
-                    clearChapterCaches(chapterId)
-                    runCatching { downloadNotifier.clear(chapterId.toInt()) }
-                }
-            }) { "Download cleanup could not be settled" }
-        } finally {
-            scheduleFollowups(ReceiverFollowups().apply { fillWindow = true })
+    override suspend fun deleteDownload(chapterId: Long): Unit =
+        operations.withOperation {
+            artifacts.ownership.awaitReady()
+            val row = mutex.withLock { dao.getDownloadByChapter(chapterId) } ?: return@withOperation
+            try {
+                check(
+                    artifacts.deleteAttempt(row) { claim ->
+                        mutex.withLock {
+                            transport.cancelChapter(chapterId, claim.token)
+                            forgetAttemptAuthorization(claim)
+                            clearChapterCaches(chapterId)
+                            runCatching { downloadNotifier.clear(chapterId.toInt()) }
+                        }
+                    },
+                ) { "Download cleanup could not be settled" }
+            } finally {
+                scheduleFollowups(ReceiverFollowups().apply { fillWindow = true })
+            }
         }
-    }
 
-    override suspend fun onCancel(chapterId: Long): Unit = operations.withOperation {
-        artifacts.ownership.awaitReady()
-        val claim = mutex.withLock { cancelLocked(chapterId) }
-        try {
-            // Revoke is synchronous; observe cleanup outside the engine mutex after real users drain.
-            if (claim != null) check(artifacts.settleCancelled(claim)) { "Download cleanup could not be settled" }
-        } finally {
-            scheduleFollowups(ReceiverFollowups().apply { fillWindow = true })
+    override suspend fun onCancel(chapterId: Long): Unit =
+        operations.withOperation {
+            artifacts.ownership.awaitReady()
+            val claim = mutex.withLock { cancelLocked(chapterId) }
+            try {
+                // Revoke is synchronous; observe cleanup outside the engine mutex after real users drain.
+                if (claim != null) check(artifacts.settleCancelled(claim)) { "Download cleanup could not be settled" }
+            } finally {
+                scheduleFollowups(ReceiverFollowups().apply { fillWindow = true })
+            }
         }
-    }
 
     private suspend fun cancelLocked(chapterId: Long): ChapterArtifactClaim? {
         val claim = artifacts.cancel(chapterId, CANCELLED_BY_USER) ?: return null
@@ -376,18 +496,26 @@ class BackgroundUrlSessionDownloadRepository(
         return claim
     }
 
-    override suspend fun cancelARunningChapter(chapterId: Long, mangaId: Long) = onCancel(chapterId)
+    override suspend fun cancelARunningChapter(
+        chapterId: Long,
+        mangaId: Long,
+    ) = onCancel(chapterId)
 
-    override suspend fun cancelAllDownloads(): Unit = operations.withOperation {
-        artifacts.ownership.awaitReady()
-        val claims = mutex.withLock {
-            dao.observeAllDownloads().first().filter { it.state in WorkSignalRules.ACTIVE_STATES }
-                .mapNotNull { cancelLocked(it.chapterId) }
+    override suspend fun cancelAllDownloads(): Unit =
+        operations.withOperation {
+            artifacts.ownership.awaitReady()
+            val claims =
+                mutex.withLock {
+                    dao
+                        .observeAllDownloads()
+                        .first()
+                        .filter { it.state in WorkSignalRules.ACTIVE_STATES }
+                        .mapNotNull { cancelLocked(it.chapterId) }
+                }
+            var settled = true
+            claims.forEach { if (!artifacts.settleCancelled(it)) settled = false }
+            check(settled) { "Download cleanup could not be settled" }
         }
-        var settled = true
-        claims.forEach { if (!artifacts.settleCancelled(it)) settled = false }
-        check(settled) { "Download cleanup could not be settled" }
-    }
 
     override suspend fun reconcileInterruptedDownloads() {
         transport.ensureReady()
@@ -409,7 +537,10 @@ class BackgroundUrlSessionDownloadRepository(
     }
 
     /** A refusal parks until an external edge; it is not a chapter failure or a retry signal. */
-    private suspend fun runCatalogContinuation(reason: String, action: suspend () -> Unit) {
+    private suspend fun runCatalogContinuation(
+        reason: String,
+        action: suspend () -> Unit,
+    ) {
         try {
             withCatalogAdmission(action)
         } catch (cancelled: CancellationException) {
@@ -428,19 +559,26 @@ class BackgroundUrlSessionDownloadRepository(
      * [requestProcessing] directly submits the host's BGProcessing request, without another async hop.
      * No reconciliation, retry delay, producer drain or CBZ encode is joined by this completion tail.
      */
-    suspend fun completeBackgroundEventWindow(requestProcessing: () -> Unit, completionHandler: () -> Unit) {
+    suspend fun completeBackgroundEventWindow(
+        requestProcessing: () -> Unit,
+        completionHandler: () -> Unit,
+    ) {
         var pendingOrUnknown = true
         try {
-            val refreshed = withTimeoutOrNull(COMPLETION_REFRESH_TIMEOUT_MS) {
-                operations.withOperation {
-                    val snapshot = WorkSignalRules.compute(dao.observeAllDownloads().first())
-                    workSignal.update(
-                        snapshot.pending, snapshot.progressPercent, snapshot.chapterProgress,
-                        snapshot.leadChapterId, snapshot.hasTransferWork,
-                    )
-                    snapshot.pending
+            val refreshed =
+                withTimeoutOrNull(COMPLETION_REFRESH_TIMEOUT_MS) {
+                    operations.withOperation {
+                        val snapshot = WorkSignalRules.compute(dao.observeAllDownloads().first())
+                        workSignal.update(
+                            snapshot.pending,
+                            snapshot.progressPercent,
+                            snapshot.chapterProgress,
+                            snapshot.leadChapterId,
+                            snapshot.hasTransferWork,
+                        )
+                        snapshot.pending
+                    }
                 }
-            }
             if (refreshed == null) {
                 BgDownloadLog.warn("session.pendingWork.refreshTimedOut")
             } else {
@@ -487,7 +625,16 @@ class BackgroundUrlSessionDownloadRepository(
                             throw cancelled
                         } catch (failure: Exception) {
                             BgDownloadLog.error(failure, "page.complete.failed", "chapterId" to chapterId)
-                            recordPageFailure(mangaId, chapterId, pageIndex, attemptToken, failure.message)
+                            recordPageFailure(
+                                PageFailureReport(
+                                    mangaId = mangaId,
+                                    chapterId = chapterId,
+                                    pageIndex = pageIndex,
+                                    attemptToken = attemptToken,
+                                    message = failure.message,
+                                    enqueueImmediately = false,
+                                ),
+                            )
                         }
                     }
                 }
@@ -511,14 +658,20 @@ class BackgroundUrlSessionDownloadRepository(
         artifacts.ownership.producing(claim) {
             val manifest = cachedManifest(mangaId, chapterId) ?: return@producing
             if (manifest.pages.none { it.index == pageIndex && !it.policyRejected }) return@producing
-            artifacts.ownership.files(claim) {
-                page.publish(appFileSystem.chapterDir(mangaId, chapterId), pageIndex)
-            } ?: return@producing
+            val publishedPath =
+                artifacts.ownership.files(claim) {
+                    page.publish(appFileSystem.chapterDir(mangaId, chapterId), pageIndex)
+                } ?: return@producing
+            verifiedPageCache.recordPublished(chapterId, publishedPath, pageIndex)
             handlePageCompleteLocked(mangaId, chapterId, pageIndex)
         }
     }
 
-    private fun disposeReceivedPage(chapterId: Long, page: StagedDownloadPage, acknowledge: () -> Unit) {
+    private fun disposeReceivedPage(
+        chapterId: Long,
+        page: StagedDownloadPage,
+        acknowledge: () -> Unit,
+    ) {
         try {
             page.discard() // Never deletes another attempt's live chapter directory.
         } catch (cancelled: CancellationException) {
@@ -546,7 +699,16 @@ class BackgroundUrlSessionDownloadRepository(
                 withContext(followups) {
                     operations.withOperation {
                         if (awaitCallbackReadiness(chapterId)) {
-                            recordPageFailure(mangaId, chapterId, pageIndex, attemptToken, message)
+                            recordPageFailure(
+                                PageFailureReport(
+                                    mangaId = mangaId,
+                                    chapterId = chapterId,
+                                    pageIndex = pageIndex,
+                                    attemptToken = attemptToken,
+                                    message = message,
+                                    enqueueImmediately = true,
+                                ),
+                            )
                         }
                     }
                 }
@@ -560,24 +722,38 @@ class BackgroundUrlSessionDownloadRepository(
     /** Called after receiver ACK/owned cleanup; the application scope inherits no caller operation. */
     private fun scheduleFollowups(followups: ReceiverFollowups) {
         followups.retries.forEach(::scheduleRetry)
-        if (!followups.pump && !followups.fillWindow && !followups.prefetch &&
-            !followups.settleRetry && followups.finalizeChapterIds.isEmpty() && followups.restoredChapterIds.isEmpty()
-        ) return
+        if (!followups.pump &&
+            !followups.fillWindow &&
+            !followups.prefetch &&
+            !followups.settleRetry &&
+            followups.finalizeChapterIds.isEmpty() &&
+            followups.restoredChapterIds.isEmpty()
+        ) {
+            return
+        }
         applicationScope.launch {
             runCatalogContinuation("ownedFollowup") {
                 mutex.withLock {
                     // Hints only: recapture under fresh admission, never an old row/manifest.
                     followups.restoredChapterIds.forEach { chapterId ->
-                        dao.getDownloadByChapter(chapterId)?.takeIf { it.state in WorkSignalRules.ACTIVE_STATES }
+                        dao
+                            .getDownloadByChapter(chapterId)
+                            ?.takeIf { it.state in WorkSignalRules.ACTIVE_STATES }
                             ?.let { claimLocked(it) }
                     }
-                    if (followups.pump) pumpLocked("ownedFollowup")
-                    else if (followups.fillWindow || followups.restoredChapterIds.isNotEmpty()) fillWindowLocked()
+                    if (followups.pump) {
+                        pumpLocked("ownedFollowup")
+                    } else if (followups.fillWindow || followups.restoredChapterIds.isNotEmpty()) {
+                        fillWindowLocked()
+                    }
                     followups.finalizeChapterIds.forEach { launchFinalize(it) }
                     if (followups.prefetch && !followups.pump) maybePrefetchLocked()
                     if (followups.settleRetry) {
-                        if (canCompressNow()) pumpLocked("settleRetry")
-                        else scheduleSettleRetryLocked()
+                        if (canCompressNow()) {
+                            pumpLocked("settleRetry")
+                        } else {
+                            scheduleSettleRetryLocked()
+                        }
                     }
                 }
             }
@@ -585,38 +761,34 @@ class BackgroundUrlSessionDownloadRepository(
     }
 
     /** Admission failures dispose/acknowledge the callback, never rewrite its retry ledger. */
-    private suspend fun awaitCallbackReadiness(chapterId: Long): Boolean = try {
-        artifacts.ownership.awaitReady()
-        true
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (failure: Exception) {
-        BgDownloadLog.error(failure, "page.admission.failed", "chapterId" to chapterId)
-        false
-    }
+    private suspend fun awaitCallbackReadiness(chapterId: Long): Boolean =
+        try {
+            artifacts.ownership.awaitReady()
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            BgDownloadLog.error(failure, "page.admission.failed", "chapterId" to chapterId)
+            false
+        }
 
     /** Receiver-side publication failures use the same bounded retry path as native transfer failures. */
-    private suspend fun recordPageFailure(
-        mangaId: Long,
-        chapterId: Long,
-        pageIndex: Int,
-        attemptToken: String,
-        message: String?,
-    ) {
+    private suspend fun recordPageFailure(report: PageFailureReport) {
         try {
             mutex.withLock {
-                val claim = callbackClaimLocked(mangaId, chapterId, attemptToken) ?: return@withLock
-                rememberNativePages(claim, setOf(pageIndex))
+                val claim =
+                    callbackClaimLocked(report.mangaId, report.chapterId, report.attemptToken) ?: return@withLock
+                rememberNativePages(claim, setOf(report.pageIndex))
                 recheckRestoredAfterReceipt(claim)
-                handlePageFailedLocked(mangaId, chapterId, pageIndex, message)
+                handlePageFailedLocked(report)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            BgDownloadLog.error(failure, "page.failed.persistence", "chapterId" to chapterId)
+            BgDownloadLog.error(failure, "page.failed.persistence", "chapterId" to report.chapterId)
             try {
                 mutex.withLock {
-                    callbackClaimLocked(mangaId, chapterId, attemptToken)?.let { claim ->
+                    callbackClaimLocked(report.mangaId, report.chapterId, report.attemptToken)?.let { claim ->
                         currentAttempt(claim)?.let { failChapterLocked(it, "Download retry state could not be read") }
                         fillWindowLocked()
                     }
@@ -626,49 +798,69 @@ class BackgroundUrlSessionDownloadRepository(
             } catch (recoveryFailure: Exception) {
                 // A second storage/transport failure must not escape the delegate's launched job.
                 // Keep the retained state for a later pump; acknowledgement remains in its finally.
-                BgDownloadLog.error(recoveryFailure, "page.failed.recovery", "chapterId" to chapterId)
+                BgDownloadLog.error(recoveryFailure, "page.failed.recovery", "chapterId" to report.chapterId)
             }
         }
     }
 
-    private suspend fun callbackClaimLocked(mangaId: Long, chapterId: Long, token: String): ChapterArtifactClaim? {
-        val claim = artifacts.ownership.currentClaim(chapterId)?.takeIf {
-            it.token == token && it.owner.mangaId == mangaId && it.operation == ChapterArtifactOperation.DOWNLOAD
-        } ?: return null
-        if (currentAttempt(claim) == null) return null
-        attempts[chapterId] = claim
+    private suspend fun callbackClaimLocked(
+        mangaId: Long,
+        chapterId: Long,
+        token: String,
+    ): ChapterArtifactClaim? {
+        val claim =
+            artifacts.ownership
+                .currentClaim(chapterId)
+                ?.takeIf {
+                    it.token == token &&
+                        it.owner.mangaId == mangaId &&
+                        it.operation == ChapterArtifactOperation.DOWNLOAD
+                }?.takeIf { currentAttempt(it) != null }
+        if (claim != null) attempts[chapterId] = claim
         return claim
     }
 
-    private suspend fun claimLocked(entity: ChapterDownloadEntity, admitted: ChapterArtifactClaim? = null): ChapterArtifactClaim? {
+    private suspend fun claimLocked(
+        entity: ChapterDownloadEntity,
+        admitted: ChapterArtifactClaim? = null,
+    ): ChapterArtifactClaim? {
         val retained = attempts[entity.chapterId]
-        val claim = admitted ?: retained?.takeIf { it.downloadId == entity.id && currentAttempt(it) != null }
-            ?: artifacts.claim(entity) ?: return null
+        val claim =
+            admitted ?: retained?.takeIf { it.downloadId == entity.id && currentAttempt(it) != null }
+                ?: artifacts.claim(entity) ?: return null
         if (retained?.token != claim.token) {
             retained?.let { forgetAttemptAuthorization(it) }
             clearChapterCaches(entity.chapterId)
         }
         attempts[entity.chapterId] = claim
+        return admitClaimLocked(entity, claim)
+    }
+
+    private suspend fun admitClaimLocked(
+        entity: ChapterDownloadEntity,
+        claim: ChapterArtifactClaim,
+    ): ChapterArtifactClaim? =
         try {
             when (inspectClaimLocked(entity, claim)) {
-                RestoredDownloadAdmission.READY -> deferredRestoredAttempts.remove(claim.token)
+                RestoredDownloadAdmission.READY -> {
+                    deferredRestoredAttempts.remove(claim.token)
+                    claim
+                }
                 RestoredDownloadAdmission.DEFERRED -> {
                     deferredRestoredAttempts += claim.token
-                    return null
+                    null
                 }
                 RestoredDownloadAdmission.FAILED -> {
                     settleMissingRestoredLocked(claim)
-                    return null
+                    null
                 }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             failChapterLocked(entity, "Download manifest could not be read")
-            return null
+            null
         }
-        return claim
-    }
 
     private suspend fun settleMissingRestoredLocked(claim: ChapterArtifactClaim) {
         // Scheduling is not a drain wait under mutex. Unknown readback keeps the original claim.
@@ -691,29 +883,47 @@ class BackgroundUrlSessionDownloadRepository(
     /** The map retains the original pre-write claim, never a freshly looked-up replacement token. */
     private fun retainedFailedClaimLocked(row: ChapterDownloadEntity): ChapterArtifactClaim? =
         attempts[row.chapterId]?.takeIf {
-            row.state == DownloadingState.FAILED && it.downloadId == row.id &&
-                it.owner.mangaId == row.mangaId && it.owner.chapterUrl == row.url
+            row.state == DownloadingState.FAILED &&
+                it.downloadId == row.id &&
+                it.owner.mangaId == row.mangaId &&
+                it.owner.chapterUrl == row.url
         }
 
-    private suspend fun inspectClaimLocked(entity: ChapterDownloadEntity, claim: ChapterArtifactClaim): RestoredDownloadAdmission =
+    private suspend fun inspectClaimLocked(
+        entity: ChapterDownloadEntity,
+        claim: ChapterArtifactClaim,
+    ): RestoredDownloadAdmission =
         artifacts.ownership.files(claim) {
             val manifest = withContext(platformIoDispatcher) { manifestStore.read(entity.mangaId, entity.chapterId) }
-            check(manifest == null || (manifest.api == entity.api && (manifest.attemptToken == null || manifest.attemptToken == claim.token))) {
+            val validManifestCustody =
+                manifest == null ||
+                    (
+                        manifest.api == entity.api &&
+                            (manifest.attemptToken == null || manifest.attemptToken == claim.token)
+                    )
+            check(validManifestCustody) {
                 "Download manifest custody changed"
             }
-            val admission = if (claim.token in explicitAttempts) RestoredDownloadAdmission.READY else {
-                recoverRestoredLocked(entity, claim, manifest).also { decision ->
-                    // A legitimately persisted QUEUED chapter admitted cleanly on startup may proceed
-                    // to download its pages when its turn arrives.
-                    if (decision == RestoredDownloadAdmission.READY && entity.state == DownloadingState.QUEUED) {
-                        explicitAttempts += claim.token
+            val admission =
+                if (claim.token in explicitAttempts) {
+                    RestoredDownloadAdmission.READY
+                } else {
+                    recoverRestoredLocked(entity, claim, manifest).also { decision ->
+                        // A legitimately persisted QUEUED or mid-chapter crashed RUNNING attempt admitted
+                        // cleanly on startup may proceed to download its remaining pages.
+                        if (decision == RestoredDownloadAdmission.READY &&
+                            (entity.state == DownloadingState.QUEUED || entity.state == DownloadingState.RUNNING)
+                        ) {
+                            explicitAttempts += claim.token
+                        }
                     }
                 }
-            }
-            if (admission == RestoredDownloadAdmission.READY) withContext(platformIoDispatcher) {
-                // Only an admitted attempt may remove staging or bind a legacy readable roster.
-                manifestStore.cleanOrphanedStaging(entity.mangaId, entity.chapterId)
-                if (manifest != null && manifest.attemptToken == null) manifestStore.write(manifest.copy(attemptToken = claim.token))
+            if (admission == RestoredDownloadAdmission.READY) {
+                withContext(platformIoDispatcher) {
+                    // Only an admitted attempt may remove staging or bind a legacy readable roster.
+                    manifestStore.cleanOrphanedStaging(entity.mangaId, entity.chapterId)
+                    if (manifest != null && manifest.attemptToken == null) manifestStore.write(manifest.copy(attemptToken = claim.token))
+                }
             }
             admission
         } ?: RestoredDownloadAdmission.DEFERRED
@@ -722,19 +932,26 @@ class BackgroundUrlSessionDownloadRepository(
         entity: ChapterDownloadEntity,
         claim: ChapterArtifactClaim,
         manifest: DownloadManifest?,
-    ): RestoredDownloadAdmission = try {
-        val inFlight = transport.inFlightPages(entity.chapterId, claim.token)
-        rememberNativePages(claim, inFlight)
-        artifacts.reconcileRestoredUnderFilePin(
-            claim, entity, manifest, RestoredNativePages(inFlight, recoveredNativePages[claim.token].orEmpty()),
-        )
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: Exception) {
-        RestoredDownloadAdmission.DEFERRED
-    }
+    ): RestoredDownloadAdmission =
+        try {
+            val inFlight = transport.inFlightPages(entity.chapterId, claim.token)
+            rememberNativePages(claim, inFlight)
+            artifacts.reconcileRestoredUnderFilePin(
+                claim,
+                entity,
+                manifest,
+                RestoredNativePages(inFlight, recoveredNativePages[claim.token].orEmpty()),
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            RestoredDownloadAdmission.DEFERRED
+        }
 
-    private fun rememberNativePages(claim: ChapterArtifactClaim, pages: Set<Int>) {
+    private fun rememberNativePages(
+        claim: ChapterArtifactClaim,
+        pages: Set<Int>,
+    ) {
         if (pages.isNotEmpty()) recoveredNativePages.getOrPut(claim.token) { mutableSetOf() }.addAll(pages)
     }
 
@@ -744,8 +961,10 @@ class BackgroundUrlSessionDownloadRepository(
         deferredRestoredAttempts.remove(claim.token)
     }
 
-    private fun mayReplacePage(claim: ChapterArtifactClaim, pageIndex: Int): Boolean =
-        claim.token in explicitAttempts || pageIndex in recoveredNativePages[claim.token].orEmpty()
+    private fun mayReplacePage(
+        claim: ChapterArtifactClaim,
+        pageIndex: Int,
+    ): Boolean = claim.token in explicitAttempts || pageIndex in recoveredNativePages[claim.token].orEmpty()
 
     /** Only a deferred restored probe needs rechecking; ordinary native callbacks stay O(1).
      * Classify after ACK without pumping RUNNING pages past their retry delay. */
@@ -758,7 +977,11 @@ class BackgroundUrlSessionDownloadRepository(
     /** First explicit enqueue can follow a parked startup; classify old rows before occupying slots. */
     private suspend fun scanRestoredBeforeEnqueueLocked() {
         if (restoredScanned) return
-        dao.observeAllDownloads().first().filter { it.state in WorkSignalRules.ACTIVE_STATES }.forEach { claimLocked(it) }
+        dao
+            .observeAllDownloads()
+            .first()
+            .filter { it.state in WorkSignalRules.ACTIVE_STATES }
+            .forEach { claimLocked(it) }
         restoredScanned = true
     }
 
@@ -775,12 +998,13 @@ class BackgroundUrlSessionDownloadRepository(
         action: suspend () -> Unit,
     ): Job {
         val child = operation.retain()
-        val job = try {
-            applicationScope.launch(child, start = CoroutineStart.UNDISPATCHED) { action() }
-        } catch (failure: Throwable) {
-            child.release()
-            throw failure
-        }
+        val job =
+            try {
+                applicationScope.launch(child, start = CoroutineStart.UNDISPATCHED) { action() }
+            } catch (failure: Throwable) {
+                child.release()
+                throw failure
+            }
         job.invokeOnCompletion {
             child.release()
             completed()
@@ -798,9 +1022,9 @@ class BackgroundUrlSessionDownloadRepository(
         claim: ChapterArtifactClaim,
         finished: suspend () -> Unit = {},
         action: suspend () -> Unit,
-    ) {
+    ): Job {
         val followups = ReceiverFollowups()
-        launchRetainedOperation(currentOperation(), completed = { scheduleFollowups(followups) }) {
+        return launchRetainedOperation(currentOperation(), completed = { scheduleFollowups(followups) }) {
             try {
                 withContext(followups) { artifacts.ownership.producing(claim, action) }
             } catch (cancelled: CancellationException) {
@@ -821,7 +1045,10 @@ class BackgroundUrlSessionDownloadRepository(
         }
     }
 
-    private fun readManifest(mangaId: Long, chapterId: Long): DownloadManifest? {
+    private fun readManifest(
+        mangaId: Long,
+        chapterId: Long,
+    ): DownloadManifest? {
         val manifest = manifestStore.read(mangaId, chapterId) ?: return null
         if (manifest.attemptToken == null || manifest.attemptToken != attempts[chapterId]?.token) {
             throw IOException("Download manifest custody changed")
@@ -832,12 +1059,17 @@ class BackgroundUrlSessionDownloadRepository(
     // ---- locked internals (callers hold [mutex]) ----
 
     private suspend fun pumpLocked(reason: String) {
-        currentCoroutineContext()[ReceiverFollowups]?.let { it.pump = true; return }
+        currentCoroutineContext()[ReceiverFollowups]?.let {
+            it.pump = true
+            return
+        }
         val snapshot = dao.observeAllDownloads().first()
         // FAILED rows are outside active admission, but a lost repair return may still retain custody.
         snapshot.mapNotNull(::retainedFailedClaimLocked).forEach { settleMissingRestoredLocked(it) }
-        val all = snapshot.filter { it.state in WorkSignalRules.ACTIVE_STATES }
-            .filter { claimLocked(it) != null }
+        val all =
+            snapshot
+                .filter { it.state in WorkSignalRules.ACTIVE_STATES }
+                .filter { claimLocked(it) != null }
         restoredScanned = true
         BgDownloadLog.log(
             "pump.start",
@@ -893,7 +1125,10 @@ class BackgroundUrlSessionDownloadRepository(
      * CPU-gated CBZ from ever stalling the queue). Still never two chapters transferring at once.
      */
     private suspend fun fillWindowLocked() {
-        currentCoroutineContext()[ReceiverFollowups]?.let { it.fillWindow = true; return }
+        currentCoroutineContext()[ReceiverFollowups]?.let {
+            it.fillWindow = true
+            return
+        }
         parentAdmissionWaiter?.cancel()
         parentAdmissionWaiter = null
         // Only an in-flight TRANSFER occupies the slot. A DOWNLOADED (readable, CBZ-pending) or COMPRESSING
@@ -930,6 +1165,80 @@ class BackgroundUrlSessionDownloadRepository(
         BgDownloadLog.dlperf("window.ms", "queued" to queued.size, "ms" to winMark.elapsedNow().inWholeMilliseconds)
     }
 
+    /**
+     * Fast, zero-scrape / zero-CBZ continuation executed BEFORE `acknowledge()` when page N/N finishes
+     * inside a background `NSURLSession` event window. Only already-manifested QUEUED chapters are
+     * promoted and enqueued into [transport]; any unmanifested chapter falls back to post-ack [fillWindowLocked].
+     */
+    private suspend fun fillManifestBackedWindowLocked() {
+        val active = dao.countByState(DownloadingState.RUNNING)
+        var slots = (CHAPTER_CONCURRENCY - active).coerceAtLeast(0)
+        if (slots <= 0) return
+        val queued = dao.getQueuedChapters()
+        if (queued.isEmpty()) return
+        val remaining = queued.toMutableList()
+        var needsPostAckFill = false
+        while (slots > 0 && remaining.isNotEmpty() && !needsPostAckFill) {
+            val attempt = artifacts.scanQueued(remaining).attempt
+            val canContinue =
+                attempt != null && manifestStore.exists(attempt.chapter.mangaId, attempt.chapter.chapterId)
+            if (!canContinue) {
+                needsPostAckFill = true
+            } else {
+                val candidate = checkNotNull(attempt)
+                remaining.removeAll { it.id == candidate.chapter.id }
+                val started =
+                    runCatchingCancellable {
+                        prepareManifestBackedLocked(candidate.chapter, candidate.claim)
+                    }.getOrElse { failure ->
+                        BgDownloadLog.error(
+                            failure,
+                            "window.manifestContinuation.failed",
+                            "chapterId" to candidate.chapter.chapterId,
+                        )
+                        needsPostAckFill = true
+                        false
+                    }
+                if (started) slots--
+            }
+        }
+        if (needsPostAckFill) {
+            currentCoroutineContext()[ReceiverFollowups]?.fillWindow = true
+        }
+    }
+
+    private suspend fun prepareManifestBackedLocked(
+        entity: ChapterDownloadEntity,
+        admitted: ChapterArtifactClaim,
+    ): Boolean {
+        val claim = claimLocked(entity, admitted)
+        val existing = claim?.let { readManifest(entity.mangaId, entity.chapterId) }
+        val claimedRunning =
+            when {
+                claim == null || existing == null -> false
+                entity.state != DownloadingState.QUEUED -> true
+                artifacts.ownership.publish(claim) { dao.claimQueuedAsRunning(entity.chapterId) } == 1 -> {
+                    BgDownloadLog.log(
+                        "state.transition",
+                        "chapterId" to entity.chapterId,
+                        "from" to "QUEUED",
+                        "to" to "RUNNING",
+                    )
+                    true
+                }
+                else -> {
+                    BgDownloadLog.log("prepare.claim.raced", "chapterId" to entity.chapterId)
+                    false
+                }
+            }
+        if (claimedRunning && existing != null) {
+            val runningRow = dao.getDownloadByChapter(entity.chapterId) ?: entity
+            BgDownloadLog.log("manifest.continuation", "chapterId" to entity.chapterId, "pages" to existing.pages.size)
+            reconcileChapterLocked(runningRow, existing)
+        }
+        return claimedRunning && existing != null
+    }
+
     /** One cancellable waiter, outside the engine mutex and every producer/file-use scope. */
     private fun resumeAfterParentReopen(admission: QueuedArtifactAdmission) {
         if (admission.parentReopens.isEmpty()) return
@@ -960,41 +1269,46 @@ class BackgroundUrlSessionDownloadRepository(
         }
     }
 
-    private suspend fun prepareLocked(entity: ChapterDownloadEntity, admitted: ChapterArtifactClaim? = null): Boolean {
+    private suspend fun prepareLocked(
+        entity: ChapterDownloadEntity,
+        admitted: ChapterArtifactClaim? = null,
+    ): Boolean {
         val claim = claimLocked(entity, admitted) ?: return false
-        if (entity.state == DownloadingState.QUEUED) {
-            if (artifacts.ownership.publish(claim) { dao.claimQueuedAsRunning(entity.chapterId) } != 1) {
-                BgDownloadLog.log("prepare.claim.raced", "chapterId" to entity.chapterId)
-                return false // raced cancel
+        val claimedRunning =
+            entity.state != DownloadingState.QUEUED ||
+                artifacts.ownership.publish(claim) { dao.claimQueuedAsRunning(entity.chapterId) } == 1
+        if (!claimedRunning) {
+            BgDownloadLog.log("prepare.claim.raced", "chapterId" to entity.chapterId)
+        } else {
+            if (entity.state == DownloadingState.QUEUED) {
+                BgDownloadLog.log(
+                    "state.transition",
+                    "chapterId" to entity.chapterId,
+                    "from" to "QUEUED",
+                    "to" to "RUNNING",
+                )
             }
-            BgDownloadLog.log("state.transition", "chapterId" to entity.chapterId, "from" to "QUEUED", "to" to "RUNNING")
+            dispatchPreparedLocked(entity, claim)
         }
-        // Resume without re-scraping when a manifest already exists (fast path, runs under [mutex]).
+        return claimedRunning
+    }
+
+    private suspend fun dispatchPreparedLocked(
+        entity: ChapterDownloadEntity,
+        claim: ChapterArtifactClaim,
+    ) {
         val existing = readManifest(entity.mangaId, entity.chapterId)
-        if (existing != null) {
-            BgDownloadLog.log("manifest.read", "chapterId" to entity.chapterId, "pages" to existing.pages.size)
-            reconcileChapterLocked(entity, existing)
-            return true
+        when {
+            existing != null -> {
+                BgDownloadLog.log("manifest.read", "chapterId" to entity.chapterId, "pages" to existing.pages.size)
+                reconcileChapterLocked(entity, existing)
+            }
+            entity.chapterId in prefetching ->
+                BgDownloadLog.log("prepare.awaitingPrefetch", "chapterId" to entity.chapterId)
+            !resolving.add(entity.chapterId) ->
+                BgDownloadLog.log("prepare.resolve.alreadyInFlight", "chapterId" to entity.chapterId)
+            else -> launchResolve(entity, claim)
         }
-        // A resolve-AHEAD scrape for this chapter is already in flight: its completion handles the
-        // now-RUNNING row itself (persists the manifest + reconciles → transfers enqueue), and its
-        // failure routes through failResolveLocked. Launching a second, real resolve here would just
-        // double-scrape the source.
-        if (entity.chapterId in prefetching) {
-            BgDownloadLog.log("prepare.awaitingPrefetch", "chapterId" to entity.chapterId)
-            return true
-        }
-        // No manifest → the page/link resolution (network scrape) must NOT hold the engine mutex (B6: the
-        // 200ms+ scrape under the lock serialized every other operation — page callbacks, new enqueues,
-        // lifecycle pumps). The row is already claimed RUNNING, so it holds its concurrency slot and a
-        // QUEUED scan won't re-pick it; hand the scrape to a coroutine that re-acquires [mutex] only for
-        // the quick manifest write + reconcile. Mirrors launchFinalize's off-mutex heavy-work pattern.
-        if (!resolving.add(entity.chapterId)) {
-            BgDownloadLog.log("prepare.resolve.alreadyInFlight", "chapterId" to entity.chapterId)
-            return true
-        }
-        launchResolve(entity, claim)
-        return true
     }
 
     /**
@@ -1002,58 +1316,98 @@ class BackgroundUrlSessionDownloadRepository(
      * fast manifest write + reconcile. The caller has already claimed the row RUNNING under the lock and
      * added it to [resolving]; this releases that guard in `finally`.
      */
-    private suspend fun launchResolve(entity: ChapterDownloadEntity, claim: ChapterArtifactClaim) {
-        launchOwned(claim, finished = {
-            mutex.withLock { resolving.remove(entity.chapterId) }
-        }) {
-            BgDownloadLog.log("prepare.resolve.start", "chapterId" to entity.chapterId)
-            val resolveMark = TimeSource.Monotonic.markNow() // DLPERF: page/link resolution (network scrape, off-mutex)
-            val resolved =
-                try {
-                    chapterPageResolver.resolve(entity).also {
-                        BgDownloadLog.dlperf(
-                            "resolve.ms",
-                            "chapterId" to entity.chapterId,
-                            "pages" to it.imageUrls.size,
-                            "ms" to resolveMark.elapsedNow().inWholeMilliseconds,
-                        )
-                    }
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (t: Throwable) {
-                    BgDownloadLog.error(t, "prepare.resolve.failed", "chapterId" to entity.chapterId)
-                    // Route through HeaderRefreshRules so typed HTTP 403/429/503 challenges stamp the sentinel.
-                    val failMsg = HeaderRefreshRules.persistedFailureMessage(t)
-                    if (failMsg == CLOUDFLARE_CHALLENGE) {
-                        BgDownloadLog.log("prepare.resolve.cloudflare", "chapterId" to entity.chapterId)
-                    }
-                    mutex.withLock { if (currentAttempt(claim) != null) failResolveLocked(entity.chapterId, failMsg) }
-                    return@launchOwned
+    private suspend fun launchResolve(
+        entity: ChapterDownloadEntity,
+        claim: ChapterArtifactClaim,
+    ) {
+        val job =
+            launchOwned(claim, finished = {
+                val running = currentCoroutineContext()[Job]
+                mutex.withLock {
+                    resolving.remove(entity.chapterId)
+                    if (resolveJobs[entity.chapterId] === running) resolveJobs.remove(entity.chapterId)
                 }
-            if (resolved.imageUrls.isEmpty()) {
-                BgDownloadLog.warn("prepare.resolve.empty", "chapterId" to entity.chapterId)
-                mutex.withLock { if (currentAttempt(claim) != null) failResolveLocked(entity.chapterId, "No images for chapter") }
-                return@launchOwned
+            }) {
+                backgroundGuard.runGuarded("kira.bg.resolve.${entity.chapterId}") {
+                    executeResolve(entity, claim)
+                }
+            }
+        if (job.isActive) {
+            resolveJobs[entity.chapterId] = job
+            trackBackgroundJob(job)
+        }
+    }
+
+    private suspend fun executeResolve(
+        entity: ChapterDownloadEntity,
+        claim: ChapterArtifactClaim,
+    ) {
+        BgDownloadLog.log("prepare.resolve.start", "chapterId" to entity.chapterId)
+        val resolved = resolveChapterPages(entity, claim) ?: return
+        if (resolved.imageUrls.isEmpty()) {
+            BgDownloadLog.warn("prepare.resolve.empty", "chapterId" to entity.chapterId)
+            mutex.withLock {
+                if (currentAttempt(claim) != null) failResolveLocked(entity.chapterId, "No images for chapter")
+            }
+            return
+        }
+        mutex.withLock { finishResolvedChapterLocked(entity, claim, resolved) }
+    }
+
+    private suspend fun resolveChapterPages(
+        entity: ChapterDownloadEntity,
+        claim: ChapterArtifactClaim,
+    ): ResolvedChapter? {
+        val resolveMark = TimeSource.Monotonic.markNow()
+        return try {
+            chapterPageResolver.resolve(entity).also {
+                BgDownloadLog.dlperf(
+                    "resolve.ms",
+                    "chapterId" to entity.chapterId,
+                    "pages" to it.imageUrls.size,
+                    "ms" to resolveMark.elapsedNow().inWholeMilliseconds,
+                )
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            BgDownloadLog.error(t, "prepare.resolve.failed", "chapterId" to entity.chapterId)
+            val failMsg = HeaderRefreshRules.persistedFailureMessage(t)
+            if (failMsg == CLOUDFLARE_CHALLENGE) {
+                BgDownloadLog.log("prepare.resolve.cloudflare", "chapterId" to entity.chapterId)
             }
             mutex.withLock {
-                // The row may have been cancelled/deleted during the (slow) network resolve — only
-                // persist + enqueue if it is STILL RUNNING (cancel/delete set a non-RUNNING state or
-                // remove the row under this same lock, so the two can never interleave mid-write).
-                val current = currentAttempt(claim)
-                if (current == null || current.state != DownloadingState.RUNNING) {
-                    BgDownloadLog.log("prepare.resolve.discarded", "chapterId" to entity.chapterId, "state" to current?.state)
-                    return@withLock
-                }
-                // Prefer a manifest another pass may have written while we resolved (idempotent resume).
-                val manifest =
-                    readManifest(entity.mangaId, entity.chapterId)
-                        ?: buildManifest(entity, resolved).also {
-                            if (!persistManifestLocked(it)) return@withLock
-                            BgDownloadLog.log("manifest.created", "chapterId" to entity.chapterId, "pages" to it.pages.size)
-                        }
-                reconcileChapterLocked(current, manifest)
+                if (currentAttempt(claim) != null) failResolveLocked(entity.chapterId, failMsg)
             }
+            null
         }
+    }
+
+    private suspend fun finishResolvedChapterLocked(
+        entity: ChapterDownloadEntity,
+        claim: ChapterArtifactClaim,
+        resolved: ResolvedChapter,
+    ) {
+        val current = currentAttempt(claim)
+        if (current == null || current.state != DownloadingState.RUNNING) {
+            BgDownloadLog.log(
+                "prepare.resolve.discarded",
+                "chapterId" to entity.chapterId,
+                "state" to current?.state,
+            )
+            return
+        }
+        val manifest =
+            readManifest(entity.mangaId, entity.chapterId)
+                ?: buildManifest(entity, resolved).also {
+                    if (!persistManifestLocked(it)) return
+                    BgDownloadLog.log(
+                        "manifest.created",
+                        "chapterId" to entity.chapterId,
+                        "pages" to it.pages.size,
+                    )
+                }
+        reconcileChapterLocked(current, manifest)
     }
 
     private fun buildManifest(
@@ -1084,7 +1438,10 @@ class BackgroundUrlSessionDownloadRepository(
      * one-chapter-at-a-time; a prefetched QUEUED chapter gets a manifest, never live transfers.
      */
     private suspend fun maybePrefetchLocked() {
-        currentCoroutineContext()[ReceiverFollowups]?.let { it.prefetch = true; return }
+        currentCoroutineContext()[ReceiverFollowups]?.let {
+            it.prefetch = true
+            return
+        }
         if (RESOLVE_AHEAD_WINDOW <= 0 || prefetching.isNotEmpty()) return
         prefetchPausedAtMark?.let { paused ->
             if (paused.elapsedNow() < PREFETCH_FAILURE_BACKOFF) return
@@ -1120,23 +1477,38 @@ class BackgroundUrlSessionDownloadRepository(
      * prefetching. Header staleness is a non-issue: reconcile/retry overlay FRESH site headers (B3)
      * at enqueue time regardless of when the manifest was written.
      */
-    private suspend fun launchPrefetchResolve(entity: ChapterDownloadEntity, claim: ChapterArtifactClaim) {
-        launchOwned(claim, finished = {
-            mutex.withLock {
-                prefetching.remove(entity.chapterId)
-                // Chain the next top-up (no-op when admission is closed/paused/disabled).
-                runCatching { maybePrefetchLocked() }
+    private suspend fun launchPrefetchResolve(
+        entity: ChapterDownloadEntity,
+        claim: ChapterArtifactClaim,
+    ) {
+        val job =
+            launchOwned(claim, finished = {
+                val running = currentCoroutineContext()[Job]
+                mutex.withLock {
+                    prefetching.remove(entity.chapterId)
+                    if (prefetchJobs[entity.chapterId] === running) prefetchJobs.remove(entity.chapterId)
+                    // Chain the next top-up (no-op when admission is closed/paused/disabled).
+                    runCatching { maybePrefetchLocked() }
+                }
+            }) {
+                backgroundGuard.runGuarded("kira.bg.prefetch.${entity.chapterId}") {
+                    // Space chained top-ups; the network scrape must remain outside the engine mutex.
+                    delay(PREFETCH_SPACING_MS)
+                    BgDownloadLog.log("prefetch.resolve.start", "chapterId" to entity.chapterId)
+                    val resolved = resolvePrefetch(entity, claim) ?: return@runGuarded
+                    mutex.withLock { if (currentAttempt(claim) != null) completePrefetchLocked(entity, resolved) }
+                }
             }
-        }) {
-            // Space chained top-ups; the network scrape must remain outside the engine mutex.
-            delay(PREFETCH_SPACING_MS)
-            BgDownloadLog.log("prefetch.resolve.start", "chapterId" to entity.chapterId)
-            val resolved = resolvePrefetch(entity, claim) ?: return@launchOwned
-            mutex.withLock { if (currentAttempt(claim) != null) completePrefetchLocked(entity, resolved) }
+        if (job.isActive) {
+            prefetchJobs[entity.chapterId] = job
+            trackBackgroundJob(job)
         }
     }
 
-    private suspend fun resolvePrefetch(entity: ChapterDownloadEntity, claim: ChapterArtifactClaim): ResolvedChapter? =
+    private suspend fun resolvePrefetch(
+        entity: ChapterDownloadEntity,
+        claim: ChapterArtifactClaim,
+    ): ResolvedChapter? =
         runCatchingCancellable { chapterPageResolver.resolve(entity) }.getOrElse { failure ->
             handlePrefetchFailure(entity, failure, claim)
             null
@@ -1222,8 +1594,9 @@ class BackgroundUrlSessionDownloadRepository(
 
     private suspend fun persistManifestLocked(manifest: DownloadManifest): Boolean {
         return try {
-            val claim = attempts[manifest.chapterId]?.takeIf { it.token == manifest.attemptToken }
-                ?: return false
+            val claim =
+                attempts[manifest.chapterId]?.takeIf { it.token == manifest.attemptToken }
+                    ?: return false
             artifacts.ownership.files(claim) { manifestStore.write(manifest) } != null
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -1285,18 +1658,19 @@ class BackgroundUrlSessionDownloadRepository(
                     artifacts.ownership.publish(claim) {
                         // Both the store read and ownership admission can suspend across catalog changes.
                         val headerPolicy = chapterPageResolver.headerPolicy(manifest.api)
-                        val requests = pendingPages.map { mp ->
-                            val headers = HeaderRefreshRules.headersForPolicy(headerPolicy, frozen = mp.headers, fresh = live)
-                            TransferRequest(
-                                mangaId = entity.mangaId,
-                                chapterId = entity.chapterId,
-                                pageIndex = mp.index,
-                                url = mp.url,
-                                headers = headers,
-                                attemptToken = claim.token,
-                                api = manifest.api,
-                            )
-                        }
+                        val requests =
+                            pendingPages.map { mp ->
+                                val headers = HeaderRefreshRules.headersForPolicy(headerPolicy, frozen = mp.headers, fresh = live)
+                                TransferRequest(
+                                    mangaId = entity.mangaId,
+                                    chapterId = entity.chapterId,
+                                    pageIndex = mp.index,
+                                    url = mp.url,
+                                    headers = headers,
+                                    attemptToken = claim.token,
+                                    api = manifest.api,
+                                )
+                            }
                         transport.enqueue(requests)
                     }
                 } else if (inFlight.isEmpty()) {
@@ -1351,56 +1725,80 @@ class BackgroundUrlSessionDownloadRepository(
         )
         if (manifest.pages.all { it.index in onDisk }) {
             markDownloadedAndMaybeFinalizeLocked(chapterId)
-            fillWindowLocked()
+            if (currentCoroutineContext()[ReceiverFollowups] == null) {
+                fillWindowLocked()
+            }
+        } else {
+            val claim = attempts[chapterId]?.takeIf { it.token == manifest.attemptToken } ?: return
+            runCatchingCancellable {
+                refillRollingWindowLocked(entity, manifest, claim, onDisk)
+            }.onFailure { failure ->
+                BgDownloadLog.error(failure, "reconcile.refill.failed", "chapterId" to chapterId)
+            }
         }
     }
 
-    private suspend fun handlePageFailedLocked(
-        mangaId: Long,
-        chapterId: Long,
-        pageIndex: Int,
-        message: String?,
+    private suspend fun refillRollingWindowLocked(
+        entity: ChapterDownloadEntity,
+        manifest: DownloadManifest,
+        claim: ChapterArtifactClaim,
+        onDisk: Set<Int>,
     ) {
-        val entity = runningFailedPageEntity(mangaId, chapterId, pageIndex) ?: return
-        val claim = attempts[chapterId] ?: return
-        val attempts =
-            try {
-                artifacts.ownership.files(claim) { manifestStore.incrementAttempt(
-                    mangaId,
-                    chapterId,
-                    pageIndex,
-                    policyRejected = isPagePolicyRejection(message),
-                    attemptToken = claim.token,
-                ) }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // Do not keep retrying on a refusal that could not be persisted. Room's FAILED state
-                // stops the chapter; the existing manifest/originals remain for explicit user recovery.
-                failChapterLocked(entity, message ?: "Download retry state could not be saved")
-                fillWindowLocked()
-                null
-            } ?: return
+        if (entity.state != DownloadingState.RUNNING) return
+        val inFlight = transport.inFlightPages(entity.chapterId, claim.token)
+        val plan = BackgroundReconciler.plan(manifest, onDisk, inFlight, MAX_ATTEMPTS)
+        val byIndex = manifest.pages.associateBy { it.index }
+        val pendingPages = plan.toEnqueue.filter { mayReplacePage(claim, it) }.mapNotNull(byIndex::get)
+        if (pendingPages.isNotEmpty()) {
+            val live = freshSiteHeaders(manifest.api, chapterPageResolver.headerPolicy(manifest.api))
+            BgDownloadLog.log("reconcile.refill", "chapterId" to entity.chapterId, "pages" to pendingPages.size)
+            artifacts.ownership.publish(claim) {
+                val headerPolicy = chapterPageResolver.headerPolicy(manifest.api)
+                val requests =
+                    pendingPages.map { mp ->
+                        val headers =
+                            HeaderRefreshRules.headersForPolicy(headerPolicy, frozen = mp.headers, fresh = live)
+                        TransferRequest(
+                            mangaId = entity.mangaId,
+                            chapterId = entity.chapterId,
+                            pageIndex = mp.index,
+                            url = mp.url,
+                            headers = headers,
+                            attemptToken = claim.token,
+                            api = manifest.api,
+                        )
+                    }
+                transport.enqueue(requests)
+            }
+        }
+    }
+
+    private suspend fun handlePageFailedLocked(report: PageFailureReport) {
+        val mangaId = report.mangaId
+        val chapterId = report.chapterId
+        val pageIndex = report.pageIndex
+        val message = report.message
+        val entity = runningFailedPageEntity(mangaId, chapterId, pageIndex)
+        val claim = if (entity != null) attempts[chapterId] else null
+        if (entity == null || claim == null) return
+        val attemptCount = incrementPageAttemptLocked(entity, claim, pageIndex, message) ?: return
         manifestCache.remove(chapterId)
         BgDownloadLog.log(
             "retry.attemptIncremented",
             "chapterId" to chapterId,
             "pageIndex" to pageIndex,
-            "attempt" to attempts,
+            "attempt" to attemptCount,
             "max" to MAX_ATTEMPTS,
         )
-        when (val decision = TransferRetryRules.decide(attempts, MAX_ATTEMPTS, message)) {
+        when (val decision = TransferRetryRules.decide(attemptCount, MAX_ATTEMPTS, message)) {
             is TransferRetryRules.Decision.FailChapter -> {
                 BgDownloadLog.warn(
                     "retry.exhausted",
                     "chapterId" to chapterId,
                     "pageIndex" to pageIndex,
-                    "attempt" to attempts,
+                    "attempt" to attemptCount,
                     "challenge" to decision.isChallenge,
                 )
-                // Transfer-stage challenge (an expired cf_clearance 403ing the image CDN mid-batch)
-                // stamps the same Cloudflare sentinel as a resolve-stage challenge, so the Details VM
-                // auto-routes to the WebView solver instead of surfacing a dead-end "HTTP 403".
                 val failMsg =
                     if (decision.isChallenge) {
                         CLOUDFLARE_CHALLENGE
@@ -1410,10 +1808,67 @@ class BackgroundUrlSessionDownloadRepository(
                 failChapterLocked(entity, failMsg)
                 fillWindowLocked()
             }
-            // Bounded exponential backoff retry of just this page (outside the lock, after a delay).
-            is TransferRetryRules.Decision.Retry -> scheduleRetry(chapterId, pageIndex, attempts, decision.delayMs, claim.token)
+            is TransferRetryRules.Decision.Retry -> {
+                val enqueuedImmediately =
+                    report.enqueueImmediately &&
+                        tryImmediateRetryLocked(claim, mangaId, chapterId, pageIndex, decision.delayMs)
+                if (!enqueuedImmediately) {
+                    scheduleRetry(chapterId, pageIndex, attemptCount, decision.delayMs, claim.token)
+                }
+            }
         }
     }
+
+    private suspend fun incrementPageAttemptLocked(
+        entity: ChapterDownloadEntity,
+        claim: ChapterArtifactClaim,
+        pageIndex: Int,
+        message: String?,
+    ): Int? =
+        try {
+            artifacts.ownership.files(claim) {
+                manifestStore.incrementAttempt(
+                    entity.mangaId,
+                    entity.chapterId,
+                    pageIndex,
+                    policyRejected = isPagePolicyRejection(message),
+                    attemptToken = claim.token,
+                )
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Do not keep retrying on a refusal that could not be persisted. Room's FAILED state
+            // stops the chapter; the existing manifest/originals remain for explicit user recovery.
+            failChapterLocked(entity, message ?: "Download retry state could not be saved")
+            fillWindowLocked()
+            null
+        }
+
+    private suspend fun tryImmediateRetryLocked(
+        claim: ChapterArtifactClaim,
+        mangaId: Long,
+        chapterId: Long,
+        pageIndex: Int,
+        delayMs: Long,
+    ): Boolean =
+        try {
+            artifacts.ownership.producing(claim) {
+                retryPageLocked(mangaId, chapterId, pageIndex, claim, delayMs = delayMs)
+            }
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            BgDownloadLog.warn(
+                "retry.immediateEnqueue.fallback",
+                "chapterId" to chapterId,
+                "pageIndex" to pageIndex,
+                "delayMs" to delayMs,
+            )
+            BgDownloadLog.error(failure, "retry.immediateEnqueue.failed", "chapterId" to chapterId)
+            false
+        }
 
     private suspend fun runningFailedPageEntity(
         mangaId: Long,
@@ -1471,12 +1926,13 @@ class BackgroundUrlSessionDownloadRepository(
         chapterId: Long,
         pageIndex: Int,
         claim: ChapterArtifactClaim,
+        delayMs: Long = 0L,
     ) {
-        val entity = currentAttempt(claim) ?: return
-        if (!mayReplacePage(claim, pageIndex)) return
-        if (canRetryPageLocked(entity, mangaId, pageIndex)) {
-            val manifest = readManifest(mangaId, chapterId) ?: return
-            retryManifestPageLocked(entity, manifest, mangaId, pageIndex)
+        val entity = currentAttempt(claim)
+        if (entity != null && mayReplacePage(claim, pageIndex) && canRetryPageLocked(entity, mangaId, pageIndex)) {
+            readManifest(mangaId, chapterId)?.let { manifest ->
+                retryManifestPageLocked(entity, manifest, mangaId, pageIndex, delayMs)
+            }
         }
     }
 
@@ -1513,17 +1969,28 @@ class BackgroundUrlSessionDownloadRepository(
         manifest: DownloadManifest,
         mangaId: Long,
         pageIndex: Int,
+        delayMs: Long = 0L,
     ) {
-        val claim = attempts[entity.chapterId]?.takeIf { it.token == manifest.attemptToken } ?: return
-        if (currentAttempt(claim)?.id != entity.id) return
-        val mp = manifest.pages.firstOrNull { it.index == pageIndex } ?: return
+        val claim = attempts[entity.chapterId]?.takeIf { it.token == manifest.attemptToken }
+        val mp =
+            if (claim != null && currentAttempt(claim)?.id == entity.id) {
+                manifest.pages.firstOrNull { it.index == pageIndex }
+            } else {
+                null
+            }
+        if (claim == null || mp == null) return
         if (mp.policyRejected) {
             failChapterLocked(entity, "__page_policy_rejected__:ENCODED_OR_NATIVE_POLICY")
             fillWindowLocked()
         } else {
             // Retry overlays fresh cookies/UA only after the durable refusal check.
             val live = freshSiteHeaders(manifest.api, chapterPageResolver.headerPolicy(manifest.api))
-            BgDownloadLog.log("retry.enqueue", "chapterId" to entity.chapterId, "pageIndex" to pageIndex)
+            BgDownloadLog.log(
+                "retry.enqueue",
+                "chapterId" to entity.chapterId,
+                "pageIndex" to pageIndex,
+                "delayMs" to delayMs,
+            )
             artifacts.ownership.publish(claim) {
                 val headerPolicy = chapterPageResolver.headerPolicy(manifest.api)
                 val headers = HeaderRefreshRules.headersForPolicy(headerPolicy, frozen = mp.headers, fresh = live)
@@ -1537,6 +2004,7 @@ class BackgroundUrlSessionDownloadRepository(
                             headers = headers,
                             attemptToken = claim.token,
                             api = manifest.api,
+                            delayMs = delayMs,
                         ),
                     ),
                 )
@@ -1567,14 +2035,16 @@ class BackgroundUrlSessionDownloadRepository(
         if (loosePaths.isEmpty()) {
             failChapterLocked(entity, "Incomplete or invalid downloaded page roster")
         } else {
-            val cbzPending =
-                runCatchingCancellable {
-                    chapterFinalizer.markReadable(entity, loosePaths, claim)
-                }.getOrElse { failure ->
-                    failChapterLocked(entity, failure.message ?: "Downloaded pages could not be validated")
-                    return
-                }
-            completeReadableTransitionLocked(chapterId, entity, loosePaths, cbzPending)
+            backgroundGuard.runGuarded("kira.bg.chapterComplete.$chapterId") {
+                val cbzPending =
+                    runCatchingCancellable {
+                        chapterFinalizer.markReadable(entity, loosePaths, claim)
+                    }.getOrElse { failure ->
+                        failChapterLocked(entity, failure.message ?: "Downloaded pages could not be validated")
+                        return@runGuarded
+                    }
+                completeReadableTransitionLocked(chapterId, entity, loosePaths, cbzPending)
+            }
         }
     }
 
@@ -1630,8 +2100,14 @@ class BackgroundUrlSessionDownloadRepository(
         }
 
         // Free the slot NOW (DOWNLOADED no longer occupies it) so the next QUEUED chapter starts transferring
-        // — independent of whether this chapter's CBZ can be built yet.
-        fillWindowLocked()
+        // — independent of whether this chapter's CBZ can be built yet. Inside a background event callback,
+        // run fast manifest-backed continuation BEFORE acknowledge() so nsurlsessiond receives the next
+        // chapter's tasks before UIKit suspends the app.
+        if (currentCoroutineContext()[ReceiverFollowups] != null) {
+            fillManifestBackedWindowLocked()
+        } else {
+            fillWindowLocked()
+        }
 
         // CBZ archiving is decoupled post-processing (off the mutex, doesn't hold the slot). This is the
         // JUST-COMPLETED path → foreground compression is allowed (canFinalizeOnCompletion), so DOWNLOADED
@@ -1704,13 +2180,17 @@ class BackgroundUrlSessionDownloadRepository(
      * deferral clears) or in background (the BG-task window path owns that), so this can never poll in a loop.
      */
     private suspend fun scheduleSettleRetryLocked() {
-        currentCoroutineContext()[ReceiverFollowups]?.let { it.settleRetry = true; return }
+        currentCoroutineContext()[ReceiverFollowups]?.let {
+            it.settleRetry = true
+            return
+        }
         if (settleRetryJob?.isActive == true || !appActive) return
         val remaining = foregroundedAtMark?.let { FOREGROUND_SETTLE - it.elapsedNow() } ?: return
         if (remaining.isNegative()) return // already settled → the deferral was stress/background, not settle
         BgDownloadLog.log("finalize.settleRetry.armed", "inMs" to remaining.inWholeMilliseconds)
         val retry = applicationScope.launch(start = CoroutineStart.LAZY) { retryAfterSettle(remaining) }
         settleRetryJob = retry
+        trackBackgroundJob(retry)
         retry.start()
     }
 
@@ -1742,78 +2222,112 @@ class BackgroundUrlSessionDownloadRepository(
      * "complete"; the chapter stays DOWNLOADED and re-finalizes on the next window/foreground.
      */
     private suspend fun launchFinalize(chapterId: Long) {
-        currentCoroutineContext()[ReceiverFollowups]?.let { it.finalizeChapterIds += chapterId; return }
+        currentCoroutineContext()[ReceiverFollowups]?.let {
+            it.finalizeChapterIds += chapterId
+            return
+        }
         // Called under the engine mutex: capture once, before semaphore waits or native work.
         if (chapterId in finalizing) return
         val entity = dao.getDownloadByChapter(chapterId) ?: return
         if (!FinalizeRules.canStartFinalize(entity.state)) return
         val claim = claimLocked(entity) ?: return
         finalizing.add(chapterId)
-        launchOwned(claim, finished = {
-            mutex.withLock {
-                finalizing.remove(chapterId)
-                if (currentAttempt(claim) == null) forgetAttemptAuthorization(claim)
-                clearChapterCaches(chapterId)
-                fillWindowLocked()
-            }
-        }) {
-            try {
-                val (paths, artifact) = artifacts.ownership.files(claim) {
-                    val paths = onDiskPagePaths(entity.mangaId, chapterId, claim.token)
-                    paths to FinalizeRules.selectArtifact(
-                        loosePagesPresent = paths.isNotEmpty(),
-                        existingCbzPath = {
-                            // Only this manifest-bound interrupted encode may adopt a canonical CBZ.
-                            if (entity.state == DownloadingState.COMPRESSING &&
-                                manifestStore.read(entity.mangaId, chapterId)?.attemptToken == claim.token
-                            ) existingCbzPath(entity.mangaId, chapterId) else null
-                        },
-                    )
-                } ?: return@launchOwned
-                when (artifact) {
-                    FinalizeRules.Artifact.Missing -> {
-                        mutex.withLock { failChapterLocked(entity, "No pages on disk to finalize") }
-                        return@launchOwned
-                    }
-                    is FinalizeRules.Artifact.AdoptCbz ->
-                        chapterFinalizer.adoptExistingArchive(entity, artifact.cbzPath, claim)
-                    FinalizeRules.Artifact.LoosePages -> {
-                        val finalizeMark = TimeSource.Monotonic.markNow()
-                        finalizeSemaphore.withPermit { chapterFinalizer.finalize(entity, paths, claim) }
-                        BgDownloadLog.dlperf("finalize.ms", "chapterId" to chapterId, "ms" to finalizeMark.elapsedNow().inWholeMilliseconds)
-                    }
+        val job =
+            launchOwned(claim, finished = {
+                val running = currentCoroutineContext()[Job]
+                mutex.withLock {
+                    finalizing.remove(chapterId)
+                    if (finalizeJobs[chapterId] === running) finalizeJobs.remove(chapterId)
+                    if (currentAttempt(claim) == null) forgetAttemptAuthorization(claim)
+                    clearChapterCaches(chapterId)
+                    fillWindowLocked()
                 }
-                // Completion remains alerting only after the original ledger actually committed.
-                val row = dao.getDownloadByChapter(chapterId)
-                if (row != null && row.id == claim.downloadId && row.state == DownloadingState.SUCCESS) {
-                    runCatching { downloadNotifier.onComplete(chapterId.toInt(), notifTitle(entity)) }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Throwable) {
-                BgDownloadLog.error(failure, "finalize.failed", "chapterId" to chapterId)
-                val current = currentAttempt(claim)
-                if (current != null) {
-                    val present = runCatchingCancellable {
-                        artifacts.ownership.files(claim) {
-                            onDiskPagePaths(entity.mangaId, chapterId, claim.token).isNotEmpty() ||
-                                existingCbzPath(entity.mangaId, chapterId)?.let { path ->
-                                    inspectPageArchive(appFileSystem.fileSystem(), path.toPath(), mediaInspector, pageBytePolicy) > 0
-                                } == true
-                        } == true
-                    }.getOrDefault(false)
-                    when (FinalizeRules.classifyFinalizeFailure(current.state, present)) {
-                        FinalizeRules.FailureAction.FAIL -> mutex.withLock {
-                            failChapterLocked(entity, failure.message ?: "Finalize failed")
+            }) {
+                backgroundGuard.runGuarded("kira.bg.finalize.$chapterId") {
+                    try {
+                        val (paths, artifact) =
+                            artifacts.ownership.files(claim) {
+                                val paths = onDiskPagePaths(entity.mangaId, chapterId, claim.token)
+                                paths to
+                                    FinalizeRules.selectArtifact(
+                                        loosePagesPresent = paths.isNotEmpty(),
+                                        existingCbzPath = {
+                                            // Only this manifest-bound interrupted encode may adopt a canonical CBZ.
+                                            val manifestToken =
+                                                manifestStore.read(entity.mangaId, chapterId)?.attemptToken
+                                            if (entity.state == DownloadingState.COMPRESSING &&
+                                                manifestToken == claim.token
+                                            ) {
+                                                existingCbzPath(entity.mangaId, chapterId)
+                                            } else {
+                                                null
+                                            }
+                                        },
+                                    )
+                            } ?: return@runGuarded
+                        when (artifact) {
+                            FinalizeRules.Artifact.Missing -> {
+                                mutex.withLock { failChapterLocked(entity, "No pages on disk to finalize") }
+                                return@runGuarded
+                            }
+                            is FinalizeRules.Artifact.AdoptCbz ->
+                                chapterFinalizer.adoptExistingArchive(entity, artifact.cbzPath, claim)
+                            FinalizeRules.Artifact.LoosePages -> {
+                                val finalizeMark = TimeSource.Monotonic.markNow()
+                                finalizeSemaphore.withPermit {
+                                    chapterFinalizer.finalize(entity, paths, claim, backgroundMode = !appActive)
+                                }
+                                BgDownloadLog.dlperf(
+                                    "finalize.ms",
+                                    "chapterId" to chapterId,
+                                    "ms" to finalizeMark.elapsedNow().inWholeMilliseconds,
+                                )
+                            }
                         }
-                        // A verified complete roster remains readable and retains custody for retry.
-                        FinalizeRules.FailureAction.KEEP_READABLE ->
-                            BgDownloadLog.warn("finalize.failed.keepReadable", "chapterId" to chapterId)
-                        else -> Unit
+                        // Completion remains alerting only after the original ledger actually committed.
+                        val row = dao.getDownloadByChapter(chapterId)
+                        if (row != null && row.id == claim.downloadId && row.state == DownloadingState.SUCCESS) {
+                            runCatching { downloadNotifier.onComplete(chapterId.toInt(), notifTitle(entity)) }
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Throwable) {
+                        BgDownloadLog.error(failure, "finalize.failed", "chapterId" to chapterId)
+                        val current = currentAttempt(claim)
+                        if (current != null) {
+                            val present =
+                                runCatchingCancellable {
+                                    artifacts.ownership.files(claim) {
+                                        onDiskPagePaths(entity.mangaId, chapterId, claim.token).isNotEmpty() ||
+                                            existingCbzPath(entity.mangaId, chapterId)?.let { path ->
+                                                inspectPageArchive(
+                                                    appFileSystem.fileSystem(),
+                                                    path.toPath(),
+                                                    mediaInspector,
+                                                    pageBytePolicy,
+                                                ) >
+                                                    0
+                                            } == true
+                                    } == true
+                                }.getOrDefault(false)
+                            when (FinalizeRules.classifyFinalizeFailure(current.state, present)) {
+                                FinalizeRules.FailureAction.FAIL ->
+                                    mutex.withLock {
+                                        failChapterLocked(entity, failure.message ?: "Finalize failed")
+                                    }
+                                // A verified complete roster remains readable and retains custody for retry.
+                                FinalizeRules.FailureAction.KEEP_READABLE ->
+                                    BgDownloadLog.warn("finalize.failed.keepReadable", "chapterId" to chapterId)
+                                else -> Unit
+                            }
+                        }
                     }
+                    // launchOwned releases the guards and settles after the actual producer unwinds.
                 }
             }
-            // launchOwned releases the guards and settles after the actual producer unwinds.
+        if (job.isActive) {
+            finalizeJobs[chapterId] = job
+            trackBackgroundJob(job)
         }
     }
 
@@ -1842,9 +2356,11 @@ class BackgroundUrlSessionDownloadRepository(
         fillWindowLocked()
     }
 
-    private suspend fun failChapterLocked(entity: ChapterDownloadEntity, message: String?) {
-        val claim = attempts[entity.chapterId] ?: return
-        if (currentAttempt(claim)?.id != entity.id) return
+    private suspend fun failChapterLocked(
+        entity: ChapterDownloadEntity,
+        message: String?,
+    ) {
+        val claim = attempts[entity.chapterId]?.takeIf { currentAttempt(it)?.id == entity.id } ?: return
         if (!artifacts.fail(claim, message)) return
         artifacts.ownership.revoke(claim)
         forgetAttemptAuthorization(claim)
@@ -1905,6 +2421,7 @@ class BackgroundUrlSessionDownloadRepository(
     private fun clearChapterCaches(chapterId: Long) {
         manifestCache.remove(chapterId)
         onDiskCache.remove(chapterId)
+        verifiedPageCache.clear(chapterId)
         lastPostedPercent.remove(chapterId)
         readableMarked.remove(chapterId)
     }
@@ -1916,13 +2433,7 @@ class BackgroundUrlSessionDownloadRepository(
         chapterId: Long,
     ): Set<Int> {
         val manifest = cachedManifest(mangaId, chapterId) ?: return emptySet()
-        return inspectPageRoster(
-            appFileSystem.fileSystem(),
-            appFileSystem.chapterDir(mangaId, chapterId),
-            manifest,
-            mediaInspector,
-            pageBytePolicy,
-        ).indices
+        return verifiedPageCache.pagesOnDiskSet(mangaId, chapterId, manifest)
     }
 
     private fun onDiskPagePaths(
@@ -1932,8 +2443,10 @@ class BackgroundUrlSessionDownloadRepository(
     ): List<String> {
         // Finalize also calls this off the engine mutex: use the atomic durable snapshot, not the
         // mutable hot-path cache, and require the then-current manifest's complete roster.
-        val manifest = manifestStore.read(mangaId, chapterId)
-            ?.takeIf { attemptToken != null && it.attemptToken == attemptToken } ?: return emptyList()
+        val manifest =
+            manifestStore
+                .read(mangaId, chapterId)
+                ?.takeIf { attemptToken != null && it.attemptToken == attemptToken } ?: return emptyList()
         return inspectPageRoster(
             appFileSystem.fileSystem(),
             appFileSystem.chapterDir(mangaId, chapterId),
@@ -1950,7 +2463,10 @@ class BackgroundUrlSessionDownloadRepository(
         index: Int,
     ): Boolean {
         val claim = attempts[chapterId] ?: return false
-        return artifacts.ownership.files(claim) { index in pagesOnDiskSet(mangaId, chapterId) } == true
+        return artifacts.ownership.files(claim) {
+            val manifest = cachedManifest(mangaId, chapterId)
+            manifest != null && verifiedPageCache.isPageOnDisk(mangaId, chapterId, index, manifest)
+        } == true
     }
 
     /** The finalized `.cbz` path as a string if it exists, else null (B2-durable adopt-recovery). */
@@ -1965,7 +2481,10 @@ class BackgroundUrlSessionDownloadRepository(
     // Page-name parsing (`image_<n>.<ext>` → n) moved to the pure commonMain [PageFileNames]
     // (test hardening — the parsed index decides finalize page order + reconcile membership).
 
-    private suspend fun freshSiteHeaders(api: String, policy: DownloadHeaderPolicy): Map<String, String> =
+    private suspend fun freshSiteHeaders(
+        api: String,
+        policy: DownloadHeaderPolicy,
+    ): Map<String, String> =
         HeaderRefreshRules.readCapturedHeaders(policy) {
             dataStoreHelper.getHeadersForApi(api).orEmpty()
         }
@@ -1989,6 +2508,15 @@ class BackgroundUrlSessionDownloadRepository(
 
     // Retry-vs-fail + backoff policy moved to the pure commonMain [TransferRetryRules] (test
     // hardening — the decision also stamps the Cloudflare sentinel on a challenge-class exhaustion).
+
+    private data class PageFailureReport(
+        val mangaId: Long,
+        val chapterId: Long,
+        val pageIndex: Int,
+        val attemptToken: String,
+        val message: String?,
+        val enqueueImmediately: Boolean,
+    )
 
     private data class PageRetry(
         val chapterId: Long,

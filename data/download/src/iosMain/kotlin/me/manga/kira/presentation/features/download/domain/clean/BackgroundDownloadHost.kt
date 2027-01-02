@@ -1,6 +1,7 @@
 package me.manga.kira.presentation.features.download.domain.clean
 
 import kotlinx.coroutines.CoroutineScope
+import me.manga.kira.platform.background.BackgroundExecutionGuard
 import me.manga.kira.platform.download.BackgroundScheduler
 import me.manga.kira.platform.download.BackgroundWorkSignal
 import me.manga.kira.platform.notification.DownloadNotificationStrings
@@ -17,4 +18,5 @@ class BackgroundDownloadHost(
     val workSignal: BackgroundWorkSignal,
     val downloadNotifier: DownloadNotifier,
     val notificationStrings: DownloadNotificationStrings = DownloadNotificationStrings.English,
+    val backgroundGuard: BackgroundExecutionGuard = BackgroundExecutionGuard.PassThrough,
 )

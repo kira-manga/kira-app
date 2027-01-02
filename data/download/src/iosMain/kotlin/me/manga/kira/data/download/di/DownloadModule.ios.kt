@@ -2,6 +2,7 @@ package me.manga.kira.data.download.di
 
 import me.manga.kira.core.network.SourceHostTrust
 import me.manga.kira.platform.download.BgDownloadLog
+import me.manga.kira.platform.download.IosBackgroundWorkController
 import me.manga.kira.platform.notification.DownloadNotificationStrings
 import me.manga.kira.presentation.features.download.DownloadEngineFlags
 import me.manga.kira.presentation.features.download.domain.clean.BackgroundDownloadHost
@@ -66,6 +67,7 @@ actual fun downloadModule(): Module =
                 workSignal = get(),
                 downloadNotifier = get(),
                 notificationStrings = getOrNull<DownloadNotificationStrings>() ?: DownloadNotificationStrings.English,
+                backgroundGuard = get(),
             )
         }
         single<DownloadRepository> {
@@ -103,5 +105,11 @@ actual fun downloadModule(): Module =
                     catalog = get(),
                 )
             }
+        }
+        single<IosBackgroundWorkController> {
+            (get<DownloadRepository>() as? IosBackgroundWorkController)
+                ?: object : IosBackgroundWorkController {
+                    override suspend fun cancelInFlightBackgroundWork(timeoutMillis: Long) = Unit
+                }
         }
     }

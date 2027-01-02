@@ -3,8 +3,9 @@ package me.manga.kira.platform.media
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.autoreleasepool
+import kotlinx.cinterop.convert
 import kotlinx.cinterop.plus
-import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.CancellationException
@@ -24,6 +25,7 @@ import platform.Foundation.NSData
 import platform.Foundation.NSDataReadingMappedAlways
 import platform.Foundation.NSLock
 import platform.Foundation.create
+import platform.posix.memcpy
 
 /** ImageIO metadata/status plus a bounded validation thumbnail over the exact framed CFData. */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
@@ -33,13 +35,15 @@ class IosPageMediaInspector(
 ) : PageMediaInspector {
     override fun inspect(encoded: ByteArray): PageInspection =
         withPageProbeLock {
-            encodedPageRejection(encoded.size.toLong(), policy)?.let { return@withPageProbeLock it }
-            val data =
-                encoded.usePinned { CFDataCreate(null, it.addressOf(0).reinterpret(), encoded.size.toLong()) }
-                    ?: return@withPageProbeLock PageInspection.ReadFailure(
-                        IOException("Could not retain encoded page snapshot"),
-                    )
-            inspectAndRelease(data)
+            autoreleasepool {
+                encodedPageRejection(encoded.size.toLong(), policy)?.let { return@autoreleasepool it }
+                val data =
+                    encoded.usePinned { CFDataCreate(null, it.addressOf(0).reinterpret(), encoded.size.toLong()) }
+                        ?: return@autoreleasepool PageInspection.ReadFailure(
+                            IOException("Could not retain encoded page snapshot"),
+                        )
+                inspectAndRelease(data)
+            }
         }
 
     override fun inspect(path: Path): PageInspection =
@@ -56,19 +60,22 @@ class IosPageMediaInspector(
             }
         }
 
-    private fun inspectMappedFile(path: Path): PageInspection {
-        // Mapping a private immutable file avoids a complete Kotlin ByteArray after streaming it.
-        // Both framing and ImageIO use THIS retained mapping, not two opens of a mutable path.
-        val mapped =
-            NSData.create(contentsOfFile = path.toString(), options = NSDataReadingMappedAlways, error = null)
-                ?: return PageInspection.ReadFailure(IOException("Could not map encoded page snapshot"))
-        val data: CFDataRef? = CFBridgingRetain(mapped)?.reinterpret()
-        return if (data == null) {
-            PageInspection.ReadFailure(IOException("Could not retain mapped page snapshot"))
-        } else {
-            inspectAndRelease(data)
+    private fun inspectMappedFile(path: Path): PageInspection =
+        autoreleasepool {
+            // Mapping a private immutable file avoids a complete Kotlin ByteArray after streaming it.
+            // Both framing and ImageIO use THIS retained mapping, not two opens of a mutable path.
+            val mapped =
+                NSData.create(contentsOfFile = path.toString(), options = NSDataReadingMappedAlways, error = null)
+                    ?: return@autoreleasepool PageInspection.ReadFailure(
+                        IOException("Could not map encoded page snapshot"),
+                    )
+            val data: CFDataRef? = CFBridgingRetain(mapped)?.reinterpret()
+            if (data == null) {
+                PageInspection.ReadFailure(IOException("Could not retain mapped page snapshot"))
+            } else {
+                inspectAndRelease(data)
+            }
         }
-    }
 
     private fun inspectAndRelease(data: CFDataRef): PageInspection =
         try {
@@ -98,6 +105,7 @@ private class CfPageSource(
 ) : Source {
     private val size = CFDataGetLength(data)
     private var position = 0L
+    private val scratch = ByteArray(CF_READ_BYTES.toInt())
 
     override fun read(
         sink: Buffer,
@@ -110,7 +118,10 @@ private class CfPageSource(
             else -> {
                 val count = minOf(byteCount, size - position, CF_READ_BYTES).toInt()
                 val pointer = CFDataGetBytePtr(data)?.plus(position) ?: throw IOException("Page snapshot has no bytes")
-                sink.write(pointer.readBytes(count))
+                scratch.usePinned { pinned ->
+                    memcpy(pinned.addressOf(0), pointer, count.convert())
+                }
+                sink.write(scratch, 0, count)
                 position += count
                 count.toLong()
             }

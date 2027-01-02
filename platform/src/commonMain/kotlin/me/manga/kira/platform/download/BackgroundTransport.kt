@@ -14,6 +14,7 @@ data class TransferRequest(
     val headers: Map<String, String>,
     val attemptToken: String,
     val api: String = "",
+    val delayMs: Long = 0L,
 )
 
 /**
@@ -73,16 +74,40 @@ interface BackgroundTransport {
     suspend fun enqueue(requests: List<TransferRequest>)
 
     /** Requests cancellation only; native terminal callbacks and receiver acknowledgements still own work. */
-    suspend fun cancelChapter(chapterId: Long, attemptToken: String)
+    suspend fun cancelChapter(
+        chapterId: Long,
+        attemptToken: String,
+    )
 
     /** Requests cancellation across chapters; does not wait for or claim native/receiver drain. */
     suspend fun cancelAll()
 
     /** Informational native page snapshot; absence never certifies terminal/native/receiver drain. */
-    suspend fun inFlightPages(chapterId: Long, attemptToken: String): Set<Int>
+    suspend fun inFlightPages(
+        chapterId: Long,
+        attemptToken: String,
+    ): Set<Int>
 
     /** Re-attach to a background session the OS may have relaunched; recovers pending tasks. Idempotent. */
     suspend fun ensureReady()
+
+    /**
+     * Synchronously attach a live background session before returning from UIKit's
+     * `application(_:handleEventsForBackgroundURLSession:completionHandler:)` and pin the open
+     * event window until `URLSessionDidFinishEventsForBackgroundURLSession` completes.
+     *
+     * @return `true` when attached (or no event window remains open); `false` if a prior session
+     *   generation is draining or an exclusive operation is active and an async follow-up attach
+     *   via [ensureAttachedForBackgroundEvents] is required.
+     */
+    fun attachForBackgroundEvents(): Boolean = true
+
+    /**
+     * Async fallback for [attachForBackgroundEvents] when a prior session generation was still
+     * draining or an exclusive operation held the gate. Awaits quiescence and attaches a live
+     * background session only if the event window is still open.
+     */
+    suspend fun ensureAttachedForBackgroundEvents() {}
 
     /**
      * Store the system completion handler forwarded from the host's

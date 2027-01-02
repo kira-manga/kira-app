@@ -326,7 +326,7 @@ interface ChapterDownloadDao {
     /** Single-statement progress fencing, without holding a file/transition lock across callbacks. */
     @Query(
         "UPDATE chapter_downloads SET progress = :progress WHERE id = :downloadId AND chapterId = :chapterId " +
-            "AND state IN ('QUEUED', 'RUNNING', 'DOWNLOADED', 'COMPRESSING') " +
+            "AND progress != :progress AND state IN ('QUEUED', 'RUNNING', 'DOWNLOADED', 'COMPRESSING') " +
             "AND EXISTS (SELECT 1 FROM chapter_artifacts WHERE chapterId = :chapterId AND token = :token " +
             "AND downloadId = :downloadId AND retiring = 0)",
     )

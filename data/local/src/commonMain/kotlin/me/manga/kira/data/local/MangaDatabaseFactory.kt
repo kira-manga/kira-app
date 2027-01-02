@@ -30,7 +30,10 @@ private val ForeignKeysOnCallback = object : RoomDatabase.Callback() {
 // connection open, making FK enforcement deterministic across the whole pool.
 private class ForeignKeysDriver(private val delegate: SQLiteDriver) : SQLiteDriver by delegate {
     override fun open(fileName: String): SQLiteConnection =
-        delegate.open(fileName).also { it.execSQL("PRAGMA foreign_keys = ON") }
+        delegate.open(fileName).also {
+            it.execSQL("PRAGMA foreign_keys = ON")
+            it.execSQL("PRAGMA busy_timeout = 5000")
+        }
 }
 
 // Common factory that takes the platform-built builder and finishes wiring it: migration list,
@@ -74,8 +77,7 @@ fun buildMangaDatabase(): MangaDatabase =
             MIGRATION_16_17,
             MIGRATION_17_18,
             MIGRATION_18_19,
-        )
-        .addCallback(ForeignKeysOnCallback)
+        ).addCallback(ForeignKeysOnCallback)
         .addCallback(ReaderProgressConstraints)
         .addCallback(SourcesOriginConstraints)
         .setDriver(ForeignKeysDriver(BundledSQLiteDriver()))

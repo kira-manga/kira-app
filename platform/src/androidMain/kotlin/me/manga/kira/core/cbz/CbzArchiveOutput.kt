@@ -6,6 +6,7 @@ import android.system.Os
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import me.manga.kira.platform.media.PageBytePolicy
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -32,6 +33,18 @@ open class CbzArchiveOutput {
 }
 
 /**
+ * [ByteArrayOutputStream] exposing its backing buffer and written byte count directly so encoded
+ * CBZ bands can be checksummed and written into a [ZipOutputStream] without a second heap copy.
+ */
+internal class DirectByteArrayOutputStream(
+    initialCapacity: Int = CBZ_BUFFER_SIZE,
+) : ByteArrayOutputStream(initialCapacity) {
+    fun buffer(): ByteArray = buf
+
+    fun length(): Int = count
+}
+
+/**
  * Write an already-encoded page payload using [ZipEntry.STORED] so already-compressed image
  * formats skip redundant DEFLATE work and support zero-extraction streaming reads.
  */
@@ -39,19 +52,19 @@ internal fun writeStoredZipEntry(
     zip: ZipOutputStream,
     name: String,
     bytes: ByteArray,
+    length: Int = bytes.size,
 ) {
-    val crc32 = CRC32().apply { update(bytes) }.value
+    val crc32 = CRC32().apply { update(bytes, 0, length) }.value
     val entry =
         ZipEntry(name).apply {
             method = ZipEntry.STORED
-            size = bytes.size.toLong()
-            compressedSize = bytes.size.toLong()
+            size = length.toLong()
+            compressedSize = length.toLong()
             crc = crc32
         }
     zip.putNextEntry(entry)
-    zip.write(bytes)
+    zip.write(bytes, 0, length)
     zip.closeEntry()
-    zip.flush()
 }
 
 /**
@@ -90,7 +103,6 @@ internal suspend fun writeStoredZipEntryFromFile(
     if (copied != total) throw IOException("CBZ snapshot size changed during STORE copy")
     currentCoroutineContext().ensureActive()
     zip.closeEntry()
-    zip.flush()
 }
 
 internal fun cbzWebpFormat(): Bitmap.CompressFormat =

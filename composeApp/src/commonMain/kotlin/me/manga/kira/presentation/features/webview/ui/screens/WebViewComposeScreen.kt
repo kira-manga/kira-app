@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import me.manga.kira.core.webview.WebViewController
 import me.manga.kira.core.webview.WebViewHost
+import me.manga.kira.sources.contracts.OpenSourceNamespace
 import me.manga.kira.ui.util.BackHandler
 
 /**
@@ -155,6 +156,7 @@ fun WebViewComposeScreen(
             capture = capture,
             modifier = Modifier.fillMaxSize().padding(padding),
             trustedHostPredicate = trustedHostPredicate,
+            isolatedCookies = OpenSourceNamespace.isExternalApi(api),
         )
     }
 }

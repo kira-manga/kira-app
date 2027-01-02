@@ -12,9 +12,10 @@ import me.manga.kira.domain.model.filters.FilterSelections
 import me.manga.kira.domain.model.home.FeaturedManga
 import me.manga.kira.domain.model.home.HomeFeedItem
 import me.manga.kira.domain.model.reader.Page
+import me.manga.kira.sources.contracts.ActiveSourceCatalogProvider
+import me.manga.kira.sources.contracts.ExternalSourceProvenance
 import me.manga.kira.sources.contracts.HeaderStore
-import me.manga.kira.sources.contracts.SourceUpdateManager
-import me.manga.kira.sources.contracts.UpdateState
+import me.manga.kira.sources.contracts.OpenSourceNamespace
 import me.manga.kira.sources.contracts.model.SourceConfig
 import me.manga.kira.sources.contracts.model.SourceConfigDocument
 import me.manga.kira.sources.engine.GenericSourceClient
@@ -35,24 +36,41 @@ data class SourceVerificationOutput(
  */
 @Suppress("TooManyFunctions", "LargeClass")
 class SourceStageVerifier(
-    private val document: SourceConfigDocument,
+    private val catalogProvider: ActiveSourceCatalogProvider,
     private val uaProfile: UaProfile = UaProfile.OKHTTP_5_3_2,
     private val transport: OkHttpSourceTransport = OkHttpSourceTransport(uaProfile = uaProfile),
     private val imageVerifier: OkHttpImageVerifier =
         OkHttpImageVerifier(uaProfile = uaProfile, client = transport.client),
+    private val headerStore: HeaderStore = EmptyHeaderStore,
 ) {
-    private val hostTrust = ConfigHostTrust(StaticSourceUpdateManager(document))
+    constructor(
+        document: SourceConfigDocument,
+        uaProfile: UaProfile = UaProfile.OKHTTP_5_3_2,
+        transport: OkHttpSourceTransport = OkHttpSourceTransport(uaProfile = uaProfile),
+        imageVerifier: OkHttpImageVerifier =
+            OkHttpImageVerifier(uaProfile = uaProfile, client = transport.client),
+        headerStore: HeaderStore = EmptyHeaderStore,
+    ) : this(
+        catalogProvider = StaticActiveSourceCatalogProvider(document),
+        uaProfile = uaProfile,
+        transport = transport,
+        imageVerifier = imageVerifier,
+        headerStore = headerStore,
+    )
+
+    private val hostTrust = ConfigHostTrust(catalogProvider)
     private val cryptography = CryptographySourceSessionCryptography()
 
     suspend fun verifySource(config: SourceConfig): SourceVerificationOutput {
         val startedNs = System.nanoTime()
+        val isExternal = OpenSourceNamespace.isExternalApi(config.api)
         val client =
             GenericSourceClient(
                 config = config,
                 http = transport,
-                headerStore = EmptyHeaderStore,
-                sensitiveHttp = transport,
-                sessionCryptography = cryptography,
+                headerStore = headerStore,
+                sensitiveHttp = if (isExternal) null else transport,
+                sessionCryptography = if (isExternal) null else cryptography,
             )
 
         val stage1 = runStage1HomeAndCovers(config, client)
@@ -808,16 +826,14 @@ class SourceStageVerifier(
         val cdnHosts: Set<String>,
     )
 
-    private class StaticSourceUpdateManager(
+    private class StaticActiveSourceCatalogProvider(
         private val document: SourceConfigDocument,
-    ) : SourceUpdateManager {
-        override val state: StateFlow<UpdateState> =
-            MutableStateFlow(UpdateState.Active(document.revision, UpdateState.Origin.BUNDLED))
-        override val acceptedDocument: StateFlow<SourceConfigDocument> = MutableStateFlow(document)
+    ) : ActiveSourceCatalogProvider {
+        override val activeDocument: StateFlow<SourceConfigDocument> = MutableStateFlow(document)
 
-        override fun activeDocument(): SourceConfigDocument = document
+        override fun currentDocument(): SourceConfigDocument = document
 
-        override suspend fun refresh(): AppResult<SourceConfigDocument> = AppResult.Success(document)
+        override fun originFor(api: String): ExternalSourceProvenance? = null
     }
 
     private object EmptyHeaderStore : HeaderStore {
