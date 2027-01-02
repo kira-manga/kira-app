@@ -60,15 +60,18 @@ class SearchViewModel(
         url: String,
         api: String,
     ): String? {
-        if (url.isBlank() || api.isBlank()) return null
-        val requestId = challengeRecovery.requestId ?: return null
-        val target = api to url
-        val bound = pendingChallengeTarget
-        return if (bound == null) {
-            pendingChallengeTarget = target
-            requestId
+        val requestId = if (url.isBlank() || api.isBlank()) null else challengeRecovery.requestId
+        return if (requestId == null) {
+            null
         } else {
-            requestId.takeIf { bound == target }
+            val target = api to url
+            val bound = pendingChallengeTarget
+            if (bound == null) {
+                pendingChallengeTarget = target
+                requestId
+            } else {
+                requestId.takeIf { bound == target }
+            }
         }
     }
 

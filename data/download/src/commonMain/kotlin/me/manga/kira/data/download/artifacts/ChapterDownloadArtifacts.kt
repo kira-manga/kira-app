@@ -232,28 +232,50 @@ private fun restoredAdmission(
     snapshot: me.manga.kira.data.local.dao.ArtifactRepairSnapshot,
     manifest: DownloadManifest?,
     native: RestoredNativePages,
-): RestoredDownloadAdmission = when (media) {
-    RestoredDownloadMedia.CompleteRoster -> RestoredDownloadAdmission.READY
-    RestoredDownloadMedia.CanonicalArchive -> if (row.state == DownloadingState.COMPRESSING && manifest != null) {
-        RestoredDownloadAdmission.READY
-    } else RestoredDownloadAdmission.DEFERRED
-    RestoredDownloadMedia.Unproven -> RestoredDownloadAdmission.DEFERRED
-    is RestoredDownloadMedia.Missing -> when {
-        // A legitimately persisted QUEUED chapter that has never claimed local media (no local paths,
-        // no committed artifact generation, and no partially downloaded pages on disk) is not missing
-        // restored media — allow it to resume cleanly on app restart.
-        row.state == DownloadingState.QUEUED &&
-            !snapshot.chapter.isDownloaded &&
-            snapshot.chapter.localImagePaths.isEmpty() &&
-            snapshot.artifact?.committedRelativePath == null &&
-            snapshot.artifact?.committedToken == null &&
-            (media.manifestMissing || media.pages.size == manifest?.pages?.size) ->
-            RestoredDownloadAdmission.READY
+): RestoredDownloadAdmission =
+    when (media) {
+        RestoredDownloadMedia.CompleteRoster -> RestoredDownloadAdmission.READY
+        RestoredDownloadMedia.CanonicalArchive ->
+            if (row.state == DownloadingState.COMPRESSING && manifest != null) {
+                RestoredDownloadAdmission.READY
+            } else {
+                RestoredDownloadAdmission.DEFERRED
+            }
+        RestoredDownloadMedia.Unproven -> RestoredDownloadAdmission.DEFERRED
+        is RestoredDownloadMedia.Missing -> missingMediaAdmission(media, row, snapshot, manifest, native)
+    }
+
+private fun missingMediaAdmission(
+    media: RestoredDownloadMedia.Missing,
+    row: ChapterDownloadEntity,
+    snapshot: me.manga.kira.data.local.dao.ArtifactRepairSnapshot,
+    manifest: DownloadManifest?,
+    native: RestoredNativePages,
+): RestoredDownloadAdmission =
+    when {
+        isCleanQueuedRestore(media, row, snapshot, manifest) -> RestoredDownloadAdmission.READY
         !media.manifestMissing && media.pages.all { it in native.recovered } -> RestoredDownloadAdmission.READY
         media.manifestMissing && native.inFlight.isNotEmpty() -> RestoredDownloadAdmission.DEFERRED
         media.pages.any { it in native.inFlight } -> RestoredDownloadAdmission.DEFERRED
         else -> RestoredDownloadAdmission.FAILED
     }
+
+// A legitimately persisted QUEUED chapter that has never claimed local media (no local paths,
+// no committed artifact generation, and no partially downloaded pages on disk) is not missing
+// restored media — allow it to resume cleanly on app restart.
+private fun isCleanQueuedRestore(
+    media: RestoredDownloadMedia.Missing,
+    row: ChapterDownloadEntity,
+    snapshot: me.manga.kira.data.local.dao.ArtifactRepairSnapshot,
+    manifest: DownloadManifest?,
+): Boolean {
+    val noLocalMedia =
+        !snapshot.chapter.isDownloaded &&
+            snapshot.chapter.localImagePaths.isEmpty() &&
+            snapshot.artifact?.committedRelativePath == null &&
+            snapshot.artifact?.committedToken == null
+    val allPagesUnstarted = media.manifestMissing || media.pages.size == manifest?.pages?.size
+    return row.state == DownloadingState.QUEUED && noLocalMedia && allPagesUnstarted
 }
 
 data class QueuedChapterArtifact(val chapter: ChapterDownloadEntity, val claim: ChapterArtifactClaim)

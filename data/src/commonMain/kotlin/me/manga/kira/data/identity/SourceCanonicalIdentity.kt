@@ -99,6 +99,12 @@ object SourceCanonicalIdentity {
     fun canonicalKey(
         api: String,
         rawUrl: String,
+        descriptor: SourceIdentityDescriptor?,
+    ): String = canonicalizeForDescriptor(rawUrl, api, descriptor)
+
+    fun canonicalKey(
+        api: String,
+        rawUrl: String,
         provider: SourceIdentityProvider,
     ): String = canonicalizeForDescriptor(rawUrl, api, provider.descriptorFor(api))
 

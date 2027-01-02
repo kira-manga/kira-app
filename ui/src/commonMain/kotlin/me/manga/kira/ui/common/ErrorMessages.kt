@@ -82,6 +82,7 @@ data class AppErrorStrings(
  * across Reader, Details, Home, Library, and Search (and bridged to iOS NativeReader).
  */
 @Composable
+@Suppress("LongMethod")
 fun rememberAppErrorMessageResolver(): (AppError) -> String {
     val network = stringResource(Res.string.error_network)
     val noConnectivity = stringResource(Res.string.error_network_no_connectivity)

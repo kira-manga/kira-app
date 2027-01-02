@@ -144,6 +144,7 @@ import me.manga.kira.presentation.sourceaccess.RepoUrlValidator
  *  SourcesViewModel manifest. Original Phase 7.x.sources-era prose
  *  preserved verbatim per the audit-trail-preservation convention.
  */
+@Suppress("LongParameterList")
 class SourcesViewModel(
     observeSources: ObserveSourcesUseCase,
     private val setSourceEnabled: SetSourceEnabledUseCase,
@@ -232,51 +233,52 @@ class SourcesViewModel(
 
     override suspend fun handle(intent: SourcesIntent) {
         when (intent) {
-            is SourcesIntent.OnToggleSource -> {
+            is SourcesIntent.OnToggleSource ->
                 // #29: launchSafely so a Room write throw routes to onUnhandledError, not a crash.
                 launchSafely { setSourceEnabled(intent.source.api, intent.enabled) }
-            }
-            is SourcesIntent.OnToggleLanguage -> {
+            is SourcesIntent.OnToggleLanguage ->
                 // #29: launchSafely so a Room write throw routes to onUnhandledError, not a crash.
                 launchSafely { setLanguageEnabled(intent.language, intent.enabled) }
-            }
-            is SourcesIntent.OnOpenComplaintDialog -> {
-                if (!state.value.legacyRequestRetired) updateState { it.copy(complaintDialogOpen = true) }
-            }
-            is SourcesIntent.OnDismissComplaintDialog -> {
-                if (state.value.legacyRequestRetired || state.value.isSubmittingComplaint) return
-                updateState { it.copy(complaintDialogOpen = false) }
-            }
+            is SourcesIntent.OnOpenComplaintDialog ->
+                updateState { it.copy(complaintDialogOpen = !it.legacyRequestRetired) }
+            is SourcesIntent.OnDismissComplaintDialog ->
+                updateState { it.copy(complaintDialogOpen = it.isSubmittingComplaint && it.complaintDialogOpen) }
             is SourcesIntent.OnSubmitComplaint ->
                 handleSubmitComplaint(body = intent.body, subject = intent.subject)
-            is SourcesIntent.OnSeedDefaultLanguage -> {
+            is SourcesIntent.OnSeedDefaultLanguage ->
                 // #29: launchSafely so a Room write throw routes to onUnhandledError, not a crash.
                 launchSafely { enableDefaultLanguageSources(intent.languageTag) }
-            }
-            is SourcesIntent.OnToggleDefaultCatalog -> {
-                val setter = setDefaultCatalogEnabled ?: return
-                launchSafely { setter(intent.enabled) }
-            }
+            is SourcesIntent.OnToggleDefaultCatalog ->
+                launchSafely { setDefaultCatalogEnabled?.invoke(intent.enabled) }
+            is SourcesIntent.OnRequestRemoveRepo -> updateState { it.copy(pendingRemoveRepo = intent.repo) }
+            SourcesIntent.OnDismissRemoveRepo -> updateState { it.copy(pendingRemoveRepo = null) }
+            SourcesIntent.OnDismissDeepLinkRepo -> updateState { it.copy(pendingDeepLinkRepoUrl = null) }
+            else -> handleCustomRepoIntent(intent)
+        }
+    }
+
+    private fun handleCustomRepoIntent(intent: SourcesIntent) {
+        when (intent) {
             is SourcesIntent.OnOpenAddRepoDialog ->
                 updateState {
                     it.copy(
                         addRepoDialogOpen = true,
-                        addRepoUrlInput = intent.prefillUrl ?: "",
+                        addRepoUrlInput = intent.prefillUrl.orEmpty(),
                         addRepoValidationError = null,
                         addRepoError = null,
                     )
                 }
-            SourcesIntent.OnDismissAddRepoDialog -> {
-                if (state.value.isAddingRepo) return
-                updateState {
-                    it.copy(
-                        addRepoDialogOpen = false,
-                        addRepoUrlInput = "",
-                        addRepoValidationError = null,
-                        addRepoError = null,
-                    )
+            SourcesIntent.OnDismissAddRepoDialog ->
+                if (!state.value.isAddingRepo) {
+                    updateState {
+                        it.copy(
+                            addRepoDialogOpen = false,
+                            addRepoUrlInput = "",
+                            addRepoValidationError = null,
+                            addRepoError = null,
+                        )
+                    }
                 }
-            }
             is SourcesIntent.OnAddRepoUrlChange ->
                 updateState {
                     it.copy(
@@ -289,17 +291,13 @@ class SourcesViewModel(
             is SourcesIntent.OnRefreshRepo -> handleRefreshRepo(intent.repoId)
             SourcesIntent.OnRefreshAllRepos -> handleRefreshAllRepos()
             is SourcesIntent.OnToggleCustomRepo -> handleToggleCustomRepo(intent.repoId, intent.enabled)
-            is SourcesIntent.OnRequestRemoveRepo -> updateState { it.copy(pendingRemoveRepo = intent.repo) }
-            SourcesIntent.OnDismissRemoveRepo -> updateState { it.copy(pendingRemoveRepo = null) }
             SourcesIntent.OnConfirmRemoveRepo -> handleConfirmRemoveRepo()
-            is SourcesIntent.OnReceiveDeepLinkRepo -> {
-                val trimmed = intent.url.trim()
-                if (trimmed.isNotEmpty()) {
+            is SourcesIntent.OnReceiveDeepLinkRepo ->
+                intent.url.trim().takeIf(String::isNotEmpty)?.let { trimmed ->
                     updateState { it.copy(pendingDeepLinkRepoUrl = trimmed) }
                 }
-            }
-            SourcesIntent.OnDismissDeepLinkRepo -> updateState { it.copy(pendingDeepLinkRepoUrl = null) }
             SourcesIntent.OnConfirmDeepLinkRepo -> handleConfirmDeepLinkRepo()
+            else -> Unit
         }
     }
 
@@ -362,20 +360,17 @@ class SourcesViewModel(
 
     @Suppress("TooGenericExceptionCaught")
     private fun handleConfirmDeepLinkRepo() {
-        val url = state.value.pendingDeepLinkRepoUrl ?: return
-        if (state.value.isAddingRepo) return
-        val validationError = RepoUrlValidator.validate(url)
-        if (validationError != null) {
-            updateState { it.copy(pendingDeepLinkRepoUrl = null) }
-            launchSafely { emit(SourcesEffect.ShowRepoError(AppError.SourcePolicy.InvalidRepoUrl(url))) }
-            return
-        }
-        val addRepo = addCustomRepo
-        if (addRepo == null) {
-            updateState { it.copy(pendingDeepLinkRepoUrl = null) }
-            launchSafely {
-                emit(SourcesEffect.ShowRepoError(AppError.Platform.FeatureUnavailable(feature = "custom_repositories")))
+        val url = state.value.pendingDeepLinkRepoUrl?.takeIf { !state.value.isAddingRepo } ?: return
+        val preflightError =
+            when {
+                RepoUrlValidator.validate(url) != null -> AppError.SourcePolicy.InvalidRepoUrl(url)
+                addCustomRepo == null -> AppError.Platform.FeatureUnavailable(feature = "custom_repositories")
+                else -> null
             }
+        val addRepo = addCustomRepo
+        if (preflightError != null || addRepo == null) {
+            updateState { it.copy(pendingDeepLinkRepoUrl = null) }
+            preflightError?.let { error -> launchSafely { emit(SourcesEffect.ShowRepoError(error)) } }
             return
         }
         updateState { it.copy(isAddingRepo = true) }
@@ -458,9 +453,9 @@ class SourcesViewModel(
     }
 
     private fun handleConfirmRemoveRepo() {
-        val target = state.value.pendingRemoveRepo ?: return
-        val remove = removeCustomRepo ?: return
-        if (!pendingRepoActionIds.add(target.repoId)) return
+        val target = state.value.pendingRemoveRepo
+        val remove = removeCustomRepo
+        if (target == null || remove == null || !pendingRepoActionIds.add(target.repoId)) return
         updateState { it.copy(pendingRemoveRepo = null) }
         launchSafely {
             try {

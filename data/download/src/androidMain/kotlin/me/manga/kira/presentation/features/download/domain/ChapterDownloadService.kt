@@ -159,7 +159,8 @@ class ChapterDownloadService(
             if (e is CancellationException) throw e
             val message = HeaderRefreshRules.persistedFailureMessage(e)
             artifacts.fail(claim, message)
-            emit(DownloadState.Error(PersistedDownloadFailure(message, e), 0, pages.size))
+            val failure = PersistedDownloadFailure(message ?: e.message ?: "Download failed", e)
+            emit(DownloadState.Error(failure, 0, pages.size))
         }
 
     fun deleteChapterFiles(

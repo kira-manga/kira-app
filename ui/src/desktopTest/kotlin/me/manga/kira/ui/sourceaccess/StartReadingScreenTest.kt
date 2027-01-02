@@ -34,7 +34,7 @@ class StartReadingScreenTest {
         )
 
     @Test
-    fun defaultCta_import_andSkip_dispatchExpectedIntents() =
+    fun defaultCtaImportAndSkipDispatchExpectedIntents() =
         runComposeUiTest {
             val intents = mutableListOf<StartReadingIntent>()
             var continueDefaultLabel = ""
@@ -68,7 +68,7 @@ class StartReadingScreenTest {
         }
 
     @Test
-    fun customRepoExpansion_updatesCtaLabelAndSurfacesHttpsValidationError() =
+    fun customRepoExpansionUpdatesCtaLabelAndSurfacesHttpsValidationError() =
         runComposeUiTest {
             val state = mutableStateOf(StartReadingState())
             val intents = mutableListOf<StartReadingIntent>()
@@ -85,11 +85,21 @@ class StartReadingScreenTest {
                             intents += intent
                             when (intent) {
                                 StartReadingIntent.OnToggleCustomRepoExpanded ->
-                                    state.value = state.value.copy(isCustomRepoExpanded = !state.value.isCustomRepoExpanded)
+                                    state.value =
+                                        state.value.copy(
+                                            isCustomRepoExpanded = !state.value.isCustomRepoExpanded,
+                                        )
                                 is StartReadingIntent.OnCustomRepoUrlChange ->
-                                    state.value = state.value.copy(customRepoUrl = intent.value, urlValidationError = null)
+                                    state.value =
+                                        state.value.copy(
+                                            customRepoUrl = intent.value,
+                                            urlValidationError = null,
+                                        )
                                 StartReadingIntent.OnPrimaryAction ->
-                                    state.value = state.value.copy(urlValidationError = RepoUrlValidationError.HTTPS_REQUIRED)
+                                    state.value =
+                                        state.value.copy(
+                                            urlValidationError = RepoUrlValidationError.HTTPS_REQUIRED,
+                                        )
                                 else -> Unit
                             }
                         },

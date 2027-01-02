@@ -449,12 +449,6 @@ class OkHttpImageVerifier(
             traces = attempt.traces,
         )
 
-    private fun sha256Hex(bytes: ByteArray): String =
-        MessageDigest
-            .getInstance("SHA-256")
-            .digest(bytes)
-            .joinToString("") { byte -> "%02x".format(byte) }
-
     private data class ImageFetchAttempt(
         val status: Int,
         val bytes: ByteArray,
@@ -478,3 +472,9 @@ class OkHttpImageVerifier(
                 "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
     }
 }
+
+private fun sha256Hex(bytes: ByteArray): String =
+    MessageDigest
+        .getInstance("SHA-256")
+        .digest(bytes)
+        .joinToString("") { byte -> "%02x".format(byte) }

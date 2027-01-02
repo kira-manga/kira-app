@@ -56,7 +56,14 @@ class DefaultSourceRegistry(
         val document = catalogProvider.currentDocument()
         val config = document.executableConfigFor(api) ?: return null
         val key = cacheKey(api, document.revision, config)
-        cache.load()[key]?.let { return it }
+        return cache.load()[key] ?: installClient(key, config, document)
+    }
+
+    private fun installClient(
+        key: CacheKey,
+        config: SourceConfig,
+        document: SourceConfigDocument,
+    ): MangaSourceClient {
         val built = genericClientFactory(config)
         val liveKeys =
             document.sources
@@ -67,20 +74,22 @@ class DefaultSourceRegistry(
                         it.siteState == SITE_STATE_WORKING
                 }.map { cacheKey(it.api, document.revision, it) }
                 .toHashSet()
-        while (true) {
+        var resolved: MangaSourceClient? = null
+        while (resolved == null) {
             val current = cache.load()
-            current[key]?.let { return it }
-            val next = LinkedHashMap<CacheKey, MangaSourceClient>(current.size + 1)
-            for ((existingKey, existingClient) in current) {
-                if (existingKey in liveKeys) {
-                    next[existingKey] = existingClient
+            val existing = current[key]
+            if (existing != null) {
+                resolved = existing
+            } else {
+                val next = LinkedHashMap<CacheKey, MangaSourceClient>(current.size + 1)
+                current.filterKeys { it in liveKeys }.let(next::putAll)
+                next[key] = built
+                if (cache.compareAndSet(current, next)) {
+                    resolved = built
                 }
             }
-            next[key] = built
-            if (cache.compareAndSet(current, next)) {
-                return built
-            }
         }
+        return resolved
     }
 
     override fun isConfigBacked(api: String): Boolean =

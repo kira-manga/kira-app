@@ -56,15 +56,18 @@ class ConfigHostTrust(
     ): Boolean {
         val origin = CanonicalUrlNormalizer.extractOrigin(url) ?: return false
         val current = index()
-        val entry = current.byApi[api] ?: return false
-        if (OpenSourceNamespace.isExternalApi(api) && origin.host in current.activeOfficialHosts) {
-            return false
+        val entry = current.byApi[api]
+        val isBlockedExternal =
+            OpenSourceNamespace.isExternalApi(api) && origin.host in current.activeOfficialHosts
+        return if (entry == null || isBlockedExternal) {
+            false
+        } else {
+            val isHttpsExact =
+                origin.scheme == HTTPS_SCHEME &&
+                    origin.port == DEFAULT_HTTPS_PORT &&
+                    origin.host in entry.tierAExactTrustedHosts
+            origin in entry.tierAOrigins || isHttpsExact
         }
-        val isHttpsExact =
-            origin.scheme == HTTPS_SCHEME &&
-                origin.port == DEFAULT_HTTPS_PORT &&
-                origin.host in entry.tierAExactTrustedHosts
-        return origin in entry.tierAOrigins || isHttpsExact
     }
 
     override fun allowsPublicTransportHeaders(
@@ -72,16 +75,22 @@ class ConfigHostTrust(
         url: String,
     ): Boolean {
         val origin = CanonicalUrlNormalizer.extractOrigin(url) ?: return false
-        val entry = index().byApi[api] ?: return false
-        val isHttpsDefaultPort = origin.scheme == HTTPS_SCHEME && origin.port == DEFAULT_HTTPS_PORT
-        val isTierA =
-            origin in entry.tierAOrigins ||
-                (isHttpsDefaultPort && origin.host in entry.tierAExactTrustedHosts)
-        val isWwwOrApex = isHttpsDefaultPort && origin.host in entry.tierBWwwAndApexHosts
-        val isHttpsSuffix =
-            isHttpsDefaultPort &&
-                entry.tierBHttpsSuffixes.any { suffix -> origin.host == suffix || origin.host.endsWith(".$suffix") }
-        return isTierA || isWwwOrApex || isHttpsSuffix
+        val entry = index().byApi[api]
+        return if (entry == null) {
+            false
+        } else {
+            val isHttpsDefaultPort = origin.scheme == HTTPS_SCHEME && origin.port == DEFAULT_HTTPS_PORT
+            val isTierA =
+                origin in entry.tierAOrigins ||
+                    (isHttpsDefaultPort && origin.host in entry.tierAExactTrustedHosts)
+            val isWwwOrApex = isHttpsDefaultPort && origin.host in entry.tierBWwwAndApexHosts
+            val isHttpsSuffix =
+                isHttpsDefaultPort &&
+                    entry.tierBHttpsSuffixes.any { suffix ->
+                        origin.host == suffix || origin.host.endsWith(".$suffix")
+                    }
+            isTierA || isWwwOrApex || isHttpsSuffix
+        }
     }
 
     /** Returns all lowercase config-declared trusted hosts for [api], or empty when absent. */
@@ -98,9 +107,8 @@ class ConfigHostTrust(
      * from any host owned by an active official source.
      */
     fun tierATrustedHostsForApi(api: String): Set<String> {
-        if (api.isBlank()) return emptySet()
-        val current = index()
-        val entry = current.byApi[api] ?: return emptySet()
+        val current = if (api.isBlank()) null else index()
+        val entry = current?.byApi?.get(api) ?: return emptySet()
         val hosts =
             buildSet {
                 entry.tierAOrigins.forEach { origin ->

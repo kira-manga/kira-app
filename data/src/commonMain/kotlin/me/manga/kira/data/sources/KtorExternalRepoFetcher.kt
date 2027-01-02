@@ -12,10 +12,14 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentLength
 import io.ktor.http.isSuccess
-import io.ktor.utils.io.readRemaining
+import io.ktor.utils.io.cancel
+import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
+import kotlinx.io.Buffer
 import kotlinx.io.IOException
 import kotlinx.io.readByteArray
 import me.manga.kira.core.error.AppError
@@ -118,11 +122,27 @@ class KtorExternalRepoFetcher(
         if (declared != null && declared > maxBytes.toLong()) {
             return ExternalRepoFetchResult.Failed(AppError.SourcePolicy.PayloadTooLarge(maxBytes.toLong()))
         }
-        val bytes = response.bodyAsChannel().readRemaining(limit = maxBytes.toLong() + 1L).readByteArray()
-        if (bytes.size > maxBytes) {
-            return ExternalRepoFetchResult.Failed(AppError.SourcePolicy.PayloadTooLarge(maxBytes.toLong()))
+        val channel = response.bodyAsChannel()
+        val buffer = Buffer()
+        val chunk = ByteArray(STREAM_CHUNK_BYTES)
+        var total = 0
+        try {
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val toRead = minOf(chunk.size, maxBytes - total + 1)
+                val count = channel.readAvailable(chunk, 0, toRead)
+                if (count == -1) break
+                total += count
+                if (total > maxBytes) {
+                    return ExternalRepoFetchResult.Failed(AppError.SourcePolicy.PayloadTooLarge(maxBytes.toLong()))
+                }
+                buffer.write(chunk, 0, count)
+            }
+            channel.closedCause?.let { throw it }
+        } finally {
+            channel.cancel()
         }
-        val payload = bytes.decodeToString()
+        val payload = buffer.readByteArray().decodeToString()
         val responseEtag = response.headers[HttpHeaders.ETag]?.trim()?.takeIf { it.isNotEmpty() }
         return ExternalRepoFetchResult.Modified(
             payload = payload,
@@ -135,21 +155,18 @@ class KtorExternalRepoFetcher(
         currentUrl: String,
         location: String,
     ): String? {
-        if (location.isEmpty()) return null
         val candidate =
             when {
+                location.isEmpty() -> null
                 location.startsWith("//") -> "https:$location"
-                location.startsWith("/") -> {
-                    val origin = extractOriginPrefix(currentUrl) ?: return null
-                    "$origin$location"
-                }
+                location.startsWith("/") -> extractOriginPrefix(currentUrl)?.let { "$it$location" }
                 "://" in location -> location
                 else -> {
                     val base = currentUrl.substringBefore('?').substringBeforeLast('/')
                     "$base/$location"
                 }
             }
-        return OpenSourceNamespace.normalizeRepoUrl(candidate)
+        return candidate?.let(OpenSourceNamespace::normalizeRepoUrl)
     }
 
     private fun extractOriginPrefix(normalizedHttpsUrl: String): String? {
@@ -180,6 +197,7 @@ class KtorExternalRepoFetcher(
         const val MAX_REDIRECT_HOPS = 3
         private const val HTTPS_PREFIX = "https://"
         private const val ACCEPT_JSON = "application/json"
+        private const val STREAM_CHUNK_BYTES = 8_192
         private val REDIRECT_STATUS_CODES = setOf(301, 302, 303, 307, 308)
     }
 }

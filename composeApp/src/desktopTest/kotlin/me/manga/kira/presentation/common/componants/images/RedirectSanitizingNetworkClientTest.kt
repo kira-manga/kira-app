@@ -46,7 +46,8 @@ class RedirectSanitizingNetworkClientTest {
                         "user-agent" to listOf("KiraTest/1.0"),
                     ),
                     recorded[1].headers.asMap(),
-                    "HTTP $status cross-origin redirect must strip Cookie, Authorization, Proxy-Authorization, and Referer",
+                    "HTTP $status cross-origin redirect must strip Cookie, Authorization, " +
+                        "Proxy-Authorization, and Referer",
                 )
             }
         }

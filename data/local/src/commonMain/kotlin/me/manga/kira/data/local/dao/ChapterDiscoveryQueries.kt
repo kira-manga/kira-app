@@ -61,6 +61,7 @@ interface ChapterDiscoveryQueries {
 
     /** Room changes coroutine context; retain the entry caller for rollback checks. */
     @OptIn(ExperimentalTime::class)
+    @Suppress("LongParameterList", "ReturnCount")
     @Transaction
     suspend fun persistChapterDiscoveriesInTransaction(
         api: String,

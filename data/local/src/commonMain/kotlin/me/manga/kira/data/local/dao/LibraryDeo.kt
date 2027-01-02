@@ -122,7 +122,7 @@ interface LibraryDeo : ChapterDiscoveryQueries {
     suspend fun deleteLibraryHistory(ids: List<Long>): Int {
         if (ids.isEmpty()) return 0
         var total = 0
-        ids.chunked(500).forEach { batch -> total += deleteLibraryHistoryBatch(batch) }
+        ids.chunked(DELETE_BATCH_SIZE).forEach { batch -> total += deleteLibraryHistoryBatch(batch) }
         return total
     }
 
@@ -134,7 +134,7 @@ interface LibraryDeo : ChapterDiscoveryQueries {
     suspend fun deleteLibraryNotifications(ids: List<Long>): Int {
         if (ids.isEmpty()) return 0
         var total = 0
-        ids.chunked(500).forEach { batch -> total += deleteLibraryNotificationsBatch(batch) }
+        ids.chunked(DELETE_BATCH_SIZE).forEach { batch -> total += deleteLibraryNotificationsBatch(batch) }
         return total
     }
 
@@ -172,6 +172,8 @@ interface LibraryDeo : ChapterDiscoveryQueries {
     @Query("UPDATE notifications SET isRead = NOT isRead WHERE chapterId = :chapterId")
     suspend fun markNotificationReadInternal(chapterId: Long)
 }
+
+private const val DELETE_BATCH_SIZE = 500
 
 /*
  * §253 audit-trail postscript — cluster280 §253 sweep (2026-05-29)

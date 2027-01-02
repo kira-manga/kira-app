@@ -6,7 +6,7 @@ import kotlinx.coroutines.withContext
 import platform.Foundation.NSNotificationCenter
 import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
-import platform.UIKit.UIApplicationStateBackground
+import platform.UIKit.UIApplicationState
 import platform.UIKit.UIApplicationWillEnterForegroundNotification
 import platform.UIKit.UIBackgroundTaskInvalid
 import platform.darwin.NSObjectProtocol
@@ -54,7 +54,7 @@ private class BackgroundAssertion(private val label: String) {
         enterFgToken = center.addObserverForName(UIApplicationWillEnterForegroundNotification, null, null) { _ -> end() }
         // Acquire immediately when guarded work starts while already in the background
         // (e.g. background fetch or a resumed background download).
-        if (app.applicationState == UIApplicationStateBackground) {
+        if (app.applicationState == UIApplicationState.UIApplicationStateBackground) {
             begin()
         }
     }

@@ -351,7 +351,8 @@ private fun captureCookies(
     CefCookieManager.getGlobalManager().visitAllCookies { cookie: CefCookie, count: Int, total: Int, _: BoolRef ->
         val expired = cookie.hasExpires && cookie.expires != null && cookie.expires.time <= nowMs
         val cookieDomain = cookie.domain?.lowercase()
-        if (!expired && cookieDomain != null && cookie.name != null && cookie.value != null) {
+        val hasNameAndValue = cookie.name != null && cookie.value != null
+        if (!expired && cookieDomain != null && hasNameAndValue) {
             val normalized = cookieDomain.trimStart('.')
             val matches =
                 targetHost == normalized ||

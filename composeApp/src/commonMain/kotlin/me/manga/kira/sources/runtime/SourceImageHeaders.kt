@@ -17,18 +17,21 @@ import me.manga.kira.ui.reader.sourceImageApi
 internal fun mergeHeadersCaseInsensitive(
     base: Map<String, String>,
     overrides: Map<String, String>,
-): Map<String, String> {
-    if (overrides.isEmpty()) return base
-    if (base.isEmpty()) return overrides
-    val overrideKeysLower = overrides.keys.mapTo(mutableSetOf()) { it.trim().lowercase() }
-    return buildMap {
-        for ((name, value) in base) {
-            if (name.trim().lowercase() in overrideKeysLower) continue
-            put(name, value)
+): Map<String, String> =
+    when {
+        overrides.isEmpty() -> base
+        base.isEmpty() -> overrides
+        else -> {
+            val overrideKeysLower = overrides.keys.mapTo(mutableSetOf()) { it.trim().lowercase() }
+            buildMap {
+                for ((name, value) in base) {
+                    if (name.trim().lowercase() in overrideKeysLower) continue
+                    put(name, value)
+                }
+                overrides.forEach { (name, value) -> put(name, value) }
+            }
         }
-        overrides.forEach { (name, value) -> put(name, value) }
     }
-}
 
 /** Honor the same capture opt-out as source requests, merging static + imageHeaders under captured headers. */
 internal suspend fun sourceImageHeaders(

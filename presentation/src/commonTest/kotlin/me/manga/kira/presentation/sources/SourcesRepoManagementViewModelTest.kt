@@ -62,18 +62,30 @@ class SourcesRepoManagementViewModelTest {
     private class NoopSourcesRepository : SourcesRepository {
         override fun observeSources(): Flow<List<Source>> = flowOf(emptyList())
 
-        override suspend fun setSourceEnabled(api: String, enabled: Boolean) = Unit
+        override suspend fun setSourceEnabled(
+            api: String,
+            enabled: Boolean,
+        ) = Unit
 
-        override suspend fun setLanguageEnabled(language: String, enabled: Boolean) = Unit
+        override suspend fun setLanguageEnabled(
+            language: String,
+            enabled: Boolean,
+        ) = Unit
 
-        override suspend fun setLanguageEnabledWithFallback(primary: String, fallback: String, enabled: Boolean) = Unit
+        override suspend fun setLanguageEnabledWithFallback(
+            primary: String,
+            fallback: String,
+            enabled: Boolean,
+        ) = Unit
 
         override fun observeHasNewSources(): Flow<Boolean> = flowOf(false)
 
         override suspend fun setHasNewSources(value: Boolean) = Unit
     }
 
-    private class FakeAccessRepo(initialDefaultEnabled: Boolean = true) : SourceAccessRepository {
+    private class FakeAccessRepo(
+        initialDefaultEnabled: Boolean = true,
+    ) : SourceAccessRepository {
         override val state = MutableStateFlow(SourceAccessState.ACTIVATED)
         val defaultFlow = MutableStateFlow(initialDefaultEnabled)
 
@@ -147,8 +159,11 @@ class SourcesRepoManagementViewModelTest {
     }
 
     private object NoopFeedbackRepository : FeedbackRepository {
-        override suspend fun submit(type: ComplaintType, subject: String, body: String): Result<Unit> =
-            Result.success(Unit)
+        override suspend fun submit(
+            type: ComplaintType,
+            subject: String,
+            body: String,
+        ): Result<Unit> = Result.success(Unit)
     }
 
     private fun buildVm(
@@ -232,7 +247,10 @@ class SourcesRepoManagementViewModelTest {
 
             vm.submit(SourcesIntent.OnConfirmRemoveRepo)
             assertNull(vm.state.value.pendingRemoveRepo)
-            assertTrue(vm.state.value.customRepos.isEmpty())
+            assertTrue(
+                vm.state.value.customRepos
+                    .isEmpty(),
+            )
             assertEquals(
                 listOf<SourcesEffect>(
                     SourcesEffect.RepoRefreshed("Demo"),

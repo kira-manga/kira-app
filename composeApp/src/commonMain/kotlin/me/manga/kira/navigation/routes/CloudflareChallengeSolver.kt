@@ -37,6 +37,7 @@ import me.manga.kira.navigation.safeNavigate
  * (`Screen.WebView`) stays in `:composeApp` per the campaign clean-architecture guardrail.
  */
 @Composable
+@Suppress("LongParameterList")
 internal fun rememberCloudflareChallengeSolver(
     navController: NavController,
     ownerEntry: NavBackStackEntry,

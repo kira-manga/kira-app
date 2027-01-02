@@ -194,7 +194,8 @@ internal fun SearchScreenContent(
                 is SearchEffect.NavigateToDetails -> currentOnNavigateToDetails(effect)
                 SearchEffect.Close -> currentOnClose()
                 is SearchEffect.SolveCloudflareChallenge -> currentOnSolveCloudflareChallenge(effect.url, effect.api)
-                is SearchEffect.ShowError -> scope.launch { snackbarHostState.showSnackbar(currentErrorMessages(effect.error)) }
+                is SearchEffect.ShowError ->
+                    scope.launch { snackbarHostState.showSnackbar(currentErrorMessages(effect.error)) }
             }
         }
     }
@@ -581,6 +582,7 @@ private fun SingleResults(
  * [UiState] (legacy `MultiRepoResults` / `RepoSection`).
  */
 @Composable
+@Suppress("FunctionNaming", "ktlint:standard:function-naming")
 private fun MultiRepoResults(
     results: Map<String, UiState<List<HomeFeedItem>>>,
     isLoading: Boolean,

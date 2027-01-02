@@ -180,27 +180,10 @@ open class UpdatesViewModel( // `open`: crash-safety test overrides onUnhandledE
 
     override suspend fun handle(intent: UpdatesIntent) {
         when (intent) {
-            is UpdatesIntent.OnMarkAsRead -> {
-                val entry = intent.entry
-                if (!pendingMarkReadIds.add(entry.id)) return
-                // #29: launchSafely so a throw routes to onUnhandledError, not viewModelScope crash.
-                launchSafely {
-                    try {
-                        markUpdateAsRead(entry)
-                    } finally {
-                        pendingMarkReadIds.remove(entry.id)
-                    }
-                }
-            }
-            UpdatesIntent.OnMarkAllAsRead -> {
-                launchSafely { markAllUpdatesAsRead() }
-            }
-            is UpdatesIntent.OnDeleteEntry -> {
-                launchSafely { deleteUpdateEntry(intent.entry) }
-            }
-            UpdatesIntent.OnDeleteAll -> {
-                launchSafely { deleteAllUpdates() }
-            }
+            is UpdatesIntent.OnMarkAsRead -> handleMarkAsRead(intent.entry)
+            UpdatesIntent.OnMarkAllAsRead -> launchSafely { markAllUpdatesAsRead() }
+            is UpdatesIntent.OnDeleteEntry -> launchSafely { deleteUpdateEntry(intent.entry) }
+            UpdatesIntent.OnDeleteAll -> launchSafely { deleteAllUpdates() }
             UpdatesIntent.OnRetry -> {
                 // The `.catch {}` in subscribeToUpdates() ended the collector on the last upstream
                 // throw, so a re-emit can't clear loadError — re-subscribe with a fresh collector.
@@ -217,90 +200,110 @@ open class UpdatesViewModel( // `open`: crash-safety test overrides onUnhandledE
                     coverUrl = intent.entry.mangaImageUrl,
                 ),
             )
-            is UpdatesIntent.OnChapterClick -> {
-                // Native parity (UpdatesScreen.kt:217-220): tapping the row body marks the
-                // chapter read BEFORE navigating to the reader. Guarded by !isRead and
-                // pendingMarkReadIds because the underlying DAO query is a toggle
-                // (UPDATE notifications SET isRead = NOT isRead) — a rapid double-tap before
-                // Room re-emits would otherwise invert isRead back to false and emit two
-                // NavigateToReader effects.
-                val entry = intent.entry
-                if (entry.id in pendingMarkReadIds) return
-                if (!entry.isRead) {
-                    pendingMarkReadIds.add(entry.id)
-                    launchSafely {
-                        try {
-                            markUpdateAsRead(entry)
-                        } finally {
-                            pendingMarkReadIds.remove(entry.id)
-                        }
-                    }
-                }
-                emit(UpdatesEffect.NavigateToReader(entry))
-            }
-            is UpdatesIntent.OnDownloadClick -> {
-                launchSafely {
-                    enqueueDownload(
-                        chapterId = intent.entry.chapterId,
-                        mangaTitle = intent.entry.mangaTitle,
-                        api = intent.entry.api,
-                    ).onFailure { throwable ->
-                        Logger.withTag(TAG).w(throwable) { "enqueue download failed" }
-                        emit(UpdatesEffect.ShowDownloadEnqueueFailed)
-                    }
-                }
-            }
-            is UpdatesIntent.OnRequestDelete -> {
-                // Native parity (deleteWithUndo): delete IMMEDIATELY, then offer Undo. This makes
-                // the snackbar's Undo authoritative and removes the data-loss race the old fixed
-                // auto-finalize timer had — an accessibility-extended snackbar (TalkBack raises the
-                // dismiss timeout well past any fixed window) could previously keep "Undo" visible
-                // AFTER the timer had already permanently deleted the row with no restore path.
-                // Navigating away simply leaves the (already-applied) delete in place, which is the
-                // user's intent. The optimistic pendingDeleteIds hide avoids any flash before the
-                // observeUpdates flow re-emits without the row.
-                val entry = intent.entry
-                updateState { it.copy(pendingDeleteIds = it.pendingDeleteIds + entry.id) }
-                emit(UpdatesEffect.ShowUndoSnackbar(entry))
-                val deleteJob =
-                    launchSafely {
-                        try {
-                            deleteUpdateEntry(entry)
-                        } catch (t: Throwable) {
-                            updateState { it.copy(pendingDeleteIds = it.pendingDeleteIds - entry.id) }
-                            throw t
-                        }
-                    }
-                pendingDeletes[entry.id] = deleteJob
-                deleteJob.invokeOnCompletion {
-                    if (pendingDeletes[entry.id] === deleteJob) {
-                        pendingDeletes.remove(entry.id)
-                    }
-                }
-            }
-            is UpdatesIntent.OnUndoDelete -> {
-                // Re-insert the row (preserves id/date/position) and reveal it again. Serialize
-                // behind any in-flight delete for the same entry id so the delete cannot overtake
-                // and erase the restored row. Guard against duplicate concurrent undo taps.
-                val entry = intent.entry
-                if (!pendingUndoIds.add(entry.id)) return
-                try {
-                    pendingDeletes.remove(entry.id)?.join()
-                    updateState { it.copy(pendingDeleteIds = it.pendingDeleteIds - entry.id) }
-                    runCatchingCancellable { restoreUpdateEntry(entry) }
-                        .onFailure { throwable ->
-                            Logger.withTag(TAG).w(throwable) { "restore update entry failed" }
-                            emit(UpdatesEffect.ShowUndoFailed)
-                        }
-                } finally {
-                    pendingUndoIds.remove(entry.id)
-                }
-            }
+            is UpdatesIntent.OnChapterClick -> handleChapterClick(intent.entry)
+            is UpdatesIntent.OnDownloadClick -> handleDownloadClick(intent.entry)
+            is UpdatesIntent.OnRequestDelete -> handleRequestDelete(intent.entry)
+            is UpdatesIntent.OnUndoDelete -> handleUndoDelete(intent.entry)
             is UpdatesIntent.OnConfirmDelete -> {
                 // Snackbar dismissed without Undo: nothing to delete (already done on request);
                 // just drop the optimistic-hide id so the set doesn't linger.
                 updateState { it.copy(pendingDeleteIds = it.pendingDeleteIds - intent.entry.id) }
             }
+        }
+    }
+
+    private fun handleMarkAsRead(entry: UpdateEntry) {
+        if (!pendingMarkReadIds.add(entry.id)) return
+        // #29: launchSafely so a throw routes to onUnhandledError, not viewModelScope crash.
+        launchSafely {
+            try {
+                markUpdateAsRead(entry)
+            } finally {
+                pendingMarkReadIds.remove(entry.id)
+            }
+        }
+    }
+
+    private suspend fun handleChapterClick(entry: UpdateEntry) {
+        // Native parity (UpdatesScreen.kt:217-220): tapping the row body marks the
+        // chapter read BEFORE navigating to the reader. Guarded by !isRead and
+        // pendingMarkReadIds because the underlying DAO query is a toggle
+        // (UPDATE notifications SET isRead = NOT isRead) — a rapid double-tap before
+        // Room re-emits would otherwise invert isRead back to false and emit two
+        // NavigateToReader effects.
+        if (entry.id in pendingMarkReadIds) return
+        if (!entry.isRead) {
+            pendingMarkReadIds.add(entry.id)
+            launchSafely {
+                try {
+                    markUpdateAsRead(entry)
+                } finally {
+                    pendingMarkReadIds.remove(entry.id)
+                }
+            }
+        }
+        emit(UpdatesEffect.NavigateToReader(entry))
+    }
+
+    private fun handleDownloadClick(entry: UpdateEntry) {
+        launchSafely {
+            enqueueDownload(
+                chapterId = entry.chapterId,
+                mangaTitle = entry.mangaTitle,
+                api = entry.api,
+            ).onFailure { throwable ->
+                Logger.withTag(TAG).w(throwable) { "enqueue download failed" }
+                emit(UpdatesEffect.ShowDownloadEnqueueFailed)
+            }
+        }
+    }
+
+    private suspend fun handleRequestDelete(entry: UpdateEntry) {
+        // Native parity (deleteWithUndo): delete IMMEDIATELY, then offer Undo. This makes
+        // the snackbar's Undo authoritative and removes the data-loss race the old fixed
+        // auto-finalize timer had — an accessibility-extended snackbar (TalkBack raises the
+        // dismiss timeout well past any fixed window) could previously keep "Undo" visible
+        // AFTER the timer had already permanently deleted the row with no restore path.
+        // Navigating away simply leaves the (already-applied) delete in place, which is the
+        // user's intent. The optimistic pendingDeleteIds hide avoids any flash before the
+        // observeUpdates flow re-emits without the row.
+        updateState { it.copy(pendingDeleteIds = it.pendingDeleteIds + entry.id) }
+        emit(UpdatesEffect.ShowUndoSnackbar(entry))
+        val deleteJob =
+            launchSafely {
+                var deleted = false
+                try {
+                    deleteUpdateEntry(entry)
+                    deleted = true
+                } finally {
+                    if (!deleted) {
+                        updateState { it.copy(pendingDeleteIds = it.pendingDeleteIds - entry.id) }
+                    }
+                }
+            }
+        pendingDeletes[entry.id] = deleteJob
+        deleteJob.invokeOnCompletion {
+            if (pendingDeletes[entry.id] === deleteJob) {
+                pendingDeletes.remove(entry.id)
+            }
+        }
+    }
+
+    private suspend fun handleUndoDelete(entry: UpdateEntry) {
+        // Re-insert the row (preserves id/date/position) and reveal it again. Serialize
+        // behind any in-flight delete for the same entry id so the delete cannot overtake
+        // and erase the restored row. Guard against duplicate concurrent undo taps.
+        if (!pendingUndoIds.add(entry.id)) return
+        try {
+            pendingDeletes.remove(entry.id)?.join()
+            updateState { it.copy(pendingDeleteIds = it.pendingDeleteIds - entry.id) }
+            runCatchingCancellable { restoreUpdateEntry(entry) }
+                .onFailure { throwable ->
+                    Logger.withTag(TAG).w(throwable) { "restore update entry failed" }
+                    emit(UpdatesEffect.ShowUndoFailed)
+                }
+        } finally {
+            pendingUndoIds.remove(entry.id)
         }
     }
 

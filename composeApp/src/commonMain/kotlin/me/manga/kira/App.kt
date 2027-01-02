@@ -760,24 +760,12 @@ private suspend fun processExternalLinkRequest(
     try {
         when (val action = pending.action) {
             ExternalLinkAction.ActivateDefaultBackend -> {
-                val wasOnboarding = prefs.getBoolean(StorageKeys.FIRST_LAUNCH, true)
-                setDefaultCatalogEnabled(true)
-                when (activate("kiramanga")) {
-                    SourceActivationResult.INVALID_LINK -> Unit
-                    SourceActivationResult.ACTIVATED,
-                    SourceActivationResult.ALREADY_ACTIVATED,
-                    -> {
-                        val destination = if (wasOnboarding) Screen.Sources else Screen.RepoSettings()
-                        runCatching {
-                            navController.navigate(destination) {
-                                if (wasOnboarding) {
-                                    popUpTo(navController.graph.startDestinationId) { inclusive = true }
-                                }
-                                launchSingleTop = true
-                            }
-                        }
-                    }
-                }
+                handleDefaultBackendActivationLink(
+                    prefs = prefs,
+                    activate = activate,
+                    setDefaultCatalogEnabled = setDefaultCatalogEnabled,
+                    navController = navController,
+                )
             }
             is ExternalLinkAction.AddExternalRepo -> {
                 // NEVER silently install an external repository from a deep link: route to
@@ -793,6 +781,27 @@ private suspend fun processExternalLinkRequest(
         }
     } finally {
         router.consume(pending.seq)
+    }
+}
+
+private suspend fun handleDefaultBackendActivationLink(
+    prefs: SharedPrefsHelper,
+    activate: ActivateSourceAccessUseCase,
+    setDefaultCatalogEnabled: SetDefaultCatalogEnabledUseCase,
+    navController: NavHostController,
+) {
+    val wasOnboarding = prefs.getBoolean(StorageKeys.FIRST_LAUNCH, true)
+    setDefaultCatalogEnabled(true)
+    val result = activate("kiramanga")
+    if (result == SourceActivationResult.INVALID_LINK) return
+    val destination = if (wasOnboarding) Screen.Sources else Screen.RepoSettings()
+    runCatching {
+        navController.navigate(destination) {
+            if (wasOnboarding) {
+                popUpTo(navController.graph.startDestinationId) { inclusive = true }
+            }
+            launchSingleTop = true
+        }
     }
 }
 

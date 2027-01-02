@@ -131,82 +131,54 @@ class Migration18To19Test {
 
         // External repo lifecycle helpers target only the matching repoId.
         db.sourcesDao().setEnabledByRepoId(repoId, false)
-        assertEquals(false, db.sourcesDao().getExternalByRepoId(repoId).single().isEnabled)
+        assertEquals(
+            false,
+            db
+                .sourcesDao()
+                .getExternalByRepoId(repoId)
+                .single()
+                .isEnabled,
+        )
         assertEquals(1, db.sourcesDao().deleteByRepoId(repoId))
         assertTrue(db.sourcesDao().getExternalByRepoId(repoId).isEmpty())
     }
 
     private suspend fun verifyOriginTriggerRejectsSpoofing(db: MangaDatabase) {
         val repoId = "0123456789abcdef"
-        // 1. Official source cannot use ext: prefix or ':' character.
-        assertFails {
-            db.sourcesDao().insert(
-                SourcesEntity(
-                    name = "ext:$repoId:spoof",
-                    priority = 1,
-                    language = "(EN)",
-                    imageBaseUrl = "",
-                    imageUrlVersion = 0,
-                    origin = SourcesEntity.ORIGIN_OFFICIAL,
-                    repoId = null,
-                ),
-            )
-        }
-        assertFails {
-            db.sourcesDao().insert(
-                SourcesEntity(
-                    name = "bad:colon",
-                    priority = 1,
-                    language = "(EN)",
-                    imageBaseUrl = "",
-                    imageUrlVersion = 0,
-                    origin = SourcesEntity.ORIGIN_OFFICIAL,
-                    repoId = null,
-                ),
-            )
-        }
-        // 2. External source cannot impersonate official bare name or another repoId.
-        assertFails {
-            db.sourcesDao().insert(
-                SourcesEntity(
-                    name = "AzoraSpoof",
-                    priority = 1,
-                    language = "(EN)",
-                    imageBaseUrl = "",
-                    imageUrlVersion = 0,
-                    origin = SourcesEntity.ORIGIN_EXTERNAL,
-                    repoId = repoId,
-                ),
-            )
-        }
-        assertFails {
-            db.sourcesDao().insert(
-                SourcesEntity(
+        val invalidRows =
+            listOf(
+                // 1. Official source cannot use ext: prefix or ':' character.
+                spoofSource(name = "ext:$repoId:spoof", origin = SourcesEntity.ORIGIN_OFFICIAL, repoId = null),
+                spoofSource(name = "bad:colon", origin = SourcesEntity.ORIGIN_OFFICIAL, repoId = null),
+                // 2. External source cannot impersonate official bare name or another repoId.
+                spoofSource(name = "AzoraSpoof", origin = SourcesEntity.ORIGIN_EXTERNAL, repoId = repoId),
+                spoofSource(
                     name = "ext:fedcba9876543210:wrong_repo",
-                    priority = 1,
-                    language = "(EN)",
-                    imageBaseUrl = "",
-                    imageUrlVersion = 0,
                     origin = SourcesEntity.ORIGIN_EXTERNAL,
                     repoId = repoId,
                 ),
+                // 3. Unknown origin value rejected.
+                spoofSource(name = "BogusOrigin", origin = "OTHER", repoId = null),
             )
-        }
-        // 3. Unknown origin value rejected.
-        assertFails {
-            db.sourcesDao().insert(
-                SourcesEntity(
-                    name = "BogusOrigin",
-                    priority = 1,
-                    language = "(EN)",
-                    imageBaseUrl = "",
-                    imageUrlVersion = 0,
-                    origin = "OTHER",
-                    repoId = null,
-                ),
-            )
+        invalidRows.forEach { invalid ->
+            assertFails { db.sourcesDao().insert(invalid) }
         }
     }
+
+    private fun spoofSource(
+        name: String,
+        origin: String,
+        repoId: String?,
+    ): SourcesEntity =
+        SourcesEntity(
+            name = name,
+            priority = 1,
+            language = "(EN)",
+            imageBaseUrl = "",
+            imageUrlVersion = 0,
+            origin = origin,
+            repoId = repoId,
+        )
 
     private fun openV19(path: Path): MangaDatabase =
         Room
@@ -286,6 +258,8 @@ class Migration18To19Test {
         private val delegate: SQLiteDriver,
     ) : SQLiteDriver by delegate {
         override fun open(fileName: String): SQLiteConnection =
-            delegate.open(fileName).also { it.execSQL("PRAGMA foreign_keys = ON") }
+            delegate
+                .open(fileName)
+                .also { it.execSQL("PRAGMA foreign_keys = ON") }
     }
 }

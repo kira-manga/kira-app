@@ -157,10 +157,23 @@ object OpenSourceRepoParser {
         val fallbackName = deriveFallbackName(sourceUrl)
         val meta =
             OpenSourceRepoMetadata(
-                name = manifest.repo.name.trim().ifBlank { fallbackName },
-                description = manifest.repo.description?.trim()?.takeIf { it.isNotEmpty() },
-                homepageUrl = manifest.repo.homepageUrl?.trim()?.takeIf { it.isNotEmpty() },
-                authorName = manifest.repo.maintainer?.name?.trim()?.takeIf { it.isNotEmpty() },
+                name =
+                    manifest.repo.name
+                        .trim()
+                        .ifBlank { fallbackName },
+                description =
+                    manifest.repo.description
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() },
+                homepageUrl =
+                    manifest.repo.homepageUrl
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() },
+                authorName =
+                    manifest.repo.maintainer
+                        ?.name
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() },
                 revision = manifest.repo.revision.coerceAtLeast(1L),
             )
         return AppResult.Success(ParsedExternalRepo(metadata = meta, sources = inline, linkedEntries = linked))
@@ -200,7 +213,11 @@ object OpenSourceRepoParser {
         val meta =
             OpenSourceRepoMetadata(
                 name = derivedName,
-                authorName = entry.author?.name?.trim()?.takeIf { it.isNotEmpty() },
+                authorName =
+                    entry.author
+                        ?.name
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() },
             )
         return AppResult.Success(ParsedExternalRepo(metadata = meta, sources = inline, linkedEntries = linked))
     }
@@ -274,15 +291,15 @@ object OpenSourceRepoParser {
                     ch == '\\' -> escaped = true
                     ch == '"' -> inString = false
                 }
-            } else {
-                when (ch) {
-                    '"' -> inString = true
-                    '{', '[' -> {
-                        depth++
-                        if (depth > maxDepth) return true
-                    }
-                    '}', ']' -> if (depth > 0) depth--
+                continue
+            }
+            when (ch) {
+                '"' -> inString = true
+                '{', '[' -> {
+                    depth++
+                    if (depth > maxDepth) return true
                 }
+                '}', ']' -> if (depth > 0) depth--
             }
         }
         return false
@@ -304,11 +321,11 @@ object OpenSourceRepoParser {
                     i += 1
                 }
                 ch.isHighSurrogate() && i + 1 < text.length && text[i + 1].isLowSurrogate() -> {
-                    bytes += 4
+                    bytes += UTF8_4BYTE_LEN
                     i += 2
                 }
                 else -> {
-                    bytes += 3
+                    bytes += UTF8_3BYTE_LEN
                     i += 1
                 }
             }
@@ -318,4 +335,6 @@ object OpenSourceRepoParser {
 
     private const val UTF8_1BYTE_MAX = 0x7F
     private const val UTF8_2BYTE_MAX = 0x7FF
+    private const val UTF8_3BYTE_LEN = 3
+    private const val UTF8_4BYTE_LEN = 4
 }

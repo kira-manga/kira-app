@@ -91,9 +91,10 @@ class OpenSourceRepoParserTest {
               ]
             }
             """.trimIndent()
-        val parsedManifest = assertIs<AppResult.Success<ParsedExternalRepo>>(
-            OpenSourceRepoParser.parse(repoManifest, "https://example.org/repo.json"),
-        ).value
+        val parsedManifest =
+            assertIs<AppResult.Success<ParsedExternalRepo>>(
+                OpenSourceRepoParser.parse(repoManifest, "https://example.org/repo.json"),
+            ).value
         assertEquals("Community English", parsedManifest.metadata.name)
         assertEquals("Alice", parsedManifest.metadata.authorName)
         assertEquals(1, parsedManifest.sources.size)
@@ -106,22 +107,25 @@ class OpenSourceRepoParserTest {
               "source": { "id": "community-manga", "config": $sampleConfigJson }
             }
             """.trimIndent()
-        val parsedPkg = assertIs<AppResult.Success<ParsedExternalRepo>>(
-            OpenSourceRepoParser.parse(singlePkg, "https://example.org/source.json"),
-        ).value
+        val parsedPkg =
+            assertIs<AppResult.Success<ParsedExternalRepo>>(
+                OpenSourceRepoParser.parse(singlePkg, "https://example.org/source.json"),
+            ).value
         assertEquals("Community Manga", parsedPkg.metadata.name)
         assertEquals(1, parsedPkg.sources.size)
 
         val canonicalDoc = """{"schemaVersion":1,"revision":2,"sources":[$sampleConfigJson]}"""
-        val parsedDoc = assertIs<AppResult.Success<ParsedExternalRepo>>(
-            OpenSourceRepoParser.parse(canonicalDoc, "https://sources.example.org/catalog.json"),
-        ).value
+        val parsedDoc =
+            assertIs<AppResult.Success<ParsedExternalRepo>>(
+                OpenSourceRepoParser.parse(canonicalDoc, "https://sources.example.org/catalog.json"),
+            ).value
         assertEquals("sources.example.org", parsedDoc.metadata.name)
         assertEquals(1, parsedDoc.sources.size)
 
-        val parsedBare = assertIs<AppResult.Success<ParsedExternalRepo>>(
-            OpenSourceRepoParser.parse(sampleConfigJson, "https://example.org/one.json"),
-        ).value
+        val parsedBare =
+            assertIs<AppResult.Success<ParsedExternalRepo>>(
+                OpenSourceRepoParser.parse(sampleConfigJson, "https://example.org/one.json"),
+            ).value
         assertEquals("Community Manga", parsedBare.metadata.name)
         assertEquals(1, parsedBare.sources.size)
     }

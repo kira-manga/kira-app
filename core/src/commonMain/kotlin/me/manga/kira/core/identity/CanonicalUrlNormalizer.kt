@@ -350,44 +350,52 @@ object CanonicalUrlNormalizer {
         return rest.length
     }
 
-    @Suppress("ReturnCount")
     private fun parseHostAndPort(hostPort: String): Pair<String, Int?>? {
         if (hostPort.isEmpty() || hostPort.any { isDisallowedAuthorityChar(it) || it == '@' }) return null
         return if (hostPort.startsWith('[')) {
-            val closeIdx = hostPort.indexOf(']')
-            if (closeIdx <= 1) return null
-            val host = hostPort.substring(0, closeIdx + 1).lowercase()
-            val after = hostPort.substring(closeIdx + 1)
-            when {
-                after.isEmpty() -> host to null
-                after.startsWith(':') -> {
-                    val port = parseStrictPort(after.substring(1)) ?: return null
-                    host to port
-                }
-                else -> null
-            }
+            parseBracketedHostAndPort(hostPort)
         } else {
-            val colonIdx = hostPort.indexOf(':')
-            val rawHost = if (colonIdx >= 0) hostPort.substring(0, colonIdx) else hostPort
-            if ('[' in rawHost || ']' in rawHost) return null
-            val host = rawHost.lowercase().removeSuffix(".")
-            if (host.isEmpty()) return null
-            val port =
-                if (colonIdx >= 0) {
-                    parseStrictPort(hostPort.substring(colonIdx + 1)) ?: return null
-                } else {
-                    null
-                }
-            host to port
+            parseUnbracketedHostAndPort(hostPort)
         }
     }
 
-    private fun parseStrictPort(raw: String): Int? {
-        if (raw.isEmpty() || raw.length > MAX_PORT_DIGITS) return null
-        if (!raw.all { it in '0'..'9' }) return null
-        val value = raw.toIntOrNull() ?: return null
-        return value.takeIf { it in MIN_PORT..MAX_PORT }
+    @Suppress("ReturnCount")
+    private fun parseBracketedHostAndPort(hostPort: String): Pair<String, Int?>? {
+        val closeIdx = hostPort.indexOf(']')
+        if (closeIdx <= 1) return null
+        val host = hostPort.substring(0, closeIdx + 1).lowercase()
+        val after = hostPort.substring(closeIdx + 1)
+        return when {
+            after.isEmpty() -> host to null
+            after.startsWith(':') -> {
+                val port = parseStrictPort(after.substring(1)) ?: return null
+                host to port
+            }
+            else -> null
+        }
     }
+
+    @Suppress("ReturnCount")
+    private fun parseUnbracketedHostAndPort(hostPort: String): Pair<String, Int?>? {
+        val colonIdx = hostPort.indexOf(':')
+        val rawHost = if (colonIdx >= 0) hostPort.substring(0, colonIdx) else hostPort
+        if ('[' in rawHost || ']' in rawHost) return null
+        val host = rawHost.lowercase().removeSuffix(".")
+        if (host.isEmpty()) return null
+        val port =
+            if (colonIdx >= 0) {
+                parseStrictPort(hostPort.substring(colonIdx + 1)) ?: return null
+            } else {
+                null
+            }
+        return host to port
+    }
+
+    private fun parseStrictPort(raw: String): Int? =
+        raw
+            .takeIf { it.isNotEmpty() && it.length <= MAX_PORT_DIGITS && it.all { ch -> ch in '0'..'9' } }
+            ?.toIntOrNull()
+            ?.takeIf { it in MIN_PORT..MAX_PORT }
 
     private fun isDisallowedAuthorityChar(ch: Char): Boolean =
         ch.isWhitespace() || ch == '\\' || ch.code < ASCII_PRINTABLE_MIN || ch.code == ASCII_DEL

@@ -128,10 +128,10 @@ class OrphanStorageGc(
         val entries = runCatchingCancellable { fs.listRecursively(downloadsDir) }.getOrNull() ?: return
         val dirs = mutableListOf<Path>()
         val iterator = entries.iterator()
-        while (runCatchingCancellable { iterator.hasNext() }.getOrDefault(false)) {
+        while (!budget.exhausted && runCatchingCancellable { iterator.hasNext() }.getOrDefault(false)) {
             val path = runCatchingCancellable { iterator.next() }.getOrNull() ?: break
             currentCoroutineContext().ensureActive()
-            if (!budget.tryConsume()) break
+            budget.tryConsume()
             processDownloadEntry(fs, path, protection, dirs, budget)
         }
         pruneEmptyDirs(fs, dirs)
@@ -165,10 +165,10 @@ class OrphanStorageGc(
         val entries = runCatchingCancellable { fs.listRecursively(rootDir) }.getOrNull() ?: return
         val dirs = mutableListOf<Path>()
         val iterator = entries.iterator()
-        while (runCatchingCancellable { iterator.hasNext() }.getOrDefault(false)) {
+        while (!budget.exhausted && runCatchingCancellable { iterator.hasNext() }.getOrDefault(false)) {
             val path = runCatchingCancellable { iterator.next() }.getOrNull() ?: break
             currentCoroutineContext().ensureActive()
-            if (!budget.tryConsume()) break
+            budget.tryConsume()
             val meta = fs.metadataOrNull(path)
             if (meta?.isDirectory == true) {
                 dirs += path
@@ -200,13 +200,13 @@ class OrphanStorageGc(
         private val ancestors: Set<String>,
     ) {
         fun isProtected(candidate: String): Boolean {
-            if (candidate in exact || candidate in ancestors) return true
+            var matched = candidate in exact || candidate in ancestors
             var idx = candidate.lastIndexOf('/')
-            while (idx > 0) {
-                if (candidate.substring(0, idx) in exact) return true
+            while (!matched && idx > 0) {
+                matched = candidate.substring(0, idx) in exact
                 idx = candidate.lastIndexOf('/', idx - 1)
             }
-            return false
+            return matched
         }
     }
 

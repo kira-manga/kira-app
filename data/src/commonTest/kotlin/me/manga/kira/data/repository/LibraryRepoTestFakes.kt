@@ -255,7 +255,11 @@ open class FakeChapterDownloadDao(
     override suspend fun getCompletionArtifact(chapterId: Long): me.manga.kira.data.local.entity.ChapterArtifactEntity? = null
     override suspend fun writeCompletionArtifact(record: me.manga.kira.data.local.entity.ChapterArtifactEntity): Int = error("unused")
     override suspend fun writeCompletionPaths(update: me.manga.kira.data.local.dao.ArtifactReadableUpdate): Int = error("unused")
-    override suspend fun getCompletionNotifications(chapterId: Long, mangaId: Long, api: String): List<ChapterNotification> = emptyList()
+    override suspend fun getCompletionNotifications(
+        chapterId: Long,
+        mangaId: Long,
+        api: String,
+    ): List<ChapterNotification> = emptyList()
     override suspend fun writeCompletionNotification(update: me.manga.kira.data.local.dao.ArtifactReadableUpdate): Int = error("unused")
     override suspend fun updateProgressForArtifact(chapterId: Long, downloadId: Long, token: String, progress: Int) = Unit
     override suspend fun deleteHistoryAttempt(chapterId: Long, downloadId: Long) = Unit

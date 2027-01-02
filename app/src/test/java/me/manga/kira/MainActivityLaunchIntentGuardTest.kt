@@ -16,7 +16,8 @@ import org.robolectric.annotation.Config
 class MainActivityLaunchIntentGuardTest {
     @Test
     fun freshLaunchIntentIsHandled() {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://kiramanga.me/add-repo?url=https://example.org/repo.json"))
+        val intent =
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://kiramanga.me/add-repo?url=https://example.org/repo.json"))
         assertTrue(MainActivity.shouldHandleLaunchIntent(savedInstanceState = null, intent = intent))
     }
 

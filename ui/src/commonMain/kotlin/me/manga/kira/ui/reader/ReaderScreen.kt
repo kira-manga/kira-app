@@ -1282,6 +1282,7 @@ private fun ReaderPageIndicatorHud(text: String) {
  * chapter resume, deeplink-to-page) reuse the same plumbing without additional wiring.
  */
 @Composable
+@Suppress("FunctionNaming", "ktlint:standard:function-naming", "LongMethod", "LongParameterList")
 private fun ReaderPageLayout(
     feedState: ReaderState,
     readingMode: ReadingMode,
@@ -1384,6 +1385,7 @@ private fun ReaderPageLayout(
 }
 
 @Composable
+@Suppress("FunctionNaming", "ktlint:standard:function-naming", "LongMethod", "LongParameterList")
 private fun ReaderVerticalList(
     feedState: ReaderState,
     currentPageIndex: Int,
@@ -1488,7 +1490,7 @@ private fun ReaderVerticalList(
 
 @OptIn(ExperimentalZoomableApi::class)
 @Composable
-@Suppress("LongParameterList")
+@Suppress("FunctionNaming", "ktlint:standard:function-naming", "LongParameterList")
 private fun ReaderVerticalListBody(
     feedItems: List<ReaderFeedItem>,
     listState: LazyListState,
@@ -1594,7 +1596,7 @@ private fun ReaderVerticalListBody(
  */
 @OptIn(ExperimentalZoomableApi::class)
 @Composable
-@Suppress("LongParameterList")
+@Suppress("FunctionNaming", "ktlint:standard:function-naming", "LongMethod", "LongParameterList")
 private fun ReaderHorizontalPager(
     pages: List<Page>,
     reverseLayout: Boolean,
@@ -2105,7 +2107,7 @@ private fun ReaderVerticalProactiveAppend(
     }
 }
 
-@Suppress("FunctionNaming", "ktlint:standard:function-naming")
+@Suppress("FunctionNaming", "ktlint:standard:function-naming", "LongMethod")
 @Composable
 private fun ReaderVerticalLookaheadPrefetch(
     pages: List<Page>,
@@ -2126,7 +2128,15 @@ private fun ReaderVerticalLookaheadPrefetch(
             activePrefetches.clear()
         }
     }
-    LaunchedEffect(currentPageIndex, pages, pageChapters, anchorChapterUrl, windowWidthPx, sourceApi, headerRefreshKey) {
+    LaunchedEffect(
+        currentPageIndex,
+        pages,
+        pageChapters,
+        anchorChapterUrl,
+        windowWidthPx,
+        sourceApi,
+        headerRefreshKey,
+    ) {
         if (lastRefreshKey.value != headerRefreshKey) {
             activePrefetches.values.forEach { it.cancel() }
             activePrefetches.clear()

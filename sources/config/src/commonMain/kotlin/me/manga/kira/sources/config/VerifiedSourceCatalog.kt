@@ -177,38 +177,26 @@ internal class SourceCatalogVerifier(
         persistedEffective: SourceCatalogEntry?,
     ): Pair<SourceCatalogEntry, SourceConfig>? {
         val primary =
-            if (isEntryCompatible(entry, localEngineVersion, supportedCapabilities)) {
-                source(entry, artifact)?.let { entry to it }
-            } else {
-                null
-            }
-        val fallbackResolved =
-            if (primary == null) {
-                entry
-                    .asFallbackEntry()
-                    ?.takeIf { it.minEngineVersion <= localEngineVersion }
-                    ?.let { fb -> source(fb, artifact)?.let { fb to it } }
-            } else {
-                null
-            }
-        val keptResolved =
-            if (primary == null && fallbackResolved == null) {
-                persistedEffective
-                    ?.takeIf {
-                        it.api == entry.api &&
-                            it.engine == "generic" &&
-                            it.sourceRevision <= entry.sourceRevision &&
-                            isEntryCompatible(it, localEngineVersion, supportedCapabilities)
-                    }?.copy(lifecycle = entry.lifecycle, order = entry.order)
-                    ?.let { kept ->
-                        source(kept, artifact)
-                            ?.takeIf(::validateSingle)
-                            ?.let { kept to it }
-                    }
-            } else {
-                null
-            }
-        return primary ?: fallbackResolved ?: keptResolved
+            entry
+                .takeIf { isEntryCompatible(it, localEngineVersion, supportedCapabilities) }
+                ?.let { source(it, artifact)?.let { cfg -> it to cfg } }
+        return primary
+            ?: entry
+                .asFallbackEntry()
+                ?.takeIf { it.minEngineVersion <= localEngineVersion }
+                ?.let { fb -> source(fb, artifact)?.let { fb to it } }
+            ?: persistedEffective
+                ?.takeIf {
+                    it.api == entry.api &&
+                        it.engine == "generic" &&
+                        it.sourceRevision <= entry.sourceRevision &&
+                        isEntryCompatible(it, localEngineVersion, supportedCapabilities)
+                }?.copy(lifecycle = entry.lifecycle, order = entry.order)
+                ?.let { kept ->
+                    source(kept, artifact)
+                        ?.takeIf(::validateSingle)
+                        ?.let { kept to it }
+                }
     }
 
     private companion object {
@@ -229,13 +217,13 @@ internal class SourceCatalogVerifier(
 internal fun boundedStoredEvidence(stored: StoredSourceCatalog): Boolean {
     if (stored.sources.size > SourceCatalogLimits.SOURCES) return false
     val manifestBytes = OpenSourceRepoParser.utf8ByteLength(stored.manifest.payload)
-    if (manifestBytes > SourceCatalogLimits.MANIFEST_BYTES) return false
     var bytes = manifestBytes.toLong()
-    return stored.sources.all { artifact ->
-        val artifactBytes = OpenSourceRepoParser.utf8ByteLength(artifact.payload)
-        bytes += artifactBytes
-        artifactBytes <= SourceCatalogLimits.ARTIFACT_BYTES && bytes <= SourceCatalogLimits.EVIDENCE_BYTES
-    }
+    return manifestBytes <= SourceCatalogLimits.MANIFEST_BYTES &&
+        stored.sources.all { artifact ->
+            val artifactBytes = OpenSourceRepoParser.utf8ByteLength(artifact.payload)
+            bytes += artifactBytes
+            artifactBytes <= SourceCatalogLimits.ARTIFACT_BYTES && bytes <= SourceCatalogLimits.EVIDENCE_BYTES
+        }
 }
 
 internal fun bounded(

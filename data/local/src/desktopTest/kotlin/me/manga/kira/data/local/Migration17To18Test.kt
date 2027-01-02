@@ -155,7 +155,10 @@ class Migration17To18Test {
     private class ForeignKeysDriver(
         private val delegate: SQLiteDriver,
     ) : SQLiteDriver by delegate {
-        override fun open(fileName: String): SQLiteConnection =
-            delegate.open(fileName).also { it.execSQL("PRAGMA foreign_keys = ON") }
+        override fun open(fileName: String): SQLiteConnection {
+            val connection = delegate.open(fileName)
+            connection.execSQL("PRAGMA foreign_keys = ON")
+            return connection
+        }
     }
 }

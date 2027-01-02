@@ -692,6 +692,7 @@ private fun AnimatedSourcesBackground(modifier: Modifier = Modifier) {
 }
 
 @Composable
+@Suppress("FunctionNaming", "ktlint:standard:function-naming", "LongMethod", "LongParameterList")
 private fun SourcesList(
     state: SourcesState,
     groups: Map<String, List<Source>>,

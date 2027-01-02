@@ -73,7 +73,11 @@ data class HomeState(
 
     /** Convenience: true on the very first feed fetch (no items yet) — drives the full-screen spinner. */
     val isInitialFeedLoading: Boolean
-        get() = (!hasResolvedTabs || isFeedLoading) && feed.isEmpty() && feedError == null && siteState == SiteState.WORKING
+        get() {
+            val loadingOrResolving = !hasResolvedTabs || isFeedLoading
+            val hasNoContent = feed.isEmpty() && feedError == null
+            return loadingOrResolving && hasNoContent && siteState == SiteState.WORKING
+        }
 
     /** The currently-selected source tab, or null if the tab strip hasn't loaded yet. */
     val activeTab: SourceTab? get() = sourceTabs.getOrNull(activeTabIndex)

@@ -297,7 +297,8 @@ internal fun LibraryScreenContent(
             when (effect) {
                 is LibraryEffect.NavigateToDetails -> currentOnNavigateToDetails(effect.manga)
                 is LibraryEffect.NavigateToBackupExport -> currentOnNavigateToBackupExport(effect.keys)
-                is LibraryEffect.ShowError -> scope.launch { snackbarHostState.showSnackbar(currentErrorMessages(effect.error)) }
+                is LibraryEffect.ShowError ->
+                    scope.launch { snackbarHostState.showSnackbar(currentErrorMessages(effect.error)) }
                 is LibraryEffect.ShowBulkRemoveSuccess -> scope.launch {
                     snackbarHostState.showSnackbar(
                         getLocalizedPlural(Res.plurals.library_bulk_removed, effect.count),

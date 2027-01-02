@@ -92,6 +92,7 @@ import me.manga.kira.presentation.mvi.MviViewModel
  *    pipeline shape, even though the cited file has been retired.
  */
 @OptIn(ExperimentalTime::class)
+@Suppress("LongParameterList")
 class LibraryViewModel(
     private val observeLibrary: ObserveLibraryUseCase,
     private val bulkRemoveFromLibrary: BulkRemoveFromLibraryUseCase,
@@ -803,6 +804,8 @@ class LibraryViewModel(
     }
 }
 
+private const val MAX_ITEMS_PER_ROW = 8
+
 private fun initialLibraryState(prefs: LibraryPrefsRepository?): LibraryState {
     val snapshot = prefs?.currentSnapshot() ?: return LibraryState()
     return LibraryState(
@@ -811,7 +814,7 @@ private fun initialLibraryState(prefs: LibraryPrefsRepository?): LibraryState {
         sortDirection = snapshot.sortDirection,
         filter = snapshot.filter,
         gridDensity = snapshot.gridDensity,
-        itemsPerRow = snapshot.itemsPerRow.coerceIn(0, 8),
+        itemsPerRow = snapshot.itemsPerRow.coerceIn(0, MAX_ITEMS_PER_ROW),
         category = snapshot.category,
         lastUpdated = snapshot.lastUpdated,
         display = snapshot.display,

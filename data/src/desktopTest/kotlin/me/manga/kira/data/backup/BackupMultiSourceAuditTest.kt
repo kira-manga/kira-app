@@ -29,67 +29,71 @@ class BackupMultiSourceAuditTest {
                             files,
                             BackupMergeWriter(runtime.owners, runtime.legacySettings),
                         )
-                    val sharedUrl = "https://shared.example.org/series/one"
-                    val sharedChapterUrl = "https://shared.example.org/series/one/ch-1"
-                    val multiSourceDoc =
-                        BackupFile(
-                            mangas =
-                                listOf(
-                                    BackupManga(
-                                        api = "OfficialA",
-                                        language = "en",
-                                        url = sharedUrl,
-                                        title = "Shared Official",
-                                        chapters = listOf(BackupChapter(url = sharedChapterUrl, number = "1")),
-                                    ),
-                                    BackupManga(
-                                        api = "ext:0123456789abcdef:mirror",
-                                        language = "en",
-                                        url = sharedUrl,
-                                        title = "Shared External",
-                                        chapters = listOf(BackupChapter(url = sharedChapterUrl, number = "1")),
-                                    ),
-                                ),
-                            history =
-                                listOf(
-                                    BackupHistoryItem(
-                                        api = "OfficialA",
-                                        mangaUrl = sharedUrl,
-                                        chapterUrl = sharedChapterUrl,
-                                        lastReadDateEpochMs = 1_000L,
-                                    ),
-                                    BackupHistoryItem(
-                                        api = "ext:0123456789abcdef:mirror",
-                                        mangaUrl = sharedUrl,
-                                        chapterUrl = sharedChapterUrl,
-                                        lastReadDateEpochMs = 2_000L,
-                                    ),
-                                ),
-                        )
-                    val okArchive = files.writeArchive("multi.zip", multiSourceDoc)
+                    val okArchive = files.writeArchive("multi.zip", sampleMultiSourceBackup())
                     val imported = assertIs<AppResult.Success<*>>(repo.importBackup(okArchive))
-                    assertEquals(2, runtime.db.backupDao().getAllSavedManga().size)
-                    assertEquals(2, runtime.db.backupDao().getAllHistoryOnce().size)
+                    val backupDao = runtime.db.backupDao()
+                    assertEquals(2, backupDao.getAllSavedManga().size)
+                    assertEquals(2, backupDao.getAllHistoryOnce().size)
                     assertIs<AppResult.Success<*>>(imported)
 
-                    val blankApiDoc =
-                        BackupFile(
-                            history =
-                                listOf(
-                                    BackupHistoryItem(
-                                        api = "   ",
-                                        mangaUrl = "https://shared.example.org/series/two",
-                                        chapterUrl = "https://shared.example.org/series/two/ch-1",
-                                    ),
-                                ),
-                        )
-                    val badArchive = files.writeArchive("bad-history.zip", blankApiDoc)
+                    val badArchive = files.writeArchive("bad-history.zip", sampleBlankHistoryApiBackup())
                     assertIs<AppResult.Failure>(repo.importBackup(badArchive))
                 } finally {
                     files.cleanUp()
                 }
             }
         }
+
+    private fun sampleMultiSourceBackup(): BackupFile {
+        val sharedUrl = "https://shared.example.org/series/one"
+        val sharedChapterUrl = "https://shared.example.org/series/one/ch-1"
+        return BackupFile(
+            mangas =
+                listOf(
+                    BackupManga(
+                        api = "OfficialA",
+                        language = "en",
+                        url = sharedUrl,
+                        title = "Shared Official",
+                        chapters = listOf(BackupChapter(url = sharedChapterUrl, number = "1")),
+                    ),
+                    BackupManga(
+                        api = "ext:0123456789abcdef:mirror",
+                        language = "en",
+                        url = sharedUrl,
+                        title = "Shared External",
+                        chapters = listOf(BackupChapter(url = sharedChapterUrl, number = "1")),
+                    ),
+                ),
+            history =
+                listOf(
+                    BackupHistoryItem(
+                        api = "OfficialA",
+                        mangaUrl = sharedUrl,
+                        chapterUrl = sharedChapterUrl,
+                        lastReadDateEpochMs = 1_000L,
+                    ),
+                    BackupHistoryItem(
+                        api = "ext:0123456789abcdef:mirror",
+                        mangaUrl = sharedUrl,
+                        chapterUrl = sharedChapterUrl,
+                        lastReadDateEpochMs = 2_000L,
+                    ),
+                ),
+        )
+    }
+
+    private fun sampleBlankHistoryApiBackup(): BackupFile =
+        BackupFile(
+            history =
+                listOf(
+                    BackupHistoryItem(
+                        api = "   ",
+                        mangaUrl = "https://shared.example.org/series/two",
+                        chapterUrl = "https://shared.example.org/series/two/ch-1",
+                    ),
+                ),
+        )
 
     private fun BackupTestFileSystem.writeArchive(
         fileName: String,

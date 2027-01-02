@@ -52,11 +52,9 @@ class CustomSourceRepoRepositoryImpl(
     private val sourcesDao: SourcesDao,
     private val dataStoreHelper: DataStoreHelper? = null,
 ) : CustomSourceRepoRepository {
-    override fun observeRepos(): Flow<List<CustomSourceRepo>> =
-        catalog.repos.map { list -> list.map { it.toDomain() } }
+    override fun observeRepos(): Flow<List<CustomSourceRepo>> = catalog.repos.map { list -> list.map { it.toDomain() } }
 
-    override fun currentRepos(): List<CustomSourceRepo> =
-        catalog.repos.value.map { it.toDomain() }
+    override fun currentRepos(): List<CustomSourceRepo> = catalog.repos.value.map { it.toDomain() }
 
     override suspend fun addRepo(url: String): AppResult<CustomSourceRepo> =
         when (val result = catalog.addRepo(url)) {
@@ -160,7 +158,8 @@ class CustomSourceRepoRepositoryImpl(
     }
 
     private fun parseSourceState(raw: String): SourceState =
-        SourceState.entries.firstOrNull { it.name == raw } ?: SourceState.WORKING
+        SourceState.entries.firstOrNull { it.name == raw }
+            ?: SourceState.WORKING
 
     private fun ExternalRepoRecord.toDomain(): CustomSourceRepo =
         CustomSourceRepo(

@@ -139,6 +139,7 @@ internal fun StartReadingScreenContent(
 }
 
 @Composable
+@Suppress("LongMethod")
 private fun StartReadingBody(
     state: StartReadingState,
     onIntent: (StartReadingIntent) -> Unit,
@@ -289,6 +290,7 @@ private fun DefaultCatalogCard() {
 }
 
 @Composable
+@Suppress("LongMethod")
 private fun CustomRepoDisclosureCard(
     state: StartReadingState,
     inlineError: String?,

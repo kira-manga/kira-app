@@ -106,7 +106,7 @@ class StartReadingViewModel(
             }
     }
 
-    @Suppress("TooGenericExceptionCaught", "ReturnCount")
+    @Suppress("ReturnCount")
     private fun addCustomRepoAndContinue() {
         if (state.value.isSubmitting || submitJob?.isActive == true) return
         val rawUrl = state.value.customRepoUrl.trim()
@@ -133,7 +133,19 @@ class StartReadingViewModel(
             return
         }
 
-        val keepDefault = state.value.keepDefaultCatalog
+        launchAddCustomRepo(
+            addRepo = addRepo,
+            rawUrl = rawUrl,
+            keepDefault = state.value.keepDefaultCatalog,
+        )
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun launchAddCustomRepo(
+        addRepo: AddCustomRepoUseCase,
+        rawUrl: String,
+        keepDefault: Boolean,
+    ) {
         updateState {
             it.copy(
                 isSubmitting = true,

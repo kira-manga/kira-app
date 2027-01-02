@@ -590,10 +590,11 @@ class DetailsViewModel(
      * A use-case-level failure surfaces via the existing [DetailsEffect.ShowError] snackbar.
      */
     private fun onDownloadAllClick() {
-        val request = requestFence.current ?: return
+        val request = requestFence.current
         val current = state.value
-        val manga = current.manga ?: return
-        val details = current.details ?: return
+        val manga = current.manga
+        val details = current.details
+        if (request == null || manga == null || details == null) return
         launchSafely {
             // #4: same offline gate as the single-chapter download path.
             if (!state.value.isOnline) {
@@ -769,8 +770,7 @@ class DetailsViewModel(
     private fun onDownloadChapter(chapter: Chapter) {
         val request = requestFence.current ?: return
         val current = state.value
-        if (!current.isInLibrary || current.details == null) return
-        val manga = current.manga ?: return
+        val manga = current.manga?.takeIf { current.isInLibrary && current.details != null } ?: return
         launchSafely {
             // #4: gate the enqueue on connectivity — offline, give immediate feedback and skip the
             // enqueue (native parity: a download started offline is a no-op).
@@ -988,8 +988,7 @@ class DetailsViewModel(
     private fun onDeleteSelectedDownloads() {
         val request = requestFence.current ?: return
         val current = state.value
-        if (!current.isSelectionAllDownloaded) return
-        val manga = current.manga ?: return
+        val manga = current.manga?.takeIf { current.isSelectionAllDownloaded } ?: return
         val selected = current.selectedChapterUrls.toList()
         launchSafely {
             val idsByUrl = resolveChapterId(manga, selected)
@@ -1019,8 +1018,7 @@ class DetailsViewModel(
     private fun onDeleteChapter(chapter: Chapter) {
         val request = requestFence.current ?: return
         val current = state.value
-        if (!current.isInLibrary) return
-        val manga = current.manga ?: return
+        val manga = current.manga?.takeIf { current.isInLibrary } ?: return
         launchSafely {
             val id = resolveChapterId(manga, chapter.url) ?: return@launchSafely
             // 1) Clean the download (clear isDownloaded + files + chapter_downloads row); no-op if not

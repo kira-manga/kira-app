@@ -101,7 +101,7 @@ class MangaMetadataUpdateTest {
         assertTrue(fixture.db.backupDao().insertMangaRow(otherSourceSameUrl) > 0L)
         assertEquals(first.manga, dao.getMangaByExactOwner(first.manga.id, first.manga.api, first.manga.url))
         assertNull(dao.getMangaByExactOwner(first.manga.id, "other", first.manga.url))
-        assertEquals(4, fixture.db.backupDao().getAllSavedManga().size)
+        assertEquals(seeds.size + 1, fixture.db.backupDao().getAllSavedManga().size)
         seeds.forEach { fixture.assertChildrenUnchanged(it) }
     }
 

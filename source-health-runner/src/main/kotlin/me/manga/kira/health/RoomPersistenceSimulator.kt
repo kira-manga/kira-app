@@ -487,8 +487,11 @@ object RoomPersistenceSimulator {
             }
         val host = if (colonIdx >= 0) hostPort.substring(0, colonIdx) else hostPort
         val portSuffix = if (colonIdx >= 0) hostPort.substring(colonIdx) else ""
-        if (!host.equals(fromHost, ignoreCase = true)) return url
-        return url.substring(0, authorityStart) + userInfoPrefix + toHost + portSuffix + rest.substring(authorityEnd)
+        return if (host.equals(fromHost, ignoreCase = true)) {
+            url.substring(0, authorityStart) + userInfoPrefix + toHost + portSuffix + rest.substring(authorityEnd)
+        } else {
+            url
+        }
     }
 
     @Suppress("LongParameterList")

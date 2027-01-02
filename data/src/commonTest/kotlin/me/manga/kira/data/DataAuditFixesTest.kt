@@ -2,7 +2,6 @@ package me.manga.kira.data
 
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.test.runTest
-import me.manga.kira.platform.locale.LocaleSwitcher
 import me.manga.kira.core.storage.SharedPrefsHelper
 import me.manga.kira.data.backup.admitBackupJson
 import me.manga.kira.data.repository.AboutRepositoryImpl
@@ -17,6 +16,7 @@ import me.manga.kira.domain.model.library.SortDirection
 import me.manga.kira.domain.model.theme.AppTheme
 import me.manga.kira.platform.backup.BackupImportPolicy
 import me.manga.kira.platform.filesystem.AppFileSystem
+import me.manga.kira.platform.locale.LocaleSwitcher
 import me.manga.kira.platform.storage.DataStoreHelper
 import me.manga.kira.platform.version.AppVersionProvider
 import okio.FileSystem

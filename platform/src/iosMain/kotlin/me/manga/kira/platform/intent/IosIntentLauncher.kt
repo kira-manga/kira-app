@@ -87,6 +87,7 @@ class IosIntentLauncher : IntentLauncher {
         }
     }
 
+    @Suppress("TooGenericExceptionCaught")
     private fun presentShareSheet(
         text: String,
         title: String,

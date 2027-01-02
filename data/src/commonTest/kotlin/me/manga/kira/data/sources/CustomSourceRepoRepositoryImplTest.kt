@@ -86,8 +86,10 @@ class CustomSourceRepoRepositoryImplTest {
             return AppResult.Success(Unit)
         }
 
-        override fun activeSourceConfigsForRepo(repoId: String): List<SourceConfig> =
-            if (repoId == this.repoId) configs else emptyList()
+        override fun activeSourceConfigsForRepo(repoId: String): List<SourceConfig> {
+            val matches = repoId == this.repoId
+            return if (matches) configs else emptyList()
+        }
     }
 
     @Test

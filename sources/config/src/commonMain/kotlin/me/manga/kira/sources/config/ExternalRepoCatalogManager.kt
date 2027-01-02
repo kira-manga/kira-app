@@ -60,8 +60,7 @@ class ExternalRepoCatalogManager(
             val stored = store.listAll()
             sourcesByRepo.clear()
             for (record in stored) {
-                if (!record.isEnabled) continue
-                val payload = record.lastGoodPayloadJson ?: continue
+                val payload = record.lastGoodPayloadJson?.takeIf { record.isEnabled } ?: continue
                 val parsed = OpenSourceRepoParser.parse(payload, record.url)
                 if (parsed is AppResult.Success) {
                     val validated = validateRawSources(record.repoId, parsed.value.sources)
@@ -314,7 +313,11 @@ class ExternalRepoCatalogManager(
                 AppError.SourcePolicy.UndeclaredHost(entryHost ?: rawUrl),
             )
         }
-        val expectedSha = entry.sha256?.trim()?.lowercase().orEmpty()
+        val expectedSha =
+            entry.sha256
+                ?.trim()
+                ?.lowercase()
+                .orEmpty()
         if (!SHA256_HEX_PATTERN.matches(expectedSha)) {
             return AppResult.Failure(
                 AppError.SourcePolicy.UnsupportedSchema("Linked configUrl requires a 64-char hex sha256"),
@@ -396,6 +399,7 @@ class ExternalRepoCatalogManager(
         activeSources.value = ordered
     }
 
+    @Suppress("CyclomaticComplexMethod")
     private fun formatErrorSummary(error: AppError): String =
         when (error) {
             is AppError.SourcePolicy.InvalidRepoUrl -> "Invalid HTTPS repository URL"

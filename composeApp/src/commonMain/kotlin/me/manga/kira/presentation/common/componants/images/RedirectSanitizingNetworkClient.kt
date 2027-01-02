@@ -141,9 +141,12 @@ internal class RedirectSanitizingNetworkClient(
                 url: String,
             ): Boolean {
                 val urlChecker = isTrustedTargetUrl
-                if (urlChecker != null) return urlChecker(api, url)
-                val nextHost = SourceRequestHeaderSanitizer.extractHost(url) ?: return false
-                return !hasPortChange(previousUrl, url) && isTrustedHost(api, nextHost)
+                val nextHost = if (urlChecker == null) SourceRequestHeaderSanitizer.extractHost(url) else null
+                return when {
+                    urlChecker != null -> urlChecker(api, url)
+                    nextHost == null -> false
+                    else -> !hasPortChange(previousUrl, url) && isTrustedHost(api, nextHost)
+                }
             }
 
             override fun allowsPublicTransportHeaders(

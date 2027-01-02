@@ -37,12 +37,14 @@ class AndroidInAppReviewClient(
         }
         return try {
             val reviewInfo = manager.requestReviewFlow().await()
-            val activity = activityProvider()?.takeUnless { it.isFinishing || it.isDestroyed } ?: run {
+            val activity = activityProvider()?.takeUnless { it.isFinishing || it.isDestroyed }
+            if (activity == null) {
                 log.w { "requestReview: foreground Activity no longer active after requestReviewFlow" }
-                return false
+                false
+            } else {
+                manager.launchReviewFlow(activity, reviewInfo).await()
+                true
             }
-            manager.launchReviewFlow(activity, reviewInfo).await()
-            true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -43,7 +43,10 @@ class ChapterIdResolverImpl(
         if (chapterUrls.isEmpty()) return emptyMap()
         val descriptor = identityProvider.descriptorFor(manga.api)
         val mangaKey = SourceCanonicalIdentity.canonicalKey(manga.api, manga.url, descriptor)
-        val urlToKey = chapterUrls.associateWith { url -> SourceCanonicalIdentity.canonicalKey(manga.api, url, descriptor) }
+        val urlToKey =
+            chapterUrls.associateWith { url ->
+                SourceCanonicalIdentity.canonicalKey(manga.api, url, descriptor)
+            }
         val byCanonicalKey =
             chapterDao.getChapterIdMapByCanonicalKeys(
                 api = manga.api,

@@ -130,9 +130,10 @@ class KtorExternalRepoFetcherTest {
                     followRedirects = false
                 }
 
-            val ok = assertIs<ExternalRepoFetchResult.Modified>(
-                KtorExternalRepoFetcher(threeHopClient).fetch("https://repos.example.org/hop0"),
-            )
+            val ok =
+                assertIs<ExternalRepoFetchResult.Modified>(
+                    KtorExternalRepoFetcher(threeHopClient).fetch("https://repos.example.org/hop0"),
+                )
             assertEquals("https://repos.example.org/hop3", ok.finalUrl)
 
             val fourHopClient =

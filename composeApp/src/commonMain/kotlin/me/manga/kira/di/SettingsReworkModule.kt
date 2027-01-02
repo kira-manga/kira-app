@@ -7,7 +7,6 @@ import me.manga.kira.data.repository.DownloadedChapterConversion
 import me.manga.kira.data.repository.SettingsRepositoryImpl
 import me.manga.kira.data.storage.OrphanStorageGc
 import me.manga.kira.domain.repository.ChapterPagesRepository
-import me.manga.kira.presentation.common.componants.images.CoilImageCacheClearer
 import me.manga.kira.domain.repository.SettingsRepository
 import me.manga.kira.domain.usecase.feedback.SubmitFeedbackUseCase
 import me.manga.kira.domain.usecase.reader.ObserveReadingModeUseCase
@@ -18,6 +17,7 @@ import me.manga.kira.domain.usecase.settings.ObserveCbzConversionUseCase
 import me.manga.kira.domain.usecase.settings.ObserveSettingsUseCase
 import me.manga.kira.domain.usecase.settings.StopCbzConversionUseCase
 import me.manga.kira.domain.usecase.settings.UpdateSettingsToggleUseCase
+import me.manga.kira.presentation.common.componants.images.CoilImageCacheClearer
 import me.manga.kira.presentation.settings.SettingsViewModel
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel

@@ -63,7 +63,9 @@ abstract class ReaderProgressDao {
     open suspend fun findChapter(
         workId: Long,
         chapterUrl: String,
-    ): ReaderChapterStateEntity? = findChapterByCanonicalKey(workId, chapterUrl) ?: findChapterByRawUrl(workId, chapterUrl)
+    ): ReaderChapterStateEntity? {
+        return findChapterByCanonicalKey(workId, chapterUrl) ?: findChapterByRawUrl(workId, chapterUrl)
+    }
 
     /** Complete scoped chapter anchors for a work. */
     @Query("SELECT * FROM reader_chapter_state WHERE workId = :workId ORDER BY chapterId")
@@ -90,18 +92,19 @@ abstract class ReaderProgressDao {
         api: String,
         workUrl: String,
         chapterUrl: String,
-    ): ReaderProgressSnapshot? {
-        findSnapshotByCanonicalKey(api, workUrl, chapterUrl)?.let { return it }
-        val work = findWork(api, workUrl) ?: return null
-        val chapter = findChapter(work.workId, chapterUrl) ?: return null
-        return ReaderProgressSnapshot(
-            workId = work.workId,
-            chapterId = chapter.chapterId,
-            workGeneration = work.workGeneration,
-            chapterGeneration = chapter.chapterGeneration,
-            pageIndex = chapter.pageIndex,
-        )
-    }
+    ): ReaderProgressSnapshot? =
+        findSnapshotByCanonicalKey(api, workUrl, chapterUrl)
+            ?: findWork(api, workUrl)?.let { work ->
+                findChapter(work.workId, chapterUrl)?.let { chapter ->
+                    ReaderProgressSnapshot(
+                        workId = work.workId,
+                        chapterId = chapter.chapterId,
+                        workGeneration = work.workGeneration,
+                        chapterGeneration = chapter.chapterGeneration,
+                        pageIndex = chapter.pageIndex,
+                    )
+                }
+            }
 
     /** Creates only a missing anchor keyed by `(api, canonicalKey)`. */
     @Transaction

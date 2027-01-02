@@ -178,15 +178,20 @@ object SourceRequestHeaderSanitizer {
             hostTrust.allowsPublicTransportHeaders(api, url) -> sanitizeTierBOnly(headers)
             else -> sanitizeUntrusted(headers)
         }
-
-    private fun sanitizeTierBOnly(headers: Map<String, String>): Map<String, String> =
-        buildMap {
-            for ((name, value) in headers) {
-                if (isSensitiveHeader(name) || !isPublicTransportHeader(name)) continue
-                putSanitizedHeader(name, value)
-            }
-        }
 }
+
+private fun sanitizeTierBOnly(headers: Map<String, String>): Map<String, String> =
+    buildMap {
+        for ((name, value) in headers) {
+            if (
+                SourceRequestHeaderSanitizer.isSensitiveHeader(name) ||
+                !SourceRequestHeaderSanitizer.isPublicTransportHeader(name)
+            ) {
+                continue
+            }
+            putSanitizedHeader(name, value)
+        }
+    }
 
 private fun sanitizeTierA(headers: Map<String, String>): Map<String, String> =
     buildMap {
@@ -198,8 +203,12 @@ private fun sanitizeTierA(headers: Map<String, String>): Map<String, String> =
 private fun sanitizeUntrusted(headers: Map<String, String>): Map<String, String> =
     buildMap {
         for ((name, value) in headers) {
-            if (SourceRequestHeaderSanitizer.isSensitiveHeader(name)) continue
-            if (!SourceRequestHeaderSanitizer.isUntrustedAllowedHeader(name)) continue
+            if (
+                SourceRequestHeaderSanitizer.isSensitiveHeader(name) ||
+                !SourceRequestHeaderSanitizer.isUntrustedAllowedHeader(name)
+            ) {
+                continue
+            }
             put(name, value)
         }
     }

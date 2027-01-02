@@ -52,7 +52,9 @@ class SourceAccessNavigationTest {
         assertFalse(router.pending.value)
 
         // Universal-link add-repo (EN & AR) and strict HTTPS-only rejection.
-        assertTrue(router.submit("https://kiramanga.me/ar/add-repo?url=https%3A%2F%2Fcommunity.example.org%2Findex.json"))
+        val addRepoLink =
+            "https://kiramanga.me/ar/add-repo?url=https%3A%2F%2Fcommunity.example.org%2Findex.json"
+        assertTrue(router.submit(addRepoLink))
         assertEquals(
             ExternalLinkAction.AddExternalRepo("https://community.example.org/index.json"),
             router.pendingLink.value?.action,

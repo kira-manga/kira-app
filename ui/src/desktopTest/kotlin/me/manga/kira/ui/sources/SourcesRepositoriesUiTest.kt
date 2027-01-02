@@ -21,7 +21,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class SourcesRepositoriesUiTest {
     @Test
-    fun addRepoDialog_dispatchesOpenInputAndSubmitIntents() =
+    fun addRepoDialogDispatchesOpenInputAndSubmitIntents() =
         runComposeUiTest {
             val state = mutableStateOf(SourcesState(isLoading = false))
             val intents = mutableListOf<SourcesIntent>()
@@ -55,7 +55,7 @@ class SourcesRepositoriesUiTest {
         }
 
     @Test
-    fun externalSourceRow_displaysOriginBadgeAndCustomRepoRow() =
+    fun externalSourceRowDisplaysOriginBadgeAndCustomRepoRow() =
         runComposeUiTest {
             val repo =
                 CustomSourceRepo(

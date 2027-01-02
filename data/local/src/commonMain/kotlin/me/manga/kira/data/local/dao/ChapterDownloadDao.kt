@@ -202,10 +202,7 @@ interface ChapterDownloadDao {
         val saved = checkNotNull(getSavedChapterForDownload(expected.chapterId))
         check(saved.mangaId == expected.mangaId)
         val artifact = getCompletionArtifact(expected.chapterId)
-        if (artifact != null && (artifact.token == null || artifact.retiring ||
-                artifact.operation != ChapterArtifactOperation.DOWNLOAD || artifact.downloadId != expected.id ||
-                artifact.mangaId != expected.mangaId)
-        ) return false
+        if (artifact != null && !artifact.matchesActiveDownloadCompletion(expected)) return false
         check(expectedPaths.isNotEmpty())
         if (artifact?.committedRelativePath != null) {
             check(writeCompletionPaths(ArtifactReadableUpdate(saved.id, true, expectedPaths)) == 1)
@@ -553,6 +550,15 @@ private fun SavedChapterEntity.canRepairDownload(
     mangaId == expected.mangaId &&
         !isDownloaded &&
         localImagePaths == expectedPaths
+
+private fun ChapterArtifactEntity.matchesActiveDownloadCompletion(
+    expected: ChapterDownloadEntity,
+): Boolean =
+    token != null &&
+        !retiring &&
+        operation == ChapterArtifactOperation.DOWNLOAD &&
+        downloadId == expected.id &&
+        mangaId == expected.mangaId
 
 /**
  * **Audit-trail postscript** (Phase 9.x.cluster184.staleKdocSweep.cascade,

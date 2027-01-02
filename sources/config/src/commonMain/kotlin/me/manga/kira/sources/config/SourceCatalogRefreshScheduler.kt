@@ -44,30 +44,30 @@ class SourceCatalogRefreshScheduler(
             updateManager.restoreLocalSelection()
             stateMutex.withLock { hasInitialized = true }
             runRefreshWithBackoff(force = false)
-        } else {
-            val action =
-                stateMutex.withLock {
-                    consecutiveFailures = 0
-                    val now = nowMillis()
-                    val throttleMs = if (lastAttemptFailed) FAILED_RESUME_THROTTLE_MS else SUCCESS_RESUME_THROTTLE_MS
-                    val lastAttempt = lastAttemptAtMillis
-                    if (lastAttempt == null || now - lastAttempt >= throttleMs) {
-                        val remainingRateLimit = (rateLimitedUntilMillis - now).coerceAtLeast(0L)
-                        ResumeAction.Run(remainingRateLimit = remainingRateLimit, generation = successGeneration)
-                    } else {
-                        ResumeAction.Throttled
-                    }
+            return
+        }
+        val action =
+            stateMutex.withLock {
+                consecutiveFailures = 0
+                val now = nowMillis()
+                val throttleMs = if (lastAttemptFailed) FAILED_RESUME_THROTTLE_MS else SUCCESS_RESUME_THROTTLE_MS
+                val lastAttempt = lastAttemptAtMillis
+                if (lastAttempt == null || now - lastAttempt >= throttleMs) {
+                    val remainingRateLimit = (rateLimitedUntilMillis - now).coerceAtLeast(0L)
+                    ResumeAction.Run(remainingRateLimit = remainingRateLimit, generation = successGeneration)
+                } else {
+                    ResumeAction.Throttled
                 }
-            if (action is ResumeAction.Run) {
-                if (action.remainingRateLimit > 0L) {
-                    publishNextRefreshAt(futureIsoTimestamp(action.remainingRateLimit))
-                    delayMillis(action.remainingRateLimit)
-                    if (stateMutex.withLock { successGeneration != action.generation }) {
-                        return
-                    }
-                }
-                runRefreshWithBackoff(force = false)
             }
+        if (action is ResumeAction.Run) {
+            if (action.remainingRateLimit > 0L) {
+                publishNextRefreshAt(futureIsoTimestamp(action.remainingRateLimit))
+                delayMillis(action.remainingRateLimit)
+                if (stateMutex.withLock { successGeneration != action.generation }) {
+                    return
+                }
+            }
+            runRefreshWithBackoff(force = false)
         }
     }
 

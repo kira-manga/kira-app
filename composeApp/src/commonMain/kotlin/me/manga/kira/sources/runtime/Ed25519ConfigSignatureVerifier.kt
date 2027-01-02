@@ -89,20 +89,27 @@ class Ed25519ConfigSignatureVerifier(
     }
 
     private fun decodedPublicKey(keyId: String): EdDSA.PublicKey {
-        decodedKeyCache.load()[keyId]?.let { return it }
+        return decodedKeyCache.load()[keyId] ?: decodeAndCachePublicKey(keyId)
+    }
+
+    private fun decodeAndCachePublicKey(keyId: String): EdDSA.PublicKey {
         val publicKeyBytes = Base64.decode(requireNotNull(pinnedPublicKeys[keyId]))
         val decoded =
             CryptographyProvider.Default
                 .get(EdDSA)
                 .publicKeyDecoder(EdDSA.Curve.Ed25519)
                 .decodeFromByteArrayBlocking(EdDSA.PublicKey.Format.DER, publicKeyBytes)
-        while (true) {
+        var resolved: EdDSA.PublicKey? = null
+        while (resolved == null) {
             val current = decodedKeyCache.load()
-            current[keyId]?.let { return it }
-            if (decodedKeyCache.compareAndSet(current, current + (keyId to decoded))) {
-                return decoded
+            val existing = current[keyId]
+            if (existing != null) {
+                resolved = existing
+            } else if (decodedKeyCache.compareAndSet(current, current + (keyId to decoded))) {
+                resolved = decoded
             }
         }
+        return resolved
     }
 
     private fun sha256Hex(bytes: ByteArray): String =

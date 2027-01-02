@@ -24,6 +24,7 @@ class ComplaintListRepositoryImpl(
 ) : ComplaintListRepository {
     private val log = Logger.withTag("ComplaintListRepository")
 
+    @Suppress("TooGenericExceptionCaught")
     override suspend fun loadUserComplaints(): AppResult<ComplaintHistory> =
         try {
             val userId = userIdProvider.getUserId()

@@ -72,12 +72,11 @@ class SourceActivationRequestRouter {
 
     private fun parseAction(rawLink: String): ExternalLinkAction? {
         val trimmed = rawLink.trim()
-        if (trimmed.isEmpty()) return null
-        if (SourceActivationLinkValidator.isValid(trimmed)) {
-            return ExternalLinkAction.ActivateDefaultBackend
+        return when {
+            trimmed.isEmpty() -> null
+            SourceActivationLinkValidator.isValid(trimmed) -> ExternalLinkAction.ActivateDefaultBackend
+            else -> parseAddRepoUrl(trimmed)?.let(ExternalLinkAction::AddExternalRepo)
         }
-        val repoUrl = parseAddRepoUrl(trimmed) ?: return null
-        return ExternalLinkAction.AddExternalRepo(repoUrl)
     }
 
     @Suppress("ReturnCount")

@@ -119,18 +119,16 @@ class BackupZipWriter(
         writeData: (nameBytes: ByteArray, offset: Long) -> CentralEntry,
     ) {
         check(!finished) { "writeEntry called after finish()" }
-        if (entries.size >= MAX_ZIP32_ENTRIES) {
-            throw ZipLimitExceededException("ZIP32 entry overflow: more than $MAX_ZIP32_ENTRIES entries")
+        requireZipLimit(entries.size < MAX_ZIP32_ENTRIES) {
+            "ZIP32 entry overflow: more than $MAX_ZIP32_ENTRIES entries"
         }
         val nameBytes = name.encodeToByteArray()
-        if (nameBytes.size > MAX_ZIP32_NAME_BYTES) {
-            throw ZipLimitExceededException("ZIP32 entry name overflow: ${nameBytes.size} bytes")
+        requireZipLimit(nameBytes.size <= MAX_ZIP32_NAME_BYTES) {
+            "ZIP32 entry name overflow: ${nameBytes.size} bytes"
         }
         val localHeaderBytes = LOCAL_FILE_HEADER_FIXED_BYTES + nameBytes.size.toLong()
-        if (size < 0L || size > MAX_ZIP32_OFFSET || localHeaderBytes > MAX_ZIP32_OFFSET - size ||
-            bytesWritten > MAX_ZIP32_OFFSET - localHeaderBytes - size
-        ) {
-            throw ZipLimitExceededException("ZIP32 offset overflow: archive would exceed ZIP32 4 GiB ceiling")
+        requireZipLimit(fitsWithinZip32Limit(bytesWritten, size, localHeaderBytes)) {
+            "ZIP32 offset overflow: archive would exceed ZIP32 4 GiB ceiling"
         }
         val offset = bytesWritten
 
@@ -155,14 +153,14 @@ class BackupZipWriter(
     fun finish() {
         check(!finished) { "finish() called more than once" }
         val centralDirOffset = bytesWritten
-        if (centralDirOffset > MAX_ZIP32_OFFSET) {
-            throw ZipLimitExceededException("ZIP32 central directory offset overflow: $centralDirOffset")
+        requireZipLimit(centralDirOffset <= MAX_ZIP32_OFFSET) {
+            "ZIP32 central directory offset overflow: $centralDirOffset"
         }
         var expectedCentralDirSize = 0L
         for (entry in entries) {
             expectedCentralDirSize += CENTRAL_DIR_HEADER_FIXED_BYTES + entry.nameBytes.size.toLong()
-            if (expectedCentralDirSize > MAX_ZIP32_OFFSET) {
-                throw ZipLimitExceededException("ZIP32 central directory size overflow: $expectedCentralDirSize")
+            requireZipLimit(expectedCentralDirSize <= MAX_ZIP32_OFFSET) {
+                "ZIP32 central directory size overflow: $expectedCentralDirSize"
             }
         }
         finished = true
@@ -189,8 +187,8 @@ class BackupZipWriter(
             writeBytes(entry.nameBytes)
         }
         val centralDirSize = bytesWritten - centralDirOffset
-        if (centralDirSize > MAX_ZIP32_OFFSET) {
-            throw ZipLimitExceededException("ZIP32 central directory size overflow: $centralDirSize")
+        requireZipLimit(centralDirSize <= MAX_ZIP32_OFFSET) {
+            "ZIP32 central directory size overflow: $centralDirSize"
         }
 
         // ---- End of central directory record (signature 0x06054b50) ----
@@ -240,4 +238,22 @@ class BackupZipWriter(
         private const val METHOD_STORE: Int = 0
         private const val CHUNK_SIZE: Int = 64 * 1024
     }
+}
+
+private inline fun requireZipLimit(
+    condition: Boolean,
+    message: () -> String,
+) {
+    if (!condition) throw ZipLimitExceededException(message())
+}
+
+private fun fitsWithinZip32Limit(
+    bytesWritten: Long,
+    size: Long,
+    localHeaderBytes: Long,
+): Boolean {
+    if (size < 0L || size > BackupZipWriter.MAX_ZIP32_OFFSET) return false
+    val remainingAfterSize = BackupZipWriter.MAX_ZIP32_OFFSET - size
+    return localHeaderBytes <= remainingAfterSize &&
+        bytesWritten <= remainingAfterSize - localHeaderBytes
 }

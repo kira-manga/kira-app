@@ -21,15 +21,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
-import kotlin.concurrent.Volatile
 import kotlin.time.Duration
-import kotlin.concurrent.Volatile
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.concurrent.Volatile
 import kotlin.time.Duration.Companion.minutes
-import kotlin.concurrent.Volatile
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import me.manga.kira.core.dispatchers.platformIoDispatcher

@@ -100,9 +100,7 @@ internal fun readBoundedEncodedBytes(
         val read = source.read(buffer, toRead)
         if (read == -1L) break
         total += read
-        if (total > limit) {
-            throw IllegalStateException("Encoded image exceeds maximum allowed size of $maxBytes bytes")
-        }
+        check(total <= limit) { "Encoded image exceeds maximum allowed size of $maxBytes bytes" }
     }
     return buffer.readByteArray()
 }

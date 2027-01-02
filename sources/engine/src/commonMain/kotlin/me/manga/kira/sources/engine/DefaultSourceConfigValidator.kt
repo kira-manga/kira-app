@@ -4,7 +4,6 @@ import me.manga.kira.sources.contracts.OpenSourceNamespace
 import me.manga.kira.sources.contracts.SourceConfigValidator
 import me.manga.kira.sources.contracts.StrategyRegistry
 import me.manga.kira.sources.contracts.ValidationResult
-import me.manga.kira.sources.contracts.isCanonicalIpv4
 import me.manga.kira.sources.contracts.isValidDomainOrIpv4Host
 import me.manga.kira.sources.contracts.model.FilterDefinition
 import me.manga.kira.sources.contracts.model.SourceConfig
@@ -220,9 +219,8 @@ class DefaultSourceConfigValidator(
 
     private fun isValidBareHost(raw: String): Boolean {
         val host = raw.trim()
-        if (host.isEmpty() || host != raw) return false
-        if ("://" in host || '/' in host || ':' in host || '?' in host || '#' in host || '@' in host) return false
-        return isValidDomainOrIpv4Host(host)
+        val hasDisallowedSyntax = "://" in host || host.any { it in BARE_HOST_DISALLOWED_CHARS }
+        return host.isNotEmpty() && host == raw && !hasDisallowedSyntax && isValidDomainOrIpv4Host(host)
     }
 
     private fun isHttpFieldName(name: String): Boolean =
@@ -255,6 +253,9 @@ class DefaultSourceConfigValidator(
         private const val MAX_PRINTABLE_ASCII = 0x7E
         private val PRINTABLE_ASCII = MIN_PRINTABLE_ASCII..MAX_PRINTABLE_ASCII
         private const val HTTP_TOKEN_PUNCTUATION = "!#\$%&'*+-.^_`|~"
+        private const val BARE_HOST_DISALLOWED_CHARS = "/:?#@"
+        private const val TRUSTED_SUFFIX_DISALLOWED_CHARS = "*:/@"
+        private const val MULTI_PART_TLD_MIN_LABELS = 3
         private val ALLOWED_DEFAULT_HEADERS_POLICIES = setOf("none", "browser")
 
         internal val PUBLIC_SUFFIX_DENYLIST =
@@ -316,21 +317,21 @@ class DefaultSourceConfigValidator(
          * Validates that [suffix] is a bare, multi-label ASCII domain suffix that is neither a
          * public suffix (e.g. `co.uk`), a shared hosting/CDN domain (e.g. `github.io`), nor an IP.
          */
-        @Suppress("ReturnCount")
         internal fun isAllowedTrustedDomainSuffix(suffix: String): Boolean {
             val trimmed = suffix.trim()
-            if (trimmed.isEmpty() || trimmed != suffix) return false
-            if (trimmed.startsWith('.') || trimmed.endsWith('.') || '*' in trimmed) return false
-            if ("://" in trimmed || '/' in trimmed || ':' in trimmed || '@' in trimmed) return false
+            val invalidShape =
+                trimmed.isEmpty() ||
+                    trimmed != suffix ||
+                    trimmed.startsWith('.') ||
+                    trimmed.endsWith('.') ||
+                    trimmed.any { it in TRUSTED_SUFFIX_DISALLOWED_CHARS }
+            if (invalidShape) return false
             val normalized = trimmed.lowercase()
-            if (!OpenSourceNamespace.isPublicAsciiDomainHost(normalized)) return false
-            if (isCanonicalIpv4(normalized)) return false
-            if (normalized in PUBLIC_SUFFIX_DENYLIST || normalized in SHARED_HOSTING_DENYLIST) return false
-            val labels = normalized.split('.')
-            if (labels.size == 2 && normalized in PUBLIC_SUFFIX_DENYLIST) return false
-            return !SHARED_HOSTING_DENYLIST.any { shared ->
-                normalized == shared || normalized.endsWith(".$shared")
-            }
+            return OpenSourceNamespace.isPublicAsciiDomainHost(normalized) &&
+                normalized !in PUBLIC_SUFFIX_DENYLIST &&
+                SHARED_HOSTING_DENYLIST.none { shared ->
+                    normalized == shared || normalized.endsWith(".$shared")
+                }
         }
 
         /** Computes the registrable domain (eTLD+1) using [PUBLIC_SUFFIX_DENYLIST]. */
@@ -340,7 +341,11 @@ class DefaultSourceConfigValidator(
             if (labels.size < 2) return null
             val lastTwo = "${labels[labels.size - 2]}.${labels[labels.size - 1]}"
             return if (lastTwo in PUBLIC_SUFFIX_DENYLIST) {
-                if (labels.size >= 3) "${labels[labels.size - 3]}.$lastTwo" else null
+                if (labels.size >= MULTI_PART_TLD_MIN_LABELS) {
+                    "${labels[labels.size - MULTI_PART_TLD_MIN_LABELS]}.$lastTwo"
+                } else {
+                    null
+                }
             } else {
                 lastTwo
             }

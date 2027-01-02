@@ -199,6 +199,7 @@ private fun DefaultCatalogRepoRow(
 }
 
 @Composable
+@Suppress("LongMethod", "LongParameterList")
 private fun CustomRepoRow(
     repo: CustomSourceRepo,
     isRefreshing: Boolean,
@@ -360,6 +361,7 @@ private fun RepositoriesCardFooter(
 }
 
 @Composable
+@Suppress("LongMethod", "LongParameterList")
 internal fun AddRepoDialog(
     urlInput: String,
     validationError: RepoUrlValidationError?,

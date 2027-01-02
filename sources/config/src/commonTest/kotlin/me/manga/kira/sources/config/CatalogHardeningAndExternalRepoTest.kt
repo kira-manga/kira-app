@@ -89,8 +89,10 @@ class CatalogHardeningAndExternalRepoTest {
 
                     override fun activeDocument(): SourceConfigDocument = doc
 
-                    override suspend fun restoreLocalSelection(): AppResult<SourceConfigDocument> =
-                        AppResult.Success(doc)
+                    override suspend fun restoreLocalSelection(): AppResult<SourceConfigDocument> {
+                        val snapshot = doc
+                        return AppResult.Success(snapshot)
+                    }
 
                     override suspend fun refresh(): AppResult<SourceConfigDocument> = refresh(force = false)
 
@@ -126,28 +128,8 @@ class CatalogHardeningAndExternalRepoTest {
     fun externalRepoManagerHandlesInstallRefreshRollbackDisableRemoveAndCompositeOrdering() =
         runTest {
             val repoUrl = "https://community.example.org/sources.json"
-            val goodPayload =
-                """
-                {
-                  "formatVersion": 1,
-                  "kind": "kira-source-repo",
-                  "repo": { "name": "Community EN", "revision": 1 },
-                  "sources": [
-                    {
-                      "id": "demo",
-                      "config": {
-                        "api": "demo",
-                        "language": "(EN)",
-                        "displayName": "Demo",
-                        "baseUrl": "https://demo.example.org",
-                        "engine": "generic"
-                      }
-                    }
-                  ]
-                }
-                """.trimIndent()
             var nextFetchResult: ExternalRepoFetchResult =
-                ExternalRepoFetchResult.Modified(payload = goodPayload, etag = "etag-1")
+                ExternalRepoFetchResult.Modified(payload = SAMPLE_COMMUNITY_REPO_JSON, etag = "etag-1")
             val store = InMemoryExternalRepoStore()
             val fetcher = ExternalRepoFetcher { _, _, _ -> nextFetchResult }
             val validator =
@@ -175,29 +157,14 @@ class CatalogHardeningAndExternalRepoTest {
             assertEquals(1, installed.sourceCount)
             assertEquals(1, externalMgr.activeExternalSources.value.size)
             val expectedApi = OpenSourceNamespace.namespacedApi(installed.repoId, "demo")
-            assertEquals(expectedApi, externalMgr.activeExternalSources.value.single().config.api)
+            val activeSource = externalMgr.activeExternalSources.value.single()
+            assertEquals(expectedApi, activeSource.config.api)
 
             // Compose with official catalog -> official ALWAYS first
-            val officialDoc =
-                MutableStateFlow(
-                    SourceConfigDocument(
-                        schemaVersion = 1,
-                        revision = 1,
-                        sources =
-                            listOf(
-                                SourceConfig(
-                                    api = "Azora",
-                                    language = "(AR)",
-                                    baseUrl = "https://azoramoon.com",
-                                    engine = "generic",
-                                ),
-                            ),
-                    ),
-                )
             val defaultEnabled = MutableStateFlow(true)
             val composite =
                 CompositeSourceCatalogProvider(
-                    officialDocument = officialDoc,
+                    officialDocument = MutableStateFlow(sampleOfficialAzoraDocument()),
                     externalSources = externalMgr.activeExternalSources,
                     defaultCatalogEnabled = defaultEnabled,
                     isDefaultCatalogEnabled = { defaultEnabled.value },
@@ -212,7 +179,8 @@ class CatalogHardeningAndExternalRepoTest {
             nextFetchResult = ExternalRepoFetchResult.Failed(AppError.Network.Http(500))
             assertIs<AppResult.Failure>(externalMgr.refreshRepo(installed.repoId))
             assertEquals(1, externalMgr.activeExternalSources.value.size)
-            assertEquals("HTTP 500", externalMgr.repos.value.single().lastError)
+            val refreshedRepo = externalMgr.repos.value.single()
+            assertEquals("HTTP 500", refreshedRepo.lastError)
 
             // Disable repo drops active external sources without deleting record
             assertIs<AppResult.Success<Unit>>(externalMgr.setRepoEnabled(installed.repoId, false))
@@ -223,6 +191,21 @@ class CatalogHardeningAndExternalRepoTest {
             assertEquals(listOf(installed.repoId), removedIds)
             assertTrue(externalMgr.repos.value.isEmpty())
         }
+
+    private fun sampleOfficialAzoraDocument(): SourceConfigDocument =
+        SourceConfigDocument(
+            schemaVersion = 1,
+            revision = 1,
+            sources =
+                listOf(
+                    SourceConfig(
+                        api = "Azora",
+                        language = "(AR)",
+                        baseUrl = "https://azoramoon.com",
+                        engine = "generic",
+                    ),
+                ),
+        )
 
     private fun signedManifestV3(
         revision: Long,
@@ -271,3 +254,24 @@ class CatalogHardeningAndExternalRepoTest {
         }
     }
 }
+
+private val SAMPLE_COMMUNITY_REPO_JSON =
+    """
+    {
+      "formatVersion": 1,
+      "kind": "kira-source-repo",
+      "repo": { "name": "Community EN", "revision": 1 },
+      "sources": [
+        {
+          "id": "demo",
+          "config": {
+            "api": "demo",
+            "language": "(EN)",
+            "displayName": "Demo",
+            "baseUrl": "https://demo.example.org",
+            "engine": "generic"
+          }
+        }
+      ]
+    }
+    """.trimIndent()

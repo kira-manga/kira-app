@@ -48,7 +48,7 @@ class Migration13To14RoomTest {
                     assertValidationAndRollback(fresh)
                     assertValidationAndRollback(migrated)
                     val triggers = fresh.definitions("trigger")
-                    assertEquals(6, triggers.size)
+                    assertEquals(EXPECTED_TRIGGER_COUNT, triggers.size)
                     assertEquals(triggers, migrated.definitions("trigger"))
                     fresh.reopen()
                     migrated.reopen()
@@ -111,5 +111,6 @@ class Migration13To14RoomTest {
 
     private companion object {
         const val V19_VERSION = 19L
+        const val EXPECTED_TRIGGER_COUNT = 6
     }
 }

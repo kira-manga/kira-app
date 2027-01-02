@@ -72,86 +72,92 @@ class ExternalSourceConfigValidatorTest {
 
     @Test
     fun rejectsInsecurePrivatePrivilegedAndHostileExternalSources() {
-        val badConfigs =
-            listOf(
-                validExternalSource(baseUrl = "http://manga.example.org"),
-                validExternalSource(baseUrl = "https://127.0.0.1"),
-                validExternalSource(baseUrl = "https://192.168.0.10"),
-                validExternalSource(baseUrl = "https://localhost"),
-                validExternalSource(baseUrl = "https://host.local"),
-                validExternalSource(baseUrl = "https://svc.internal"),
-                validExternalSource().copy(previousHosts = listOf("old.example.org")),
-                validExternalSource().copy(previousImageHosts = listOf("old-img.example.org")),
-                validExternalSource().copy(icon = IconSpec(resourceKey = "azora")),
-                validExternalSource().copy(
-                    endpoints =
-                        validExternalSource().endpoints +
-                            ("pages" to EndpointSpec(url = "{chapterUrl}", format = "dilar-ecies-v16")),
-                ),
-                validExternalSource().copy(
-                    endpoints =
-                        validExternalSource().endpoints +
-                            (
-                                "home" to
-                                    EndpointSpec(
-                                        url = "https://unrelated-evil.org/api",
-                                        format = "json",
-                                        root = "items",
-                                    )
-                            ),
-                ),
-                validExternalSource().copy(trustedDomainSuffixes = listOf("co.uk")),
-                validExternalSource().copy(trustedDomainSuffixes = listOf("github.io")),
-                validExternalSource().copy(trustedDomainSuffixes = listOf("otherdomain.org")),
-                validExternalSource().copy(
-                    trustedHosts =
-                        listOf(
-                            "a.example.org",
-                            "b.example.org",
-                            "c.example.org",
-                            "d.example.org",
-                            "e.example.org",
-                        ),
-                ),
-                validExternalSource().copy(
-                    fields =
-                        validExternalSource().fields +
-                            (
-                                "item.title" to
-                                    FieldSpec(
-                                        path = "title",
-                                        transform =
-                                            listOf(
-                                                TransformSpec(
-                                                    "regex-replace",
-                                                    mapOf("pattern" to "(a+)+$", "replacement" to ""),
-                                                ),
-                                            ),
-                                    )
-                            ),
-                ),
-                validExternalSource().copy(
-                    fields =
-                        validExternalSource().fields +
-                            ("item.title" to FieldSpec(selector = "div:matches((a+)+)")),
-                ),
-                validExternalSource().copy(
-                    fields =
-                        validExternalSource().fields +
-                            ("item.title" to FieldSpec(selector = "a[href~=evil]")),
-                ),
-                validExternalSource().copy(
-                    fields =
-                        validExternalSource().fields +
-                            ("item.title" to FieldSpec(selector = "div.".repeat(80))),
-                ),
-            )
+        val badConfigs = insecureAndPrivilegedExternalConfigs() + hostileRulesExternalConfigs()
         for ((index, bad) in badConfigs.withIndex()) {
             val res = externalValidator.validateAndNamespace(repoId, bad)
             assertIs<ExternalSourceValidationResult.Invalid>(res, "Expected case #$index to be rejected")
             assertTrue(res.errors.isNotEmpty())
         }
     }
+
+    private fun insecureAndPrivilegedExternalConfigs(): List<SourceConfig> =
+        listOf(
+            validExternalSource(baseUrl = "http://manga.example.org"),
+            validExternalSource(baseUrl = "https://127.0.0.1"),
+            validExternalSource(baseUrl = "https://192.168.0.10"),
+            validExternalSource(baseUrl = "https://localhost"),
+            validExternalSource(baseUrl = "https://host.local"),
+            validExternalSource(baseUrl = "https://svc.internal"),
+            validExternalSource().copy(previousHosts = listOf("old.example.org")),
+            validExternalSource().copy(previousImageHosts = listOf("old-img.example.org")),
+            validExternalSource().copy(icon = IconSpec(resourceKey = "azora")),
+            validExternalSource().copy(
+                endpoints =
+                    validExternalSource().endpoints +
+                        ("pages" to EndpointSpec(url = "{chapterUrl}", format = "dilar-ecies-v16")),
+            ),
+            validExternalSource().copy(
+                endpoints =
+                    validExternalSource().endpoints +
+                        (
+                            "home" to
+                                EndpointSpec(
+                                    url = "https://unrelated-evil.org/api",
+                                    format = "json",
+                                    root = "items",
+                                )
+                        ),
+            ),
+        )
+
+    private fun hostileRulesExternalConfigs(): List<SourceConfig> =
+        listOf(
+            validExternalSource().copy(trustedDomainSuffixes = listOf("co.uk")),
+            validExternalSource().copy(trustedDomainSuffixes = listOf("github.io")),
+            validExternalSource().copy(trustedDomainSuffixes = listOf("otherdomain.org")),
+            validExternalSource().copy(
+                trustedHosts =
+                    listOf(
+                        "a.example.org",
+                        "b.example.org",
+                        "c.example.org",
+                        "d.example.org",
+                        "e.example.org",
+                    ),
+            ),
+            validExternalSource().copy(
+                fields =
+                    validExternalSource().fields +
+                        (
+                            "item.title" to
+                                FieldSpec(
+                                    path = "title",
+                                    transform =
+                                        listOf(
+                                            TransformSpec(
+                                                "regex-replace",
+                                                mapOf("pattern" to "(a+)+$", "replacement" to ""),
+                                            ),
+                                        ),
+                                )
+                        ),
+            ),
+            validExternalSource().copy(
+                fields =
+                    validExternalSource().fields +
+                        ("item.title" to FieldSpec(selector = "div:matches((a+)+)")),
+            ),
+            validExternalSource().copy(
+                fields =
+                    validExternalSource().fields +
+                        ("item.title" to FieldSpec(selector = "a[href~=evil]")),
+            ),
+            validExternalSource().copy(
+                fields =
+                    validExternalSource().fields +
+                        ("item.title" to FieldSpec(selector = "div.".repeat(80))),
+            ),
+        )
 
     @Test
     fun officialValidatorHardensPhase1FieldsAndMaxSourcesError() {

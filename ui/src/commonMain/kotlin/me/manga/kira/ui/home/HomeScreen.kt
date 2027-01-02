@@ -226,7 +226,8 @@ internal fun HomeScreenContent(
                 }
                 HomeEffect.NavigateToSources -> currentOnNavigateToSources()
                 is HomeEffect.SolveCloudflareChallenge -> currentOnSolveCloudflareChallenge(effect.url, effect.api)
-                is HomeEffect.ShowError -> scope.launch { snackbarHostState.showSnackbar(currentErrorMessages(effect.error)) }
+                is HomeEffect.ShowError ->
+                    scope.launch { snackbarHostState.showSnackbar(currentErrorMessages(effect.error)) }
                 HomeEffect.ShowHelp -> currentOnHelp()
             }
         }

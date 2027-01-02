@@ -36,23 +36,22 @@ class DesktopIntentLauncher internal constructor(
             return
         }
         val customBrowse = browseUrl
-        if (customBrowse != null) {
-            try {
-                customBrowse(uri)
-            } catch (t: Throwable) {
-                logger.w(t) { "Failed to open url" }
-            }
-            return
-        }
         val d = desktop
-        if (d == null || !d.isSupported(Desktop.Action.BROWSE)) {
-            logger.w { "Desktop.BROWSE unsupported — cannot open url" }
-            return
-        }
-        try {
-            d.browse(uri)
-        } catch (t: Throwable) {
-            logger.w(t) { "Failed to open url" }
+        when {
+            customBrowse != null ->
+                try {
+                    customBrowse(uri)
+                } catch (t: Throwable) {
+                    logger.w(t) { "Failed to open url" }
+                }
+            d == null || !d.isSupported(Desktop.Action.BROWSE) ->
+                logger.w { "Desktop.BROWSE unsupported — cannot open url" }
+            else ->
+                try {
+                    d.browse(uri)
+                } catch (t: Throwable) {
+                    logger.w(t) { "Failed to open url" }
+                }
         }
     }
 
@@ -87,12 +86,10 @@ class DesktopIntentLauncher internal constructor(
         const val TAG = "IntentLauncher"
         val ALLOWED_WEB_SCHEMES = setOf("http", "https")
 
-        fun parseAllowedWebUri(url: String): URI? {
-            val parsed = runCatching { URI(url) }.getOrNull() ?: return null
-            val scheme = parsed.scheme?.lowercase() ?: return null
-            if (scheme !in ALLOWED_WEB_SCHEMES) return null
-            return parsed
-        }
+        fun parseAllowedWebUri(url: String): URI? =
+            runCatching { URI(url) }
+                .getOrNull()
+                ?.takeIf { parsed -> parsed.scheme?.lowercase() in ALLOWED_WEB_SCHEMES }
     }
 }
 

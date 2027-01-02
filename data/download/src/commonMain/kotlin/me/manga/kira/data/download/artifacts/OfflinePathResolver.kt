@@ -11,6 +11,7 @@ import okio.Path.Companion.toPath
  * 2. Legacy absolute paths persisted prior to v18.
  */
 object OfflinePathResolver {
+    @Suppress("ReturnCount")
     fun resolve(
         files: AppFileSystem,
         raw: String,

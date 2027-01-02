@@ -122,6 +122,7 @@ import org.koin.compose.viewmodel.koinViewModel
  * affordances through the legacy retire.
  */
 @Composable
+@Suppress("FunctionNaming", "ktlint:standard:function-naming")
 fun RepoSettingsScreenRoute(
     navController: NavController,
     backStackEntry: NavBackStackEntry,

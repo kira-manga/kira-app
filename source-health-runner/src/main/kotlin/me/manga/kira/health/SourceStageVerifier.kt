@@ -147,7 +147,7 @@ class SourceStageVerifier(
             }
         }
 
-        val featuredItems = fetchFeaturedIfConfigured(config, client, startPage, findings, metrics)
+        val featuredItems = fetchFeaturedIfConfigured(config, client, findings, metrics)
         val imageTraces = verifySampledCovers(config, homeItems, featuredItems, findings, metrics)
         val allTraces = transport.snapshotTraces() + imageTraces
         val report =
@@ -165,7 +165,6 @@ class SourceStageVerifier(
     private suspend fun fetchFeaturedIfConfigured(
         config: SourceConfig,
         client: GenericSourceClient,
-        startPage: Int,
         findings: MutableList<HealthFinding>,
         metrics: MutableMap<String, String>,
     ): List<FeaturedManga> {

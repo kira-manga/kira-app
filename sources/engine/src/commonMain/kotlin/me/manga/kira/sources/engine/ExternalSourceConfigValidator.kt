@@ -253,7 +253,8 @@ class ExternalSourceConfigValidator(
         rejectQuery: Boolean,
         errors: MutableList<String>,
     ): String? {
-        if (url.isBlank() || '#' in url || '\\' in url || (rejectQuery && '?' in url)) {
+        val hasDisallowedChars = '#' in url || '\\' in url || (rejectQuery && '?' in url)
+        if (url.isBlank() || hasDisallowedChars) {
             errors += "$fieldLabel must be a clean https URL"
             return null
         }
@@ -305,48 +306,35 @@ class ExternalSourceConfigValidator(
             val groupHasQuantifier = ArrayDeque<Boolean>()
             var escaped = false
             var inCharClass = false
+            var found = false
             var i = 0
-            while (i < pattern.length) {
+            while (i < pattern.length && !found) {
                 val ch = pattern[i]
-                if (escaped) {
-                    escaped = false
-                    i++
-                    continue
-                }
-                if (ch == '\\') {
-                    escaped = true
-                    i++
-                    continue
-                }
-                if (inCharClass) {
-                    if (ch == ']') inCharClass = false
-                    i++
-                    continue
-                }
-                when (ch) {
-                    '[' -> inCharClass = true
-                    '(' -> groupHasQuantifier.addLast(false)
-                    ')' -> {
+                when {
+                    escaped -> escaped = false
+                    ch == '\\' -> escaped = true
+                    inCharClass -> if (ch == ']') inCharClass = false
+                    ch == '[' -> inCharClass = true
+                    ch == '(' -> groupHasQuantifier.addLast(false)
+                    ch == ')' -> {
                         val innerQuantified =
                             if (groupHasQuantifier.isNotEmpty()) groupHasQuantifier.removeLast() else false
                         val nextIdx = i + 1
                         val followedByQuantifier = nextIdx < pattern.length && isQuantifierStart(pattern, nextIdx)
                         if (innerQuantified && followedByQuantifier) {
-                            return true
-                        }
-                        if ((innerQuantified || followedByQuantifier) && groupHasQuantifier.isNotEmpty()) {
+                            found = true
+                        } else if ((innerQuantified || followedByQuantifier) && groupHasQuantifier.isNotEmpty()) {
                             groupHasQuantifier.removeLast()
                             groupHasQuantifier.addLast(true)
                         }
                     }
-                    '*', '+', '{' -> {
+                    ch == '*' || ch == '+' || ch == '{' -> {
                         val isQuant = ch != '{' || isBraceQuantifier(pattern, i)
                         if (isQuant) {
                             val nextIdx = if (ch == '{') pattern.indexOf('}', i) + 1 else i + 1
                             if (nextIdx in 1 until pattern.length && pattern[nextIdx] in "*+{") {
-                                return true
-                            }
-                            if (groupHasQuantifier.isNotEmpty()) {
+                                found = true
+                            } else if (groupHasQuantifier.isNotEmpty()) {
                                 groupHasQuantifier.removeLast()
                                 groupHasQuantifier.addLast(true)
                             }
@@ -355,7 +343,7 @@ class ExternalSourceConfigValidator(
                 }
                 i++
             }
-            return false
+            return found
         }
 
         private fun isQuantifierStart(

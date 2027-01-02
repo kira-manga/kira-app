@@ -556,7 +556,6 @@ internal fun DetailsScreenContent(
         state.firstUnreadChapter?.takeIf {
             state.isInLibrary && state.hasDetails && !state.isAdultGateActive && !state.isInChapterSelectionMode
         }
-    val density = LocalDensity.current
     val topBarTitleOffsetPx = with(density) { DETAILS_TOP_BAR_TITLE_OFFSET_DP.roundToPx() }
     val headerResumeOffsetPx = with(density) { DETAILS_HEADER_RESUME_OFFSET_DP.roundToPx() }
     val showTopBarTitle by remember(topBarTitleOffsetPx) {

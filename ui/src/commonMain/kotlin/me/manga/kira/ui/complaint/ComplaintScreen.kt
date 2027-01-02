@@ -711,11 +711,14 @@ private fun ComplaintInfoItem(
  * unrecognized level -> `unknown` ("Unknown"). `@Composable` because the fallback branches
  * resolve string resources, exactly like the native helper.
  */
+private const val API_LEVEL_ANDROID_16 = 36
+private const val API_LEVEL_ANDROID_15 = 35
+
 @Composable
 private fun apiLevelToAndroidVersion(apiLevel: Int): String =
     when (apiLevel) {
-        36 -> "Android 16"
-        35 -> "Android 15"
+        API_LEVEL_ANDROID_16 -> "Android 16"
+        API_LEVEL_ANDROID_15 -> "Android 15"
         34 -> "Android 14"
         33 -> "Android 13"
         32 -> "Android 12L"

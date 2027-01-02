@@ -152,6 +152,7 @@ import me.manga.kira.presentation.mvi.MviViewModel
  *  SettingsViewModel manifest. Original Phase 7.x.settings-era prose
  *  preserved verbatim per the audit-trail-preservation convention.
  */
+@Suppress("LongParameterList")
 class SettingsViewModel(
     observeSettings: ObserveSettingsUseCase,
     observeReadingMode: ObserveReadingModeUseCase,
