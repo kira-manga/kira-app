@@ -245,7 +245,7 @@ data class RunnerCliOptions(
 ) {
     companion object {
         const val DEFAULT_CATALOG_BASE_URL = "https://api.kiramanga.me"
-        const val DEFAULT_APP_VERSION = "1.0.7"
+        const val DEFAULT_APP_VERSION = "1.0.8"
         const val DEFAULT_JSON_OUT = "source-health-runner/build/reports/source-health-report.v1.json"
         const val DEFAULT_MD_OUT = "source-health-runner/build/reports/source-health-summary.md"
     }

@@ -97,7 +97,7 @@
         ".github/workflows/source-runtime-checks.yml": "149e2b55b0abf3998a22d52327dbebc94d2cc1d389ce2877a53a07d92371ee81",
         ".github/workflows/toolchain-input-qualification.yml": "3a5f0aa190c8cf0aaaae8cdacc5753fade76aa6884616468cf84ba69e7cb1bc3",
         "fastlane/Fastfile": "9a4cfbe735230404d55dbfe8b5a821a398e063fb719bd08ccc5f124016f9cab4",
-        "iosApp/project.yml": "6332d5a1de3fad966d8e74ea04e081e1f0d1c4ae0475144b033d448d60e4ae95",
+        "iosApp/project.yml": "ba1ed3ccce82dcec206be30d39568734477fd4e0b95377cec40333e7bb61e99a",
         "scripts/release/check-source-runtime-ios.py": "4d9a12a25cdc24aad216c931ced7fa048894ad7a5ae95c716a9a91c8edf32b73"
       }
     }

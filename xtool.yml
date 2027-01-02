@@ -4,7 +4,7 @@ bundleID: me.manga.kira.debug
 host:
   moduleName: Kira
   deploymentTarget: "15.0"
-  marketingVersion: "1.0.7"
+  marketingVersion: "1.0.8"
   buildVersion: "1"
   swiftLanguageMode: "5"
   sources:
@@ -39,7 +39,7 @@ host:
     CFBundleIdentifier: me.manga.kira.debug
     CFBundleName: Kira
     CFBundlePackageType: APPL
-    CFBundleShortVersionString: "1.0.7"
+    CFBundleShortVersionString: "1.0.8"
     CFBundleVersion: "1"
     KiraAppStoreID: "6792232678"
     KiraCrashDiagnosticsEnabled: "NO"
