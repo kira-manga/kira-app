@@ -1,3 +1,6 @@
-Test first launch and Start Reading, Library, Home/Search/Details with the configured testing source catalog, user-provided imports, chapter downloads and reading, Kira backup import/restore, library refresh, push/deep links, and Arabic RTL navigation. Confirm Settings does not expose an internal crash-diagnostics entry. Please report crashes, stuck navigation, missing content, source failures, or layout problems.
+What's new in 1.0.8:
+- Open JSON Source Repositories: add external kira-source-engine JSON repositories alongside the default catalog in Settings -> Sources & Repositories, with full backup/restore support.
+- Background Download Improvements: smoother background & screen-locked chapter downloads on iOS, faster concurrent downloading, crash-safe partial-page resume, and lower memory usage.
+- Reader & Source Stability: instant Webtoon initial layout without mode flash, host-independent manga identity across domain changes, and Catalog v3 OTA sync.
 
-Known beta limitation: in-app complaints/feedback security is still under remediation. Please do not use that feature or submit personal or sensitive information through it. Report beta issues through TestFlight feedback instead.
+Please test onboarding, adding/refreshing sources, reading in Paged & Webtoon modes, background chapter downloads, backup/restore, and Arabic RTL navigation, and report any issues via TestFlight feedback.
