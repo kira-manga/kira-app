@@ -76,9 +76,9 @@ class ReadingModeRepositoryImpl(
         settings.putString(READING_MODE_KEY, mode.name)
     }
 
-    private fun String.toReadingMode(): ReadingMode {
-        return ReadingMode.entries.firstOrNull { it.name == this } ?: ReadingMode.DEFAULT
-    }
+    private fun String.toReadingMode(): ReadingMode =
+        ReadingMode.entries.firstOrNull { it.name == this }
+            ?: ReadingMode.DEFAULT
 
     private companion object {
         const val READING_MODE_KEY = "reading_mode"

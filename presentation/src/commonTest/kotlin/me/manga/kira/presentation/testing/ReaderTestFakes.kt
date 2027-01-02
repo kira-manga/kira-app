@@ -82,9 +82,10 @@ private class FakeReaderMangaDetailsRepository(
 }
 
 private class FakeSavedDetailsRepository : SavedMangaDetailsRepository {
-    override fun observeSavedDetails(work: WorkLocator): Flow<AppResult<SavedWorkDetails?>> {
-        return flowOf(AppResult.Success(null))
-    }
+    override fun observeSavedDetails(work: WorkLocator): Flow<AppResult<SavedWorkDetails?>> =
+        flowOf(
+            AppResult.Success(null),
+        )
 }
 
 /**

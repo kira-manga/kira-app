@@ -37,29 +37,29 @@ class ReaderViewModelReadingModeInitialStateTest {
     @Test
     fun initialState_usesPersistedReadingModeBeforeFlowEmits() =
         runTest(dispatcher) {
-        val updates = MutableSharedFlow<ReadingMode>(extraBufferCapacity = 1)
-        val repo =
-            object : ReadingModeRepository {
-                private var stored: ReadingMode = ReadingMode.WEBTOON
+            val updates = MutableSharedFlow<ReadingMode>(extraBufferCapacity = 1)
+            val repo =
+                object : ReadingModeRepository {
+                    private var stored: ReadingMode = ReadingMode.WEBTOON
 
-                override fun current(): ReadingMode = stored
+                    override fun current(): ReadingMode = stored
 
-                override fun observe(): Flow<ReadingMode> = updates
+                    override fun observe(): Flow<ReadingMode> = updates
 
-                override suspend fun set(mode: ReadingMode) {
-                    stored = mode
-                    updates.emit(mode)
+                    override suspend fun set(mode: ReadingMode) {
+                        stored = mode
+                        updates.emit(mode)
+                    }
                 }
-            }
-        val env = readerTestEnv(readingModeRepository = repo)
+            val env = readerTestEnv(readingModeRepository = repo)
 
-        // Synchronously on construction — before any coroutine runs or observe() emits:
-        assertEquals(ReadingMode.WEBTOON, env.vm.state.value.readingMode)
+            // Synchronously on construction — before any coroutine runs or observe() emits:
+            assertEquals(ReadingMode.WEBTOON, env.vm.state.value.readingMode)
 
-        // Subsequent live updates still flow into state:
-        advanceUntilIdle()
-        updates.emit(ReadingMode.LEFT_TO_RIGHT)
-        advanceUntilIdle()
-        assertEquals(ReadingMode.LEFT_TO_RIGHT, env.vm.state.value.readingMode)
-    }
+            // Subsequent live updates still flow into state:
+            advanceUntilIdle()
+            updates.emit(ReadingMode.LEFT_TO_RIGHT)
+            advanceUntilIdle()
+            assertEquals(ReadingMode.LEFT_TO_RIGHT, env.vm.state.value.readingMode)
+        }
 }

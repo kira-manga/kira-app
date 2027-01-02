@@ -10,15 +10,15 @@ class ReadingModeRepositoryImplTest {
     @Test
     fun current_readsPersistedModeSynchronously_andFallsBackToDefaultWhenInvalid() =
         runTest {
-        val settings = MapSettings()
-        val repo = ReadingModeRepositoryImpl(settings)
+            val settings = MapSettings()
+            val repo = ReadingModeRepositoryImpl(settings)
 
-        assertEquals(ReadingMode.DEFAULT, repo.current())
+            assertEquals(ReadingMode.DEFAULT, repo.current())
 
-        repo.set(ReadingMode.WEBTOON)
-        assertEquals(ReadingMode.WEBTOON, repo.current())
+            repo.set(ReadingMode.WEBTOON)
+            assertEquals(ReadingMode.WEBTOON, repo.current())
 
-        settings.putString("reading_mode", "UNKNOWN_FUTURE_MODE")
-        assertEquals(ReadingMode.DEFAULT, repo.current())
-    }
+            settings.putString("reading_mode", "UNKNOWN_FUTURE_MODE")
+            assertEquals(ReadingMode.DEFAULT, repo.current())
+        }
 }
