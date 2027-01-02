@@ -141,7 +141,7 @@ class CatalogHardeningAndExternalRepoTest {
                 }
             val validator =
                 object : ExternalSourceValidator {
-                    override fun validate(
+                    override fun validateAndNamespace(
                         repoId: String,
                         source: SourceConfig,
                     ): ExternalSourceValidationResult =
