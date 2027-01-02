@@ -177,8 +177,7 @@ private class TerminalBindings {
 
     fun matchesSaved(expected: ChapterDownloadEntity): Boolean =
         numbers[SAVED_CHAPTER_BIND] == expected.chapterId &&
-            numbers[SAVED_MANGA_BIND] == expected.mangaId &&
-            strings[SAVED_URL_BIND] == expected.url
+            numbers[SAVED_MANGA_BIND] == expected.mangaId
 }
 
 private const val LEDGER_STATE_BIND = 1
@@ -186,10 +185,9 @@ private const val LEDGER_ID_BIND = 3
 private const val LEDGER_CHAPTER_BIND = 4
 private const val SAVED_CHAPTER_BIND = 1
 private const val SAVED_MANGA_BIND = 2
-private const val SAVED_URL_BIND = 3
 private val OUTER_COMMIT_SQL = setOf("END", "END TRANSACTION", "COMMIT", "COMMIT TRANSACTION")
 private const val LEDGER_COMPLETION_SQL =
     "UPDATE CHAPTER_DOWNLOADS SET STATE = ?, PROGRESS = 100, SIZEBYTES = ?, ERRORMSG = NULL " +
         "WHERE ID = ? AND CHAPTERID = ?"
 private const val SAVED_COMPLETION_SQL =
-    "UPDATE SAVED_CHAPTERS SET ISDOWNLOADED = 1 WHERE ID = ? AND MANGAID = ? AND URL = ?"
+    "UPDATE SAVED_CHAPTERS SET ISDOWNLOADED = 1 WHERE ID = ? AND MANGAID = ?"
