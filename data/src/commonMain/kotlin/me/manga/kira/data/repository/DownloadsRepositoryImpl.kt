@@ -141,7 +141,7 @@ class DownloadsRepositoryImpl(
         val upstream =
             if (manga.api.isNotBlank()) {
                 val canonicalKey = SourceCanonicalIdentity.canonicalKey(manga.api, manga.url, identityProvider)
-                chapterDownloadDao.observeDownloadsForCanonicalKey(manga.api, canonicalKey)
+                chapterDownloadDao.observeDownloadsForCanonicalKey(manga.api, canonicalKey, manga.url)
             } else {
                 chapterDownloadDao.observeDownloadsForMangaUrl(manga.url)
             }

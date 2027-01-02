@@ -334,6 +334,7 @@ open class FakeChapterDownloadDao(
     override fun observeDownloadsForCanonicalKey(
         api: String,
         canonicalKey: String,
+        mangaUrl: String,
     ): Flow<List<ChapterDownloadEntity>> = flowOf(emptyList())
 
     override suspend fun countByState(state: DownloadingState): Int = 0

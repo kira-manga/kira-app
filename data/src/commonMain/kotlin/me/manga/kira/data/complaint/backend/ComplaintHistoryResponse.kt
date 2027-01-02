@@ -175,7 +175,7 @@ internal object ComplaintHistoryResponse {
             version,
             tag,
             diagnostic(row, "appVersion", MAX_APP_VERSION_POINTS, MAX_APP_VERSION_BYTES),
-            ComplaintHistoryPlatform.fromWireToken(row.historyString("platform")),
+            parseWirePlatform(row.historyString("platform")),
             diagnostic(row, "osVersion", MAX_DEVICE_DETAIL_POINTS, MAX_DEVICE_DETAIL_BYTES),
             diagnostic(row, "manufacturer", MAX_DEVICE_DETAIL_POINTS, MAX_DEVICE_DETAIL_BYTES),
             diagnostic(row, "deviceModel", MAX_DEVICE_DETAIL_POINTS, MAX_DEVICE_DETAIL_BYTES),
@@ -275,3 +275,10 @@ internal fun boundedText(
     }
     if (points !in minimum..maximum) invalidHistory()
 }
+
+private fun parseWirePlatform(token: String): ComplaintHistoryPlatform =
+    when (token) {
+        "ANDROID" -> ComplaintHistoryPlatform.ANDROID
+        "IOS" -> ComplaintHistoryPlatform.IOS
+        else -> invalidHistory()
+    }

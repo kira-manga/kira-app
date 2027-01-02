@@ -442,13 +442,15 @@ interface ChapterDownloadDao {
         """
         SELECT download.* FROM chapter_downloads AS download
         INNER JOIN saved_manga AS manga ON manga.id = download.mangaId
-        WHERE manga.api = :api AND manga.canonicalKey = :canonicalKey
+        WHERE manga.api = :api
+          AND ((manga.canonicalKey != '' AND manga.canonicalKey = :canonicalKey) OR manga.url = :mangaUrl)
         ORDER BY download.id DESC
         """,
     )
     fun observeDownloadsForCanonicalKey(
         api: String,
         canonicalKey: String,
+        mangaUrl: String,
     ): Flow<List<ChapterDownloadEntity>>
 
     // Cheap slot accounting for the iOS engine's fillWindowLocked: an indexed COUNT instead of
@@ -548,17 +550,32 @@ private fun SavedChapterEntity.canRepairDownload(
     expectedPaths: List<String>,
 ): Boolean =
     mangaId == expected.mangaId &&
+        matchesChapterUrlOrPath(url, expected.url) &&
         !isDownloaded &&
         localImagePaths == expectedPaths
 
-private fun ChapterArtifactEntity.matchesActiveDownloadCompletion(
-    expected: ChapterDownloadEntity,
-): Boolean =
+private fun ChapterArtifactEntity.matchesActiveDownloadCompletion(expected: ChapterDownloadEntity): Boolean =
     token != null &&
         !retiring &&
         operation == ChapterArtifactOperation.DOWNLOAD &&
         downloadId == expected.id &&
         mangaId == expected.mangaId
+
+private fun matchesChapterUrlOrPath(
+    savedUrl: String,
+    expectedUrl: String,
+): Boolean =
+    savedUrl == expectedUrl ||
+        extractHttpPath(savedUrl)?.let { it == extractHttpPath(expectedUrl) } == true
+
+private fun extractHttpPath(raw: String): String? =
+    raw
+        .substringAfter("://", missingDelimiterValue = "")
+        .takeIf { it.isNotEmpty() }
+        ?.let { rest ->
+            val slash = rest.indexOf('/')
+            if (slash >= 0) rest.substring(slash).trimEnd('/').takeIf { it.isNotEmpty() } else null
+        }
 
 /**
  * **Audit-trail postscript** (Phase 9.x.cluster184.staleKdocSweep.cascade,

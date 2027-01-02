@@ -57,7 +57,7 @@ class CatalogHardeningAndExternalRepoTest {
         runTest {
             val started = CompletableDeferred<Unit>()
             val gate = CompletableDeferred<Unit>()
-            val store = FakeCatalogStore()
+            val store = FakeCatalogStore(active = null)
             val remote =
                 FakeRemote(SourceCatalogManifestResult.Unavailable).apply {
                     beforeManifestFetch = {
@@ -131,12 +131,23 @@ class CatalogHardeningAndExternalRepoTest {
             var nextFetchResult: ExternalRepoFetchResult =
                 ExternalRepoFetchResult.Modified(payload = SAMPLE_COMMUNITY_REPO_JSON, etag = "etag-1")
             val store = InMemoryExternalRepoStore()
-            val fetcher = ExternalRepoFetcher { _, _, _ -> nextFetchResult }
+            val fetcher =
+                object : ExternalRepoFetcher {
+                    override suspend fun fetch(
+                        url: String,
+                        etag: String?,
+                        maxBytes: Int,
+                    ): ExternalRepoFetchResult = nextFetchResult
+                }
             val validator =
-                ExternalSourceValidator { repoId, source ->
-                    ExternalSourceValidationResult.Valid(
-                        source.copy(api = OpenSourceNamespace.namespacedApi(repoId, source.api), enabled = false),
-                    )
+                object : ExternalSourceValidator {
+                    override fun validate(
+                        repoId: String,
+                        source: SourceConfig,
+                    ): ExternalSourceValidationResult =
+                        ExternalSourceValidationResult.Valid(
+                            source.copy(api = OpenSourceNamespace.namespacedApi(repoId, source.api), enabled = false),
+                        )
                 }
             val removedIds = mutableListOf<String>()
             val externalMgr =
