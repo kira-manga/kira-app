@@ -105,7 +105,7 @@ class GenericSourceClientPhase1HeadersTest {
             assertEquals("home-https://site.example.org", homeReq.headers["X-Endpoint"])
             assertEquals(GenericSourceClient.DEFAULT_BROWSER_USER_AGENT, homeReq.headers["User-Agent"])
 
-            val manga = Manga("phase1-test", "(EN)", "A", "https://site.example.org/m/1", "")
+            val manga = Manga("phase1-test", "(EN)", "A", "https://site.example.org/m/1", "", null, emptyList())
             val chapter = Chapter("1", "Ch 1", "https://site.example.org/ch/1", null, false, false)
             assertIs<AppResult.Success<*>>(client.pages(manga, chapter).first())
             val pagesReq = http.requests.last()

@@ -86,7 +86,7 @@ fun MangaDetailsReworkScreenRoute(
 ) {
     val viewModel: DetailsViewModel = koinViewModel()
     val intentLauncher: IntentLauncher = koinInject()
-    val headerPersistence: SourceHeaderPersistence = koinInject()
+    val headerPersistence = optionalSourceHeaderPersistence()
 
     val args = backStackEntry.toRoute<Screen.MangaDetailsRework>()
 
@@ -95,7 +95,7 @@ fun MangaDetailsReworkScreenRoute(
         ownerEntry = backStackEntry,
         onRetry = { viewModel.submit(DetailsIntent.OnCloudflareSolverReturned(it)) },
         recoveryRequestId = viewModel::cloudflareRecoveryRequestId,
-        awaitPendingHeaders = headerPersistence::awaitPending,
+        awaitPendingHeaders = { headerPersistence?.awaitPending() },
     )
 
     val manga = Manga(
@@ -213,7 +213,7 @@ fun MangaDetailsByUrlReworkScreenRoute(
 ) {
     val viewModel: DetailsViewModel = koinViewModel()
     val intentLauncher: IntentLauncher = koinInject()
-    val headerPersistence: SourceHeaderPersistence = koinInject()
+    val headerPersistence = optionalSourceHeaderPersistence()
 
     val args = backStackEntry.toRoute<Screen.MangaDetails>()
 
@@ -222,7 +222,7 @@ fun MangaDetailsByUrlReworkScreenRoute(
         ownerEntry = backStackEntry,
         onRetry = { viewModel.submit(DetailsIntent.OnCloudflareSolverReturned(it)) },
         recoveryRequestId = viewModel::cloudflareRecoveryRequestId,
-        awaitPendingHeaders = headerPersistence::awaitPending,
+        awaitPendingHeaders = { headerPersistence?.awaitPending() },
     )
 
     DetailsScreenByUrl(
@@ -264,4 +264,10 @@ fun MangaDetailsByUrlReworkScreenRoute(
         // Cloudflare challenge, then auto-retries the fetch when control returns to Details.
         onSolveCloudflareChallenge = solveCloudflare,
     )
+}
+
+@Composable
+private fun optionalSourceHeaderPersistence(): SourceHeaderPersistence? {
+    val koin = org.koin.compose.getKoin()
+    return koin.getOrNull()
 }
