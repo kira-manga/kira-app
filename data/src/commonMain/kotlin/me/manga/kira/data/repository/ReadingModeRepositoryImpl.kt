@@ -62,9 +62,14 @@ import me.manga.kira.domain.repository.ReadingModeRepository
 class ReadingModeRepositoryImpl(
     private val settings: ObservableSettings,
 ) : ReadingModeRepository {
+    override fun current(): ReadingMode {
+        val raw = settings.getString(READING_MODE_KEY, defaultValue = DEFAULT_MODE_NAME)
+        return raw.toReadingMode()
+    }
 
     override fun observe(): Flow<ReadingMode> =
-        settings.getStringFlow(READING_MODE_KEY, defaultValue = DEFAULT_MODE_NAME)
+        settings
+            .getStringFlow(READING_MODE_KEY, defaultValue = DEFAULT_MODE_NAME)
             .map { it.toReadingMode() }
 
     override suspend fun set(mode: ReadingMode) {
@@ -72,7 +77,8 @@ class ReadingModeRepositoryImpl(
     }
 
     private fun String.toReadingMode(): ReadingMode =
-        ReadingMode.entries.firstOrNull { it.name == this } ?: ReadingMode.DEFAULT
+        ReadingMode.entries.firstOrNull { it.name == this }
+            ?: ReadingMode.DEFAULT
 
     private companion object {
         const val READING_MODE_KEY = "reading_mode"
@@ -140,4 +146,3 @@ class ReadingModeRepositoryImpl(
  *  6.4.x.mode (Task #238) impl prose preserved verbatim per the audit-
  *  trail-preservation convention.
  */
-

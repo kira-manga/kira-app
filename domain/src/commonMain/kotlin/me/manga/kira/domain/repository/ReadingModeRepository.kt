@@ -96,6 +96,12 @@ import me.manga.kira.domain.model.reader.ReadingMode
 interface ReadingModeRepository {
 
     /**
+     * Synchronous snapshot of the persisted reading mode for initial UI/ViewModel state, avoiding
+     * a first-frame flash of [ReadingMode.DEFAULT] before [observe] emits.
+     */
+    fun current(): ReadingMode = ReadingMode.DEFAULT
+
+    /**
      * Hot stream of the user's current reading-mode choice. Emits the persisted value (or
      * [ReadingMode.DEFAULT] when nothing has been persisted yet) and re-emits on every change.
      *

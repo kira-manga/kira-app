@@ -252,7 +252,7 @@ class ReaderViewModel(
     // Revokes this Reader's page ownership on replacement, shrink and teardown.
     private val clearPageProgress: ClearPageProgressUseCase,
 ) : MviViewModel<ReaderState, ReaderIntent, ReaderEffect>(
-    initialState = ReaderState(),
+    initialState = ReaderState(readingMode = observeReadingMode.current()),
 ) {
     // Main-confined reducer state, not UI state. Duplicate resumes must not reset the raw timer.
     private var readingSessionActive = false
